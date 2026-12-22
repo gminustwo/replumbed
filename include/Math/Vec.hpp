@@ -1,0 +1,69 @@
+#pragma once
+
+#include "Nitro/Fx.hpp"
+
+struct VecFx32Pair {        // the x and y of a VecFx32
+    fx32 x;
+    fx32 y;
+};
+
+struct Vec2s {
+    s16 x;
+    s16 y;
+};
+
+// The game's vectors have a virtual destructor, so the numbers start at 4.
+class Vec2 : public VecFx32Pair {
+public:
+    Vec2() {}
+    Vec2(fx32 x_, fx32 y_) { x = x_; y = y_; }
+    virtual ~Vec2() {}
+
+    operator const VecFx32&() const { return *(const VecFx32*)&x; }     // only x and y are read
+
+    Vec2 add(const VecFx32& b);
+    Vec2 sub(const VecFx32& b);
+    Vec2 mul(fx32 factor);
+    Vec2 div(fx32 divisor);
+    Vec2& operator*=(fx32 factor);
+    bool operator==(const VecFx32& b) const;
+    bool operator!=(const VecFx32& b) const;
+    void operator-=(const Vec2& b) { x -= b.x; y -= b.y; }
+
+    fx32 length() const;
+    fx32 distance(const VecFx32& b) const;
+    fx64 magnitudeSquared() const;
+    fx32 crossLength(const VecFx32& b);
+    Vec2 normalize();
+    bool normalizeSafe();       // false for a zero vector
+};
+CHECK_SIZEOF(Vec2, 0xC);
+
+class Vec3 : public VecFx32 {
+public:
+    Vec3() {}
+    Vec3(fx32 x_, fx32 y_, fx32 z_) { x = x_; y = y_; z = z_; }
+    Vec3(const VecFx32& v) { x = v.x; y = v.y; z = v.z; }
+    virtual ~Vec3() {}
+
+    static Vec3 add(const Vec3& a, const VecFx32& b);
+    static Vec3 sub(const Vec3& a, const VecFx32& b);
+    static Vec3 mul(const Vec3& a, fx32 factor);
+    Vec3& operator*=(fx32 factor);
+    bool operator==(const VecFx32& b) const;
+    bool operator!=(const VecFx32& b) const;
+    void operator-=(const Vec3& b) { VEC_Subtract(this, &b, this); }
+
+    fx32 length() const { return VEC_Mag(this); }
+    fx32 distance(const VecFx32& b) const;
+    Vec3 cross(const VecFx32& b) const;
+    Vec3 cross(const VecFx32& a, const VecFx32& b);     // becomes a x b
+    Vec3 normalize();
+    bool normalizeSafe();       // false for a zero vector
+
+    // Turn the vector around one axis.
+    void applyRotXY(s16 angle);
+    void applyRotXZ(s16 angle);
+    void applyRotYZ(s16 angle);
+};
+CHECK_SIZEOF(Vec3, 0x10);

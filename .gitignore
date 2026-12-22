@@ -1,0 +1,11 @@
+# The game and everything made from it
+/orig/
+/build/
+*.nds
+*.bin
+# Tools that are not ours
+/toolchains/
+/reference/
+# Python
+__pycache__/
+*.pyc

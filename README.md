@@ -1,0 +1,34 @@
+# New Super Mario Bros. decompilation
+
+C++ that does what the code of *New Super Mario Bros.* (Nintendo DS, USA, `A2DE`) does, written from the game's own
+instructions and checked against them. Local work: it holds no game data, but is written from game code.
+
+## Setup
+
+- `orig/baserom.nds`: your own dump (SHA-1 `a22713711b5cd58dfbafc9688dadea66c59888ce`; git-ignored).
+- Python 3 with `capstone`, and MSYS2 clang (`CLANG`, `CLANGXX` to choose another).
+- `sh tools/engine/build.sh` builds the test engine.
+
+## Tools (`python tools/...`)
+
+- `check.py [unit]`: compiles the units with clang for the DS's ARM9 and grades every function by running the game's
+  version and ours on the same made-up memory. Its help explains the grades. They are strong evidence, not proof.
+- `brief.py MODULE FIRST [LAST]`: the annotated instructions of a stretch of code, to write a unit from.
+- `progress.py`: how much is done. `selftest.py`: plants mistakes and sees that `check.py` notices.
+- `game.py update`: finds the functions again (`config/functions.tsv`).
+
+`GUIDE.md` has the method and rules.
+
+## Known so far
+
+- Modules: `main` (0x02000000), `arm9b` (0x02043380, the engine and the SDK), `itcm` (0x01FF8000), 131 overlays. 22,877
+  functions, 3.09 MB of code.
+- The compiler was Metrowerks CodeWarrior for ARM; which version is not known yet. Nothing here is matched with it: a grade
+  says that a function behaves the same, not that it compiles to the same bytes.
+- Its C++ ABI is the common one: virtual tables, constructors that return `this`, and mangled names are what clang makes.
+
+## Credits
+
+`config/symbols.txt` holds names and addresses found by the NSMB modding community, from
+[NSMB-Code-Reference](https://github.com/MammaMiaTeam/NSMB-Code-Reference). It has no license: only these facts are
+used, no code. `config/names.txt` holds the names given here and corrections.
