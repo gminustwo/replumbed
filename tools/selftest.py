@@ -51,8 +51,8 @@ def one(job):
         for a, w in rng.sample(spots, min(each, len(spots))):
             o.image[:] = clean
             struct.pack_into('<I', o.image, a - OURS, w)
-            load_world(f.module, o)
-            grade, note, _ = test(f, entry, sigs[name], enums, o, name=name)
+            takes = load_world(f.module, o, sigs, enums)
+            grade, note, _ = test(f, entry, sigs[name], enums, o, name=name, takes=takes)
             out.append((name, f'+{a - entry:#x}: {struct.unpack_from("<I", clean, a - OURS)[0]:08x} -> {w:08x}', grade))
     return out
 

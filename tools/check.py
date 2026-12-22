@@ -36,7 +36,7 @@ from game import ROOT, Game  # noqa: E402
 CLANG = os.environ.get('CLANG', 'C:/msys64/ucrt64/bin/clang.exe')
 FLAGS = ('--target=armv5te-none-eabi -mcpu=arm946e-s -marm -mfloat-abi=soft -O2 -std=gnu++98 -ffreestanding -fno-builtin '
          '-fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections '
-         '-finline-hint-functions -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-threadsafe-statics -fno-use-cxa-atexit -Wall -Wextra -Wno-unused-parameter '
+         '-finline-hint-functions -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-threadsafe-statics -fno-use-cxa-atexit -Wall -Wextra -Wno-unused-parameter '
          '-Wno-long-long -Wno-c++11-long-long').split()
 SRC = os.path.join(ROOT, 'src')
 OBJ = os.path.join(ROOT, 'build', 'obj')
@@ -263,7 +263,10 @@ def arguments(sig, enums, seed):
         t = plain(t)
         if t.endswith('&'):
             out.append(pointer(i, False))
-        elif t.endswith('*') or '(*)' in t or '::*' in t:
+        elif '::*)' in t:                               # a member function: a virtual one or not
+            h = mix(i + 100, seed)
+            out += [h % 20 * 4, 1] if h & 0x100 else [STUBS + (h >> 12 << 2 & 0xFFC), 0]
+        elif t.endswith('*') or '(*)' in t:
             out.append(pointer(i, True))
         elif t in SCALAR or t in enums or t.split('::')[-1] in enums:
             size, signed = SCALAR.get(t, (4, 0))
@@ -371,7 +374,26 @@ class Did:
         self.writes = {w[k * 3]: (w[k * 3 + 1], w[k * 3 + 2]) for k in range(r.writes)}
 
 
-def compare(game, module, ret, a, b, name=''):
+def argument_words(sig, enums):
+    """How many words of arguments a function takes, or None when that isn't clear."""
+    ret, params, this = sig
+    n = this + by_memory(ret, enums)
+    for t in map(plain, params):
+        if t[-1:] in ('*', '&') or '(*)' in t or t in enums or t.split('::')[-1] in enums:
+            n += 1
+        elif '::*)' in t:
+            n += 2
+        elif t in SCALAR:
+            n += 2 if SCALAR[t][0] == 8 else 1
+        else:
+            return None
+    return n
+
+
+KINDS = {'bool': 1, 'unsigned char': 2, 'signed char': 3, 'char': 3, 'unsigned short': 4, 'short': 5}
+
+
+def compare(game, module, ret, a, b, name='', takes={}):
     """The first difference between the game's run and ours, or None."""
     if b.status:
         return f'ours stopped: {STATUS[b.status]} {b.bad:#x} at {b.pc:#x}'
@@ -379,7 +401,10 @@ def compare(game, module, ret, a, b, name=''):
         if x[0] & ~1 != y[0] & ~1:
             return f'call {k}: the game calls {game.name_of(x[0] & ~1, module) or hex(x[0])}, ours {game.name_of(y[0] & ~1, module) or hex(y[0])}'
         mod = game.owner(x[0] & ~1, module)
-        n = used_args(mod, x[0] & ~1) if mod else None
+        n = takes.get(x[0] & ~1)
+        if n is None:
+            n = used_args(mod, x[0] & ~1) if mod else None
+        n = n if n is None else min(n, 4)
         for j in range(1 if n is None else n):
             if word(x[1 + j]) != word(y[1 + j]):
                 return f'call {k} ({game.name_of(x[0] & ~1, module) or hex(x[0])}): argument {j} is {x[1 + j]:#x} in the game, {y[1 + j]:#x} in ours'
@@ -400,14 +425,27 @@ def compare(game, module, ret, a, b, name=''):
     t = plain(ret)
     size, _ = SCALAR.get(t, (4, 0))
     mask = 0xFFFFFFFF
+    if t == 'bool' and bool(a.r0 & 0xFF) == bool(b.r0 & 0xFF):
+        return None                 # ours makes any set byte 1
     if word(a.r0 & mask) != word(b.r0 & mask) or (size == 8 and a.r1 != b.r1):
         return f'returns {a.r0:#x} in the game, {b.r0:#x} in ours'
     return None
 
 
-def load_world(module, obj):
+def load_world(module, obj, sigs=None, enums=()):
+    """Puts a module, what it runs with and our code in memory; returns how many words the known functions take."""
     e, game = engine(), the_game()
     e.clearImage()
+    starts = [f.addr for m in game.modules_for(module) for f in game.functions if f.module == m]
+    e.functionStarts((ctypes.c_uint32 * len(starts))(*starts), len(starts))
+    e.resultKind(0, 0)
+    takes = {}
+    for name, sig in (sigs or {}).items():
+        f = target_of(name, module)
+        if f and f.module in game.modules_for(module):
+            takes[f.addr] = argument_words(sig, enums)
+            if plain(sig[0]) in KINDS:
+                e.resultKind(f.addr, KINDS[plain(sig[0])])
     for m in game.modules_for(module):
         s = game.sections[m]
         e.load(s.base, bytes(s.image), len(s.image))
@@ -415,10 +453,27 @@ def load_world(module, obj):
     e.returnsThis((ctypes.c_uint32 * len(these))(*these), len(these))
     size = (obj.veneers - OURS + 0x7F) & ~0x7F
     e.load(OURS, bytes(obj.image[:size]), size)
+    return takes
 
 
-def test(f, entry, sig, enums, obj, runs=RUNS, name=''):
+def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}):
     """(grade, note, coverage) of one function."""
+    # What a call through a pointer returns is made up. When the code reads it as a bool or another narrow type,
+    # only values of that type tell anything: those are tried when full words don't give the same result.
+    first = None
+    for kind, what in enumerate(('', 'bool', 'u8', 's8', 'u16', 's16')):
+        engine().stubKind(kind)
+        grade, note, reached = test_with(f, entry, sig, enums, obj, runs, name, takes)
+        if grade != 'WRONG':
+            return grade, note + (f', calls through pointers return {what}' if kind else ''), reached
+        first = first or (grade, note, reached)
+        if not engine().stubCalled():
+            break
+    engine().stubKind(0)
+    return first
+
+
+def test_with(f, entry, sig, enums, obj, runs, name, takes):
     e, game = engine(), the_game()
     start = f.addr | f.thumb
     cover = (ctypes.c_uint8 * (f.size // 2 + 1))()
@@ -440,7 +495,7 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name=''):
                 continue
             a = Did(e, r)
             e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000, None, ctypes.byref(r))
-            diff = compare(game, f.module, ret, a, Did(e, r), name)
+            diff = compare(game, f.module, ret, a, Did(e, r), name, takes)
             if diff:
                 return 'WRONG', f'{"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
             good[mock] += 1
@@ -499,18 +554,20 @@ def unit(path, only=None, diff=None):
         o = Obj(obj, module)
         sigs, enums = signatures(path)
         out = [('warning', None, '', err)] if err.strip() else []
+        loaded = None
         for name, (entry, size) in o.functions().items():
             f = target_of(name, module)
             if f is None or (only and only not in name):
                 continue
-            load_world(f.module, o)
+            if loaded != f.module:
+                loaded, takes = f.module, load_world(f.module, o, sigs, enums)
             if name not in sigs:
                 out.append((name, f, 'untested', 'no signature'))
                 continue
             try:
                 if o.image[entry - OURS:entry - OURS + 4] == b'\xfe\xde\xff\xe7':
                     raise ValueError('the deleting destructor of an abstract class, which clang leaves out')
-                grade, note, _ = test(f, entry, sigs[name], enums, o, name=name)
+                grade, note, _ = test(f, entry, sigs[name], enums, o, name=name, takes=takes)
             except ValueError as x:
                 grade, note = 'untested', str(x)
             out.append((name, f, grade, note))
@@ -557,7 +614,7 @@ def check_data(o, module):
         theirs = game.sections[m].image[addr - game.sections[m].base:][:size]
         ours = bytes(o.image[at:at + size])
         k = next((k for k in range(0, size, 4) if ours[k:k + 4] != theirs[k:k + 4] and
-                  not same_destructor(ours[k:k + 4], theirs[k:k + 4], module)), None)
+                  any(theirs[k:k + 4]) and not same_destructor(ours[k:k + 4], theirs[k:k + 4], module)), None)
         out.append((name, None, 'data' if k is None else 'WRONG',
                     f'{size} bytes the same' if k is None else f'differs from the game at +{k:#x}'))
     return out

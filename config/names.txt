@@ -9,3 +9,21 @@ arm9b 02044280 _Z8subtractP5Vec2sPKS_S2_
 arm9b 020446B4 _ZN3MTX12setRotationZER7MtxFx43s  # the reference's name lost its end
 arm9b 0208022C kIdentity43                       # copied by MTX::setRotation without a y angle
 arm9b 02044AD8 _ZN6Memory13setupGameHeapEmP4Heap  # passes both on to ExpandedHeap::create
+ov054 021674EC _ZN9DonutLift19topColliderCallbackER14ActiveColliderS1_  # the reference's name lost its arguments
+arm9b 0204C908 _ZN4Base11spawnParentEtm10ObjectType           # one ObjectType for all, outside of Base
+arm9b 0204C920 _ZN4Base10spawnChildEtPS_m10ObjectType
+arm9b 0204C9A4 _ZN4Base5spawnEtP9SceneNodem10ObjectType
+arm9b 0204CA80 _ZN4Base14setSpawnParamsEtP9SceneNodem10ObjectType
+arm9b 0204D7B4 _ZN10SceneGraph7executeEv                     # like ProcessList::execute, over the tree
+arm9b 0204D82C _ZN10StepLoader6updateEv                      # Base::preDestroy waits until it is done
+arm9b 0204D860 _ZN10StepLoader7advanceEb                     # runs the current step, or all
+arm9b 0204D908 _ZN10StepLoader7undoAllEv                     # the last step first
+arm9b 02085224 _ZN4Game10nextFreeIDE                         # Base::Base counts it up
+arm9b 0208FB18 _ZN4Game14executeProcessE                     # the lists of ProcessManager::updateProcessLists
+arm9b 0208FB28 _ZN4Game13deleteProcessE
+arm9b 0208FB38 _ZN4Game13renderProcessE
+arm9b 0208FB48 _ZN4Game13createProcessE
+arm9b 0208FB58 _ZN4Game17idLookupProcessesE
+arm9b 0208027C _ZN4Game16processListNamesE
+itcm 01FFD290 _ZN4Base4sortEv                                # what updateProcessLists runs on the tree
+itcm 01FFD524 _ZN4Base7processEMS_FlvEMS_FbvEMS_Fv15BaseReturnStateE

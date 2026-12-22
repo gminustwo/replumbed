@@ -43,6 +43,10 @@ static std::unordered_map<u32, u32> gFix; // word address (or FROM_...) -> value
 static u8 gStackSet[STACK_SIZE / 4];
 static u32 gStackFrom[STACK_SIZE / 4];
 static std::unordered_set<u32> gReturnsThis;    // constructors and destructors: the ABI has them return their object
+static std::unordered_map<u32, u8> gKind;       // functions whose result is narrower than a word: 1 bool, 2 u8, 3 s8, 4 u16, 5 s16
+static std::unordered_set<u32> gStarts;         // where functions start: made-up pointers can only lead there
+static u8 gStubKind;                            // the same as gKind, for calls through made-up pointers
+static bool gStubCalled;
 static u32 gArg[8], gArgs;                // the made-up pointers among the arguments
 static u32 gSeed, gStatus, gBadAddr, gBadPc, gFixAt, gFixValue;
 static bool gLearning, gMock;
@@ -316,6 +320,16 @@ static void answer(u32 target, u32 lr)
         C.r[i] = f != gFix.end() ? f->second : madeUp(key);
         C.from[i] = key;
     }
+    bool stub = target >= STUBS && target < STUBS + STUBS_SIZE;
+    gStubCalled |= stub;
+    auto kind = gKind.find(target & ~1u);
+    switch (stub ? gStubKind : kind != gKind.end() ? kind->second : 0) {
+    case 1: C.r[0] = C.r[0] >> 4 ? C.r[0] >> 4 & 1 : C.r[0] & 1; break;
+    case 2: C.r[0] = u8(C.r[0]); break;
+    case 3: C.r[0] = u32(s8(C.r[0])); break;
+    case 4: C.r[0] = u16(C.r[0]); break;
+    case 5: C.r[0] = u32(s16(C.r[0])); break;
+    }
     // What a call may destroy holds made-up values: code that relies on them would differ.
     for (int i = 2; i < 4; i++) { C.r[i] = mix(k, 0xDEAD0000 + i) | 1; C.from[i] = NONE; }
     C.r[12] = mix(k, 0xDEAD000C) | 1; C.from[12] = NONE;
@@ -334,7 +348,8 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
     u32 at = a & ~1u;
     bool inside = isHelper(at) || isHelper(C.r[15]) || (at >= gLo && at < gHi) || (at >= gSelfLo && at < gSelfHi);
     if (at >= STUBS && at < STUBS + STUBS_SIZE) { answer(at, C.r[14]); return; }
-    if (!isCode(at) || !(gImage[at >> 12] && (gImageHas[at >> 12] >> ((at & 0xFFF) / 128) & 1))) {
+    bool lost = reg >= 0 && reg < 14 && gLearning && C.from[reg] != NONE;      // a made-up pointer
+    if (lost || !isCode(at) || !(gImage[at >> 12] && (gImageHas[at >> 12] >> ((at & 0xFFF) / 128) & 1))) {
         if (reg >= 0 && gLearning && C.from[reg] != NONE) {
             gFixAt = C.from[reg];
             gFixValue = STUBS + (C.from[reg] & 0xFFC) + (mix(C.from[reg] & ~0xFFFu, gSeed) & 0xFF) * 0x1000;
@@ -799,6 +814,11 @@ __declspec(dllexport) void returnsThis(const u32* addrs, u32 count)
 {
     gReturnsThis = std::unordered_set<u32>(addrs, addrs + count);
 }
+
+__declspec(dllexport) void functionStarts(const u32* addrs, u32 count) { gStarts = std::unordered_set<u32>(addrs, addrs + count); }
+__declspec(dllexport) void resultKind(u32 addr, u32 kind) { if (addr) gKind[addr] = u8(kind); else { gKind.clear(); gStubKind = u8(kind); } }
+__declspec(dllexport) void stubKind(u32 kind) { gStubKind = u8(kind); gStubCalled = false; }
+__declspec(dllexport) u32 stubCalled() { return gStubCalled; }
 
 struct Result { u32 status, badAddr, badPc, r0, r1, calls, io, writes; };
 
