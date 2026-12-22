@@ -114,8 +114,25 @@ class Game:
         return out + [module]
 
 
+def is_data(name):
+    """Whether a C++ name is a variable's or a table's."""
+    if name.startswith(('_ZTV', '_ZTI', '_ZTS')):
+        return True
+    if not name.startswith('_ZN'):
+        return False
+    i = 3
+    while m := re.match(r'\d+', name[i:]):
+        i += m.end() + int(m.group())
+    return name[i:] == 'E'
+
+
 def update():
     g = Game(functions=False)
+    data = {}                       # where a module's data starts at the latest
+    code = {(m, a) for m, a, n in g.symbols if n[0] == '_' and not is_data(n)}
+    for m, a, n in g.symbols:
+        if is_data(n) and (m, a) not in code and m != 'itcm':
+            data[m] = min(data.get(m, a), a)
     secs = {MODULE.get(s.name, s.name): s for s in find_code(g.rom)}
     n = 0
     with open(FUNCTIONS, 'w', encoding='utf-8', newline='\n') as out:
@@ -125,9 +142,34 @@ def update():
                 if sm == m and (a & ~1) in s.code and (a & ~1) not in starts:
                     starts[a & ~1] = s.code[a & ~1]
             used = sorted(set(s.code) | set(s.data))
-            order = sorted(starts)
+            first, late = data.get(m, 1 << 32), {}
+            if m in g.overlays:             # static initializers are after the constants
+                a, b = g.overlays[m].sinit
+                late = {s.u32(x): 0 for x in range(a, b, 4) if s.contains(x, 4) and s.u32(x)}
+                more = [a for a in late if a >= first]
+                while more:
+                    a = more.pop()
+                    end = min([x for x in starts if x > a] + [s.end])
+                    for x in range(a, end, 4):
+                        w = s.u32(x)
+                        t = x + 8 + ((w & 0xFFFFFF) - ((w & 0x800000) << 1)) * 4
+                        if w >> 24 == 0xEB and t >= first and t in starts and t not in late:
+                            late[t] = 0
+                            more.append(t)
+                for a in late:
+                    starts.setdefault(a, 0)
+            order = sorted(a for a in starts if a < first or a in late)
+            order = [a for a in order if not (a - 4 in starts and s.u32(a - 4) == 0xE92D000F)]    # push {r0-r3}: one with ... or objects
             for i, a in enumerate(order):
                 end = order[i + 1] if i + 1 < len(order) else s.end
+                if a < first:
+                    end = min(end, first)
+                elif i + 1 == len(order):       # the last one ends with its constants
+                    x = a
+                    while s.u32(x) & 0x0FFF8000 != 0x08BD8000 and s.u32(x) != 0xE12FFF1E and x < end - 4:
+                        x += 4
+                    pool = [y + 8 + (s.u32(y) & 0xFFF) for y in range(a, x, 4) if s.u32(y) & 0x0F7F0000 == 0x051F0000]
+                    end = max([x] + pool) + 4
                 last = used[bisect.bisect_left(used, end) - 1]
                 size = last - a + (4 if last in s.data or not s.code[last] else 2)
                 out.write(f'{m}\t{a:08X}\t{min(size, end - a)}\t{"T" if starts[a] else "A"}\n')
