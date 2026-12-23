@@ -217,6 +217,8 @@ class Finder:
         for sec in self.owners(addr, frm):
             if not sec.contains(addr, 2 if thumb else 4):
                 continue
+            if thumb and sec.kind == 'overlay':         # the game's overlays are all ARM code
+                continue
             if not trusted and not self.probe(sec, addr, thumb):
                 self.rejected += 1
                 continue

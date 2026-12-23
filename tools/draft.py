@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from armir import CONDS, M32, decode  # noqa: E402
+from armir import CONDS, M32, decode, decode_thumb  # noqa: E402
 from game import ROOT, Game  # noqa: E402
 from headers import CLANGXX, Headers  # noqa: E402
 
@@ -108,6 +108,9 @@ def product(e):
     if not hi or len(terms) < 2 or len(terms) > 3:
         return None
     a, b = hi[2], hi[3]
+    plus = lambda x: x[0] == 'c' and not x[1] >> 31 or x[0] == 'ld' and x[1] in ('u8', 'u16') or x[0] in ('u8', 'u16', '>>u')
+    if len(terms) == 2 and not plus(a) and not plus(b):         # half of it so far
+        return None
     sign = lambda x: ('>>', x, ('c', 31))
     want = [{a, sign(b)}, {b, sign(a)}]
     for t in terms:
@@ -152,15 +155,15 @@ class Block:
 class World:
     """What drafts need to know about everything around a function."""
 
-    def __init__(self, game=None):
-        self.game, self.h = game or Game(), Headers()
+    def __init__(self, game=None, headers=None):
+        self.game, self.h = game or Game(), headers or Headers()
         syms = [n for _, _, n in self.game.symbols if n.startswith('_Z')]
         out = subprocess.run([os.path.join(os.path.dirname(CLANGXX), 'llvm-cxxfilt.exe')], input='\n'.join(syms), capture_output=True, text=True).stdout.splitlines()
         self.pretty = dict(zip(syms, out))
         self.byname = {}
         for m, s in self.h.k['functions'].items():
             self.byname.setdefault(s[0], []).append(m)
-        self.needs = {}
+        self.needs, self.dotted, self.byaddress = {}, set(), set()
         self.sigs = {}
         self.vars = {}
 
@@ -190,8 +193,17 @@ class World:
                 if got:
                     s = self.h.signature(got[:1])
                     break
+            if s and s[0] and re.search(r'C[12]E', f.name):
+                s = (s[0], s[0] + '*', *s[2:])
+            if s and any(t in self.h.k['records'] and self.h.slots(t) for _, t in s[2]):     # it can't be copied like plain words
+                self.byaddress.add(key)
+                s = (*s[:2], [(n, t + '*' if t in self.h.k['records'] and self.h.slots(t) else t) for n, t in s[2]], s[3])
             self.sigs[key] = s
         return self.sigs[key]
+
+    def dots(self, f):
+        """Whether a function begins the way ones with ... do."""
+        return (f.module, f.addr) in self.dotted
 
     def function(self, addr, module):
         m = self.game.owner(addr, module)
@@ -225,20 +237,24 @@ class Function:
         self.sig = world.signature(f)
         s = world.game.sections[f.module]
         self.word = lambda a: s.u32(a) if s.contains(a, 4) else None
-        self.varargs = False
+        half = lambda a: s.image[a - s.base] | s.image[a - s.base + 1] << 8 if s.contains(a, 2) else 0
+        self.read = (lambda a: decode_thumb(half(a), half(a + 2), a, self.word)) if f.thumb else (lambda a: (*decode(self.word(a), a, self.word), 4))
+        self.varargs = self.saved = self.bare = False
         self.scan()
 
     # ---- blocks
 
     def scan(self):
         f, code, todo, self.starts, switches = self.f, {}, [self.f.addr], {self.f.addr}, {}
+        after, follows = {}, set()              # where the next instruction is, which ones come after another
         end = f.addr + f.size
         while todo:
             a = todo.pop()
             while f.addr <= a < end and a not in code:
-                w = self.word(a)
-                cond, ops = decode(w, a, self.word)
+                cond, ops, size = self.read(a)
                 code[a] = (cond, ops)
+                after[a] = a + size
+                follows.add(a + size)
                 last = ops[-1] if ops else ('',)
                 if last[0] == 'jump':
                     t = last[1]
@@ -261,7 +277,7 @@ class Function:
                                 todo.append(x)
                 if cond == 'al' and last[0] in ('jump', 'ret'):
                     break
-                a += 4
+                a += size
         self.blocks, order = {}, sorted(code)
         cur, run = None, 'al'
 
@@ -270,11 +286,11 @@ class Function:
             return b
         for i, a in enumerate(order):
             cond, ops = code[a]
-            if cur is None or a in self.starts or (a - 4) not in code:
+            if cur is None or a in self.starts or a not in follows:
                 if cur is not None and cur.term is None:
                     cur.term = ('go', (a, 0))
                 cur, run = new((a, 0)), 'al'
-            nxt = (a + 4, 0)
+            nxt = (after[a], 0)
             only = len(ops) == 1 and ops[0][0] == 'jump' and a not in switches
             if cond != run or (cond != 'al' and only):
                 if run != 'al':                                     # the end of a conditional run
@@ -287,12 +303,12 @@ class Function:
                 run = 'al'
                 if cond != 'al' and not only and a not in switches:
                     e = i
-                    while e + 1 < len(order) and order[e + 1] == order[e] + 4 and code[order[e + 1]][0] == cond and order[e + 1] not in self.starts \
+                    while e + 1 < len(order) and order[e + 1] == after[order[e]] and code[order[e + 1]][0] == cond and order[e + 1] not in self.starts \
                             and not any(o[0] in ('fl', 'call') for o in code[order[e]][1]) \
                             and not (len(code[order[e + 1]][1]) == 1 and code[order[e + 1]][1][0][0] == 'jump'):
                         e += 1
-                    cur.term = ('if', cond, (a, 1), (order[e] + 4, 0))
-                    self.starts.add(order[e] + 4)
+                    cur.term = ('if', cond, (a, 1), (after[order[e]], 0))
+                    self.starts.add(after[order[e]])
                     cur, run = new((a, 1)), cond
             if a in switches:
                 cur.term = ('switch', switches[a][0], [(t, 0) for t in switches[a][1]], nxt)
@@ -328,6 +344,7 @@ class Function:
             for t in self.next(b):
                 self.blocks[t].preds.append(b)
         self.order = [self.blocks[k] for k in sorted(self.blocks)]
+        used, addresses = set(), set()
         todo = [(self.blocks[(f.addr, 0)], 0, {})]
         while todo:                                                  # the stack pointer everywhere
             b, sp, copies = todo.pop()
@@ -336,8 +353,35 @@ class Function:
             b.sp, copies = sp, dict(copies)
             for i, (a, o) in enumerate(b.ops):
                 put = lambda y: ('sp', sp) if y == ('r', 13) else copies.get(y[1], y) if y[0] == 'r' else y
+
+                def walk(e, top=False):
+                    if e[0] == 'sp':
+                        if not top:
+                            addresses.add(e[1])
+                    elif e[0] == 'ld' and e[2][0] == 'sp':
+                        used.add(e[2][1])
+                    else:
+                        for y in e[1:]:
+                            if isinstance(y, tuple):
+                                walk(y)
+                if o[0] == 'st':
+                    walk(('ld', o[1], rebuild(o[2], put)))
+                    walk(rebuild(o[3], put))
+                elif o[0] == 'fl' or o[0] == 'raw' and not o[1].startswith('sp = '):
+                    for e in self.exprs(o):
+                        walk(rebuild(e, put))
+                elif o[0] == 'call':
+                    walk(rebuild(o[1], put))
+                    n = self.callee(o[1])[2] if o[1][0] == 'c' else None
+                    for r in range(4 if not isinstance(n, int) else min(4, n)):
+                        if r in copies:
+                            walk(copies[r])
+                    for r in (0, 1, 2, 3, 12, 14):
+                        copies.pop(r, None)
                 if o[0] == 'set':
                     vs = [(r, rebuild(e, put)) for r, e in o[1]]
+                    for _, v in vs:
+                        walk(v, True)
                     for r, v in vs:
                         copies.pop(r, None)
                         if v[0] == 'sp':
@@ -356,17 +400,12 @@ class Function:
         self.order = [b for b in self.order if b.sp is not None]
         for b in self.order:
             b.preds = [p for p in b.preds if p.sp is not None]
-        self.stack_args = 0
-        for b in self.order:
-            sp = b.sp
-            for a, o in b.ops:
-                if o[0] == 'sp':
-                    sp += o[1]
-                for e in self.exprs(o):
-                    for x in self.loads(e):
-                        x = rebuild(x, lambda y: ('sp', sp) if y == ('r', 13) else y)
-                        if x[0] == 'sp' and 0 <= x[1] < 48 and not self.varargs:
-                            self.stack_args = max(self.stack_args, x[1] // 4 + 1)
+        if self.varargs and not any(x >= -16 for x in addresses):       # not a function with ...: an argument of several words
+            self.varargs, self.saved = False, True
+        elif not self.varargs and any(x >= 0 for x in addresses) and (not self.sig or self.sig[3]):
+            self.varargs = self.bare = True                             # ... after four arguments
+        self.stack_args = 0 if self.varargs else max([x // 4 + 1 for x in used if 0 <= x < 48], default=0)
+        self.saved_args = 4 if self.bare else max([(x + 16) // 4 + 1 for x in used if -16 <= x < 0], default=0) if self.saved or self.varargs else 0
 
     @staticmethod
     def next(b):
@@ -391,8 +430,15 @@ class Function:
         """For needs(): per block, what it reads and sets of r0-r3, in order."""
         out = {}
         for b in self.order:
-            ev = []
+            ev, known = [], {}
             for a, o in b.ops:
+                if o[0] == 'call' and o[1][0] == 'r' and o[1][1] in known:
+                    o = ('call', known[o[1][1]])
+                if o[0] == 'set':
+                    for r, e in o[1]:
+                        known.pop(r, None)
+                        if e[0] == 'c':
+                            known[r] = e
                 use = sum(1 << r for r in {x[1] for e in self.exprs(o) for x in leaves(e, 'r')} if r < 4)
                 if use:
                     ev.append(('u', use))
@@ -422,6 +468,8 @@ class Function:
                     n = None if n >= 4 else ('...', n)
             elif (f.module, f.addr) in self.w.needs:
                 n = self.w.needs[(f.module, f.addr)]
+                if self.w.dots(f):
+                    n = ('...', max(1, min(n, 4)))
             return self.w.nice(f.name), s, n
         return None, None, None
 
@@ -525,6 +573,8 @@ class Function:
                                 n += 1
                             if not dots and t[0] == 'c' and name and name.startswith('_'):
                                 n = min(n, 2)
+                            while dots and 4 <= n < 16 and any(q[0] == 'st' and q[3] == ('sp', sp + 4 * (n - 4)) for q in new[::-1][:next((j for j, q in enumerate(new[::-1]) if q[0] == 'call'), 99)]):
+                                n += 1
                         args = [use(('r', r)) for r in range(min(n, 4))] + [('ld', 'w', ('sp', sp + 4 * j)) for j in range(n - 4)]
                         new.append(['call', a, t, args, name, sig, ('w', find((b.key, i, 0))), ('w', find((b.key, i, 1)))])
                         for r in (0, *JUNK):
@@ -609,16 +659,40 @@ class Function:
                         stack += [s[2], s[3]]
                     elif s:
                         flaguse[s] = flaguse.get(s, 0) + 1
+        again, todo = set(), []
+        for b in self.order:
+            for i, o in enumerate(b.out):
+                if o[0] == 'fl' and flaguse.get(('at', b.key, i), 0) != 1:
+                    todo += [x for e in o[3:5] for x in leaves(e)]
+        while todo:
+            w = todo.pop()
+            if w not in again:
+                again.add(w)
+                for _, bk, i in count.get(w, []):
+                    o = self.blocks[bk].out[i]
+                    todo += [x for v, e in o[2] if v == w for x in leaves(e)] if o[0] == 'set' else []
         self.value, self.effect_free = {}, {}
+
+        def roots(es):
+            """The named values that expressions come down to once others are written in place."""
+            out, todo = set(), list(es)
+            while todo:
+                for x in leaves(todo.pop()):
+                    if x not in out:
+                        out.add(x)
+                        v = self.value.get(x)
+                        if v is not None:
+                            todo += [v[1][2], *v[1][3]] if v[0] == 'call' else [v]
+            return out
         for b in self.order:
             for i, o in enumerate(b.out):
                 p = serial[(b.key, i)]
                 if o[0] == 'set':
                     for w, e in o[2]:
                         us = uses.get(w, [])
-                        inputs = [x for x in leaves(e)]
+                        inputs = roots([e])
                         dirty = any(True for _ in self.loads(e)) or any(self.effect_free.get(x) is False for x in inputs) or e[0] in ('swp', 'cp15')
-                        if len(count[w]) != 1 or w[1][0] == 'in':
+                        if len(count[w]) != 1 or w[1][0] == 'in' or any(True for _ in leaves(e, 'cy')):
                             continue
                         steady = all(len(count.get(x, [])) + (x[1][0] == 'in') <= 1 for x in inputs)
                         if not us:
@@ -638,7 +712,8 @@ class Function:
                 elif o[0] == 'call':
                     w = o[6]
                     us = uses.get(w, [])
-                    if len(count[w]) == 1 and len(us) == 1 and us[0][1] == b.key and not any(p < q < us[0][0] for q in self.effects) and o[7] not in uses:
+                    if w not in again and len(count[w]) == 1 and len(us) == 1 and us[0][1] == b.key and \
+                            not any(p < q <= us[0][0] for x in roots([o[2], *o[3]]) for q, _, _ in count.get(x, [])) and not any(p < q < us[0][0] for q in self.effects) and o[7] not in uses:
                         self.value[w] = ('call', o)
                         self.effect_free[w] = False
         self.names, taken = {}, {}
@@ -752,6 +827,9 @@ class Function:
                 if p:
                     return p
                 return f'a{4 + a[1] // 4}', None
+            p = self.params().get((a[1] + 16) // 4) if self.saved and -16 <= a[1] < 0 else None
+            if p:
+                return (p[0], p[1]) if size == 4 else (f'{p[0]}.{a[1] % 4}', None)
             return f's{-a[1]:x}' if a[1] < 0 else f'va{a[1]:x}', None
         if a[0] == 'c':
             d = self.w.data(a[1], self.mod, size)
@@ -936,6 +1014,8 @@ class Function:
         if kind == 'cmn':
             B = self.text(fold(('neg', y)) if y[0] != 'c' else ('c', -y[1] & M32), 5)
         if kind in ('cmp', 'cmn'):
+            if c in ('mi', 'pl') and y != ('c', 0):
+                return f'{A} - {B} {"<" if c == "mi" else ">="} 0'
             if c in ('mi', 'pl'):
                 return f'{A} {"<" if c == "mi" else ">="} {B}'
             op = {'eq': '==', 'ne': '!=', 'cs': '>=u', 'cc': '<u', 'hi': '>u', 'ls': '<=u', 'ge': '>=', 'lt': '<', 'gt': '>', 'le': '<='}.get(c)
@@ -1012,7 +1092,7 @@ class Function:
         ret = self.sig[1] if self.sig else ''
         extra = [f'{t or ""} {n}'.strip() for _, (n, t) in sorted(ps.items())]
         if not self.sig and self.stack_args:
-            extra += [f'a{4 + i}' for i in range(self.stack_args)]
+            extra += [f'a{4 + i}' for i in range(self.stack_args) if 16 + i not in self.params()]
         head = f'== {self.f.addr:08X} {ret + " " if ret else ""}{self.w.nice(self.f.name)}({", ".join(extra)})  [{self.f.size}]'
         return [head] + lines
 
@@ -1043,7 +1123,36 @@ class Function:
             s = ['false', 'true'][int(s)]
         return f'return {s};'
 
-    def region(self, i, end, follow, loop, inside):
+    def cases(self, i, end, t, follow):
+        """(end, [(first block, values)]) when the cases of a switch are the blocks that follow it."""
+        at = {}
+        for v, x in enumerate(t[2]):
+            at.setdefault(self.at[x], []).append(v)
+        d = self.at[t[3]]
+        first = min(at)
+        if first <= i or any(k > end for k in at):
+            return None
+        far = max([k for k in at if k < end] or [first])
+        outs = [self.at[x] for b in self.order[first:far + 1] for x in self.next(b) if self.at[x] > far]
+        m = min(max(outs + [d] if d > far else outs), end) if outs or d > far else end
+        if any(k > m for k in at) or d <= i:
+            return None
+        for v in at.pop(m, []) if m not in (None,) else []:
+            pass                                    # cases that do nothing
+        if d < m:
+            at.setdefault(d, []).append(None)
+        if not at or min(at) != i + 1:
+            return None
+        for a in range(i + 1, m):                   # nothing jumps into the middle from outside
+            for q in self.order[a].preds:
+                if not i <= self.at[q.key] < m:
+                    return None
+        return m, sorted(at.items())
+
+    def subject(self, e):
+        return self.text(self.open(e))
+
+    def region(self, i, end, follow, loop, inside, body=False):
         out = []
         pre = lambda ls: ['  ' + x for x in ls]
 
@@ -1061,8 +1170,11 @@ class Function:
             if i in self.back and i not in inside and self.back[i] < end:
                 j = self.back[i]
                 after = self.order[j + 1].key if j + 1 < len(self.order) else None
-                x = self.region(i, j + 1, None, (b.key, after, j), inside | {i})
+                x = self.region(i, j + 1, None, (b.key, after, j), inside | {i}, True)
                 cond = x.pop() if x and x[-1].startswith('while (') else 'while (1);'
+                if cond != 'while (1);' and any(re.search(r'\bcontinue;', y) for y in x):   # continue would test the condition
+                    x.append(f'if ({flip(cond[7:-2])}) break;')
+                    cond = 'while (1);'
                 out.append('do {')
                 out.extend(pre(x))
                 out.append('} ' + cond)
@@ -1078,16 +1190,34 @@ class Function:
                     out.append(s)
             elif t[0] == 'go':
                 if loop and i == loop[2] and t[1] == loop[0]:
-                    out.append('while (1);')
+                    if body:
+                        out.append('while (1);')
                 elif t[1] != nxt or (last and follow is not None and t[1] != follow):
                     s = self.goto(t[1], follow if last else None, loop)
                     if s:
                         out.append(s)
+            elif t[0] == 'switch' and self.cases(i, end, t, follow if last else None):
+                m, groups = self.cases(i, end, t, follow)
+                out.append(f'switch ({self.subject(t[1])}) {{')
+                stop = self.order[m].key if m < len(self.order) and (m < end or follow is None) else follow
+                for k, (at, vs) in enumerate(groups):
+                    nx = groups[k + 1][0] if k + 1 < len(groups) else m
+                    x = self.region(at, nx, stop, (loop[0] if loop else None, stop, -1), inside)
+                    out.append(' '.join('default:' if v is None else f'case {v}:' for v in vs))
+                    out.extend(pre(x))
+                    end_ = self.order[nx - 1].term
+                    if not (x and re.match(r'(return|goto|break|continue)\b', x[-1])) and not (end_[0] == 'go' and nx < m and end_[1] == self.order[nx].key):
+                        out.append('  break;')
+                out.append('}')
+                i = m
+                continue
             elif t[0] == 'switch':
                 groups = {}
                 for v, x in enumerate(t[2]):
                     groups.setdefault(x, []).append(str(v))
-                out.append(f'switch ({self.text(self.open(t[1]))}) {{ ' + ' '.join(f'case {",".join(v)}: {self.goto(x, None, None)}' for x, v in groups.items() if x != t[3]) + ' }')
+                out.append(f'switch ({self.subject(t[1])}) {{ ' + ' '.join(' '.join(f'case {y}:' for y in v) + f' {self.goto(x, None, None)}' for x, v in groups.items() if x != t[3]) + ' }')
+                if t[3] != nxt:
+                    out.append(self.goto(t[3], None, loop))
             elif t[0] == 'if':
                 _, c, yes, no = t
                 st = self.flag_out[b.key]
@@ -1100,15 +1230,29 @@ class Function:
                         i += 1
                         continue
                 m = self.at[target]
+                if last and follow is not None and nxt != follow:           # what comes next in memory isn't what comes next here
+                    a, z = self.goto(yes, follow, loop), self.goto(no, follow, loop)
+                    if a:
+                        out.append(f'if ({self.condition(st, inverse(c) if yes != nxt else c)}) {a}')
+                        if z:
+                            out.append(z)
+                    elif z:
+                        out.append(f'if ({self.condition(st, c if yes != nxt else inverse(c))}) {z}')
+                    i += 1
+                    continue
                 if loop and i == loop[2] and target == loop[0]:
-                    out.append(f'while ({self.condition(st, inverse(c))});')
-                elif i < m <= end and not (loop and m == end and target == loop[1] and m > loop[2]) or (target == follow and m > i):
+                    if body:
+                        out.append(f'while ({self.condition(st, inverse(c))});')
+                    else:
+                        out.append(f'if ({self.condition(st, c)}) {self.goto(nxt, None, loop)}')
+                elif i < m <= end and not (loop and m == end and target == loop[1] and m > loop[2]) and (m < end or follow in (None, target)) or (target == follow and m > i):
                     m = min(m, end)
                     stop, other = m, None
                     q = self.order[m - 1]
                     if q.term[0] == 'go' and m < end and m - 1 > i:
                         u = self.at.get(q.term[1], -1)
-                        if m < u <= end or q.term[1] == follow:
+                        leaves_ = loop and q.term[1] == loop[1] and end > loop[2]       # the end of what is written here is the loop's
+                        if (m < u <= end and not (u == end and leaves_)) or q.term[1] == follow:
                             other = min(u, end) if u > m else end
                     if other:
                         block(f'if ({self.condition(st, c)})', self.region(i + 1, m, q.term[1], loop, inside))
@@ -1136,13 +1280,13 @@ def tidy(ls):
     """Shorter: conditions that go through a variable, and loops whose first test is written apart."""
     out, i = [], 0
     while i < len(ls):
-        m = re.match(r'( *)if \((.*)\) (\w+) = ([01]);$', ls[i])
-        n = re.match(r'( *)else (\w+) = ([01]);$', ls[i + 1]) if m and i + 1 < len(ls) else None
+        m = re.match(r'( *)if \((.*)\) (\w+) = (0|1|false|true);$', ls[i])
+        n = re.match(r'( *)else (\w+) = (0|1|false|true);$', ls[i + 1]) if m and i + 1 < len(ls) else None
         if n and n.group(1) == m.group(1) and n.group(2) == m.group(3) and n.group(3) != m.group(4):
-            c, v = m.group(2) if m.group(4) == '1' else flip(m.group(2)), m.group(3)
+            c, v = m.group(2) if m.group(4) in ('1', 'true') else flip(m.group(2)), m.group(3)
             i += 2
             q = re.match(r'( *)if \(' + v + r' (==|!=) 0\)(.*)$', ls[i]) if i < len(ls) else None
-            if q:
+            if q and not any(re.search(rf'\b{v}\b', x) for x in (q.group(3), *ls[i + 1:])):
                 ls[i] = f'{q.group(1)}if ({c if q.group(2) == "!=" else flip(c)}){q.group(3)}'
             elif i < len(ls) and ls[i].strip() == f'return {v};':
                 ls[i] = f'{m.group(1)}return {c};'
@@ -1195,21 +1339,27 @@ def live(events, needs, resolve):
 
 
 def find_needs(world, module):
-    """The number of arguments of every function of a module."""
-    path = os.path.join(DRAFT, 'needs', module + '.json')
+    """The number of arguments of every function of a module (what is always loaded goes together: it calls each other)."""
+    group = ('main', 'itcm', 'arm9b') if module in ('main', 'itcm', 'arm9b') else (module,)
+    path = os.path.join(DRAFT, 'needs', group[0] + '.json')
     if os.path.exists(path) and os.path.getmtime(path) > max(os.path.getmtime(os.path.join(ROOT, 'config', 'functions.tsv')), os.path.getmtime(os.path.join(ROOT, 'tools', 'draft.py'))):
-        return {(module, int(a)): n for a, n in json.load(open(path)).items()}
-    ev, stack, needs = {}, {}, world.needs
+        got = json.load(open(path))
+        world.dotted |= {(m, a) for m, a in got.pop('...')}
+        return {(m, int(a)): n for m, d in got.items() for a, n in d.items()}
+    ev, stack, saved, needs = {}, {}, {}, world.needs
     for f in world.game.functions:
-        if f.module == module and not f.thumb:
+        if f.module in group:
             s = world.signature(f)
             fn = Function(world, f)
-            ev[(module, f.addr)] = fn.events()
-            stack[(module, f.addr)] = fn.stack_args
+            ev[(f.module, f.addr)] = fn.events()
+            stack[(f.module, f.addr)] = fn.stack_args
+            saved[(f.module, f.addr)] = fn.saved_args
+            if fn.varargs:
+                world.dotted.add((f.module, f.addr))
             if s:
                 fn2 = fn.callee(('c', f.addr))[2]
-                needs[(module, f.addr)] = fn2 if isinstance(fn2, int) else 4
-                del ev[(module, f.addr)]
+                needs[(f.module, f.addr)] = fn2 if isinstance(fn2, int) else 4
+                del ev[(f.module, f.addr)]
     owner = {}
 
     def resolve(a):
@@ -1217,10 +1367,10 @@ def find_needs(world, module):
             g = world.function(a, module)
             owner[a] = (g.module, g.addr) if g else None
         return owner[a]
-    for _ in range(12):
+    for _ in range(16):
         n = 0
         for k, e in ev.items():
-            v = live(e, needs, resolve)
+            v = max(live(e, needs, resolve), saved[k])
             if stack[k]:
                 v = 4 + stack[k]
             if v != needs.get(k):
@@ -1229,7 +1379,16 @@ def find_needs(world, module):
         if not n:
             break
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    json.dump({a: n for (m, a), n in needs.items() if m == module}, open(path, 'w'))
+    out = {}
+    for (m, a), n in needs.items():
+        if m in group:
+            out.setdefault(m, {})[a] = n
+    with open(f'{path}.{os.getpid()}', 'w') as g:
+        json.dump({**out, '...': [k for k in world.dotted if k[0] in group]}, g)
+    try:
+        os.replace(f'{path}.{os.getpid()}', path)
+    except PermissionError:                     # another process has it open: it wrote the same
+        os.remove(f'{path}.{os.getpid()}')
     return needs
 
 
@@ -1243,9 +1402,6 @@ def world_for(module):
 def draft(world, module, first, last):
     for f in world.game.functions:
         if f.module == module and first <= f.addr <= last:
-            if f.thumb:
-                yield f'== {f.addr:08X} {world.nice(f.name)} [{f.size}] Thumb: see brief.py'
-                continue
             try:
                 yield '\n'.join(Function(world, f).write())
             except Exception as x:  # noqa: BLE001

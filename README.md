@@ -16,6 +16,10 @@ instructions and checked against them. Local work: it holds no game data, but is
 - `draft.py MODULE FIRST [LAST]`: a first reading of a stretch of code as C-like text with the names and fields known so
   far, to write a unit from. `draft.py MODULE...` writes whole modules to `build/draft/`.
 - `brief.py MODULE FIRST [LAST]`: the same stretch as annotated instructions.
+- `translate.py`: turns functions into C++ that compiles, and checks each one the way `check.py` does.
+  `translate.py infer` first works out the types that nothing declares; `translate.py MODULE...` translates modules,
+  `--retry` only what didn't work out before, `--summary` says how it stands. It writes to `build/auto/`, which isn't part of
+  the source: it is what a unit gets written from.
 - `progress.py`: how much is done. `selftest.py`: plants mistakes and sees that `check.py` notices.
 - `game.py update`: finds the functions again (`config/functions.tsv`).
 
@@ -23,8 +27,8 @@ instructions and checked against them. Local work: it holds no game data, but is
 
 ## Known so far
 
-- Modules: `main` (0x02000000), `arm9b` (0x02043380, the engine and the SDK), `itcm` (0x01FF8000), 131 overlays. 21,008
-  functions, 2.93 MB of code.
+- Modules: `main` (0x02000000), `arm9b` (0x02043380, the engine and the SDK), `itcm` (0x01FF8000), 131 overlays. About
+  15,500 functions, 3.03 MB of code.
 - The compiler was Metrowerks CodeWarrior for ARM; which version is not known yet. Nothing here is matched with it: a grade
   says that a function behaves the same, not that it compiles to the same bytes.
 - Its C++ ABI is the common one: virtual tables, constructors that return `this`, and mangled names are what clang makes.

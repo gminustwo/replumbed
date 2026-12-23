@@ -22,7 +22,8 @@ enum : u32 {
     STACK = 0x0E000000, STACK_SIZE = 0x40000,
     SP0 = STACK + STACK_SIZE - 0x1000,
     STOP = 0x0F000000,
-    NONE = 0xFFFFFFFF, FROM_CALL = 0xE0000000, FROM_ARG = 0xD0000000
+    NONE = 0xFFFFFFFF, JUNK = 0xFFFFFFFE,        // from nowhere; what a register holds that nobody set
+    FROM_CALL = 0xE0000000, FROM_ARG = 0xD0000000
 };
 
 struct Page { u8* data; u8* written; bool image; };
@@ -138,10 +139,19 @@ static void wantPointer(int rn, int rm)
     bool index = false;
     if (rm >= 0 && valid(C.r[rn]) && C.r[rn] >= 0x01FF8000) { reg = rm; index = true; }
     u32 at = C.from[reg];
-    if (!gLearning || at == NONE)
+    if (!gLearning || at >= JUNK)
         return;
     gFixAt = at;
     gFixValue = index ? mix(at, gSeed) % 4 : HEAP + (mix(at ^ 0x1234, gSeed) & (HEAP_SIZE - 1) & ~15u);
+}
+
+// A made-up base that isn't aligned for the access: nobody passes such pointers.
+static bool crooked(int rn, u32 size)
+{
+    if (!gLearning || rn < 0 || !(C.r[rn] & (size - 1)) || C.r[rn] < 0x01000000 || C.from[rn] >= JUNK || gFix.count(C.from[rn])) return false;
+    gFixAt = C.from[rn];
+    gFixValue = HEAP + (mix(gFixAt ^ 0x1234, gSeed) & (HEAP_SIZE - 1) & ~15u);
+    return true;
 }
 
 static bool isIo(u32 a) { return a >= 0x04000000 && a < 0x04002000; }
@@ -203,6 +213,7 @@ static bool isStack(u32 a) { return a >= STACK && a < STACK + STACK_SIZE; }
 
 static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
 {
+    if (crooked(rn, size)) { stop(BAD_ADDRESS, a); return 0; }
     a &= ~(size - 1);
     if (!valid(a)) {
         if (rn >= 0) wantPointer(rn, rm);
@@ -237,6 +248,7 @@ static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
 
 static void write(u32 a, u32 size, u32 v, int rn = -1, int rm = -1, u32 from = NONE)
 {
+    if (crooked(rn, size)) { stop(BAD_ADDRESS, a); return; }
     a &= ~(size - 1);
     if (!valid(a)) {
         if (rn >= 0) wantPointer(rn, rm);
@@ -311,7 +323,9 @@ static u32 shift(u32 type, u32 v, u32 n, bool imm, bool& co)
 static void answer(u32 target, u32 lr)
 {
     u32 k = u32(gCalls.size());
-    gCalls.push_back({ target, { C.r[0], C.r[1], C.r[2], C.r[3] }, lr });
+    u32 junk = 0;
+    for (int i = 0; i < 4; i++) junk |= u32(C.from[i] == JUNK) << i;
+    gCalls.push_back({ target, { C.r[0], C.r[1], C.r[2], C.r[3] }, junk });
     for (int i = 0; i < 4; i++)
         if (isStack(C.r[i])) gPassed.push_back({ C.r[i] & ~3u, mix(k * 8 + i, 0x77777777) });
     for (int i = gReturnsThis.count(target & ~1u); i < 2; i++) {
@@ -323,7 +337,9 @@ static void answer(u32 target, u32 lr)
     bool stub = target >= STUBS && target < STUBS + STUBS_SIZE;
     gStubCalled |= stub;
     auto kind = gKind.find(target & ~1u);
-    switch (stub ? gStubKind : kind != gKind.end() ? kind->second : 0) {
+    u32 what = stub ? gStubKind : kind != gKind.end() ? kind->second : 0;
+    if (what != 6 && !gReturnsThis.count(target & ~1u)) C.from[1] = JUNK;       // no second word of a result
+    switch (what) {
     case 1: C.r[0] = C.r[0] >> 4 ? C.r[0] >> 4 & 1 : C.r[0] & 1; break;
     case 2: C.r[0] = u8(C.r[0]); break;
     case 3: C.r[0] = u32(s8(C.r[0])); break;
@@ -331,8 +347,8 @@ static void answer(u32 target, u32 lr)
     case 5: C.r[0] = u32(s16(C.r[0])); break;
     }
     // What a call may destroy holds made-up values: code that relies on them would differ.
-    for (int i = 2; i < 4; i++) { C.r[i] = mix(k, 0xDEAD0000 + i) | 1; C.from[i] = NONE; }
-    C.r[12] = mix(k, 0xDEAD000C) | 1; C.from[12] = NONE;
+    for (int i = 2; i < 4; i++) { C.r[i] = mix(k, 0xDEAD0000 + i) | 1; C.from[i] = JUNK; }
+    C.r[12] = mix(k, 0xDEAD000C) | 1; C.from[12] = JUNK;
     C.r[15] = lr & ~1u;
     C.t = lr & 1;
 }
@@ -348,12 +364,13 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
     u32 at = a & ~1u;
     bool inside = isHelper(at) || isHelper(C.r[15]) || (at >= gLo && at < gHi) || (at >= gSelfLo && at < gSelfHi);
     if (at >= STUBS && at < STUBS + STUBS_SIZE) { answer(at, C.r[14]); return; }
-    bool lost = reg >= 0 && reg < 14 && gLearning && C.from[reg] != NONE;      // a made-up pointer
+    bool lost = reg >= 0 && reg < 14 && gLearning && C.from[reg] < JUNK;      // a made-up pointer
     if (lost || !isCode(at) || !(gImage[at >> 12] && (gImageHas[at >> 12] >> ((at & 0xFFF) / 128) & 1))) {
-        if (reg >= 0 && gLearning && C.from[reg] != NONE) {
+        if (reg >= 0 && gLearning && C.from[reg] < JUNK) {
             gFixAt = C.from[reg];
             gFixValue = STUBS + (C.from[reg] & 0xFFC) + (mix(C.from[reg] & ~0xFFFu, gSeed) & 0xFF) * 0x1000;
         }
+        else if (gMock && isCode(at) && (call || reg != 14)) { answer(at | (a & 1), C.r[14]); return; }     // an overlay that isn't loaded
         stop(BAD_CALL, a);
         return;
     }
@@ -449,8 +466,8 @@ static void arm(u32 op)
         u32 o = op >> 21 & 3;
         s32 a = s32(C.r[rm]), b = s32(C.r[rs]);
         if ((op & 0xF0) == 0) {
-            if (o & 1) { u32 v = C.r[rm]; if (op & 1 << 19) { C.n = v >> 31; C.z = v >> 30 & 1; C.c = v >> 29 & 1; C.v = v >> 28 & 1; C.q = v >> 27 & 1; } }
-            else { C.r[rd] = u32(C.n) << 31 | u32(C.z) << 30 | u32(C.c) << 29 | u32(C.v) << 28 | u32(C.q) << 27 | 0x1F; C.from[rd] = NONE; }
+            if (o & 1) { u32 v = C.r[rm]; if (op & 1 << 16) gIo.push_back({ 0xC8000000, 4, v & 0xFF }); if (op & 1 << 19) { C.n = v >> 31; C.z = v >> 30 & 1; C.c = v >> 29 & 1; C.v = v >> 28 & 1; C.q = v >> 27 & 1; } }
+            else { C.r[rd] = u32(C.n) << 31 | u32(C.z) << 30 | u32(C.c) << 29 | u32(C.v) << 28 | u32(C.q) << 27 | (madeUp(0xC8000000) & 0xC0) | 0x1F; C.from[rd] = NONE; }
         } else if ((op & 0xF0) == 0x10 && o == 3) {
             C.r[rd] = a ? __builtin_clz(u32(a)) : 32; C.from[rd] = NONE;
         } else if ((op & 0xF0) == 0x50) {
@@ -476,7 +493,11 @@ static void arm(u32 op)
         NEXT();
         return;
     }
-    if (k == 1 && (op & 0x01B00000) == 0x01200000) { NEXT(); return; }   // MSR immediate
+    if (k == 1 && (op & 0x01B00000) == 0x01200000) {     // MSR immediate
+        if (op & 1 << 16) gIo.push_back({ 0xC8000000, 4, op & 0xFF });
+        NEXT();
+        return;
+    }
     if (k <= 1) {
         bool co = C.c;
         u32 b;
@@ -773,7 +794,7 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
         if (i < 4) { C.r[i] = v; C.from[i] = FROM_ARG | i; }
         else { write(SP0 + (i - 4) * 4, 4, v, -1, -1, FROM_ARG | i); }
     }
-    for (u32 i = count; i < 4; i++) C.r[i] = mix(i, 0xBAD0BAD0) | 1;
+    for (u32 i = count; i < 4; i++) { C.r[i] = mix(i, 0xBAD0BAD0) | 1; C.from[i] = JUNK; }
     C.t = entry & 1;
     C.r[15] = entry & ~1u;
     while (C.r[15] != STOP) {
@@ -840,7 +861,7 @@ __declspec(dllexport) void run(u32 entry, const u32* args, u32 count, u32 seed, 
             if (f != gFix.end() && f->second == gFixValue) break;
             gFix[gFixAt] = gFixValue;
         }
-        if (!gStatus && cover) { gCover = cover; once(entry, args, count, budget); }
+        if ((!gStatus || gStatus == BUDGET) && cover) { gCover = cover; once(entry, args, count, budget); }
     } else
         once(entry, args, count, budget);
     *out = { gStatus, gBadAddr, gBadPc, C.r[0], C.r[1], u32(gCalls.size()), u32(gIo.size()), u32(gWrites.size()) };
