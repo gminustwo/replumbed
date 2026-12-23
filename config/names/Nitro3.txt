@@ -124,3 +124,5 @@ arm9b 02067C54 SNDi_InitPXI                          # its callback for the soun
 - 02094660 SNDi_SharedWorkBuffer
 - 020948E0 SNDi_Commands
 - 020960E0 SNDi_SharedWork
+- 02094298 OSi_IsLockInitialized
+- 020960E4 PXIi_IsInitialized

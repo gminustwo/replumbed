@@ -238,7 +238,7 @@ bool Trampoline::updateDropped()
     } else if (collisionMgr.collisionResult & CollisionMgr::CEILING_ANY) {
         velocity.y = CEILING_BOUNCE;
     }
-    if (collisionMgr.collisionResult & CollisionMgr::WALL_ANY_RIGHT << direction) {
+    if (collisionMgr.collisionResult & CollisionMgr::getWallMask(direction)) {
         direction ^= 1;
         velocity.x = -velocity.x;
         targetVelocity.x = -targetVelocity.x;

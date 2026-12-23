@@ -1,4 +1,5 @@
-#include "Nitro/Os.hpp"
+#include "Nitro/Mi.hpp"
+#include "Nitro/OsInternal.hpp"
 
 #define REG_EXMEMCNT (*(volatile u16*)0x04000204)
 #define EXMEMCNT_CARD_ARM7 0x800                // which processor has the bus
@@ -11,6 +12,11 @@
 
 #define WAIT_LOOPS 0x400
 
+#define LOCK_ID_PROGRAM 0x7E                    // the two that are never given out
+#define LOCK_ID_MAIN 0x7F
+#define FIRST_LOCK_WORDS ((OSLockWord*)0x027FFFC0)          // others, and the card's
+#define FIRST_LOCK_WORD_COUNT 5
+
 extern "C" {
 s32 OSi_DoLockByWord(u16 id, OSLockWord* word, void (*allocate)(), BOOL withFiq);
 s32 OSi_DoTryLockByWord(u16 id, OSLockWord* word, void (*allocate)(), BOOL withFiq);
@@ -19,6 +25,8 @@ void OSi_AllocateCartridgeBus();
 void OSi_FreeCartridgeBus();
 void OSi_AllocateCardBus();
 void OSi_FreeCardBus();
+
+BOOL OSi_IsLockInitialized;
 }
 
 static inline u32 disableInterrupts(BOOL withFiq)
@@ -150,4 +158,24 @@ s32 OSi_DoLockByWord(u16 id, OSLockWord* word, void (*allocate)(), BOOL withFiq)
     while ((owner = OSi_DoTryLockByWord(id, word, allocate, withFiq)) > 0)
         SVC_WaitByLoop(WAIT_LOOPS);
     return owner;
+}
+
+// The cartridges are the other processor's until somebody locks them here.
+void OS_InitLock()
+{
+    if (OSi_IsLockInitialized)
+        return;
+    OSi_IsLockInitialized = true;
+    volatile OSLockWord* word = OS_INIT_LOCK_WORD;
+    word->lockFlag = 0;
+    OS_LockByWord(LOCK_ID_PROGRAM, OS_INIT_LOCK_WORD, NULL);
+    while (word->extension != 0)          // the other processor's
+        SVC_WaitByLoop(WAIT_LOOPS);
+    LOCK_ID_BITS[0] = 0xFFFFFFFF;
+    LOCK_ID_BITS[1] = 0xFFFF0000;
+    MI_CpuClear32(FIRST_LOCK_WORDS, FIRST_LOCK_WORD_COUNT * sizeof(OSLockWord));
+    REG_EXMEMCNT |= EXMEMCNT_CARD_ARM7;
+    REG_EXMEMCNT |= EXMEMCNT_CARTRIDGE_ARM7;
+    OS_UnlockByWord(LOCK_ID_PROGRAM, OS_INIT_LOCK_WORD, NULL);
+    OS_LockByWord(LOCK_ID_MAIN, OS_INIT_LOCK_WORD, NULL);
 }

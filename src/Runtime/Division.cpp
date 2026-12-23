@@ -106,8 +106,11 @@ u64 _u32_div_f(u32 a, u32 b)
     return _u32_div_not_0_f(a, b);
 }
 
+// For callers that know that b isn't 0. What it does with 0 is only what comes out of the library's steps.
 u64 _u32_div_not_0_f(u32 a, u32 b)
 {
+    if (b == 0)
+        return packResult(0, a);
     u32 quotient = divide(a, b);
     return packResult(quotient, a);
 }

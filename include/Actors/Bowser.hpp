@@ -36,7 +36,9 @@ public:
     };
 
     enum StateArg {                     // what a state is told, bits
-        ARG_FAST = 1,                   // it is pushed twice as fast
+        ARG_FAST = 1,                   // it is pushed a little faster
+        ARG_SHELL = 2,                  // these two: nobody asks for them
+        ARG_WALK = 8,
         ARG_RIGHT = 0x10000             // it goes to the right, else to the left
     };
 
@@ -461,7 +463,6 @@ private:
     void updatePush();
     void beginSquash();
     void movePlayerAlong(fx32 height);
-    void beBeaten();
 };
 CHECK_SIZEOF(Bowser, 0xD0C);
 

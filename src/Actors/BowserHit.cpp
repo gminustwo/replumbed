@@ -20,7 +20,7 @@ enum { SKULL_COUNT = 1, BONE_COUNT = 7 };
 #define PUSH_FRAMES 80
 #define PIECES_Y FX32(24)                   // where they come out, from its position
 #define PIECES_Z FX32(624)
-#define SQUASH_STEP FX32(0.353515625)       // a frame
+#define SQUASH_STEP FX32(0.35400390625)     // a frame
 #define SQUASH_MAX FX32(3.125)
 #define UNSQUASH_STEP FX32(1.416015625)
 #define SQUASH_WIDENING FX32(2.25)          // it gets wider by a part of 1 / 2.25 of how flat it is
