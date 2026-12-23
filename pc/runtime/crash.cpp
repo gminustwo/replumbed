@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "game_host.h"
 #include "log.h"
 
 #ifdef _WIN32
@@ -24,9 +25,16 @@ std::string (*stateFn)() = nullptr;
 volatile long entered = 0;
 
 #ifdef _WIN32
-// "nsmb_game.dll+0x1a2b3c" for an address, or the bare address outside any module.
+bool InGame(DWORD64 addr) { return addr >= 0x10000000 && addr < 0x10800000; }
+
+// "program.dll+0x1a2b3c" for an address, the function's name in the game, or the bare address.
 void Where(DWORD64 addr, char* out, size_t n)
 {
+    if (InGame(addr))
+    {
+        snprintf(out, n, "%s", game::Name((uint32_t)addr).c_str());
+        return;
+    }
     HMODULE mod = nullptr;
     if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            (LPCWSTR)addr, &mod) && mod)
@@ -69,10 +77,18 @@ LONG WINAPI Handler(EXCEPTION_POINTERS* ep)
                 er->ExceptionInformation[0] == 0 ? "read" : er->ExceptionInformation[0] == 1 ? "wrote" : "executed",
                 (unsigned long long)er->ExceptionInformation[1]);
 #if defined(_M_X64) || defined(__x86_64__)
-    // The stack, unwound with the tables every x64 module carries.
+    // The stack, unwound with the tables every x64 module carries. The game's own code has none: its functions are listed
+    // from what is on its stack.
     CONTEXT ctx = *ep->ContextRecord;
-    for (int i = 0; i < 32 && ctx.Rip; i++)
+    const bool inGame = InGame(ctx.Rip);
+    if (inGame) fprintf(stderr, "crash: in the game, the functions that led there:\n%s", game::Stack(ctx.Rsp, 32).c_str());
+    for (int i = 0; i < 32 && ctx.Rip && !inGame; i++)
     {
+        if (InGame(ctx.Rip))
+        {
+            fprintf(stderr, "crash:   called by the game:\n%s", game::Stack(game::CallStack(), 32).c_str());
+            break;
+        }
         Where(ctx.Rip, where, sizeof where);
         fprintf(stderr, "crash:   #%d %s\n", i, where);
         DWORD64 imageBase = 0;
@@ -130,6 +146,7 @@ void Install(std::string (*state)())
     stateFn = state;
 #ifdef _WIN32
     SetUnhandledExceptionFilter(Handler);
+    game::OnFatal([](void* info) -> long { return Handler((EXCEPTION_POINTERS*)info); });
 #else
     for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) signal(sig, Handler);
 #endif

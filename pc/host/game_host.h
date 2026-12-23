@@ -35,9 +35,20 @@ std::string Stack(uint64_t sp, int count);
 template <class T> T& At(uint32_t address) { return *(T*)(uintptr_t)address; }
 template <class T> T& Var(const char* name) { return At<T>(Symbol(name)); }
 
-// A value for the game's PC code (pc/game/Values.hpp).
+// A value for the game's PC code (include/PC/Values.hpp). It is kept when the game starts again.
 void SetValue(int index, uint32_t value);
 uint32_t GetValue(int index);
+
+// What a save state needs besides the console's own. A state is for the same program only (Program: its checksum).
+uint32_t Program();
+void SaveState(std::vector<uint8_t>& out);
+bool CheckState(const uint8_t* data, size_t size);
+void LoadState(const uint8_t* data, size_t size);       // after the console's state was loaded
+
+// The handler (an EXCEPTION_POINTERS*) for what ends the program while the game has its turn, and the game's stack where it
+// called the program last.
+void OnFatal(long (*handler)(void*));
+uint64_t CallStack();
 
 struct Counters
 {

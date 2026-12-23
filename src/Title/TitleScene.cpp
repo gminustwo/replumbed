@@ -14,6 +14,9 @@
 #include "System/Cache.hpp"
 #include "System/FS.hpp"
 #include "System/Touch.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum File {                                 // UI_O_menu_title
     FILE_TOUCH_BOXES = 0x7A0,
@@ -94,6 +97,9 @@ s32 TitleScene::onUpdate()
         if (!stopped)
             (this->*functions[menu])();
     }
+#ifdef NSMB_PC
+    PC_shared.values[PC_OUT_TITLE_MENU] = 0x10000 | state << 8 | menu;
+#endif
     demo.update();
     return true;
 }
@@ -118,6 +124,9 @@ s32 TitleScene::onDestroy()
     if (settings == SETTINGS_TITLE)
         text.unloadFile();
     demo.destroy();
+#ifdef NSMB_PC
+    PC_shared.values[PC_OUT_TITLE_MENU] = 0;
+#endif
     return true;
 }
 

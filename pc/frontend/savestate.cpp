@@ -1,8 +1,8 @@
 // Save states (savestate.h).
 //
 // The file: "NSMBSTAT", a format number, a text header (key=value lines: the program, the ROM,
-// this build's console layout, when and where it was saved), the picture (zlib), melonDS's
-// snapshot (zlib) and the modules' records.
+// the game's program, when and where it was saved), the picture (zlib), melonDS's
+// snapshot with the game's stacks and fast memories (host/game_host.h) before it (zlib), and the modules' records.
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "savestate.h"
@@ -30,7 +30,7 @@
 #include "NDS.h"
 #include "Savestate.h"
 #include "host.h"
-#include "rc_host.h"
+#include "game_host.h"
 
 namespace states
 {
@@ -207,7 +207,7 @@ void Setup(const std::string& userDir, const std::string& rom, const std::string
     romSha1 = rom;
     program = programVersion;
     char buf[128];
-    snprintf(buf, sizeof buf, "rc %08X, melonDS state %d.%d, 3D %u/%u", rc::LayoutHash(), SAVESTATE_MAJOR, SAVESTATE_MINOR,
+    snprintf(buf, sizeof buf, "game %08X, melonDS state %d.%d, 3D %u/%u", game::Program(), SAVESTATE_MAJOR, SAVESTATE_MINOR,
              (unsigned)melonDS::GPU3D::MaxPolygons, (unsigned)melonDS::GPU3D::MaxVertices);
     identity = buf;
 #ifdef _WIN32
@@ -266,7 +266,11 @@ std::string Save(melonDS::NDS& nds, int slot, Extra extra)
     if (st.Error) return "The console's state could not be taken.";
     Job job;
     job.slot = slot;
-    job.raw.assign((const uint8_t*)st.Buffer(), (const uint8_t*)st.Buffer() + st.Length());
+    std::vector<uint8_t> native;
+    game::SaveState(native);
+    Put32(job.raw, (uint32_t)native.size());
+    job.raw.insert(job.raw.end(), native.begin(), native.end());
+    job.raw.insert(job.raw.end(), (const uint8_t*)st.Buffer(), (const uint8_t*)st.Buffer() + st.Length());
     job.extra = std::move(extra);
     job.savedAt = (int64_t)time(nullptr);
     {
@@ -308,6 +312,13 @@ std::string Load(melonDS::NDS& nds, int slot, std::vector<uint8_t>& modules, std
     if (!Get32(in, at, extraLen) || at + extraLen > in.size()) return "The state's file is cut short.";
     modules.assign(in.begin() + (ptrdiff_t)at, in.begin() + (ptrdiff_t)(at + extraLen));
 
+    size_t part = 0;
+    uint32_t nativeLen = 0;
+    if (!Get32(state, part, nativeLen) || part + nativeLen > state.size() || !game::CheckState(state.data() + part, nativeLen))
+        return "The state's file is damaged.";
+    const uint8_t* native = state.data() + part;
+    part += nativeLen;
+
     // The console as it is, to go back to if the state does not take.
     melonDS::Savestate before;
     nds.DoSavestate(&before);
@@ -316,7 +327,7 @@ std::string Load(melonDS::NDS& nds, int slot, std::vector<uint8_t>& modules, std
     std::vector<uint8_t> save;
     if (nds.GetNDSSave() && saveLen) save.assign(nds.GetNDSSave(), nds.GetNDSSave() + saveLen);
     host::SaveWritesBlocked = true;
-    melonDS::Savestate st(state.data(), (melonDS::u32)state.size(), false);
+    melonDS::Savestate st(state.data() + part, (melonDS::u32)(state.size() - part), false);
     bool ok = !st.Error && nds.DoSavestate(&st) && !st.Error;
     if (!ok && !before.Error)
     {
@@ -325,6 +336,7 @@ std::string Load(melonDS::NDS& nds, int slot, std::vector<uint8_t>& modules, std
     }
     if (!save.empty() && nds.GetNDSSaveLength() == saveLen) nds.SetNDSSave(save.data(), saveLen);
     host::SaveWritesBlocked = false;
+    if (ok) game::LoadState(native, nativeLen);
     if (!ok) return "The state could not be loaded (the console is as it was).";
     return {};
 }

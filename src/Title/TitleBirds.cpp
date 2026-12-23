@@ -7,6 +7,9 @@
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
 #include "Title/TitleDemo.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define LEFT_END FX32(-32)
 #define RIGHT_END FX32(288)
@@ -58,7 +61,12 @@ void TitleBirds::Bird::updateFleeing()
 {
     Math::stepFx(direction, settings[number].fleeDirection, (s16)0x550);
     Math::stepFx(scale, (fx32)0, (fx32)10);
-    if (position.x > RIGHT_END || position.x < LEFT_END) {
+#ifdef NSMB_PC
+    fx32 beyond = FX32(PC_value(PC_INTRO_BEYOND));
+#else
+    const fx32 beyond = 0;
+#endif
+    if (position.x > RIGHT_END + beyond || position.x < LEFT_END - beyond) {
         state = STATE_AWAY;
         speed = 0;
         flutterSpeed = 0;

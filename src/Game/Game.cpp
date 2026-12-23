@@ -11,6 +11,9 @@
 #include "Sound/SNDInternal.hpp"
 #include "System/App.hpp"
 #include "System/Input.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 bool Game::megaMushroomExists;
 u8 Game::clearedAtStart1;
@@ -215,6 +218,12 @@ u32 getRandom()
 void loadLevel(u16 scene, u32 vs, u8 group, u8 stage, u8 act, u8 playerID, u8 playerMask, u8 character1, u8 character2,
                s8 powerup, u8 entrance, u8 loadFlags, u8, u8, u8, u8, u32 seed)
 {
+#ifdef NSMB_PC
+    if (PC_value(PC_TEST_WORLD) != 0) {
+        group = PC_value(PC_TEST_WORLD) - 1;
+        stage = PC_value(PC_TEST_LEVEL) - 1;
+    }
+#endif
     Input::virtualPlayerInputEnabled = 0;
     Stage::stageGroup = group;
     Stage::stageID = stage;

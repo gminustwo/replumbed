@@ -1,10 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
-project(nsmb-recomp LANGUAGES C CXX)
+project(nsmb-pc LANGUAGES C CXX ASM)
 
 # The version shown in the log and, later, the launcher and the updater.
-set(NSMB_VERSION "0.1.0")
+set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "v")
+set(NSMB_PLAYTEST "a")
+
+if(NOT MINGW)
+    message(FATAL_ERROR "Only Windows so far, with MSYS2's UCRT64 gcc.")
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,54 +69,44 @@ target_include_directories(boot-test PRIVATE melonDS/src frontend host)
 target_link_libraries(boot-test PRIVATE core ZLIB::ZLIB Threads::Threads)
 target_link_options(boot-test PRIVATE -static-libgcc -static-libstdc++)
 
-if(NSMB_WHOLE_PROGRAM)
-add_executable(nsmb-recomp
+# The game's program as an object file. (ccache doesn't notice when the program inside it changes, so not with that.)
+add_library(game-program-object OBJECT host/game_program.S)
+add_dependencies(game-program-object game-program)
+set_property(TARGET game-program-object PROPERTY RULE_LAUNCH_COMPILE "")
+set_source_files_properties(host/game_program.S PROPERTIES
+    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${CMAKE_CURRENT_BINARY_DIR}/game.elf\""
+    OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/game.elf)
+
+# The whole program.
+add_executable(nsmb-pc
     frontend/main.cpp
     frontend/platform.cpp
-    frontend/setup.cpp
     frontend/ui.cpp
     frontend/hotkeys.cpp
     frontend/savestate.cpp
-    runtime/rc_host.cpp
+    host/game_host.cpp
     runtime/crash.cpp
+    runtime/log.c
+    screen/widescreen.cpp
+    screen/state.cpp
+    screen/title.cpp
+    screen/level.cpp
+    screen/bottom.cpp
     render/capture.cpp
-    game/widescreen.cpp
-    game/state.cpp
-    game/title.cpp
-    game/level.cpp
-    game/bottom.cpp
     render/gl_renderer.cpp
     render/gl3d.cpp
     render/overlay.cpp
     melonDS/src/OpenGLSupport.cpp
-    melonDS/src/frontend/glad/glad.c
-    runtime/log.c)
-target_include_directories(nsmb-recomp PRIVATE melonDS/src frontend runtime render game ${CMAKE_CURRENT_BINARY_DIR})
+    melonDS/src/frontend/glad/glad.c)
+target_include_directories(nsmb-pc PRIVATE melonDS/src frontend host runtime render screen ${NSMB_ROOT}/include
+                           ${CMAKE_CURRENT_BINARY_DIR})
 # melonDS's GL code includes its GL loader through this (PlatformOGL.h).
-target_compile_definitions(nsmb-recomp PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/glad.h\"")
+target_compile_definitions(nsmb-pc PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/glad.h\"")
 if(TARGET SDL2::SDL2main)
-    target_link_libraries(nsmb-recomp PRIVATE SDL2::SDL2main)
+    target_link_libraries(nsmb-pc PRIVATE SDL2::SDL2main)
 endif()
-target_link_libraries(nsmb-recomp PRIVATE core imgui SDL2::SDL2 ZLIB::ZLIB Threads::Threads OpenGL::GL)
-if(WIN32)
-    # the ROM's file dialog, opening the user folder
-    target_link_libraries(nsmb-recomp PRIVATE comdlg32 shell32)
-endif()
-if(NOT WIN32)
-    target_link_libraries(nsmb-recomp PRIVATE ${CMAKE_DL_LIBS})
-endif()
-if(WIN32)
-    # A window program: no console opens with it (the log is user/logs; from a console, main()
-    # sends what it prints there).
-    set_target_properties(nsmb-recomp PROPERTIES WIN32_EXECUTABLE TRUE)
-endif()
-if(MINGW)
-    # One program with no MSYS2 DLLs beside it for the C and C++ runtimes.
-    target_link_options(nsmb-recomp PRIVATE -static-libgcc -static-libstdc++)
-endif()
-
-# rc_layout.h for tools/recomp.py: where this build's melonDS keeps what the game library reads.
-add_custom_command(TARGET nsmb-recomp POST_BUILD
-    COMMAND $<TARGET_FILE:nsmb-recomp> --write-layout ${CMAKE_CURRENT_BINARY_DIR}/rc_layout.h
-    COMMENT "Writing rc_layout.h")
-endif()
+# (comdlg32, shell32: the ROM's file dialog, opening the user folder)
+target_link_libraries(nsmb-pc PRIVATE game-program-object core imgui SDL2::SDL2 ZLIB::ZLIB Threads::Threads OpenGL::GL comdlg32 shell32)
+# A window program: no console opens with it (the log is user/logs; from a console, main() sends what it prints there).
+set_target_properties(nsmb-pc PROPERTIES WIN32_EXECUTABLE TRUE)
+target_link_options(nsmb-pc PRIVATE -static-libgcc -static-libstdc++)

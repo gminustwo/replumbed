@@ -2,13 +2,68 @@
     .text
 
 # ---------------------------------------------------------------- the program's functions, in the order of PC_hostTable
+# They run on the console's stack, so that the game's stacks hold nothing but the game's own addresses: a save state keeps
+# them as they are.
     .macro HOST name index
     .globl \name
     .type \name, @function
 \name:
-    jmpq *(PC_hostTable + 8 * \index)(%rip)
+    movq (PC_hostTable + 8 * \index)(%rip), %rax
+    jmp PC_call
     .size \name, . - \name
     .endm
+
+    .set TURN_OVER, 12                  # PCShared::turnOver
+    .set KEPT_LIMIT, 168                # where nsmb_enter has the bounds of the console's stack
+    .set KEPT_BASE, 176
+    .set LEAVE, 17                      # nsmb_leave in PC_hostTable
+
+    .type PC_call, @function
+PC_call:
+    pushq %rbp
+    movq %rsp, %rbp
+    movq %rsp, PC_callStack(%rip)
+    movq PC_hostStack(%rip), %rsp
+    movq KEPT_LIMIT(%rsp), %r10
+    movq %r10, %gs:0x10
+    movq KEPT_BASE(%rsp), %r10
+    movq %r10, %gs:0x08
+    call *%rax
+    movq %rbp, %rsp
+    movq $PC_stacks, %gs:0x10
+    movq $PC_scratch, %gs:0x08
+    cmpl $0, (PC_shared + TURN_OVER)(%rip)
+    jne 1f
+    popq %rbp
+    ret
+1:  pushq %rax
+    call PC_giveBack
+    popq %rax
+    popq %rbp
+    ret
+    .size PC_call, . - PC_call
+
+# The console's turn. It comes back here through nsmb_enter.
+    .type PC_giveBack, @function
+PC_giveBack:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rsp, PC_gameStack(%rip)
+    movq PC_hostStack(%rip), %rsp
+    jmpq *(PC_hostTable + 8 * LEAVE)(%rip)
+    .size PC_giveBack, . - PC_giveBack
+
+    .bss
+    .balign 8
+    .globl PC_gameStack, PC_hostStack, PC_callStack
+PC_gameStack: .quad 0                   # where the game goes on
+PC_hostStack: .quad 0                   # where the console goes on
+PC_callStack: .quad 0                   # the game's when it called the program last
+    .text
 
     HOST PCH_read8 0
     HOST PCH_read16 1
@@ -16,9 +71,9 @@
     HOST PCH_write8 3
     HOST PCH_write16 4
     HOST PCH_write32 5
-    HOST PCH_copy 6
-    HOST PCH_fill 7
-    HOST PCH_send 8
+    HOST PCH_copySome 6
+    HOST PCH_fillSome 7
+    HOST PCH_sendSome 8
     HOST PCH_halt 9
     HOST PCH_wait 10
     HOST PCH_loadModule 11

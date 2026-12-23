@@ -1,5 +1,4 @@
-// The bottom screen's parts the one-screen view still needs (bottom.h). Addresses are from New
-// Super Mario Bros. (USA, A2DE); the pieces' places were measured on the game's bottom screen.
+// The bottom screen's parts the one-screen view still needs (bottom.h). The pieces' places were measured on the game's bottom screen.
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "bottom.h"
@@ -7,13 +6,13 @@
 #include <atomic>
 #include <cstdio>
 
+#include "game_host.h"
+
 namespace nsmb
 {
 namespace
 {
 const uint32_t kKeyB = 1u << 1, kKeySelect = 1u << 2;
-// Game::playerInventoryPowerup (u8 a player): the stored item, 0 none.
-const uint32_t kStoredItem = 0x0208B32C;
 // The stored item's circle on the bottom screen in a level (x 184-247, y 120-183): a touch in it
 // uses the item. Touched for this many game frames, then let go.
 const uint32_t kItemX = 216, kItemY = 152;
@@ -75,12 +74,12 @@ uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
     return keys & ~heldBack;
 }
 
-void BottomAfterFrame(const uint8_t* mainRam, uint32_t ramMask, const GameState& s)
+void BottomAfterFrame(const GameState& s)
 {
     const Scene scene = (Scene)s.scene;
     onMap = scene == Scene::Worldmap && !s.bottomMenu;
     levelHud = scene == Scene::Stage && !s.bottomMenu;
-    storedItem = levelHud.load() ? mainRam[kStoredItem & ramMask] : 0;
+    storedItem = levelHud.load() ? game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE") : 0;
 }
 
 bool MapPanelOpen() { return panelOpen; }

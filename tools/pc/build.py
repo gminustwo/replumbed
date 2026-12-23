@@ -267,7 +267,10 @@ def main():
     open(f'{OUT}/objects.rsp', 'w', newline='\n').write('\n'.join(f'"{f}"' for f in every) + '\n')
     run([LLD, '-m', 'elf32_x86_64', '-static', '--no-undefined', '-T', f'{OUT}/game.ld', f'@{OUT}/objects.rsp', '-o', target + '.new',
          f'-Map={OUT}/game.map'])
-    os.replace(target + '.new', target)
+    if os.path.exists(target) and open(target, 'rb').read() == open(target + '.new', 'rb').read():
+        os.remove(target + '.new')              # so that what is built from it stays as it is
+    else:
+        os.replace(target + '.new', target)
     print(f'{target}: {os.path.getsize(target)} bytes')
 
 

@@ -728,6 +728,52 @@ const float kTinyObject = 6.0f;
 const float kObjectPart = 64.0f;
 }
 
+namespace
+{
+// Which sprite of the previous frame each of this one's is (-1: none). The game lists its sprites in the same order every
+// frame, but for those that come and go: the two lists are laid side by side so that the most sprites meet their like, the
+// same picture before another of the same size and kind (an animation), and nearer ones before those further away.
+void PairSprites(const uint16_t* now, const uint16_t* before, int negX, int pairs[128])
+{
+    struct Seen { int slot, x, y; uint16_t a0, a1, a2; };
+    auto visible = [&](const uint16_t* oam, Seen* out) {
+        int n = 0;
+        for (int i = 0; i < 128; i++)
+        {
+            const uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1];
+            if (!(a0 & 0x100) && (a0 & 0x200)) continue;            // hidden
+            const int x = a1 & 0x1FF;
+            out[n++] = {i, x >= negX ? x - 512 : x, a0 & 0xFF, a0, a1, oam[i * 4 + 2]};
+        }
+        return n;
+    };
+    static thread_local Seen a[128], b[128];
+    static thread_local float best[129][129];
+    static thread_local uint8_t step[129][129];                     // 1: a pair, 2: a new sprite, 3: one that is gone
+    const int na = visible(now, a), nb = visible(before, b);
+    std::fill(pairs, pairs + 128, -1);
+    for (int i = 0; i <= na; i++) best[i][0] = 0, step[i][0] = 2;
+    for (int j = 0; j <= nb; j++) best[0][j] = 0, step[0][j] = 3;
+    for (int i = 1; i <= na; i++)
+        for (int j = 1; j <= nb; j++)
+        {
+            const Seen &p = a[i - 1], &q = b[j - 1];
+            best[i][j] = best[i - 1][j];
+            step[i][j] = 2;
+            if (best[i][j - 1] > best[i][j]) best[i][j] = best[i][j - 1], step[i][j] = 3;
+            if (((p.a0 ^ q.a0) & 0xC300) || ((p.a1 ^ q.a1) & 0xC000)) continue;
+            const int dx = std::abs(Wrap9(p.x - q.x)), dy = std::abs(Wrap8(p.y - q.y));
+            if (dx > kMaxSpriteStep || dy > kMaxSpriteStep) continue;
+            const float score = best[i - 1][j - 1] + (((p.a2 ^ q.a2) & 0xF3FF) == 0 ? 4.0f : 2.0f) - (dx + dy) / 64.0f;
+            if (score >= best[i][j]) best[i][j] = score, step[i][j] = 1;
+        }
+    for (int i = na, j = nb; i > 0 && j > 0;)
+        if (step[i][j] == 1) pairs[a[--i].slot] = b[--j].slot;
+        else if (step[i][j] == 2) i--;
+        else j--;
+}
+}
+
 // What moves between two frames, at alpha (0: the previous frame, 1: this one): the BGs' scroll
 // (each line, each BG: text BGs' position; affine BGs' reference point as an offset) and the
 // sprites' positions, with each line's list of the sprites on it in the order the DS lets them win.
@@ -792,27 +838,20 @@ void GLRenderer::FillMotion(int n, float alpha)
     const float shift = wideHere ? TopShift : 0.0f;
     const int negX = shift > 0.0f ? (int)std::ceil(TopWide - shift) : 448;
     const float leftEnd = -shift, rightEnd = (wideHere ? TopWide : 256.0f) - shift;
+    int pairs[128];
+    if (poam) PairSprites(oam, poam, negX, pairs);
+    else std::fill(pairs, pairs + 128, -1);
     for (int i = 0; i < 128; i++)
     {
         const uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1];
         const int rawX = a1 & 0x1FF, cx = rawX >= negX ? rawX - 512 : rawX, cy = a0 & 0xFF;
         float x = (float)cx, y = (float)cy;
         const bool hidden = !(a0 & 0x100) && (a0 & 0x200);
-        if (poam && !hidden)
+        if (const int before = hidden ? -1 : pairs[i]; before >= 0)
         {
-            const uint16_t b0 = poam[i * 4], b1 = poam[i * 4 + 1];
-            const bool pHidden = !(b0 & 0x100) && (b0 & 0x200);
-            // The same sprite slot showing something of the same size and kind in both frames.
-            if (!pHidden && ((a0 ^ b0) & 0xC300) == 0 && ((a1 ^ b1) & 0xC000) == 0)
-            {
-                const int bx = b1 & 0x1FF;
-                const int dx = Wrap9(cx - (bx >= negX ? bx - 512 : bx)), dy = Wrap8(cy - (b0 & 0xFF));
-                if (std::abs(dx) <= kMaxSpriteStep && std::abs(dy) <= kMaxSpriteStep)
-                {
-                    x -= dx * back;
-                    y -= dy * back;
-                }
-            }
+            const int bx = poam[before * 4 + 1] & 0x1FF;
+            x -= Wrap9(cx - (bx >= negX ? bx - 512 : bx)) * back;
+            y -= Wrap8(cy - (poam[before * 4] & 0xFF)) * back;
         }
         pos[i * 2] = x;
         pos[i * 2 + 1] = y;
@@ -1451,7 +1490,7 @@ const Frame3D& GLRenderer::WithHeld3D(const Frame3D& scene, float alpha)
 }
 
 // The game drew this 3D for a 256-pixel screen, seen wider here (the title screen's camera made
-// wider, game/widescreen.cpp): what lay outside those 256 pixels was never meant to be seen (in the
+// wider, screen/widescreen.cpp): what lay outside those 256 pixels was never meant to be seen (in the
 // new game's intro, the other brother waiting off screen and props for later). The polygons are
 // grouped into objects (boxes that touch), and an object is drawn only if some of it is inside the
 // old screen, then all of it (a character half out of the old screen shows whole). A polygon across
@@ -1532,7 +1571,7 @@ void GLRenderer::Fit3D()
     // Which parts are hidden: those outside the DS's 256 pixels that stand still there. The intro
     // keeps characters waiting just off the DS's screen the whole time (Luigi at x -64, a green
     // shell at x 336), in sight on a 21:9 screen; one walking in or out is drawn all the way (the
-    // game's own stops and exits are moved beyond the wide screen: game/widescreen.cpp).
+    // game's own stops and exits are moved beyond the wide screen: screen/widescreen.cpp).
     // Parts: polygons that touch and have the same texture (so two characters side by side stay
     // two), followed from the frame before by texture and place. A part that stayed within kStill
     // of where it was last seen moving (in x: the screen shakes when lightning strikes; measured at

@@ -1,4 +1,4 @@
-/* The session log: one file for each play session, user/logs/nsmb-recomp_<date>_<time>.log, the newest 10 kept, so a
+/* The session log: one file for each play session, user/logs/nsmb-pc_<date>_<time>.log, the newest 10 kept, so a
  * later start never overwrites the one a player reports from. Adapted from msr2ds's native/runtime/log.c. Everything the
  * program writes to stderr (and to stdout, when nothing else takes it) goes through a pipe to a writer thread, which
  *   - starts each line with the clock time and the seconds since the start: "[19:30:05.123 +12.345] start: ...",
@@ -53,7 +53,7 @@
 #define LOG_KEEP 10                 /* sessions kept, this one included */
 #define LOG_CAP (10u << 20)         /* a session's lines; then only errors, crash reports and the end */
 #define LOG_HARD_CAP (12u << 20)    /* not even those past this */
-#define LOG_NAME "nsmb-recomp_"
+#define LOG_NAME "nsmb-pc_"
 
 static char g_path[1024];
 static double g_t0;
@@ -562,7 +562,7 @@ void log_start_lines(void) {
     if (appimage) { const char *b = strrchr(appimage, '/'); snprintf(package, sizeof package, "the AppImage %s", b ? b + 1 : appimage); }
     else snprintf(package, sizeof package, "%s", source ? "built from source" : "a Linux build");
 #endif
-    fprintf(stderr, "start: nsmb-recomp v%s%s, %s, build %s (%s), %s\n", NSMB_VERSION, NSMB_PLAYTEST,
+    fprintf(stderr, "start: nsmb-pc v%s%s, %s, build %s (%s), %s\n", NSMB_VERSION, NSMB_PLAYTEST,
 #if defined(__ANDROID__)
             "Android"
 #elif defined(_WIN32)

@@ -1,7 +1,7 @@
 // The launcher and the in-game menu (Dear ImGui, drawn over the game's picture in its window).
 //
-// The launcher comes first when the program starts on its own: the game's ROM, the game code
-// built from it (the setup), save states to start from, and the settings; the game starts only
+// The launcher comes first when the program starts on its own: the game's ROM, save states to start
+// from, and the settings; the game starts only
 // from Play. In play, F1 / Esc or the controller's Back + Start opens the same menu over the
 // paused game: save states, the settings, quitting. Every row works with a controller (the
 // d-pad or stick, A to choose, B to go back, LB / RB for the pages), the keyboard (arrows,
@@ -26,17 +26,9 @@ struct Model
     // the launcher
     std::string romPath;            // the ROM chosen ("" none)
     std::string romProblem;         // why it cannot be played ("" when it can)
-    bool libReady = false;          // the game code is built from it and loads
-    std::string libStatus;          // in words
-    bool building = false;          // the setup is building it
-    std::string buildStatus;
-    float buildFraction = -1.0f;
-    bool playAfterBuild = false;    // Play was chosen: the game starts when the build is done
     // what the program runs with
     std::string displayInfo;        // "5120x2160 at 120 Hz"
     int displayHz = 60;
-    bool recompiled = false;        // the game code is in use (widescreen needs it)
-    bool wideHooks = false;         // started wider than 4:3 (the shape changes at once; else at the next start)
     std::string where;              // where the game is now
     std::vector<SDL_GameController*> pads;
 };
@@ -44,7 +36,7 @@ struct Model
 // The player's choices, for the program to carry out.
 enum class Act
 {
-    None, Play, Resume, Quit, ChooseRom, Build, SaveState, LoadState, PlayFromState, Fullscreen, OpenUserFolder,
+    None, Play, Resume, Quit, ChooseRom, SaveState, LoadState, PlayFromState, Fullscreen, OpenUserFolder,
     SettingChanged,   // key: the setting ("display.aspect", ...), already changed in Model::settings
 };
 struct Request

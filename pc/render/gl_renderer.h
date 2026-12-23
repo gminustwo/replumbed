@@ -43,7 +43,7 @@ public:
     int Width(int screen) const { return CurW[E[0].screen == screen ? 0 : 1]; }
     int Height() const { return CurH; }
     // The top screen's width in DS pixels: 256, or more for a wide view (the game draws one, see
-    // game/widescreen.cpp): the layers are drawn 1:1 across it, the 3D layer (which the game
+    // screen/widescreen.cpp): the layers are drawn 1:1 across it, the 3D layer (which the game
     // squeezes into 256 pixels) stretched back.
     // (each frame says its own: Frame::topWidth, set by Upload)
     float TopWidth() const { return TopWide; }
@@ -78,7 +78,7 @@ public:
     void SetHold3D(bool on, bool logAll = false) { Hold3DOn = on; Hold3DLogAll = logAll; }
     // (tests) A 256-pixel picture in the middle of a wide screen: 3D objects that do not reach its
     // 256 pixels all hidden (on), or only those standing still there (off, the default: the intro's
-    // characters now stop and go away beyond the wide screen's sides, game/widescreen.cpp, and walk
+    // characters now stop and go away beyond the wide screen's sides, screen/widescreen.cpp, and walk
     // in and out across them; those it keeps waiting just off the DS's screen stay out of sight).
     void SetFit3DHide(bool on) { Fit3DHideOn = on; }
     bool High3DActive() const { return High3D && Hi3D != nullptr; }

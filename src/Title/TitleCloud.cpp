@@ -10,6 +10,12 @@
 #include "Title/TitleDemo.hpp"
 #include "Title/TitleParticles.hpp"
 #include "Title/TitleSounds.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#define RIGHT_END (FX32(288) + FX32(PC_value(PC_INTRO_BEYOND)))
+#else
+#define RIGHT_END FX32(288)
+#endif
 
 #define CASTLE_TOP FX32(-40)
 #define START_Y FX32(-30)
@@ -103,7 +109,7 @@ void TitleCloud::sway(s32 speed, s32 slowing)
 void TitleCloud::updateLeaving()
 {
     runSmoke();
-    if (position.x < FX32(288))
+    if (position.x < RIGHT_END)
         runCloud();
     if (Math::distance(swayAngle, 0x5000) >= 0x100)
         swayAngle -= 0x350;

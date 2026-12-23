@@ -176,7 +176,7 @@ public:
     bool Latest(Frame& out);
     // Recording on or off (off: only melonDS's own picture is made, as without this).
     void SetEnabled(bool on) { Enabled = on; }
-    // The width the game draws its top screen at from now on (game/widescreen.cpp), given to the
+    // The width the game draws its top screen at from now on (screen/widescreen.cpp), given to the
     // frames completed after this.
     void SetTopWidth(float w) { TopWidth = w; }
     void SetGameWidth(float w) { GameWidth = w; }

@@ -21,7 +21,7 @@ namespace nsmb
 // for the game, with the touch (0x80000000 | x << 8 | y, or 0) it gets.
 uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch);
 // After each game frame (the game's thread).
-void BottomAfterFrame(const uint8_t* mainRam, uint32_t ramMask, const GameState& s);
+void BottomAfterFrame(const GameState& s);
 
 // For the window (the main thread):
 bool MapPanelOpen();   // the overview is wanted on screen

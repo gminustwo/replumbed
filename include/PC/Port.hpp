@@ -12,9 +12,8 @@ struct PCShared {               // what both sides see; pc/host/game_host.cpp ha
     u32 irq;                    // an interrupt waits that the game has switched on
     u32 spin;                   // reads of variables that others change, until the console gets some time
     u32 frame;
-    u32 isReset;                // the game asked for a new start with resetParameter
-    u32 resetParameter;
-    u32 values[59];             // PCValue: what the program tells the game's PC code (pc/game/PCValues.hpp)
+    u32 turnOver;               // it is the console's turn
+    u32 values[60];             // PCValue: what the program tells the game's PC code (PC/Values.hpp)
 };
 extern PCShared PC_shared;
 extern u32 PC_status;

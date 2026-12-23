@@ -1,8 +1,8 @@
-// nsmb-recomp: New Super Mario Bros. (DS) with its ARM9 code recompiled to native code,
-// on the melonDS core. This is the program: the window, input, sound, saves, the log,
-// and the test modes. The game's code comes from the game library built from the
-// player's own ROM (tools/build_game.py); without it everything runs on melonDS's
-// interpreter.
+// nsmb-pc: New Super Mario Bros. (DS) for the PC, from its decompiled source.
+//
+// This is the program: the window, input, sound, saves, the log and the test modes. The game itself (src/ and pc/game,
+// compiled by tools/pc/build.py) is inside it and runs as the ARM9 of melonDS (host/game_host.h), which is the rest of the
+// DS. The game's pictures, sounds and levels come from the player's own ROM.
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include <SDL.h>
@@ -44,13 +44,12 @@
 extern "C" {
 #include "sha1/sha1.h"
 }
-#include "xxhash/xxhash.h"
 
 #include "build_info.h"
 #include "crash.h"
 #include "host.h"
 #include "log.h"
-#include "rc_host.h"
+#include "game_host.h"
 #include "state.h"
 #include "extra.h"
 #include "bottom.h"
@@ -65,7 +64,6 @@ extern "C" {
 #include "capture.h"
 #include "gl_renderer.h"
 #include "frontend/glad/glad.h"
-#include "setup.h"
 
 using namespace melonDS;
 
@@ -82,14 +80,12 @@ namespace
 render::Capture* theCapture = nullptr;   // the played console's picture capture
 
 // What the crash report says about the game (crash.cpp): set as the game runs.
-NDS* crashConsole = nullptr;
 long crashFrame = 0;
 const char* crashScene = "";
 std::string CrashState()
 {
     char buf[256];
-    snprintf(buf, sizeof buf, "frame %ld, %s, ARM9 at %08X", crashFrame, crashScene,
-             crashConsole ? crashConsole->ARM9.R[15] : 0);
+    snprintf(buf, sizeof buf, "frame %ld, %s", crashFrame, crashScene);
     return buf;
 }
 
@@ -100,7 +96,7 @@ std::string CrashState()
 // One screen: the top one (the bottom screen is not shown), but for the menus the game draws on
 // the bottom screen (the title's game and file select, options, Mario vs. Luigi, the minigames),
 // which take its place while they are up. Its shape (display.aspect): the window's (auto), or
-// 4:3 (the DS's), 16:9 or 21:9; in levels the game draws a view that wide (game/widescreen.cpp).
+// 4:3 (the DS's), 16:9 or 21:9; in levels the game draws a view that wide (screen/widescreen.cpp).
 float AspectWidth(const std::string& aspect)   // the view's width in DS pixels; 0: the window's
 {
     if (aspect == "4:3") return 256.0f;
@@ -112,8 +108,6 @@ float AspectWidth(const std::string& aspect)   // the view's width in DS pixels;
 struct Options
 {
     std::string rom;
-    std::string gameLib;        // the game library; default user/recomp/nsmb_game.<dll|so>
-    bool interp = false;        // run everything on the interpreter
     bool headless = false;      // no window, no input, no sound: tests
     bool hidden = false;        // the real window, hidden, with no input and no sound: tests of presentation
     bool mute = false;
@@ -123,12 +117,8 @@ struct Options
     int scale = 2;
     bool fullscreen = false;
     std::string userDir;
-    bool recordMissed = true;
-    bool compare = false;       // a second console on the interpreter, compared after every frame
-    long traceFrame = -1;       // with compare: record both consoles' ARM9 in this frame and report where they part
     bool scaleGiven = false;
     bool testCrash = false;     // crash on purpose (a test of the crash report)
-    bool setup = false;         // build the game library from the ROM and stop
     bool glTest = false;        // draw every frame with the GPU renderer too and compare it with melonDS's
     bool glHi3D = false;        // in --gl-test, the GPU's 3D layer (not comparable pixel for pixel)
     bool noGameThread = false;  // drawing between frames: the game on the main thread too
@@ -146,8 +136,8 @@ struct Options
     bool logTileChanges = false;   // --log-tile-changes (tests): log the level's tiles that change
     bool hold3D = true;         // --hold-3d on|off (tests): render::GLRenderer::Hold3D
     bool fitHide = false;       // --fit-hide on|off (tests): render::GLRenderer::SetFit3DHide
-    bool tileStrips = true;     // --tile-strips on|off|N (tests): nsmb::SetTileStrips
-    int tileStripColumns = 28;
+    int tileColumns = 28;       // --tile-columns N (tests): nsmb::SetTileColumns
+    long resetAt = -1;          // --reset-at F (tests): the DS is switched off and on before frame F
     std::vector<u32> peek;      // (tests) addresses whose 32-bit values go into the log
     std::set<long> dumpRam;     // (tests) frames after which main RAM is saved (ram_FRAME.bin in --shot-dir)
     long peekEvery = 60;
@@ -207,9 +197,7 @@ bool ParseScript(const std::string& text, std::vector<std::pair<long, u32>>& out
 void Usage()
 {
     fprintf(stderr,
-        "usage: nsmb-recomp [rom.nds] [options]\n"
-        "  --game-lib FILE    the game library (default user/recomp/nsmb_game.dll or .so)\n"
-        "  --interp           run all ARM9 code on the interpreter\n"
+        "usage: nsmb-pc [rom.nds] [options]\n"
         "  --headless         no window, no input, no sound (tests)\n"
         "  --hidden           a hidden window, no input, no sound (tests of the window path)\n"
         "  --mute             no sound\n"
@@ -221,18 +209,14 @@ void Usage()
         "  --poke A=V[@F[-G]] (tests) write these 32-bit values (hex) before every frame, from frame F\n"
         "                     (up to frame G)\n"
         "                     (each --poke its own F)\n"
-        "  --watch-write A,B  (tests) on the interpreter: log every write into these words (hex) and\n"
-        "                     the code that wrote it\n"
         "  --aspect A         the screen's shape: auto (the window's), 4:3 (the DS's), 16:9 or 21:9;\n"
         "                     wider than 4:3, levels show more of the stage (tests: 4:3 unless given)\n"
         "  --title-skip on|off  (tests) the title screen waits for any button, then shows the Mario\n"
         "                     game's file select (on; off with --input: the game's own first menu)\n"
         "  --test-level W-L   (tests) every level the game loads is world W's level L (a script that\n"
         "                     enters 1-1 plays that one)\n"
-        "  --tile-strips on|off|N  (tests) the game's list of the terrain tiles it draws in 3D (pipes)\n"
-        "                     built and drawn in strips of 28 columns when a wide view needs more (on),\n"
-        "                     or as the game has it (off: the further columns run into the next row);\n"
-        "                     N: strips of N columns (4-28), to see that each is drawn in its place\n"
+        "  --tile-columns N   (tests) the terrain that is 3D (pipes) is drawn in strips of N columns (4-28)\n"
+        "  --reset-at F       (tests) the DS is switched off and on before frame F\n"
         "  --fit-hide on|off  (tests) on the title screen and in the intro, 3D objects that do not reach\n"
         "                     the DS's 256 pixels in the middle hidden (on), or drawn (off)\n"
         "  --hold-3d on|off   (tests) terrain tiles the game draws in 3D (pipes) and stops drawing a frame\n"
@@ -250,11 +234,7 @@ void Usage()
         "  --scale N          window size, in multiples of the DS screens (default 2)\n"
         "  --fullscreen       borderless fullscreen\n"
         "  --user DIR         the user folder (default: user/ beside the program)\n"
-        "  --no-missed        do not record code that ran without recompiled code\n"
         "  --input SCRIPT     hold keys from given frames on: \"120:A,130:-,400:START+RIGHT\" (tests)\n"
-        "  --compare          also run the game on the interpreter and stop at the first frame where\n"
-        "                     the two differ (registers, clocks, RAM, screens)\n"
-        "  --trace-frame N    with --compare: record both in frame N and show where they part\n"
         "  --gl-test          also draw every frame with the GPU renderer (a hidden window) and,\n"
         "                     at --gl-scale 1, compare it with melonDS's picture pixel for pixel\n"
         "  --gl-scale N       the GPU renderer's scale in --gl-test (default 1)\n"
@@ -268,9 +248,7 @@ void Usage()
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
         "  --ui-shots DIR     (tests, with --hidden) save the launcher's pages as pictures in DIR, then stop\n"
         "                     (with --ui-shot-at F: the game starts, and the menu's pages at frame F)\n"
-        "  --setup            build the game library from the ROM (downloads the build kit the first\n"
-        "                     time: Python and the Zig C compiler, into user/recomp-kit) and exit\n"
-        "  --write-layout F   write rc_layout.h for tools/recomp.py and exit\n");
+        "  --help             this list\n");
 }
 
 // ---------------------------------------------------------------- files
@@ -769,74 +747,34 @@ const double kDsFps = 33513982.0 / (6.0 * 355.0 * 263.0);
 
 // ---------------------------------------------------------------- where the game is
 
-// The part of the game a set of running overlays stands for (learned from test runs, 2026-11-27:
-// ov001 at the start, ov009 the title screen, file select and intro, ov008 the world map, ov010
-// a level, ov054 a level's start card). Other overlays come and go inside each part, so the
-// first of these that runs names it.
-std::string SceneName(const std::string& overlays)
-{
-    auto has = [&](const char* ov) { return overlays.find(ov) != std::string::npos; };
-    if (has("ov010")) return "in a level";
-    if (has("ov008")) return "on the world map";
-    if (has("ov009")) return "the title screen, file select or intro";
-    if (has("ov054")) return "loading a level (its start card)";
-    if (has("ov001")) return "starting up";
-    return "loading";
-}
-
 // ---------------------------------------------------------------- the console
 
-// A console with the game inserted and booted (direct boot with melonDS's free BIOS and a
-// generated firmware). tag goes to the cartridge's Platform calls (the save writes): null
-// for the console being played. realClock: the computer's time on the console's clock.
-// (tests, --watch-write) A console that logs every ARM9 write into the watched words: the value,
-// the code that wrote it (PC, and LR for its caller) and the frame, at most 40 a word.
-std::vector<u32> watchWrites;
-class WatchNDS : public NDS
+// Switches the DS on: its clock, and the start of the game. realClock: the computer's time.
+void SwitchOn(NDS& nds, const std::string& romPath, bool realClock, u32 parameter)
 {
-public:
-    using NDS::NDS;
-    void ARM9Write8(u32 addr, u8 val) override { Seen(addr, val, 1); NDS::ARM9Write8(addr, val); }
-    void ARM9Write16(u32 addr, u16 val) override { Seen(addr, val, 2); NDS::ARM9Write16(addr, val); }
-    void ARM9Write32(u32 addr, u32 val) override { Seen(addr, val, 4); NDS::ARM9Write32(addr, val); }
-
-private:
-    std::map<u32, int> Count;
-    void Seen(u32 addr, u32 val, int size)
+    nds.Reset();
+    if (realClock)
     {
-        for (u32 w : watchWrites)
-        {
-            if (addr + size <= w || addr >= w + 4) continue;
-            if (++Count[w] > 400) return;
-            int dma = -1;   // a DMA channel writing it (the CPU is only where it happened to be)
-            for (int i = 0; i < 4; i++)
-                if (DMAs[i].IsRunning()) dma = i;
-            if (dma >= 0)
-            {
-                fprintf(stderr, "test: write %08X (%d bytes at %08X) = %08X by ARM9 DMA %d from %08X, frame %ld\n", w, size, addr,
-                        val, dma, DMAs[dma].SrcAddr, crashFrame);
-                return;
-            }
-            const bool thumb = ARM9.CPSR & 0x20;
-            fprintf(stderr, "test: write %08X (%d bytes at %08X) = %08X by %08X (%s), LR %08X, frame %ld\n", w, size, addr,
-                    val, ARM9.R[15] - (thumb ? 4 : 8), thumb ? "Thumb" : "ARM", ARM9.R[14], crashFrame);
-            return;
-        }
+        time_t now = time(nullptr);
+        struct tm tm = *localtime(&now);
+        nds.RTC.SetDateTime(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
     }
-};
+    nds.SetupDirectBoot(romPath);
+    game::Start(parameter);
+}
 
+// A DS with the game inserted, switched on (melonDS's free BIOS and a generated firmware).
 std::unique_ptr<NDS> MakeConsole(const std::vector<u8>& rom, const std::vector<u8>* save, const std::string& romPath,
-                                 void* tag, bool realClock)
+                                 bool realClock)
 {
     NDSArgs args;
     args.JIT = std::nullopt;
     args.OutputSampleRate = 48000.0;
     args.Interpolation = AudioInterpolation::Cubic;
-    auto nds = !watchWrites.empty() && tag == nullptr ? std::make_unique<WatchNDS>(std::move(args), nullptr)
-                                                      : std::make_unique<NDS>(std::move(args), nullptr);
+    auto nds = std::make_unique<NDS>(std::move(args), nullptr);
+    game::Attach(*nds);
     if (auto* soft = dynamic_cast<SoftRenderer*>(&nds->GPU.GetRenderer3D())) soft->SetThreaded(true, nds->GPU);
     // The 2D picture goes through the capture (melonDS's software renderer inside it), for the GPU renderer.
-    if (tag == nullptr)
     {
         auto cap = std::make_unique<render::Capture>(nds->GPU);
         theCapture = cap.get();
@@ -858,151 +796,25 @@ std::unique_ptr<NDS> MakeConsole(const std::vector<u8>& rom, const std::vector<u
     }
     auto romCopy = std::make_unique<u8[]>(rom.size());
     memcpy(romCopy.get(), rom.data(), rom.size());
-    auto cart = NDSCart::ParseROM(std::move(romCopy), (u32)rom.size(), tag, std::move(cartArgs));
+    auto cart = NDSCart::ParseROM(std::move(romCopy), (u32)rom.size(), nullptr, std::move(cartArgs));
     if (!cart) return nullptr;
     nds->SetNDSCart(std::move(cart));
-    nds->Reset();
-    if (realClock)
-    {
-        time_t now = time(nullptr);
-        struct tm tm = *localtime(&now);
-        nds->RTC.SetDateTime(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
-    }
-    nds->SetupDirectBoot(romPath);
+    SwitchOn(*nds, romPath, realClock, 0);
     return nds;
-}
-
-// Where two consoles that ran the same frames differ, or "" when they do not: the ARM9's
-// registers, both CPUs' clocks, all of the RAM both CPUs use, and the two screens.
-std::string CompareConsoles(NDS& a, NDS& b)
-{
-    char buf[512];
-    for (int i = 0; i < 16; i++)
-        if (a.ARM9.R[i] != b.ARM9.R[i])
-        {
-            snprintf(buf, sizeof buf, "ARM9 R%d %08X, the interpreter's %08X (PC %08X / %08X)", i, a.ARM9.R[i], b.ARM9.R[i],
-                     a.ARM9.R[15], b.ARM9.R[15]);
-            return buf;
-        }
-    if (a.ARM9.CPSR != b.ARM9.CPSR)
-    {
-        snprintf(buf, sizeof buf, "ARM9 CPSR %08X, the interpreter's %08X (PC %08X)", a.ARM9.CPSR, b.ARM9.CPSR, a.ARM9.R[15]);
-        return buf;
-    }
-    if (a.ARM9Timestamp != b.ARM9Timestamp || a.ARM7Timestamp != b.ARM7Timestamp)
-    {
-        snprintf(buf, sizeof buf, "clocks ARM9 %llu ARM7 %llu, the interpreter's %llu %llu", (unsigned long long)a.ARM9Timestamp,
-                 (unsigned long long)a.ARM7Timestamp, (unsigned long long)b.ARM9Timestamp, (unsigned long long)b.ARM7Timestamp);
-        return buf;
-    }
-    struct Block { const char* name; const u8* x; const u8* y; size_t len; u32 base; };
-    const int fa = a.GPU.FrontBuffer, fb = b.GPU.FrontBuffer;
-    const Block blocks[] = {
-        {"main RAM", a.MainRAM, b.MainRAM, (size_t)a.MainRAMMask + 1, 0x02000000},
-        {"ITCM", a.ARM9.ITCM, b.ARM9.ITCM, ITCMPhysicalSize, 0x01FF8000},
-        {"DTCM", a.ARM9.DTCM, b.ARM9.DTCM, DTCMPhysicalSize, a.ARM9.DTCMBase},
-        {"shared WRAM", a.SharedWRAM, b.SharedWRAM, a.SharedWRAMSize, 0x03000000},
-        {"ARM7 WRAM", a.ARM7WRAM, b.ARM7WRAM, ARM7WRAMSize, 0x03800000},
-        {"top screen", (const u8*)a.GPU.Framebuffer[fa][0].get(), (const u8*)b.GPU.Framebuffer[fb][0].get(), 256 * 192 * 4, 0},
-        {"bottom screen", (const u8*)a.GPU.Framebuffer[fa][1].get(), (const u8*)b.GPU.Framebuffer[fb][1].get(), 256 * 192 * 4, 0},
-    };
-    for (const Block& blk : blocks)
-    {
-        if (!blk.x || !blk.y || !memcmp(blk.x, blk.y, blk.len)) continue;
-        size_t i = 0;
-        while (i < blk.len && blk.x[i] == blk.y[i]) i++;
-        size_t n = 0;
-        for (size_t j = i; j < blk.len; j++) n += blk.x[j] != blk.y[j];
-        snprintf(buf, sizeof buf, "%s from %08zX (%zu bytes differ; first %02X, the interpreter's %02X)", blk.name,
-                 blk.base + i, n, blk.x[i], blk.y[i]);
-        return buf;
-    }
-    return "";
-}
-
-// --trace-frame: what both consoles' ARM9 did in one frame, to find where they part. A record
-// per interpreted instruction, and per run of recompiled code (the TraceHook in ARM.cpp).
-struct TraceRecord
-{
-    u64 time;       // ARM9Timestamp + Cycles: when the instruction (or run) ended
-    u32 r[16];
-    u32 cpsr;
-    u32 instr;      // the last instruction run (CurInstr)
-    u64 dtcm;       // hash of the DTCM (the stack)
-    u64 target;     // the end of the ARM9's time slice
-    u32 stop;       // Halted, IRQ, IdleLoop
-};
-using Trace = std::vector<TraceRecord>;
-
-void TraceHook(ARMv5* cpu, void* user)
-{
-    Trace& t = *(Trace*)user;
-    TraceRecord rec;
-    rec.time = cpu->NDS.ARM9Timestamp + (u64)(s64)cpu->Cycles;
-    memcpy(rec.r, cpu->R, sizeof rec.r);
-    rec.cpsr = cpu->CPSR;
-    rec.instr = cpu->CurInstr;
-    rec.dtcm = XXH3_64bits(cpu->DTCM, DTCMPhysicalSize);
-    rec.target = cpu->NDS.ARM9Target;
-    rec.stop = cpu->StopExecution;
-    t.push_back(rec);
-}
-
-// Matches the recompiled console's records against the interpreter's at the same times and
-// reports the first that differs, with the interpreter's instructions leading up to it.
-void ReportTraces(const Trace& rec, const Trace& ref)
-{
-    fprintf(stderr, "trace: %zu records from the recompiled console, %zu from the interpreter\n", rec.size(), ref.size());
-    size_t j = 0, lastMatch = 0;
-    for (size_t i = 0; i < rec.size(); i++)
-    {
-        const TraceRecord& a = rec[i];
-        // (A Thumb instruction at a halfword address can take no cycles: the time alone does
-        // not name a record, the time and the PC do.)
-        while (j < ref.size() && ref[j].time < a.time) j++;
-        size_t m = j;
-        while (m < ref.size() && ref[m].time == a.time && ref[m].r[15] != a.r[15]) m++;
-        if (m < ref.size() && ref[m].time == a.time) j = m;
-        const bool found = j < ref.size() && ref[j].time == a.time;
-        const bool same = found && !memcmp(a.r, ref[j].r, sizeof a.r) && a.cpsr == ref[j].cpsr && a.dtcm == ref[j].dtcm;
-        if (same) { lastMatch = j; continue; }
-        fprintf(stderr, "trace: error: record %zu (time %llu, PC %08X) %s\n", i, (unsigned long long)a.time, a.r[15],
-                found ? "differs from the interpreter's" : "has no interpreter record at the same time");
-        if (found)
-        {
-            for (int k = 0; k < 16; k++)
-                if (a.r[k] != ref[j].r[k]) fprintf(stderr, "trace:   R%d %08X, the interpreter's %08X\n", k, a.r[k], ref[j].r[k]);
-            if (a.cpsr != ref[j].cpsr) fprintf(stderr, "trace:   CPSR %08X, the interpreter's %08X\n", a.cpsr, ref[j].cpsr);
-            if (a.dtcm != ref[j].dtcm) fprintf(stderr, "trace:   the DTCM differs\n");
-        }
-        for (size_t k = i >= 3 ? i - 3 : 0; k <= i; k++)
-            fprintf(stderr, "trace:   recompiled record %zu: PC %08X t %llu/%llu stop %08X\n", k, rec[k].r[15],
-                    (unsigned long long)rec[k].time, (unsigned long long)rec[k].target, rec[k].stop);
-        const size_t from = lastMatch, to = std::min(ref.size(), j + 1);
-        fprintf(stderr, "trace: the interpreter from the last matching record (%zu instructions):\n", to - from);
-        for (size_t k = from; k < to && k < from + 200; k++)
-        {
-            const TraceRecord& r = ref[k];
-            const bool thumb = r.cpsr & 0x20;
-            fprintf(stderr, "trace:   %08X %s %08X  r0 %08X r1 %08X r2 %08X r3 %08X sp %08X lr %08X  t %llu/%llu stop %08X%s\n",
-                    r.r[15] - (thumb ? 4 : 8), thumb ? "T" : "A", thumb ? (r.instr & 0xFFFF) : r.instr, r.r[0], r.r[1], r.r[2],
-                    r.r[3], r.r[13], r.r[14], (unsigned long long)r.time, (unsigned long long)r.target, r.stop,
-                    k > from && r.dtcm != ref[k - 1].dtcm ? "  (wrote DTCM)" : "");
-        }
-        return;
-    }
-    fprintf(stderr, "trace: the two consoles agree at every recompiled record of this frame\n");
 }
 
 }   // namespace
 
-void host::SaveWritten(const uint8_t* data, uint32_t len, uint32_t, uint32_t, void* tag)
+void host::SaveWritten(const uint8_t* data, uint32_t len, uint32_t, uint32_t, void*)
 {
-    if (!tag && !host::SaveWritesBlocked) saveWriter.Written(data, len);
+    if (!host::SaveWritesBlocked) saveWriter.Written(data, len);
 }
 
 int main(int argc, char** argv)
 {
+    // First of all: the DS's own addresses, before anything else gets them.
+    std::string noRoom;
+    game::Reserve(noRoom);
 #ifdef _WIN32
     {
         // A window program (no console opens with it). Started from a console with options and no
@@ -1023,16 +835,7 @@ int main(int argc, char** argv)
             if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", a.c_str()); exit(2); }
             return argv[++i];
         };
-        if (a == "--write-layout")
-        {
-            std::string path = next();
-            if (!rc::WriteLayout(path)) { fprintf(stderr, "could not write %s\n", path.c_str()); return 1; }
-            printf("wrote %s (layout %08X)\n", path.c_str(), rc::LayoutHash());
-            return 0;
-        }
-        else if (a == "--game-lib") opt.gameLib = next();
-        else if (a == "--interp") opt.interp = true;
-        else if (a == "--headless") { opt.headless = true; opt.mute = true; }
+        if (a == "--headless") { opt.headless = true; opt.mute = true; }
         else if (a == "--hidden") { opt.hidden = true; opt.mute = true; }
         else if (a == "--mute") opt.mute = true;
         else if (a == "--frames") opt.frames = atol(next().c_str());
@@ -1049,11 +852,7 @@ int main(int argc, char** argv)
         }
         else if (a == "--shot-dir") opt.shotDir = next();
         else if (a == "--scale") { opt.scale = std::max(1, atoi(next().c_str())); opt.scaleGiven = true; }
-        else if (a == "--compare") opt.compare = true;
-        else if (a == "--trace-frame") { opt.traceFrame = atol(next().c_str()); opt.compare = true; }
-        else if (a == "--single") rc::SetSingleStep(true);
         else if (a == "--test-crash") opt.testCrash = true;
-        else if (a == "--setup") opt.setup = true;
         else if (a == "--gl-test") opt.glTest = true;
         else if (a == "--shot-between") opt.shotBetween = true;
         else if (a == "--picture-log") { opt.pictureLog = atol(next().c_str()); opt.pictureLogFrom = atol(next().c_str()); }
@@ -1084,19 +883,6 @@ int main(int argc, char** argv)
             }
             if (a == "--peek") opt.peekFrom = from;
         }
-        else if (a == "--watch-write")
-        {
-            // (tests) on the interpreter, so that every write goes through the bus
-            std::string v = next();
-            for (size_t p = 0; p < v.size();)
-            {
-                size_t comma = v.find(',', p);
-                if (comma == std::string::npos) comma = v.size();
-                watchWrites.push_back((u32)strtoul(v.substr(p, comma - p).c_str(), nullptr, 16));
-                p = comma + 1;
-            }
-            opt.interp = true;
-        }
         else if (a == "--aspect") opt.aspect = next();
         else if (a == "--menu-buttons") opt.menuButtons = next();
         else if (a == "--title-skip") opt.titleSkip = next();
@@ -1106,12 +892,8 @@ int main(int argc, char** argv)
         else if (a == "--log-tile-changes") opt.logTileChanges = true;
         else if (a == "--hold-3d") opt.hold3D = next() != "off";
         else if (a == "--fit-hide") opt.fitHide = next() == "on";
-        else if (a == "--tile-strips")
-        {
-            const std::string v = next();
-            opt.tileStrips = v != "off";
-            if (v != "on" && v != "off") opt.tileStripColumns = atoi(v.c_str());
-        }
+        else if (a == "--tile-columns") opt.tileColumns = atoi(next().c_str());
+        else if (a == "--reset-at") opt.resetAt = atol(next().c_str());
         else if (a == "--test-level")
         {
             const std::string v = next();
@@ -1137,7 +919,6 @@ int main(int argc, char** argv)
         else if (a == "--gl-scale") opt.glScale = std::max(1, atoi(next().c_str()));
         else if (a == "--fullscreen") opt.fullscreen = true;
         else if (a == "--user") opt.userDir = next();
-        else if (a == "--no-missed") opt.recordMissed = false;
         else if (a == "--input")
         {
             if (!ParseScript(next(), opt.script)) { fprintf(stderr, "--input: could not read the script\n"); return 2; }
@@ -1178,8 +959,17 @@ int main(int argc, char** argv)
     log_start((host::UserDir + "/logs").c_str());
     log_start_lines();
     crash::Install(CrashState);
-    fprintf(stderr, "start: the user folder (saves, settings, logs, the game library): %s\n", host::UserDir.c_str());
+    fprintf(stderr, "start: the user folder (saves, settings, logs): %s\n", host::UserDir.c_str());
     LogPc();
+    if (!noRoom.empty())
+    {
+        fprintf(stderr, "start: error: %s\n", noRoom.c_str());
+        log_finish("no room for the DS's memory");
+        MessageBoxA(nullptr, "The addresses that the game needs in memory are taken by another program that loads into this one "
+                             "(an overlay or an antivirus program, for example). Start the game again; the log in user/logs says more.",
+                    "New Super Mario Bros.", MB_ICONERROR);
+        return 1;
+    }
 
     // Settings: the file's values, then the command line's over them. The launcher's and the menu's
     // changes go into the same map and are saved as they are made (only what differs from the
@@ -1194,7 +984,7 @@ int main(int argc, char** argv)
     auto saveSettings = [&]() {
         if (!SaveSettings(settingsPath, settings)) fprintf(stderr, "settings: error: could not save %s\n", settingsPath.c_str());
     };
-    const bool testRun = opt.headless || opt.hidden || opt.compare || !opt.script.empty();
+    const bool testRun = opt.headless || opt.hidden || !opt.script.empty();
     const bool romFromCommandLine = !opt.rom.empty();
     if (opt.rom.empty()) opt.rom = setting("game.rom");
     if (!opt.scaleGiven && settings.count("display.scale"))
@@ -1253,12 +1043,6 @@ int main(int argc, char** argv)
     }
 
     // ---- the window (first: the launcher is drawn in it, then the game)
-#ifdef _WIN32
-    const char* libName = "nsmb_game.dll";
-#else
-    const char* libName = "nsmb_game.so";
-#endif
-    if (opt.gameLib.empty()) opt.gameLib = host::UserDir + "/recomp/" + libName;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* texture = nullptr;
@@ -1306,7 +1090,7 @@ int main(int argc, char** argv)
         Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_OPENGL;
         if (opt.hidden) flags |= SDL_WINDOW_HIDDEN;
         if (opt.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-        const std::string windowTitle = std::string("New Super Mario Bros. Recompiled v") + NSMB_VERSION + NSMB_PLAYTEST;
+        const std::string windowTitle = std::string("New Super Mario Bros. v") + NSMB_VERSION + NSMB_PLAYTEST;
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -1365,9 +1149,8 @@ int main(int argc, char** argv)
     states::Setup(host::UserDir, kUsaSha1, versionText);
 
     // ---- the launcher
-    // When the program is started on its own: the ROM, the game code built from it (the setup),
-    // save states, the settings, and Play. Not for tests, --setup or --play, nor when it is set to
-    // be skipped (launcher.skip) and the game is ready to start.
+    // When the program is started on its own: the ROM, save states, the settings, and Play. Not for tests or --play, nor when
+    // it is set to be skipped (launcher.skip) and there is a ROM.
     auto romProblem = [&](const std::string& path) -> std::string {
         if (path.empty()) return "No ROM chosen yet.";
         std::vector<u8> data;
@@ -1381,40 +1164,18 @@ int main(int argc, char** argv)
         for (char& ch : c) if (ch && (ch < 32 || ch > 126)) ch = '?';
         return std::string("This is not New Super Mario Bros. (USA): it is ") + t + " (" + c + "), SHA-1 " + sha + ".";
     };
-    auto libraryReady = [&](std::string& status) -> bool {
-        if (rc::Loaded())
-        {
-            status = "Built from your ROM: " + rc::Describe() + ".";
-            return true;
-        }
-        if (FILE* f = fopen(opt.gameLib.c_str(), "rb")) fclose(f);
-        else
-        {
-            status = "Not built yet.";
-            return false;
-        }
-        std::string why;
-        if (rc::LoadGame(opt.gameLib, kUsaSha1, why))
-        {
-            status = "Built from your ROM: " + rc::Describe() + ".";
-            return true;
-        }
-        status = "It has to be built again: " + why + ".";
-        return false;
-    };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
-    bool showLauncher = ui::Ready() && !testRun && !opt.setup && !opt.play && !opt.glTest;
+    bool showLauncher = ui::Ready() && !testRun && !opt.play && !opt.glTest;
     if (!opt.uiShots.empty()) showLauncher = ui::Ready();   // (tests: the launcher's pages, then the game or the end)
     int uiShotPass = 0;
     if (showLauncher && !opt.launcher && setting("launcher.skip") == "1")
     {
-        std::string status;
-        if (romProblem(opt.rom).empty() && libraryReady(status))
+        if (romProblem(opt.rom).empty())
         {
             showLauncher = false;
             fprintf(stderr, "start: the launcher is skipped (launcher.skip): the game starts at once\n");
         }
-        else fprintf(stderr, "start: the launcher is set to be skipped, but the game is not ready: the launcher\n");
+        else fprintf(stderr, "start: the launcher is set to be skipped, but there is no ROM to play: the launcher\n");
     }
     if (showLauncher)
     {
@@ -1470,44 +1231,8 @@ int main(int argc, char** argv)
                 }
             }
         }
-        if (m.romProblem.empty()) m.libReady = libraryReady(m.libStatus);
-        // The setup, on a thread of its own: its steps for the launcher's progress row.
-        struct Build
-        {
-            std::thread thread;
-            std::atomic<bool> done{false}, cancel{false};
-            std::mutex lock;
-            std::string status, result;
-            float fraction = -1.0f;
-        } build;
-        auto startBuild = [&]() {
-            if (m.building) return;
-            rc::UnloadGame();
-            m.libReady = false;
-            m.building = true;
-            build.done = false;
-            build.status = "Starting";
-            build.fraction = -1.0f;
-            const std::string rom = AbsolutePath(m.romPath);
-            fprintf(stderr, "setup: building the game library from the ROM (the launcher)\n");
-            build.thread = std::thread([&build, rom] {
-                setup::Progress pr;
-                pr.status = [&build](const std::string& st, float f) {
-                    std::lock_guard<std::mutex> l(build.lock);
-                    build.status = st;
-                    build.fraction = f;
-                };
-                pr.canceled = [&build] { return build.cancel.load(); };
-                const std::string why = setup::BuildGame(rom, host::UserDir, pr);
-                {
-                    std::lock_guard<std::mutex> l(build.lock);
-                    build.result = why;
-                }
-                build.done = true;
-            });
-        };
         auto chooseRom = [&](const std::string& path) {
-            if (path.empty() || m.building) return;
+            if (path.empty()) return;
             const std::string why = romProblem(path);
             fprintf(stderr, "start: the ROM chosen: %s%s%s\n", path.c_str(), why.empty() ? "" : ": ", why.c_str());
             if (!why.empty())
@@ -1519,8 +1244,7 @@ int main(int argc, char** argv)
             m.romProblem.clear();
             settings["game.rom"] = m.romPath;
             saveSettings();
-            m.libReady = libraryReady(m.libStatus);
-            ui::Toast("New Super Mario Bros. (USA): ready" + std::string(m.libReady ? "" : " to set up"));
+            ui::Toast("New Super Mario Bros. (USA): ready");
         };
         ui::Open(true);
         if (!opt.uiShots.empty()) ui::ShowPage(0);
@@ -1554,23 +1278,6 @@ int main(int argc, char** argv)
                 default: break;
                 }
             }
-            if (m.building && build.done)
-            {
-                build.thread.join();
-                m.building = false;
-                const std::string why = build.result;
-                m.libReady = why.empty() && libraryReady(m.libStatus);
-                if (!why.empty()) m.libStatus = "The build stopped: " + why;
-                ui::Toast(m.libReady ? "The game code is built" : "The game code could not be built: see the Game code row", 4.0);
-                if (m.playAfterBuild && m.libReady) play = true;
-                m.playAfterBuild = false;
-            }
-            if (m.building)
-            {
-                std::lock_guard<std::mutex> l(build.lock);
-                m.buildStatus = build.status;
-                m.buildFraction = build.fraction;
-            }
             m.pads = pads;
             {
                 SDL_DisplayMode dm{};
@@ -1589,15 +1296,9 @@ int main(int argc, char** argv)
                 case ui::Act::Play:
                 case ui::Act::PlayFromState:
                     startSlot = r.act == ui::Act::PlayFromState ? r.slot : 0;
-                    if (m.libReady) play = true;
-                    else
-                    {
-                        m.playAfterBuild = true;
-                        startBuild();
-                    }
+                    play = true;
                     break;
                 case ui::Act::ChooseRom: chooseRom(ui::ChooseRomFile(window)); break;
-                case ui::Act::Build: startBuild(); break;
                 case ui::Act::Quit: quitLauncher = true; break;
                 case ui::Act::OpenUserFolder: ui::OpenFolder(host::UserDir); break;
                 case ui::Act::SettingChanged:
@@ -1625,7 +1326,7 @@ int main(int argc, char** argv)
                 if (uiShotPass % 20 == 0) ui::ShowPage(uiShotPass / 20);
                 if (uiShotPass == 20 * 5)
                 {
-                    if (opt.uiShotAt >= 0 && m.romProblem.empty() && m.libReady) { play = true; uiShotPass = 0; }
+                    if (opt.uiShotAt >= 0 && m.romProblem.empty()) { play = true; uiShotPass = 0; }
                     else quitLauncher = true;
                 }
             }
@@ -1633,11 +1334,6 @@ int main(int argc, char** argv)
             if (!vsync) SDL_Delay(8);
         }
         ui::Close();
-        if (m.building)
-        {
-            build.cancel = true;
-            build.thread.join();
-        }
         if (!play)
         {
             ui::Shutdown();
@@ -1684,32 +1380,16 @@ int main(int argc, char** argv)
     fprintf(stderr, "game: %s (%s), revision %u, %zu MB, sha1 %s%s\n", title, code, rom[0x1E], rom.size() >> 20,
             romSha1.c_str(), romSha1 == "a22713711b5cd58dfbafc9688dadea66c59888ce" ? " (New Super Mario Bros., USA, as expected)" : "");
 
-    // ---- the game library
-    if (opt.setup)
-    {
-        // --setup: build the game library from this ROM (the build kit first, if needed), and stop.
-        fprintf(stderr, "setup: building the game library from the ROM (the recompiler in %s)\n", setup::RecompRoot().c_str());
-        const std::string why = setup::BuildGame(AbsolutePath(opt.rom), host::UserDir, {});
-        log_finish(why.empty() ? "the setup finished" : "the setup failed");
-        return why.empty() ? 0 : 1;
-    }
-    bool recompiled = false;
-    if (opt.interp)
-        fprintf(stderr, "recomp: off (--interp): all ARM9 code runs on the interpreter\n");
-    else
+    // ---- the game
     {
         std::string why;
-        // (the launcher may have loaded it already, for this ROM)
-        recompiled = rc::Loaded() || rc::LoadGame(opt.gameLib, romSha1, why);
-        if (recompiled)
-            fprintf(stderr, "recomp: the game library: %s\n", rc::Describe().c_str());
-        else
-            fprintf(stderr, "recomp: no game library (%s): all ARM9 code runs on the interpreter\n", why.c_str());
-    }
-    if (recompiled && opt.recordMissed)
-    {
-        MakeDirs(host::UserDir + "/recomp");
-        rc::SetMissedFile(host::UserDir + "/recomp/missed.txt");
+        if (!game::Load("", rom.data(), rom.size(), why))
+        {
+            fprintf(stderr, "game: error: %s\n", why.c_str());
+            log_finish("the game could not be loaded");
+            if (!testRun) MessageBoxA(nullptr, ("The game could not be started: " + why + ".").c_str(), "New Super Mario Bros.", MB_ICONERROR);
+            return 1;
+        }
     }
 
     // ---- the console
@@ -1719,9 +1399,14 @@ int main(int argc, char** argv)
     const bool haveSave = ReadFile(savePath, save) && !save.empty();
     fprintf(stderr, "save: %s\n", haveSave ? ("the save file, " + std::to_string(save.size()) + " bytes").c_str()
                                            : "no save file yet (a new game)");
+    // The view's width follows the setting or the window (4:3: the game as it is on the DS).
+    nsmb::Enable(opt.aspect != "4:3");
+    nsmb::SetTileColumns(opt.tileColumns);
+    if (opt.testWorld > 0) nsmb::SetTestLevel(opt.testWorld, opt.testLevel);
+    if (AspectWidth(opt.aspect) > 0.0f) nsmb::SetViewWidth(AspectWidth(opt.aspect));
     // Tests keep the console's clock at its own start (2000-01-01) so that runs can be compared;
     // play gives it the computer's time.
-    auto nds = MakeConsole(rom, haveSave ? &save : nullptr, opt.rom, nullptr, !testRun);
+    auto nds = MakeConsole(rom, haveSave ? &save : nullptr, opt.rom, !testRun);
     if (!nds)
     {
         fprintf(stderr, "game: error: melonDS could not read the ROM\n");
@@ -1731,36 +1416,14 @@ int main(int argc, char** argv)
     saveWriter.Start(savePath);
     // Save states: user/states, for this ROM and this build.
     states::Setup(host::UserDir, romSha1, versionText);
-    rc::Attach(*nds, recompiled);
-    // Widescreen: the game's hooks when the screen may be wider than the DS's (they need the
-    // recompiled code); the view's width follows the setting or the window.
-    if (recompiled) nsmb::Enable(opt.aspect != "4:3");
-    nsmb::SetTileStrips(opt.tileStrips, opt.tileStripColumns);
-    if (recompiled && opt.testWorld > 0) nsmb::SetTestLevel(opt.testWorld, opt.testLevel);
     // Any button on the title screen goes to the Mario game's file select (scripted tests keep the
     // game's own menus unless --title-skip on).
     nsmb::SetTitleSkip(opt.titleSkip.empty() ? opt.script.empty() : opt.titleSkip == "on");
-    if (AspectWidth(opt.aspect) > 0.0f) nsmb::SetViewWidth(AspectWidth(opt.aspect));
-    fprintf(stderr, "display: one screen (the bottom one only for the game's menus there), %s%s\n",
-            opt.aspect == "auto" ? "the window's shape" : opt.aspect.c_str(),
-            opt.aspect != "4:3" && !recompiled ? " (widescreen needs the game library: 4:3)" : "");
-    crashConsole = nds.get();
+    fprintf(stderr, "display: one screen (the bottom one only for the game's menus there), %s\n",
+            opt.aspect == "auto" ? "the window's shape" : opt.aspect.c_str());
     nds->Start();
     fprintf(stderr, "game: started (direct boot, melonDS's free BIOS, generated firmware%s)\n",
             testRun ? ", the console's clock at 2000-01-01 for a repeatable test" : "");
-
-    // --compare: a second console that runs everything on the interpreter, with the same input;
-    // after every frame both must be in exactly the same state.
-    static int twinTag;
-    std::unique_ptr<NDS> twin;
-    if (opt.compare)
-    {
-        // (With --interp both consoles run on the interpreter: a check of the comparison itself.)
-        twin = MakeConsole(rom, haveSave ? &save : nullptr, opt.rom, &twinTag, false);
-        twin->Start();
-        fprintf(stderr, "test: comparing every frame with a second console on the interpreter%s\n",
-                recompiled ? "" : " (both on the interpreter)");
-    }
 
     // --gl-test: the GPU renderer in a hidden window (it never takes the focus or reads input).
     SDL_Window* glWindow = nullptr;
@@ -1798,7 +1461,7 @@ int main(int argc, char** argv)
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-        glWindow = SDL_CreateWindow("nsmb-recomp gl test", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 64, 64,
+        glWindow = SDL_CreateWindow("nsmb-pc gl test", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 64, 64,
                                     SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         glContext = glWindow ? SDL_GL_CreateContext(glWindow) : nullptr;
         std::string why;
@@ -1829,7 +1492,7 @@ int main(int argc, char** argv)
     // (botWide, botShift: the bottom screen's width in DS pixels and its picture's place, when it is
     // drawn wide: a menu of the title screen's in the middle of a wide screen)
     struct { int topX, topY, botX, botY, w, h, dw, dh; float botWide, botShift; } screenLayout = {0, 0, 0, 0, 0, 0, 1, 1, 256.0f, 0.0f};
-    // The world's overview panel (game/bottom.h): how far it is in (0 out of sight, 1 in place,
+    // The world's overview panel (screen/bottom.h): how far it is in (0 out of sight, 1 in place,
     // moving in 0.24 s), its place in the window (drawable pixels) and whether the mouse touches it.
     double panelIn = 0.0, panelClock = 0.0, mapSince = -1.0, itemHintUntil = 0.0;
     int itemShown = 0;   // the stored item last seen in a level (its hint shows when it changes,
@@ -1932,13 +1595,13 @@ int main(int argc, char** argv)
     double perfStart = Now(), perfWorst = 0, lastFrameEnd = Now();
     char worstWhy[200] = "";   // where the worst picture's time went (ms)
     long perfFrames = 0;
-    bool quit = false, compareFailed = false;
+    bool quit = false, gameFailed = false;
     // Drawing between game frames: the clock's start, the game frames run, the last two frames.
     std::atomic<double> gameStart{0};
     std::atomic<long> gameDone{0}, perfGameFrames{0};
     long perfPaired3D = 0, perfUnpaired3D = 0;
     render::Frame prevFrame, curFrame;
-    std::string lastScene, pendingScene;
+    std::string lastScene;
     uint64_t censusSeen[2] = {0, 0};
     double vsyncCheckStart = Now();
     if (!opt.shotAt.empty()) MakeDirs(opt.shotDir);
@@ -1957,7 +1620,7 @@ int main(int argc, char** argv)
     // given ran). Run by the main loop, or, when the picture is drawn between game frames in play, by
     // a thread of its own (below), so that a slow game frame never holds up a picture. (Tests that
     // draw with OpenGL inside a game frame, take shots or compare keep it on the main thread.)
-    const bool threaded = between && !opt.noGameThread && opt.shotAt.empty() && !opt.compare && !gl;
+    const bool threaded = between && !opt.noGameThread && opt.shotAt.empty() && !gl;
     std::atomic<u32> liveKeys{0}, liveTouch{0};   // the player's input, from the main thread
     std::atomic<bool> liveClick{false};           // a mouse button went down (any button counts on the title)
     nsmb::GameState lastState;                    // after the last game frame (the game's thread)
@@ -1970,7 +1633,6 @@ int main(int argc, char** argv)
     bool lastPaused = false;
     std::atomic<long> frameMirror{0};             // the game frame count, for the main thread to read
     long windowShot = -1;                         // (tests) save the next window picture as this frame's
-    std::atomic<bool> missedDue{false};           // the main thread asks for the missed entries' file
     std::mutex sceneLock, perfLock;
     double tInput = 0, tRun = 0;
     const u32* top = nullptr;
@@ -2045,10 +1707,9 @@ int main(int argc, char** argv)
         if (!nsmb::LoadExtra(modules))
             fprintf(stderr, "states: warning: slot %d: the game modules' records could not be read (they start over)\n", a.slot);
         // What the program keeps about the game's memory: as the state has it now.
-        rc::FlushCode();
-        lastState = nsmb::ReadState(*nds);
+        lastState = nsmb::ReadState();
         if (nsmb::TitleHoldsLogo()) lastState.bottomMenu = false;
-        nsmb::BottomAfterFrame(nds->MainRAM, nds->MainRAMMask, lastState);
+        nsmb::BottomAfterFrame(lastState);
         gameMenu = lastState.menu;
         levelLayer.bg = -1;
         levelLayerShown.bg = -1;
@@ -2096,34 +1757,32 @@ int main(int argc, char** argv)
                 for (const auto& step : opt.script)
                     if (step.first <= frame) keys = step.second;
             }
-            // The title screen: any button goes to the file select (game/title.cpp).
+            // The title screen: any button goes to the file select (screen/title.cpp).
             keys = nsmb::TitleKeys(lastState, keys, (touch & 0x80000000u) != 0, liveClick.exchange(false));
             if (!nsmb::TitleTouch()) touch = 0;
-            // Select: the world's overview on the map, the stored item in a level (game/bottom.h).
+            // Select: the world's overview on the map, the stored item in a level (screen/bottom.h).
             keys = nsmb::BottomKeys(lastState, keys, touch);
-            for (NDS* c : {nds.get(), twin.get()})
-            {
-                if (!c) continue;
-                c->SetKeyMask(~keys & 0xFFF);
-                if (touch & 0x80000000u) c->TouchScreen((u16)((touch >> 8) & 0xFF), (u16)(touch & 0xFF));
-                else c->ReleaseScreen();
-            }
+            nds->SetKeyMask(~keys & 0xFFF);
+            if (touch & 0x80000000u) nds->TouchScreen((u16)((touch >> 8) & 0xFF), (u16)(touch & 0xFF));
+            else nds->ReleaseScreen();
             const double frameInput = Now();
             if (!threaded) tInput = frameInput;
-            Trace recTrace, refTrace;
-            const bool tracing = twin && frame + 1 == opt.traceFrame;
-            if (tracing)
-            {
-                recTrace.reserve(1 << 20);
-                refTrace.reserve(1 << 21);
-                nds->ARM9.TraceHook = TraceHook;
-                nds->ARM9.TraceUser = &recTrace;
-                twin->ARM9.TraceHook = TraceHook;
-                twin->ARM9.TraceUser = &refTrace;
-            }
             for (const Options::Poke& k : opt.poke)
                 if (frame >= k.from && frame <= k.to) nds->ARM9Write32(k.addr, k.value);
+            u32 resetParameter = 0;
+            if (game::ResetWanted(resetParameter) || frame + 1 == opt.resetAt)
+            {
+                fprintf(stderr, "game: starts again (parameter %08X), frame %ld\n", resetParameter, frame + 1);
+                SwitchOn(*nds, opt.rom, !testRun, resetParameter);
+                nds->Start();
+            }
             nds->RunFrame();
+            if (!game::Stopped().empty())
+            {
+                fprintf(stderr, "game: error: it stopped: %s, frame %ld\n", game::Stopped().c_str(), frame + 1);
+                gameFailed = true;
+                return false;
+            }
             if (opt.dumpRam.count(frame + 1))
             {
                 MakeDirs(opt.shotDir);
@@ -2200,15 +1859,15 @@ int main(int argc, char** argv)
                                         g3.RenderDroppedPolygons);
                         }
                 }
-                nsmb::GameState gs = nsmb::ReadState(*nds);
+                nsmb::GameState gs = nsmb::ReadState();
                 // (the title screen shown while it waits for a button, not the game's menu below it)
                 if (nsmb::TitleHoldsLogo()) gs.bottomMenu = false;
                 lastState = gs;
-                nsmb::BottomAfterFrame(nds->MainRAM, nds->MainRAMMask, gs);
+                nsmb::BottomAfterFrame(gs);
                 gameMenu = gs.menu;
                 // Levels and the world map show the wide view, but for a level's pause menu (drawn
                 // for the DS's 256 pixels).
-                if (recompiled) nsmb::AfterFrame(*nds, gs);
+                nsmb::AfterFrame(gs);
                 if (gs.scene != lastSceneId)
                 {
                     fprintf(stderr, "state: scene: %s (%u), frame %ld" "\n", nsmb::SceneName(gs.scene), (unsigned)gs.scene, frame + 1);
@@ -2224,12 +1883,12 @@ int main(int argc, char** argv)
                     theCapture->SetTopWidth(nsmb::FrameViewWidth());
                     theCapture->SetGameWidth(nsmb::FrameGameWidth());
                     theCapture->SetTopShift(nsmb::FrameShift());
-                    // In a level: its whole terrain for the renderer (game/level.cpp).
+                    // In a level: its whole terrain for the renderer (screen/level.cpp).
                     const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage;
                     const int wasBG = levelLayer.bg;
                     static render::LevelLayer lastRead;
                     if (opt.logTileChanges && levelLayer.bg >= 0) lastRead = levelLayer;
-                    if (!(opt.levelLayer && inLevel && nsmb::ReadLevelLayer(*nds, levelLayer))) levelLayer.bg = -1;
+                    if (!(opt.levelLayer && inLevel && nsmb::ReadLevelLayer(levelLayer))) levelLayer.bg = -1;
                     if (opt.logTileChanges && levelLayer.bg >= 0 && lastRead.bg >= 0 &&
                         lastRead.chunks.size() == levelLayer.chunks.size() &&
                         !memcmp(lastRead.chunkTable, levelLayer.chunkTable, sizeof levelLayer.chunkTable))
@@ -2281,7 +1940,6 @@ int main(int argc, char** argv)
                 }
                 fprintf(stderr, "test: peek frame %ld:%s\n", frame + 1, line.c_str());
             }
-            rc::NewFrame();
             frame++;
             crashFrame = frame;
             frameMirror = frame;
@@ -2324,23 +1982,16 @@ int main(int argc, char** argv)
                 }
             }
             if (opt.testCrash && frame == 60) *(volatile int*)(uintptr_t)16 = 0;
-            if (frame % 15 == 0 && rc::Loaded())
+            if (frame % 15 == 0)
             {
-                // Where the game is: the overlays it runs (each part of the game brings its own),
-                // logged when the part changes and has lasted half a second.
-                std::string set;
-                for (const std::string& o : rc::RecentOverlays(30)) set += (set.empty() ? "" : " ") + o;
-                const std::string scene = SceneName(set);
-                if (scene != lastScene && scene == pendingScene)
+                // Where the game is, for the lines of the log that say it.
+                const std::string scene = nsmb::SceneName(lastState.scene);
+                if (scene != lastScene)
                 {
-                    fprintf(stderr, "state: %s (frame %ld, overlays %s)\n", scene.c_str(), frame, set.empty() ? "none" : set.c_str());
-                    {
-                        std::lock_guard<std::mutex> lock(sceneLock);
-                        lastScene = scene;
-                        crashScene = lastScene.c_str();
-                    }
+                    std::lock_guard<std::mutex> lock(sceneLock);
+                    lastScene = scene;
+                    crashScene = nsmb::SceneName(lastState.scene);
                 }
-                pendingScene = scene;
                 if (theCapture)
                 {
                     // The census: each 2D feature the game uses, the first time it does, and where.
@@ -2354,23 +2005,6 @@ int main(int argc, char** argv)
                     }
                 }
             }
-            if (twin)
-            {
-                twin->RunFrame();
-                if (tracing)
-                {
-                    nds->ARM9.TraceHook = twin->ARM9.TraceHook = nullptr;
-                    ReportTraces(recTrace, refTrace);
-                }
-                std::string diff = CompareConsoles(*nds, *twin);
-                if (!diff.empty())
-                {
-                    fprintf(stderr, "test: error: frame %ld: the recompiled code and the interpreter differ: %s\n", frame, diff.c_str());
-                    compareFailed = true;
-                    return false;
-                }
-            }
-
             const int fb = nds->GPU.FrontBuffer;
             top = nds->GPU.Framebuffer[fb][0].get();
             bottom = nds->GPU.Framebuffer[fb][1].get();
@@ -2474,7 +2108,6 @@ int main(int argc, char** argv)
                 sumRun += frameRun - frameInput;
                 maxRun = std::max(maxRun, frameRun - frameInput);
             }
-            if (missedDue.exchange(false)) rc::WriteMissed();
             if (opt.frames >= 0 && frame >= opt.frames) return false;
             return true;
     };
@@ -2533,20 +2166,15 @@ int main(int argc, char** argv)
         saveSettings();
         setFullscreen(on);
     };
-    // The widescreen hooks are on (the game started wider than 4:3): the screen's shape changes at once.
-    const bool startedWide = recompiled && opt.aspect != "4:3";
     auto applyLive = [&](const std::string& key) {
         saveSettings();
         fprintf(stderr, "settings: changed in the menu: %s -> %s\n", key.c_str(), setting(key.c_str(), "(the default)").c_str());
         if (key == "display.aspect" && !aspectGiven)
         {
             const std::string a = setting("display.aspect", "auto");
-            if (startedWide)
-            {
-                opt.aspect = a;
-                if (AspectWidth(a) > 0.0f) nsmb::SetViewWidth(AspectWidth(a));
-            }
-            else ui::Toast("The new screen shape takes effect the next time the game starts", 4.0);
+            opt.aspect = a;
+            nsmb::Enable(a != "4:3");
+            if (AspectWidth(a) > 0.0f) nsmb::SetViewWidth(AspectWidth(a));
         }
         else if (key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
         else if (key == "audio.volume") soundVolume = std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100);
@@ -2563,8 +2191,6 @@ int main(int argc, char** argv)
     uiModel.version = versionText;
     uiModel.displayInfo = displayInfo;
     uiModel.displayHz = displayHz;
-    uiModel.recompiled = recompiled;
-    uiModel.wideHooks = startedWide;
     uiModel.romPath = opt.rom;
 
     // The game's thread (drawing between frames, in play): each game frame starts a little before the
@@ -3034,7 +2660,7 @@ int main(int argc, char** argv)
             }
             {
                 // The world's overview panel moves in or out (0.24 s), and the line saying how to open
-                // or close it (game/bottom.h).
+                // or close it (screen/bottom.h).
                 const double now = Now();
                 const double dt = panelClock > 0 ? std::min(now - panelClock, 0.1) : 0.0;
                 panelClock = now;
@@ -3082,7 +2708,7 @@ int main(int argc, char** argv)
                 {
                     overlay->Begin(dw, dh);
                     // In a level: the collected star coins beside the timer and the stored item at the top
-                    // center, from the bottom screen's sprites (game/bottom.h).
+                    // center, from the bottom screen's sprites (screen/bottom.h).
                     const unsigned hud = playGL->HudTexture();
                     if (hud && nsmb::LevelHud())
                     {
@@ -3162,8 +2788,8 @@ int main(int argc, char** argv)
         perfFrames++;
         if (end - perfStart >= 30.0)
         {
-            const rc::Stats& s = rc::GetStats();
-            double total = (double)(s.dispatches + s.interpreted);
+            static game::Counters before{};
+            const game::Counters now = game::GetCounters();
             size_t ramMB = 0;
 #ifdef _WIN32
             PROCESS_MEMORY_COUNTERS pmc{};
@@ -3184,7 +2810,6 @@ int main(int argc, char** argv)
                 sumRun = maxRun = 0;
             }
             const long gameFrames = perfGameFrames.exchange(0);
-            const std::string hookRuns = rc::TakeHookCounts();
             char gpuInfo[128] = "";
             if (gpuSamples)
                 snprintf(gpuInfo, sizeof gpuInfo, "; the GPU renderer %.2f ms a picture (worst %.1f) at %dx%d a screen",
@@ -3203,19 +2828,20 @@ int main(int argc, char** argv)
                 perfHeld = 0;
             }
             fprintf(stderr, "perf: %.1f FPS (the game %.1f), worst picture %.1f ms (%s); the console %.2f ms a game frame (worst %.1f), "
-                    "sound and display (with the wait for V-Sync) %.2f ms a picture%s%s; RAM %zu MB; recompiled runs %llu, "
-                    "interpreted instructions %llu (%.1f%% of entries), guard misses %llu%s%s (%s)\n",
+                    "sound and display (with the wait for V-Sync) %.2f ms a picture%s%s; RAM %zu MB; the game's turns %.0f, "
+                    "hardware reads %.0f and writes %.0f, slow accesses %.1f a game frame (%s)\n",
                     perfFrames / (end - perfStart), gameFrames / (end - perfStart), perfWorst * 1000.0, worstWhy,
                     runSum / std::max(1L, gameFrames) * 1000.0, runMax * 1000.0, sumPresent / perfFrames * 1000.0, gpuInfo, betweenInfo,
-                    ramMB, (unsigned long long)s.dispatches, (unsigned long long)s.interpreted,
-                    total ? 100.0 * s.interpreted / total : 0.0, (unsigned long long)s.guardFails,
-                    hookRuns.empty() ? "" : "; game functions replaced: ", hookRuns.c_str(), sceneNow().c_str());
+                    ramMB, (double)(now.switches - before.switches) / std::max(1L, gameFrames),
+                    (double)(now.reads - before.reads) / std::max(1L, gameFrames),
+                    (double)(now.writes - before.writes) / std::max(1L, gameFrames),
+                    (double)(now.faults - before.faults) / std::max(1L, gameFrames), sceneNow().c_str());
+            before = now;
             perfStart = end;
             perfWorst = 0;
             perfFrames = 0;
             perfPaired3D = perfUnpaired3D = 0;
             sumPresent = 0;
-            missedDue = true;   // (written between game frames: the game's thread adds to it)
         }
         log_tick();
 
@@ -3252,18 +2878,10 @@ int main(int argc, char** argv)
     }
     gameQuit = true;
     if (gameThread.joinable()) gameThread.join();
-    const char* how = compareFailed ? "the comparison found a difference" : host::StopRequested ? "the console stopped itself"
+    const char* how = gameFailed ? "the game stopped" : host::StopRequested ? "the console stopped itself"
                     : quit ? "the window was closed" : "the frames given ran";
-    if (twin && !compareFailed)
-        fprintf(stderr, "test: the recompiled code and the interpreter were the same after all %ld frames\n", frame);
-
-    const rc::Stats& s = rc::GetStats();
-    fprintf(stderr, "recomp: %llu recompiled runs, %llu interpreted instructions (%llu in the BIOS, %llu before an "
-            "interrupt, the rest code without a chunk), %llu guard misses, %llu chunks stamped, %llu dropped\n",
-            (unsigned long long)s.dispatches, (unsigned long long)s.interpreted, (unsigned long long)s.interpretedBios,
-            (unsigned long long)s.interpretedIrq, (unsigned long long)s.guardFails, (unsigned long long)s.stamps,
-            (unsigned long long)s.evictions);
-    rc::WriteMissed();
+    if (const std::string slow = game::FaultPlaces(8); !slow.empty())
+        fprintf(stderr, "game: slow accesses to the DS's hardware, the most frequent: %s\n", slow.c_str());
     states::FinishWrites();
     nds->Stop();
     saveWriter.Stop();
@@ -3297,9 +2915,8 @@ int main(int argc, char** argv)
         SDL_GL_DeleteContext(glContext);
         SDL_DestroyWindow(glWindow);
     }
-    crashConsole = nullptr;
     nds.reset();
     SDL_Quit();
     log_finish(how);
-    return compareFailed ? 3 : 0;
+    return gameFailed ? 3 : 0;
 }

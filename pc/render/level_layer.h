@@ -7,7 +7,7 @@
 // each tile number the four BG map entries the game writes for it. The renderer draws the layer
 // from those, so every part of the level is there at once, whatever the screen's width; the
 // tiles' pictures and palettes are the ones in VRAM, as the game animates them.
-// game/level.cpp reads them from the game's memory after each frame.
+// screen/level.cpp reads them from the game's memory after each frame.
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #pragma once

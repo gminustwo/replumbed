@@ -5,8 +5,6 @@
 #include <cstdint>
 #include <string>
 
-namespace melonDS { class NDS; }
-
 namespace nsmb
 {
 // The game's scenes (Scene::currentSceneID).
@@ -33,6 +31,6 @@ struct GameState
 };
 
 // Read the game's state (on the game's thread, after a frame).
-GameState ReadState(melonDS::NDS& nds);
+GameState ReadState();
 const char* SceneName(uint16_t scene);
 }

@@ -3,7 +3,7 @@
 //
 // A state is taken and put back between two game frames, on the game's thread: melonDS's own
 // snapshot of the console (both CPUs, memory, the 2D and 3D engines, sound, timers), plus the
-// program's own records about the game's memory (game/extra.h) and a small picture for the menu.
+// program's own records about the game's memory (screen/extra.h) and a small picture for the menu.
 // The cartridge's save memory is in melonDS's snapshot, but a load keeps the one the console has
 // now: the save file always holds the player's latest save, and loading an older state never
 // takes it back (the game saves its own progress again when the player saves).

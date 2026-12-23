@@ -39,8 +39,8 @@ void main()
         return;
     }
     // The distance to the box's rounded outline (inside: negative), for smooth edges.
-    vec2 half = uRect.zw * 0.5;
-    vec2 q = abs(gl_FragCoord.xy - (uRect.xy + half)) - (half - vec2(uRadius));
+    vec2 middle = uRect.zw * 0.5;
+    vec2 q = abs(gl_FragCoord.xy - (uRect.xy + middle)) - (middle - vec2(uRadius));
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
     float inside = clamp(0.5 - d, 0.0, 1.0);
     float edge = uBorder > 0.0 ? clamp(d + uBorder + 0.5, 0.0, 1.0) : 0.0;

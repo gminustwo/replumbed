@@ -95,7 +95,7 @@ bool LoadFontFile()
     if (char* base = SDL_GetBasePath())
     {
         list.push_back(std::string(base) + "font.ttf");
-        list.push_back(std::string(base) + "../share/nsmb-recomp/font.ttf");
+        list.push_back(std::string(base) + "../share/nsmb-pc/font.ttf");
         SDL_free(base);
     }
     for (const char* f : {"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
@@ -532,16 +532,9 @@ std::vector<Row> GameRows(const Model& m)
         const bool romOk = !m.romPath.empty() && m.romProblem.empty();
         Row play = Make(Row::Button, "Play");
         play.big = true;
-        if (m.building)
-        {
-            play.value = m.playAfterBuild ? "STARTS WHEN THE GAME CODE IS BUILT" : "BUILDING THE GAME CODE...";
-            play.enabled = false;
-        }
-        else if (!romOk) play.value = "CHOOSE THE GAME'S ROM FIRST";
-        else if (!m.libReady) play.value = "BUILDS THE GAME CODE, THEN PLAYS";
+        if (!romOk) play.value = "CHOOSE THE GAME'S ROM FIRST";
         play.help = !romOk ? "The game needs your own copy of New Super Mario Bros. (USA), a .nds file: choose it below, or drop it on this window."
-                  : m.libReady ? "Starts the game."
-                               : "The game code is built once from your ROM (a few minutes the first time: the build tools are downloaded once), then the game starts.";
+                           : "Starts the game.";
         play.activate = [romOk] { requests.push_back({romOk ? Act::Play : Act::ChooseRom}); };
         rows.push_back(play);
         rows.push_back(Make(Row::Heading, "THE GAME"));
@@ -554,25 +547,8 @@ std::vector<Row> GameRows(const Model& m)
         rom.help = m.romPath.empty() ? "Choose your New Super Mario Bros. (USA) ROM (.nds). You can also drop it on this window, or put it beside the program."
                    : !m.romProblem.empty() ? m.romProblem + " (" + m.romPath + ")"
                                            : "New Super Mario Bros. (USA), as expected: " + m.romPath + ". Choose another one here.";
-        rom.enabled = !m.building;
         rom.activate = [] { requests.push_back({Act::ChooseRom}); };
         rows.push_back(rom);
-        if (m.building)
-        {
-            Row p = Make(Row::Progress, "Game code", m.buildStatus, "The game's code is being recompiled from your ROM into native code for this computer.");
-            p.fraction = m.buildFraction;
-            rows.push_back(p);
-        }
-        else
-        {
-            Row lib = Make(Row::Button, "Game code", m.libReady ? "BUILT" : "NOT BUILT YET");
-            lib.valueColor = m.libReady ? kGood : kGoldLight;
-            lib.help = m.libStatus.empty() ? "The game's code, recompiled from your ROM. Choose it to build it again."
-                                           : m.libStatus + (m.libReady ? " Choose it to build it again." : " Choose it to build it now.");
-            lib.enabled = romOk;
-            lib.activate = [] { requests.push_back({Act::Build}); };
-            rows.push_back(lib);
-        }
         rows.push_back(Make(Row::Heading, "STARTING"));
     }
     else
@@ -583,7 +559,7 @@ std::vector<Row> GameRows(const Model& m)
         rows.push_back(resume);
     }
     rows.push_back(ToggleRow("Skip the launcher", "launcher.skip", false,
-                             "On: the program starts the game at once, without this launcher (when the game is set up). "
+                             "On: the program starts the game at once, without this launcher (once a ROM is chosen). "
                              "Turn it off again here in the game's menu, or start the program with --launcher."));
     Row folder = Make(Row::Button, "Open the user folder", "SAVES, SETTINGS, LOGS",
                       "Opens the user folder beside the program: your saves, save states, settings and the logs to attach to a bug report.");
@@ -628,7 +604,7 @@ std::vector<Row> StateRows(const Model& m)
     {
         Row play = Make(Row::Button, "Play from this state", info.usable ? "" : info.used ? "CANNOT BE LOADED" : "EMPTY",
                         info.used && !info.usable ? info.why : "Starts the game and puts it back the way it was saved in the slot.");
-        play.enabled = info.usable && m.romProblem.empty() && !m.romPath.empty() && !m.building;
+        play.enabled = info.usable && m.romProblem.empty() && !m.romPath.empty();
         play.activate = [slot] { requests.push_back({Act::PlayFromState, slot}); };
         rows.push_back(play);
     }
@@ -651,8 +627,8 @@ std::vector<Row> DisplayRows(const Model& m)
     std::vector<Row> rows;
     std::string shapeHelp = "How wide the game's view is. The window's: as wide as the window, up to 21:9. Wider than 4:3, levels "
                             "and the world map show more around Mario; the title screen and menus stay 4:3 in the middle.";
-    if (!m.recompiled && m.inGame) shapeHelp += " (Widescreen needs the game code.)";
-    else if (m.inGame && !m.wideHooks) shapeHelp += " The game started at 4:3: a wider shape takes effect the next time it starts.";
+
+
     rows.push_back(ChoiceRow("Screen shape", "display.aspect",
                              {{"auto", "THE WINDOW'S"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (THE DS'S)"}}, shapeHelp));
     Row fs = ToggleRow("Fullscreen", "display.fullscreen", false, "Borderless fullscreen on the display the window is on. Also F11 or Alt+Enter.");
@@ -823,7 +799,7 @@ void DrawMenu(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         const float tx = (size.x - ts.x) / 2, ty = std::max(16 * S, titleH - ts.y - 40 * S);
         Text(dl, fTitle, ImVec2(tx + 6 * S, ty + 6 * S), kRedDark, t1, fTitle->FontSize * 0.06f);
         Text(dl, fTitle, ImVec2(tx, ty), kWhite, t1, fTitle->FontSize * 0.06f);
-        const std::string t2 = "RECOMPILED   " + m.version;
+        const std::string t2 = "PC   " + m.version;
         const ImVec2 t2s = Measure(fBody, t2.c_str());
         Text(dl, fBody, ImVec2((size.x - t2s.x) / 2, ty + ts.y + 2 * S), kGold, t2.c_str());
     }
