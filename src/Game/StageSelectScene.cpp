@@ -340,8 +340,8 @@ inline void StageSelectScene::startStage()
         Game::checkpointCollected = false;
     }
     Stage::challengeModeEnabled = challengeMode;
-    Game::loadLevel(SCENE_STAGE_INTRO, 0, stageGroup, stageID, actID, 0, playerMask, character1, character2, powerup, entrance,
-                    loadFlagSets[loadFlags], startsByTouch, controls, unk210, challengeMode, -1);
+    Game::loadLevel(SCENE_STAGE_INTRO, 0, stageGroup, stageID, actID, 0, playerMask, character1, character2, powerup,
+                    entrance, loadFlagSets[loadFlags], startsByTouch, controls, unk210, challengeMode, -1);
 
     MainSave::WorldmapActor* actors = Save::mainSave.wmActors[0];
     switch (mapActor) {

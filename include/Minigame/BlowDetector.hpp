@@ -16,7 +16,7 @@ enum Strictness {
 void setup();                           // for the recording of Microphone::setup(); it is on then
 void turnOn();
 void turnOff();
-bool isOn();
+BOOL isOn();
 void setStrictness(u8 strictness);
 u8 detect();                            // every frame: how strong it is; 0 for no blowing, 255 at most
 

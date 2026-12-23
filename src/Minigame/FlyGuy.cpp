@@ -8,11 +8,11 @@
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/Program.hpp"
 #include "Minigame/Sound.hpp"
+#include "Minigame/StompNumber.hpp"
 #include "Minigame/VersusGame.hpp"
 #include "Net/Net.hpp"
 
-// The points in Bounce and Trounce, and what a player gets in the two versus games.
-extern "C" void fn_ov128_020D4E80(fx32 x, fx32 y, s16 number);
+// The points that a player gets in the two versus games.
 extern "C" void fn_ov129_020E5AB4(const Vec2& place, s32 player, s32 points);
 
 namespace Minigame {
@@ -189,7 +189,7 @@ void FlyGuy::vanish()
         }
         y -= 32;
         if (isActionObject(sceneID))
-            fn_ov128_020D4E80(x << 12, y << 12, FlyGuys::score);
+            StompNumber::add(x << 12, y << 12, FlyGuys::score);
     }
     hide();
 }
@@ -430,9 +430,11 @@ void FlyGuy::startFallingLine()
 
 void FlyGuy::updateDiagonalBounds()
 {
-    if ((velocity.x < 0 && position.x < setup.place.x + setup.minX) || (velocity.x > 0 && position.x > setup.place.x + setup.maxX))
+    if ((velocity.x < 0 && position.x < setup.place.x + setup.minX) ||
+        (velocity.x > 0 && position.x > setup.place.x + setup.maxX))
         velocity.x = -velocity.x;
-    if ((velocity.y < 0 && position.y < setup.place.y + setup.minY) || (velocity.y > 0 && position.y > setup.place.y + setup.maxY))
+    if ((velocity.y < 0 && position.y < setup.place.y + setup.minY) ||
+        (velocity.y > 0 && position.y > setup.place.y + setup.maxY))
         velocity.y = -velocity.y;
     position += velocity;
     lookAhead(*this);

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Minigame/Sound.hpp"
+#include "Minigame/Slingshot.hpp"
 #include "Minigame/VersusGame.hpp"
 #include "Minigame/VersusScoreboard.hpp"
 
@@ -14,7 +14,6 @@ namespace Minigame {
 #define LAUNCH_MAX_CAUGHT 127
 
 #define LAUNCH_GROUND_Y 168             // on the lower screen, in pixels
-#define LAUNCH_BAND_SIZE 0x6000         // bytes: a screen of 32 x 24 tiles
 
 // ov129, object 370: Lakitu Launch. Every player has a pair of Lakitus with a basket on the upper screen and shoots Spiny
 // eggs up from the sling on the lower one. Whoever's basket catches an egg gets the point for it, no matter who has shot it.
@@ -25,7 +24,7 @@ public:
     typedef void (VersusLakituLaunch::*Function)(s32 index);
 
     enum State {
-        PREPARE,                        // not used: onCreate() does the same
+        PREPARE,                        // after restart(); at first onCreate() does the same
         PLAY,
         COUNT,                          // the eggs in the baskets
         FINISHED
@@ -77,19 +76,7 @@ public:
 
     enum WalkStep { WALKS_AWAY, TURNS_ROUND, WALKS_HOME };
 
-    struct Shot {
-        fx32 x;                         // on the two screens, see ScreenPicture.hpp
-        fx32 y;
-        fx32 speedX;
-        fx32 speedY;
-        fx32 grabX;                     // from the stylus to the egg
-        fx32 grabY;
-        fx32 bandX;                     // where the rubber band was drawn to
-        fx32 bandY;
-        fx32 speed;
-        fx32 friction;                  // later on the gravity; it gets larger and larger
-        u32 soundID;
-        s32 pull;                       // how far it is pulled, in pixels
+    struct Shot : SlingBall {           // x and y are on the two screens, see ScreenPicture.hpp
         u16 rotation;
         u16 spin;
         u16 angle;                      // where it flies
@@ -306,13 +293,6 @@ public:
     static const Function toadFunctions[TOAD_STATE_COUNT];
     static const Function lakituFunctions[LAKITU_STATE_COUNT];
     static const Function shotFunctions[SHOT_STATE_COUNT];
-
-private:
-    void walk(Toad& toad, s32 index, s32 direction);
-    static void walkToRight(Toad& toad);
-    static void walkToLeft(Toad& toad);
-    void playFlightSound(Lakitu& lakitu);
-    bool countDown(Lakitu& lakitu);     // the timer; false: it is over
 };
 CHECK_SIZEOF(VersusLakituLaunch, 0x16E8);
 

@@ -4,9 +4,10 @@
 
 namespace Minigame {
 
-// ov128: what comes after a game or a part of it: a text such as "Clear" or "Game Over", the list of the best results, the
-// buttons "Play Again" and "Quit". A game starts it with OnePlayerGame::startEndSequence(). While a step waits, it asks
-// the game's isEndingDone(); at the end the game's restart() runs. Both hear which step it was. The texts are Banners.
+// ov128: what comes after a game or a part of it: a text such as "Clear" or "Game Over", the list of the best results,
+// the buttons "Play Again" and "Quit". A game starts it with OnePlayerGame::startEndSequence(). While a step waits, it
+// asks the game's isEndingDone(); at the end the game's restart() runs. Both hear which step it was. The texts are
+// Banners.
 class EndSequence {
 public:
     typedef void (EndSequence::*Function)();
@@ -55,8 +56,8 @@ public:
     static void setNextBanner(s32 kind);        // Banner::Kind: takes the place of the next text
     static void setClearPosition(s32 x, s32 y) { clearX = x; clearY = y; }
     static void setGameOverPosition(s32 x, s32 y) { gameOverX = x; gameOverY = y; }     // of "Time's Up" too
-    static void setRecordPosition(s32 x, s32 y) { recordX = x; recordY = y; }           // "High Score" at the list; y < 0: on
-                                                                                        // the upper screen, without the gap
+    // "High Score" at the list. y < 0: on the upper screen, without the gap.
+    static void setRecordPosition(s32 x, s32 y) { recordX = x; recordY = y; }
     static void setPerfect();           // "Perfect!"
 
     // The steps.

@@ -23,7 +23,7 @@ namespace Minigame {
 #define BUTTON_HALF_HEIGHT 19
 
 Banner banners[MAX_BANNERS];
-s32 bannerSpeed = 16;
+s16 bannerSpeed = 16;
 s32 buttonsEnabled = true;
 s32 quitPressed;
 u32 bannerWinners;

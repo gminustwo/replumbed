@@ -31,7 +31,7 @@ OAM::FileEntry OAM::fileEntries[28] = {
     { SpriteFiles::bubble, 0 },
     { SpriteFiles::lavaRock, 0 },
     { SpriteFiles::volcanoDebris, 0 },
-    { SpriteFiles::phantomHand, 0 },
+    { SpriteFiles::podoboo, 0 },
     { SpriteFiles::boo, 0 },
     { SpriteFiles::toadHouseBlocks, 0 },
     { SpriteFiles::pipeArrows, 0 },

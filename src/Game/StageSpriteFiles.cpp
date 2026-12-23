@@ -3,7 +3,7 @@
 #include "Actors/DonutLift.hpp"
 #include "Actors/HiddenDoor.hpp"
 #include "Actors/Item.hpp"
-#include "Actors/PhantomHand.hpp"
+#include "Actors/Podoboo.hpp"
 #include "Actors/Switch.hpp"
 #include "Actors/ToadHouseBlock.hpp"
 #include "Actors/VolcanoEruption.hpp"
@@ -15,7 +15,7 @@
 #include "Graphics/SpriteList.hpp"
 #include "WorldMap/WorldMapPictures.hpp"
 
-static GXOamAttr gameOverG[] = {
+GXOamAttr SpriteFiles::gameOverG[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 0, 0)
 };
 
@@ -27,27 +27,27 @@ static GXOamAttr gameOverRightArrow[] = {
     LAST_SPRITE(-8, -8, SPRITE_8X16, 28, 0)
 };
 
-static GXOamAttr gameOverR[] = {
+GXOamAttr SpriteFiles::gameOverR[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 24, 0)
 };
 
-static GXOamAttr gameOverV[] = {
+GXOamAttr SpriteFiles::gameOverV[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 20, 0)
 };
 
-static GXOamAttr gameOverO[] = {
+GXOamAttr SpriteFiles::gameOverO[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 16, 0)
 };
 
-static GXOamAttr gameOverE[] = {
+GXOamAttr SpriteFiles::gameOverE[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 12, 0)
 };
 
-static GXOamAttr gameOverM[] = {
+GXOamAttr SpriteFiles::gameOverM[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 8, 0)
 };
 
-static GXOamAttr gameOverA[] = {
+GXOamAttr SpriteFiles::gameOverA[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 4, 0)
 };
 
@@ -129,7 +129,7 @@ OAM::File SpriteFiles::pipeArrows[] = { { 0x69C, SpriteFiles::pipeArrowPictures,
 OAM::File SpriteFiles::volcanoDebris[] = { { 0x6A6, Effect::debrisPictures, 8, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
 OAM::File SpriteFiles::hiddenDoor[] = { { 0x6A5, &HiddenDoor::picture, 1, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
 OAM::File SpriteFiles::toadHouseCards[] = { { 0x6AC, Item::cardPictures, 4, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
-OAM::File SpriteFiles::phantomHand[] = { { 0x69A, PhantomHandsTarget::pictures, 11, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
+OAM::File SpriteFiles::podoboo[] = { { 0x69A, Podoboo::pictures, 11, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
 OAM::File SpriteFiles::gameOver[] = { { 0x78A, SpriteFiles::gameOverPictures, 10, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
 OAM::File SpriteFiles::mushrooms[] = { { 0x6BF, Item::prizePictures, 29, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
 

@@ -112,8 +112,8 @@ void VersusWhackAMonty::stopPlaying()
 
 inline void VersusWhackAMonty::showRandom()
 {
-    // The number of the round decides who can come.
-    u32 number = getSharedRandomBelow(timeLeft / 96 * 3 + 10);          // more and more often
+    // More and more often. Luigi only comes from level 1 on.
+    u32 number = getSharedRandomBelow(timeLeft / 96 * 3 + 10);
     s32 state = Hole::EMPTY;
     if (gameLevel == 0) {
         if (number >= 1 && number <= 3)
@@ -548,7 +548,7 @@ inline void VersusWhackAMonty::Hole::drawPart(const GXOamAttr* picture, s32 prio
                        priority);
 }
 
-// The hole's edge belongs to the background: the parts that come out of it later have a lower priority.
+// They are drawn in parts, from the head down: only as many as are out of the hole.
 void VersusWhackAMonty::Hole::draw()
 {
     if (starTimer > 0) {
@@ -623,7 +623,7 @@ void VersusWhackAMonty::Hole::draw()
     }
 }
 
-// Up in half of the time that it stays, then down again.
+// Up in 64 frames, up there for 32, and down again; twice as fast in level 2. A fast one only needs less time for the way.
 inline void VersusWhackAMonty::Hole::updateComing()
 {
     bool hard = !(gameLevel == 0 || gameLevel == 1);

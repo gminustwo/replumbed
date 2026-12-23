@@ -130,8 +130,11 @@ public:
     void startGame();
     void draw();
 
-    static Object* create();            // for objects 362 and 363
-    static Object* create2();
+    static Object* create();
+    static Object* create2();           // the same
+
+    static const u32 archives[];
+    static const u32 archives2[];       // the same
 
 private:
     void drawShownDot(s32 x, s32 y, s32 color, s32 size);

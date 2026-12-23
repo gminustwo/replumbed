@@ -3,6 +3,8 @@
 #include "Graphics/SpriteList.hpp"
 #include "Minigame/GameFiles.hpp"
 #include "Minigame/GamePictures.hpp"
+#include "Minigame/GameProfile.hpp"
+#include "Minigame/Scene.hpp"
 #include "Minigame/Sound.hpp"
 #include "Nitro/Gx.hpp"
 #include "Nitro/Mi.hpp"
@@ -44,6 +46,17 @@ namespace Minigame {
 
 #define END_FRAMES 60
 #define PLANT_LAST_FRAME 12
+
+const u32 VersusMariosSlides::archives[] = { 0x22, 0x2F };
+const u32 VersusMariosSlides::archives2[] = { 0x22, 0x2F };
+GameProfile versusMariosSlides2Profile = {
+    VersusMariosSlides::create, SCENE_VS_MARIOS_SLIDES_2, SCENE_VS_MARIOS_SLIDES_2, GameScene::MUSIC_GOES_ON,
+    Sound::BGM_CASINOM3, VersusMariosSlides::archives
+};
+GameProfile versusMariosSlidesProfile = {
+    VersusMariosSlides::create2, SCENE_VS_MARIOS_SLIDES, SCENE_VS_MARIOS_SLIDES, GameScene::MUSIC_GOES_ON, Sound::BGM_CASINOM3,
+    VersusMariosSlides::archives2
+};
 
 static GXOamAttr uprightPlant0[] = {
     SPRITE(-17, -32, SPRITE_32X32, 0, 3),

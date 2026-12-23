@@ -6,6 +6,7 @@
 #include "Minigame/Display.hpp"
 #include "Minigame/Files.hpp"
 #include "Minigame/GamePictures.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/Sound.hpp"
 #include "Net/Net.hpp"
 #include "Nitro/Mi.hpp"
@@ -55,6 +56,15 @@ const u16 PairAGone::Card::frames[KIND_COUNT + 1][FRAME_COUNT] = {
     { 0, 1, 2, 14, 13 },
     { 0, 1, 2, 16, 15 },
     { 0, 1, 2, 18, 17 }
+};
+
+static const u32 pairAGoneArchives[] = {
+    FS::Archive::ARCHIVE_CARD, FS::Archive::ARCHIVE_MG_LUIGI_MODEL, FS::Archive::ARCHIVE_END
+};
+
+GameProfile pairAGoneProfile = {
+    PairAGone::create, SCENE_PAIR_A_GONE, SCENE_PAIR_A_GONE, GameScene::MUSIC_GOES_ON, Sound::BGM_CASINO,
+    pairAGoneArchives
 };
 
 s32 PairAGone::Card::touchable = true;

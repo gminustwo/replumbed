@@ -1,13 +1,15 @@
 #pragma once
 
 #include "Math/Math.hpp"
+#include "Minigame/Display.hpp"
 #include "Minigame/GameFiles.hpp"
 #include "Minigame/Sound.hpp"
 #include "Nitro/Fx.hpp"
 #include "System/Touch.hpp"
 
-// ov128: the sling of Bob-omb Squad and Lakitu Launch, on the lower screen. Its rubber band is drawn into background 2,
-// which GameScene::setupDrawing() has given a tile for every place. (Lakitu Launch 1-on-1 has two of them and its own code.)
+// ov128: the sling of Bob-omb Squad and Lakitu Launch, on the lower screen. Its rubber band is drawn into
+// background 2, which GameScene::setupDrawing() has given a tile for every place. (Lakitu Launch 1-on-1 has two
+// slings and its own code.)
 namespace Minigame {
 
 #define FILE_SLING_FRONT_SCREEN 0xEB00      // the sling and the top of the wall, in front of the sprites
@@ -72,12 +74,12 @@ struct SlingBall {
         grabY = distanceY << 12;
     }
 
-    void follow(const Touch::State& touch);
+    void follow(const Touch::State& touch, bool isHeard = true);
 };
 CHECK_SIZEOF(SlingBall, 0x30);
 
 // The ball goes with the stylus, within the screen.
-inline void SlingBall::follow(const Touch::State& touch)
+inline void SlingBall::follow(const Touch::State& touch, bool isHeard)
 {
     x = grabX + (touch.x << 12);
     y = grabY + (touch.y << 12);
@@ -97,7 +99,7 @@ inline void SlingBall::follow(const Touch::State& touch)
     s32 distanceY = getDistanceY();
     s32 lastPull = pull;
     pull = Math::sqrt64(distanceX * distanceX + distanceY * distanceY);
-    if (pull > lastPull) {
+    if (isHeard && pull > lastPull) {
         s32 sound = pull > lastPull + 10 ? Sound::SFX_MGM_PCH_HIKU : Sound::SFX_MGM_PCH_TAME;
         soundID = Sound::runSound(soundID, Sound::SFX_ARCHIVE, sound, 0);
     }

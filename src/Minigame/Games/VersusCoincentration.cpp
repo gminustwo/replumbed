@@ -38,8 +38,7 @@ GameProfile versusCoincentrationProfile = {
     Sound::BGM_MINICOIN, VersusCoincentration::archives
 };
 
-static const s32 floorY[VersusCoincentration::FLOOR_COUNT] = COINCENTRATION_FLOORS;
-static const s32 coinHeights[VersusCoincentration::FLOOR_COUNT] = { 16, 16, 16, 24, 24, 24 };   // of their middle
+#define COIN_HEIGHTS { 16, 16, 16, 24, 24, 24 }     // of the coins' middle over the floors
 
 const VersusCoincentration::StateFunction VersusCoincentration::stateFunctions[STATE_COUNT] = {
     &VersusCoincentration::updateNothing, &VersusCoincentration::updateCoinsFall, &VersusCoincentration::updatePlay,
@@ -324,6 +323,7 @@ void VersusCoincentration::updateCoinJumpsOut(s32 index)
     static const s32 scorePlaces[Touch::CONSOLE_COUNT + 1][2] = {
         { 0, 0 }, { 128, 128 }, { 80, 96 }, { 48, 80 }, { 32, 64 }
     };
+    static const s32 floorY[FLOOR_COUNT] = COINCENTRATION_FLOORS;
 
     Coin& coin = fallingCoins[index];
     fx32 speed = coin.speedY;
@@ -359,6 +359,8 @@ void VersusCoincentration::updateCoinInside(s32)
 
 void VersusCoincentration::updateCoinDrops(s32 index)
 {
+    static const s32 floorY[FLOOR_COUNT] = COINCENTRATION_FLOORS;
+
     Coin& coin = fallingCoins[index];
     coin.y += coin.speedY;
     coin.speedY += COINCENTRATION_GRAVITY;
@@ -376,13 +378,15 @@ void VersusCoincentration::updateCoinDrops(s32 index)
 void VersusCoincentration::updateCoinRolls(s32 index)
 {
     enum { CATCH_DISTANCE = 6 };
+    static const s32 floorY[FLOOR_COUNT] = COINCENTRATION_FLOORS;
+    static const s32 heights[FLOOR_COUNT] = COIN_HEIGHTS;
 
     Coin& coin = fallingCoins[index];
     coin.x += coin.speedX;
     coin.y += coin.speedY;
     coin.speedY += COINCENTRATION_GRAVITY;
     keepCoinInside(index);
-    s32 y = floorY[coin.floor] - coinHeights[coin.floor];
+    s32 y = floorY[coin.floor] - heights[coin.floor];
     if (coin.y >> 12 > y) {
         coin.y = FX32(y);
         coin.speedY = 0;
@@ -419,6 +423,8 @@ void VersusCoincentration::updateCoinRolls(s32 index)
 void VersusCoincentration::updateCoinBounces(s32 index)
 {
     static const fx32 speeds[3] = { 0, FX32(0.75), FX32(-0.75) };
+    static const s32 floorY[FLOOR_COUNT] = COINCENTRATION_FLOORS;
+    static const s32 heights[FLOOR_COUNT] = COIN_HEIGHTS;
 
     Coin& coin = fallingCoins[index];
     coin.x += coin.speedX;
@@ -433,7 +439,7 @@ void VersusCoincentration::updateCoinBounces(s32 index)
             coin.bounces++;
         return;
     }
-    s32 y = floorY[coin.bounceFloor] - coinHeights[coin.bounceFloor];
+    s32 y = floorY[coin.bounceFloor] - heights[coin.bounceFloor];
     if (coin.y >> 12 < y)
         return;
     coin.speedX = speeds[getSharedRandomBelow(3)];

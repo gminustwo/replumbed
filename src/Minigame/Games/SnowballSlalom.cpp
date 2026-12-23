@@ -226,7 +226,7 @@ inline void SnowballSlalom::crumble(fx32 x, fx32 y, fx32 size)
     fx32 growth = size - SMALLEST_RADIUS;
     SPLEmitter* emitter = Particle::Handler::getSPLEmitter(emitterID1);
     if (emitter != NULL) {
-        emitter->radius = getCrumbValue(FX32(3), growth, 110);
+        emitter->radius = (s16)(FX32(3) + growth * 11 / 60);
         emitter->initVelocityPosition = getCrumbValue(FX32(1.2), growth, 36);
         emitter->initVelocityAxis = getCrumbValue(FX32(1.4), growth, 26);
         emitter->baseScale = getCrumbValue(FX32(0.4), growth, 8);

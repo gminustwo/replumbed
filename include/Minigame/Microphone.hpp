@@ -18,7 +18,7 @@ struct Setup {
     u32 bufferSize;                     // bytes
     void* samples;                      // update() copies the new ones here
     u16 maxSamples;                     // at most so many each time
-    s32 type;                           // MICSamplingType
+    MICSamplingType type;
     u32 frequency;                      // samples per second
     u32 measurements;                   // Measurement
 };

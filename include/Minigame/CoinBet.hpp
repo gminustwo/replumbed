@@ -2,9 +2,9 @@
 
 #include "Math/Vec.hpp"
 
-// ov128: the coins that fly between the player's coins at the top left of the lower screen and the lower end of the upper
-// screen, where the bet lies: in the three games about coins (Memory Match, Picture Poker, Pair-a-Gone). They change the
-// current game's coins as they start or arrive.
+// ov128: the coins that fly between the player's coins at the top left of the lower screen and the lower end of the
+// upper screen, where the bet lies: in the three games about coins (Memory Match, Picture Poker, Pair-a-Gone). They
+// change the current game's coins as they start or arrive.
 namespace Minigame {
 
 #define MAX_BET_COINS 20
@@ -20,8 +20,8 @@ public:
     s16 timer;                          // win: until it starts; take and lose: of the hop at the end
     u8 visible;
 
-    BetCoin() {}
-    ~BetCoin() {}
+    BetCoin();
+    ~BetCoin();
     void update();                      // both every frame
     void draw();
     void hide();
@@ -58,7 +58,7 @@ enum State {
     RETURNING
 };
 
-extern s16 state;                       // State
+extern u16 state;                       // State
 extern s32 coinsToWin;                  // that haven't arrived yet
 extern s32 bet;                         // how many coins
 extern s32 locked;                      // the player can't bet any more

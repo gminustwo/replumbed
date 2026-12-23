@@ -356,7 +356,6 @@ extern GameProfile snowballSlamProfile;
 
 // Sprites, tiles of FILE_SNOWBALL_SLAM_TILES.
 extern GXOamAttr* snowballTeamsPicture;             // the ring around the roulette's teams
-extern GXOamAttr* snowballTeamArrows[4];            // to the left and to the right of the own team, two of each
 extern GXOamAttr* snowballPicture;                  // for the number that are left
 extern GXOamAttr* snowballNameArrows[4];            // of each player, above the name
 extern const SpriteAnimation::Data snowmanAnimation;            // breaks

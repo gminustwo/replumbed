@@ -25,6 +25,11 @@ const s32 GameOverLetter::bounceSpeeds[BOUNCE_COUNT] = { 0, 676, 360, 266 };
 const s32 GameOverLetter::bounceGravities[BOUNCE_COUNT] = { 3, 52, 52, 52 };
 const s32 GameOverLetter::startY[LETTER_COUNT] = { -100, -120, -140, -160, -40, -60, -80, -100 };
 
+GXOamAttr* const GameOverLetter::pictures[LETTER_COUNT] = {
+    SpriteFiles::gameOverG, SpriteFiles::gameOverA, SpriteFiles::gameOverM, SpriteFiles::gameOverE,
+    SpriteFiles::gameOverO, SpriteFiles::gameOverV, SpriteFiles::gameOverE, SpriteFiles::gameOverR
+};
+
 const ObjectProfile GameOverScene::profile = { GameOverScene::construct, SCENE_GAME_OVER, 0x15 };
 const ObjectProfile GameOverScreen::profile = { GameOverScreen::construct, GameOverScreen::objectID, 0x132 };
 

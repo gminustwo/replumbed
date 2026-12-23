@@ -177,10 +177,10 @@ void GameScene::drawDot(s32 x, s32 y, s32 color, s32 size)
         for (s32 column = 0; column < size; column++) {
             s32 pixelX = left + column;
             s32 pixelY = top + row;
-            if (pixelX < 0 || pixelX >= GX_LCD_WIDTH)
+            if (pixelX < 0 || pixelX >= GX_LCD_WIDTH || pixelY < -GX_LCD_HEIGHT - screenGap)
                 continue;
 
-            bool upper = pixelY >= -GX_LCD_HEIGHT - screenGap && pixelY < -screenGap;
+            bool upper = pixelY < -screenGap;
             if (upper ? !drawsOnBoth : pixelY < 0 || pixelY >= GX_LCD_HEIGHT)
                 continue;
             if ((u32)drawingBG > 3)

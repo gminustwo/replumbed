@@ -29,7 +29,7 @@ enum Entry {
     BUBBLE,
     LAVA_ROCK,
     VOLCANO_DEBRIS,
-    PHANTOM_HAND,
+    PODOBOO,
     BOO,
     TOAD_HOUSE_BLOCKS,
     PIPE_ARROWS,
@@ -62,13 +62,14 @@ extern OAM::File luigiMessages[];
 extern OAM::File bubble[];
 extern OAM::File lavaRock[];
 extern OAM::File volcanoDebris[];
-extern OAM::File phantomHand[];
+extern OAM::File podoboo[];
 extern OAM::File boo[];
 extern OAM::File toadHouseBlocks[];
 extern OAM::File pipeArrows[];
 extern OAM::File hiddenDoor[];
 extern OAM::File toadHouseCards[];
 extern OAM::File mushrooms[];
+extern GXOamAttr gameOverG[1], gameOverA[1], gameOverM[1], gameOverE[1], gameOverO[1], gameOverV[1], gameOverR[1];
 extern GXOamAttr* gameOverPictures[10];         // the letters, two arrows, and what is behind them
 extern GXOamAttr* clearPictures[1];
 extern GXOamAttr* timeUpPictures[1];

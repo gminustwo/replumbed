@@ -38,9 +38,10 @@ s32 StompNumber::count;
 
 void StompNumber::draw()
 {
-    if (active)
-        OnePlayerGame::drawNumber(position.x >> 12, position.y >> 12, number, ON_BOTH, OWN_PRIORITY, OnePlayerGame::CENTERED,
-                                  digits);
+    if (active) {
+        OnePlayerGame::drawNumber(position.x >> 12, position.y >> 12, number, ON_BOTH, OWN_PRIORITY,
+                                  OnePlayerGame::CENTERED, digits);
+    }
 }
 
 void StompNumber::update()
@@ -140,7 +141,7 @@ static GXOamAttr marioHead[] = {
     SPRITE(-15, 4, SPRITE_16X8, 18, 1),
     LAST_SPRITE(1, 4, SPRITE_8X8, 20, 1)
 };
-static GXOamAttr* marioLeftPicture = marioHead;         // the Marios that are left, on the upper screen
+GXOamAttr* BounceAndTrounce::leftPicture = marioHead;
 
 BounceAndTrounce::~BounceAndTrounce()
 {
@@ -177,7 +178,7 @@ s32 BounceAndTrounce::onRender()
             if (i >= leftCount)
                 drawSpriteOnUpper(pictures[TIMES], 110 + i * 18, 12, NULL);
             else
-                drawPictureOnUpper(marioLeftPicture, 110 + i * 18, 12, OWN_PALETTE, OWN_PRIORITY);
+                drawPictureOnUpper(leftPicture, 110 + i * 18, 12, OWN_PALETTE, OWN_PRIORITY);
         }
     }
     return 1;
@@ -398,7 +399,8 @@ void BounceAndTrounce::restart(s32)
 }
 
 static const u32 bounceAndTrounceArchives[] = {
-    FS::Archive::ARCHIVE_JUMP, FS::Archive::ARCHIVE_MG_MARIO_MODEL, FS::Archive::ARCHIVE_P_HEYHO, FS::Archive::ARCHIVE_END
+    FS::Archive::ARCHIVE_JUMP, FS::Archive::ARCHIVE_MG_MARIO_MODEL, FS::Archive::ARCHIVE_P_HEYHO,
+    FS::Archive::ARCHIVE_END
 };
 
 GameProfile bounceAndTrounceProfile = {

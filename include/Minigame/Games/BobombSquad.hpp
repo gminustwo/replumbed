@@ -6,9 +6,9 @@
 namespace Minigame {
 
 // Object 342, ov128: Bob-omb Squad. Bob-ombs come down on parachutes over both screens, and the player shoots them with
-// cannonballs from a sling before they reach the four flowers. Each further one that the same ball hits gives twice as many
-// points. Hitting the Lakitu who comes by blows up all Bob-ombs. Every ten Bob-ombs the game gets faster; it ends with the
-// last flower.
+// cannonballs from a sling before they reach the four flowers. Each further one that the same ball hits gives twice as
+// many points. Hitting the Lakitu who comes by blows up all Bob-ombs. Every ten Bob-ombs the game gets faster; it ends
+// with the last flower.
 class BobombSquad : public OnePlayerGame {
 public:
     typedef void (BobombSquad::*Function)(s32 index);
@@ -47,7 +47,7 @@ public:
         BALL_STATE_COUNT
     };
 
-    enum ToadState { TOAD_NEW, TOAD_RUNS_LEFT, TOAD_RUNS_RIGHT, TOAD_LOOKS_UP, TOAD_STATE_COUNT };
+    enum ToadState { TOAD_NEW, TOAD_RUNS_LEFT, TOAD_RUNS_RIGHT, TOAD_HOPS, TOAD_STATE_COUNT };
 
     enum LakituState {
         LAKITU_WAITS,
@@ -126,13 +126,13 @@ public:
         u16 timer;
         u8 unk12;
         u8 state;                       // ToadState
-        u8 step;                        // running: 1 turns around; looking up: 1 doesn't stop
+        u8 step;                        // running: 1 turns around; hopping: 1 doesn't stop
         u8 picture;                     // toadPictures[]
         u8 frame;
         u8 active;
         u8 visible;
         u8 toRight;                     // of the first run
-        u8 rounds;                      // how often he has looked up
+        u8 rounds;                      // how often he has hopped to both sides
     };
     CHECK_SIZEOF(Toad, 0x1C);
 
@@ -274,7 +274,7 @@ public:
 
     void drawToads();
     void stopToads(s32 step);
-    void updateToadLookingUp(s32 index);
+    void updateToadHopping(s32 index);
     void updateToadRunningRight(s32 index);
     void updateToadRunningLeft(s32 index);
     void updateToadNew(s32 index);

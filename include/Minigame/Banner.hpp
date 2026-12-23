@@ -168,7 +168,7 @@ CHECK_SIZEOF(Banner, 0x148);
 inline bool isSet(const Banner::Function& function) { return *(const u32*)&function != 0; }
 
 extern Banner banners[MAX_BANNERS];
-extern s32 bannerSpeed;                 // of those that come from the side; initBanners() makes it 16
+extern s16 bannerSpeed;                 // of those that come from the side; initBanners() makes it 16
 extern s32 buttonsEnabled;              // false from the touch of a button on; true again after "Play Again"
 extern s32 quitPressed;                 // "Quit" was touched: the game doesn't have to do anything more
 extern u32 bannerWinners;               // the players that WINNERS names, bits; set it before showBanner()

@@ -5,9 +5,9 @@
 
 namespace Minigame {
 
-// Object 351, ov128: Pair-a-Gone. Twenty cards of the deck lie open on the table, in rows of five; two of a kind that touch
-// each other, also at a corner, go away. The others move up and new ones come from the deck. All cards gone: the reward and
-// a star. No pair left: every card that is still there costs a coin.
+// Object 351, ov128: Pair-a-Gone. Twenty cards of the deck lie open on the table, in rows of five; two of a kind that
+// touch each other, also at a corner, go away. The others move up and new ones come from the deck. All cards gone: the
+// reward and a star. No pair left: every card that is still there costs a coin.
 class PairAGone : public OnePlayerGame3D {
 public:
     enum {

@@ -108,6 +108,7 @@ public:
     static s32 highestBet;              // the others have to pay as much
     static s32 pot;                     // all bets together
     static s32 doneCount;               // the players whose bet is made
+    static s32 winners[4];              // of the round, 1 or 0
     static Bettor* players[4];
 };
 CHECK_SIZEOF(Bettor, 0x74);

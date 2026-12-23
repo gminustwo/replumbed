@@ -192,6 +192,14 @@ void BetCoin::remove()
     updateFunction = &BetCoin::updateMove;
 }
 
+BetCoin::~BetCoin()
+{
+}
+
+BetCoin::BetCoin()
+{
+}
+
 // ---------------------------------------------------------------- CoinBet
 
 namespace CoinBet {
@@ -200,7 +208,7 @@ namespace CoinBet {
 
 s32 maxBet = USUAL_MAX_BET;
 s32 showsChange = true;
-s16 state;
+u16 state;
 s32 firstSound;                         // the coins that the player loses make one sound together
 void (*updateFunction)();
 s32 coinsToWin;

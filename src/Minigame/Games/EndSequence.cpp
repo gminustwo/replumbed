@@ -375,8 +375,8 @@ void EndSequence::startClearAbove()
 {
     timer = BANNER_FRAMES;
     GameScene::playJingle(GameScene::CLEAR_JINGLE);
-    showBanner(takeNextBanner(Banner::CLEAR), clearAboveX, clearAboveY - (screenGap + GX_LCD_HEIGHT), ON_BOTH, OWN_PRIORITY,
-               Banner::SPREAD_SPARKLE);
+    showBanner(takeNextBanner(Banner::CLEAR), clearAboveX, clearAboveY - (screenGap + GX_LCD_HEIGHT), ON_BOTH,
+               OWN_PRIORITY, Banner::SPREAD_SPARKLE);
     updateFunction = &EndSequence::updateClearAbove;
 }
 

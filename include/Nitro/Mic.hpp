@@ -25,7 +25,7 @@ enum MICSamplingType {
 typedef void (*MICCallback)(MICResult result, void* arg);
 
 struct MICAutoParam {
-    s32 type;                   // MICSamplingType
+    MICSamplingType type;
     void* buffer;               // this and its size: multiples of 32
     u32 size;
     u32 rate;                   // the CPU's cycles from one sample to the next

@@ -31,7 +31,7 @@ namespace Minigame {
 #define TOAD_PICTURE_FRAMES 4
 #define TOAD_TURN_PICTURES 3
 #define TOAD_RUN_PICTURES 6
-#define TOAD_LOOK_PICTURES 8
+#define TOAD_HOP_PICTURES 8
 
 static GXOamAttr oarSprites[] = { LAST_SPRITE(-24, 0, SPRITE_32X64, 284, 1) };
 static GXOamAttr* oarPicture = oarSprites;
@@ -66,8 +66,8 @@ static const u8 turnLeftPictures[TOAD_TURN_PICTURES] = { 6, 5, 4 };
 static const u8 turnRightPictures[TOAD_TURN_PICTURES] = { 4, 5, 6 };
 static const u8 runRightPictures[TOAD_RUN_PICTURES] = { 7, 8, 9, 10, 9, 8 };
 static const u8 runLeftPictures[TOAD_RUN_PICTURES] = { 0, 1, 2, 3, 2, 1 };
-static const u8 lookUpPictures[TOAD_LOOK_PICTURES] = { 11, 12, 13, 14, 15, 14, 13, 12 };
-static const u8 lookUpFrames[TOAD_LOOK_PICTURES] = { 4, 2, 3, 2, 4, 2, 3, 2 };
+static const u8 hoppingPictures[TOAD_HOP_PICTURES] = { 11, 12, 13, 14, 15, 14, 13, 12 };
+static const u8 hoppingFrames[TOAD_HOP_PICTURES] = { 4, 2, 3, 2, 4, 2, 3, 2 };
 
 static const s32 firstRuns[2] = { BobombSquad::TOAD_RUNS_LEFT, BobombSquad::TOAD_RUNS_RIGHT };
 static const s32 toadStartX[BobombSquad::TOAD_COUNT] = { 56, 200 };
@@ -81,7 +81,7 @@ static const s32 flowerX[BobombSquad::FLOWER_COUNT] = { 56, 104, 152, 200 };
 
 const BobombSquad::Function BobombSquad::toadFunctions[TOAD_STATE_COUNT] = {
     &BobombSquad::updateToadNew, &BobombSquad::updateToadRunningLeft, &BobombSquad::updateToadRunningRight,
-    &BobombSquad::updateToadLookingUp
+    &BobombSquad::updateToadHopping
 };
 
 const BobombSquad::Function BobombSquad::airshipFunctions[AIRSHIP_STATE_COUNT] = {
@@ -328,8 +328,8 @@ void BobombSquad::checkLakituHit(s32 index)
 
 static inline void playLakituSound(BobombSquad::Lakitu& lakitu)
 {
-    lakitu.soundID = Sound::runSound(lakitu.soundID, Sound::SFX_ARCHIVE, Sound::SFX_MGM_JUGEM_MOVE, Sound::SET_PAN, 0, 0,
-                                     Sound::getPan(lakitu.x), 0);
+    lakitu.soundID = Sound::runSound(lakitu.soundID, Sound::SFX_ARCHIVE, Sound::SFX_MGM_JUGEM_MOVE, Sound::SET_PAN, 0,
+                                     0, Sound::getPan(lakitu.x), 0);
 }
 
 void BobombSquad::updateLakituLeaving(s32 index)
@@ -627,25 +627,25 @@ void BobombSquad::stopToads(s32 step)
 {
     for (s32 i = 0; i < TOAD_COUNT; i++) {
         if (toads[i].active) {
-            toads[i].state = TOAD_LOOKS_UP;
+            toads[i].state = TOAD_HOPS;
             toads[i].rounds = 0;
             toads[i].step = step;
         }
     }
 }
 
-void BobombSquad::updateToadLookingUp(s32 index)
+void BobombSquad::updateToadHopping(s32 index)
 {
     Toad& toad = toads[index];
     toad.timer++;
-    if (toad.timer >= lookUpFrames[toad.frame]) {
+    if (toad.timer >= hoppingFrames[toad.frame]) {
         toad.timer = 0;
         toad.frame++;
-        if (toad.frame >= TOAD_LOOK_PICTURES) {
+        if (toad.frame >= TOAD_HOP_PICTURES) {
             toad.frame = 0;
             toad.rounds++;
         }
-        toad.picture = lookUpPictures[toad.frame];
+        toad.picture = hoppingPictures[toad.frame];
     }
     if (toad.step != 0) {
         toad.rounds = 0;

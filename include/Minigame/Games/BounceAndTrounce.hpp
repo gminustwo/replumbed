@@ -7,8 +7,9 @@
 
 namespace Minigame {
 
-// Object 346, ov128: Bounce and Trounce. Mario falls down and the player's touches throw him up again; each Fly Guy that he
-// stomps is a point. There are more and more of them, and he gets faster. The game is over when all three Marios are gone.
+// Object 346, ov128: Bounce and Trounce. Mario falls down and the player's touches throw him up again; each Fly Guy
+// that he stomps is a point. There are more and more of them, and he gets faster. The game is over when all three
+// Marios are gone.
 class BounceAndTrounce : public OnePlayerGameDouble3D {
 public:
     typedef void (BounceAndTrounce::*StateFunction)();
@@ -51,6 +52,8 @@ public:
     void setState(StateFunction function) { updateFunction = function; }
 
     static Object* create();
+
+    static GXOamAttr* leftPicture;      // Mario's head, for each one that is left
 };
 CHECK_SIZEOF(BounceAndTrounce, 0x3CF0);
 

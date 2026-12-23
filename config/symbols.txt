@@ -2836,7 +2836,7 @@ main 0201F118 _ZN9StageView12getTilesetIDEh
 main 0201F13C _ZN9StageView15getBackgroundIDEh
 main 0201F160 _ZN9StageView19getCameraSettingsIDEh
 main 0201F184 _ZN9StageView3getEhP9RectangleIlE
-main 0201F53C _ZN5Stage9getAreaIDEhhh
+main 0201F53C _ZN5Stage9getAreaIDElll
 main 0201FD1C _ZNK9FrameCtrl7passingEs
 main 0201FE34 _ZNK9FrameCtrl8finishedEv
 main 0201FE74 _ZN9FrameCtrl16setAnimationTypeENS_4TypeE

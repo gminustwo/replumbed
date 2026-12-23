@@ -17,9 +17,6 @@ namespace Minigame {
 
 #define TOUCH_FRAMES 128                // SHOW_BLOCKS: how long there is a hint; its time never gets that far
 
-static const s32 floorY[VersusCoincentration::FLOOR_COUNT] = COINCENTRATION_FLOORS;
-static const s32 bagHeights[VersusCoincentration::FLOOR_COUNT] = { 18, 18, 18, 26, 26, 26 };
-
 const VersusCoincentration::IndexFunction VersusCoincentration::blockFunctions[BLOCK_STATE_COUNT] = {
     &VersusCoincentration::updateBlockClosed, &VersusCoincentration::updateBlockBounces,
     &VersusCoincentration::updateBlockIsEmptied, &VersusCoincentration::updateBlockWithoutCoins,
@@ -108,6 +105,8 @@ void VersusCoincentration::drawBag()
 void VersusCoincentration::updateBagFalls(s32 index)
 {
     static const fx32 speeds[2] = { FX32(0.75), FX32(-0.75) };
+    static const s32 floorY[FLOOR_COUNT] = COINCENTRATION_FLOORS;
+    static const s32 heights[FLOOR_COUNT] = { 18, 18, 18, 26, 26, 26 };
 
     Bag& bag = this->bag[index];
     bag.x += bag.speedX;
@@ -130,7 +129,7 @@ void VersusCoincentration::updateBagFalls(s32 index)
         bag.bounces = 1;
         return;
     }
-    if (y < floorY[bag.bounceFloor] - bagHeights[bag.bounceFloor])
+    if (y < floorY[bag.bounceFloor] - heights[bag.bounceFloor])
         return;
     bag.speedX = speeds[getSharedRandomBelow(2)];
     bag.speedY = FX32(-3);

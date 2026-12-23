@@ -5,9 +5,10 @@
 
 namespace Minigame {
 
-// Object 340, ov128: Memory Match. Luigi deals pairs of cards face down; the player turns over two at a time. Two of a kind
-// go away, two others are turned back and cost a coin. All pairs found: the reward and a star, and with more stars there
-// are more cards, some of which are shown for a moment at first. Three wrong pairs, or fewer without the coins: lost.
+// Object 340, ov128: Memory Match. Luigi deals pairs of cards face down; the player turns over two at a time. Two of a
+// kind go away, two others are turned back and cost a coin. All pairs found: the reward and a star, and with more stars
+// there are more cards, some of which are shown for a moment at first. Three wrong pairs, or fewer without the coins:
+// lost.
 class MemoryMatch : public OnePlayerGame3D {
 public:
     typedef void (MemoryMatch::*StateFunction)();

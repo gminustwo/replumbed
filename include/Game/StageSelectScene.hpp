@@ -3,8 +3,8 @@
 #include "Entity/Process.hpp"
 #include "Entity/Scene.hpp"
 
-// The developers' menu: object 2. One page chooses a stage and what the players are like, the other any scene. What drew
-// it is gone, and so is the call of its pages: onUpdate() does nothing.
+// The developers' menu: object 2, SCENE_STAGE_SELECT. One page chooses a stage and what the players are like, the other
+// any scene. What drew it is gone, and so is the call of its pages: onUpdate() does nothing.
 class StageSelectScene : public Scene {
 public:
     typedef void (StageSelectScene::*PageFunction)();

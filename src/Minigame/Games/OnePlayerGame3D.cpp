@@ -84,7 +84,9 @@ s32 getPan3D(fx32 x)
     return Sound::getPan(x + FX32(128));
 }
 
-const u8 firstVoices[4] = { Sound::VOICE_JUMP_S0, Sound::VOICE_JUMP_S0_L, Sound::VOICE_JUMP_S0_W, Sound::VOICE_JUMP_S0_Y };
+const u8 firstVoices[4] = {
+    Sound::VOICE_JUMP_S0, Sound::VOICE_JUMP_S0_L, Sound::VOICE_JUMP_S0_W, Sound::VOICE_JUMP_S0_Y
+};
 
 void playVoice3D(s32 player, s32 voiceID, fx32 x)
 {

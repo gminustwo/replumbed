@@ -6,8 +6,8 @@ namespace Minigame {
 
 #define MAX_STOMP_NUMBERS 16
 
-// ov128: how many Fly Guys there have been, in the place where one was stomped (Bounce and Trounce). It rises, slower and
-// slower, and doesn't stop between the screens.
+// ov128: how many Fly Guys there have been, in the place where one was stomped (Bounce and Trounce). It rises, slower
+// and slower, and doesn't stop between the screens.
 class StompNumber {
 public:
     StompNumber* next;                  // of those that are active

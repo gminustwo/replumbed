@@ -20,9 +20,10 @@ namespace Minigame {
 #define FILE_GAME_SPRITE_TILES 0xD404
 #define FILE_PAUSE_SIGNAL_TILES 0xD405              // the signal strength icon in the pause
 
-// ov128: a game for one player. The common part: the video memory with the common sprites, the pause and its screen, the
-// points and the list of the best results (GameInfo::singleGame says what they are), stars and coins, and what comes after
-// a game. A game calls startEndSequence() when it is over and gets restart() when the next one begins.
+// ov128: a game for one player. The common part: the video memory with the common sprites, the pause and its screen,
+// the points and the list of the best results (GameInfo::singleGame says what they are), stars and coins, and what
+// comes after a game. A game calls startEndSequence() when it is over and gets restart() when the next one
+// begins.
 //
 // What a game overrides, in the order it is called:
 //   onCreate()             loads its files after setupDisplay(), onDestroy() frees them
@@ -33,7 +34,7 @@ namespace Minigame {
 // The files' numbers from 0xCC00 on are those of the game's archives (GameProfile::archives), which are already there.
 class OnePlayerGame : public GameScene {
 public:
-    // Pictures of the common sprites (FILE_GAME_SPRITE_TILES), which every game has from tile 0x200 on, palettes 8 to 15.
+    // Pictures of the common sprites (FILE_GAME_SPRITE_TILES). Every game has them from tile 0x200 on, palettes 8-15.
     enum Picture {
         HEART,
         TIMES,                          // a small x
@@ -237,8 +238,9 @@ public:
 
     // Numbers of up to six digits, 8 pixels for each: the small digits of the same color for those of 16 pixels.
     static void drawSmallNumber(s32 x, s32 y, s32 number, s32 side, s32 priority, s32 align, s32 digits);
-    static void drawNumber(s32 x, s32 y, s32 number, s32 side, s32 priority, s32 align, s32 digits);    // 16 pixels each
-    // Of up to four large digits, in the middle of x. scale: how far their pixels are apart, FX32(0.5) for twice the size.
+    // The same with 16 pixels for each.
+    static void drawNumber(s32 x, s32 y, s32 number, s32 side, s32 priority, s32 align, s32 digits);
+    // Up to four large digits, in the middle of x. scale: how far their pixels are apart, FX32(0.5) for twice the size.
     static void drawLargeNumber(s32 x, s32 y, s32 number, s32 side, s32 priority, fx32 scale, u16 angle);
 
     static const GXOamAttr* const pictures[COMMON_PICTURE_COUNT];           // see Picture
@@ -308,7 +310,8 @@ public:
 };
 CHECK_SIZEOF(OnePlayerGameDouble3D, 0x2EAC);
 
-// Voices for something at x in a 3D picture, 0 in the middle. player: 0 Mario, 1 Luigi...; voiceID: Sound::VoiceID, Mario's.
+// Voices for something at x in a 3D picture, 0 in the middle. player: 0 Mario, 1 Luigi...; voiceID: Sound::VoiceID,
+// Mario's.
 s32 getPan3D(fx32 x);
 void playVoice3D(s32 player, s32 voiceID, fx32 x);
 

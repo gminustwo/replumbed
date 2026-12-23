@@ -131,7 +131,7 @@ ov054 0216FE04 _ZN11SpriteFiles13luigiMessagesE
 ov054 0216FBF0 _ZN11SpriteFiles6bubbleE
 ov054 0216FC10 _ZN11SpriteFiles8lavaRockE
 ov054 0216FC90 _ZN11SpriteFiles13volcanoDebrisE
-ov054 0216FCF0 _ZN11SpriteFiles11phantomHandE
+ov054 0216FCF0 _ZN11SpriteFiles7podobooE         # the phantom hands' target has it too
 ov054 0216FB50 _ZN11SpriteFiles3booE
 ov054 0216FB70 _ZN11SpriteFiles15toadHouseBlocksE
 ov054 0216FC50 _ZN11SpriteFiles10pipeArrowsE

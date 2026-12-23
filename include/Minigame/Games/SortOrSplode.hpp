@@ -242,8 +242,19 @@ public:
     void reset();
 
 private:
-    void startCount(s32 loss);
-    void sendBomb(Bomb& bomb);
+    static bool countDown(u16& timer)   // false: it was over before
+    {
+        if (timer == 0)
+            return false;
+        timer--;
+        if ((s16)timer < 0)
+            timer = 0;
+        return true;
+    }
+
+    void explodeFirst(s32 index, s32 wrongRoom);
+    void startCount(s32 room);
+    void spawnBomb(Bomb& bomb, s32 wave, s32 number, s32 spread, s32 gate);
 
     static const StepFunction stepFunctions[STEP_COUNT];
     static const StepFunction countFunctions[COUNT_STEP_COUNT];

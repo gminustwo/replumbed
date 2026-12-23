@@ -37,7 +37,8 @@ struct Write { u32 addr, value, old; };
 struct Passed { u32 at; u32 key; };
 
 static u8* gImage[1 << 20];
-static u32 gImageHas[1 << 20];            // per page: a bit for each 128 bytes that a module covers
+// Behind a page's bytes: a bit for each of its words that a module's file covers. The variables behind that are made up.
+static bool inImage(u32 a) { const u8* p = gImage[a >> 12]; return p && p[PAGE + (a & 0xFFF) / 32] >> ((a & 0xFFF) / 4 & 7) & 1; }
 static Page gPage[1 << 20];
 static std::vector<u32> gTouched;
 static std::vector<Call> gCalls;
@@ -74,6 +75,7 @@ static bool gOdd;                               // one returned something else t
 struct OnStack { u32 word[8]; };
 static std::vector<OnStack> gOnStack;           // the arguments of each call that go by the stack; 0x5AFE0004 is none
 static u8* gCover;
+static bool gVariables;                         // in every fourth group of worlds, variables have other values than at the start
 static std::unordered_set<u32> gWritable;       // words of the modules' data that the game changes
 static bool gTrack;
 static std::vector<u8> gFeat;                   // per instruction of the function: 1 when it ran, 2 when its condition kept it from running
@@ -137,11 +139,13 @@ static Page& page(u32 a)
     u32 base = n << 12;
     for (u32 i = 0; i < PAGE; i += 4) {
         u32 v;
-        if (gImage[n] && (gImageHas[n] >> (i / 128) & 1)) {
+        if (inImage(base + i)) {
             memcpy(p.data + i, gImage[n] + i, 4);
-            if (gFix.empty() || !gWritable.count(base + i)) continue;
+            bool other = gVariables && gSeed / 8 % 4 == 1 && !guards(base + i);
+            if ((gFix.empty() && !other) || !gWritable.count(base + i)) continue;
             auto f = gFix.find(base + i);
-            if (f != gFix.end()) memcpy(p.data + i, &f->second, 4);
+            u32 v = f != gFix.end() ? f->second : madeUp(base + i);
+            if (f != gFix.end() || other) memcpy(p.data + i, &v, 4);
             continue;
         }
         if (base >= STACK && base < STACK + STACK_SIZE)
@@ -331,7 +335,7 @@ static u32 sourceOf(u32 a)      // what a word loaded from this address came fro
 {
     a &= ~3u;
     if (isStack(a)) return gStackFrom[(a - STACK) / 4];
-    if (isIo(a) || (gImage[a >> 12] && (gImageHas[a >> 12] >> ((a & 0xFFF) / 128) & 1))) return NONE;
+    if (isIo(a) || inImage(a)) return NONE;
     if (valid(a) && (page(a).written[(a & 0xFFF) / 4] || guards(a))) return NONE;
     return a;
 }
@@ -465,7 +469,7 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
     bool inside = gQuiet || isOpen(at) || isHelper(at) || isHelper(C.r[15]) || (at >= gLo && at < gHi) || (at >= gSelfLo && at < gSelfHi);
     if (at >= STUBS && at < STUBS + STUBS_SIZE) { answer(at, C.r[14]); return; }
     bool lost = reg >= 0 && reg < 14 && gLearning && C.from[reg] < JUNK;      // a made-up pointer
-    if (lost || !isCode(at) || !(gImage[at >> 12] && (gImageHas[at >> 12] >> ((at & 0xFFF) / 128) & 1))) {
+    if (lost || !isCode(at) || !inImage(at)) {
         if (reg >= 0 && gLearning && C.from[reg] < JUNK) {
             gFixAt = C.from[reg];
             gFixValue = STUBS + (C.from[reg] & 0xFFC) + (mix(C.from[reg] & ~0xFFFu, gSeed) & 0xFF) * 0x1000;
@@ -952,7 +956,7 @@ static Src loaded(u32 a, u32 bits, bool sgn)
     if (!valid(at)) return s;
     if (isIo(at)) { if (at >= 0x04000280 && at < 0x040002C0) return s; s.word = ioRead(at); }
     else {
-        if (gImage[at >> 12] && (gImageHas[at >> 12] >> ((at & 0xFFF) / 128) & 1) && !gWritable.count(at)) return s;
+        if (inImage(at) && !gWritable.count(at)) return s;
         Page& p = page(at);
         if (p.written[(at & 0xFFF) / 4]) return s;
         memcpy(&s.word, p.data + (at & 0xFFF), 4);
@@ -1177,7 +1181,7 @@ extern "C" {
 __declspec(dllexport) void clearImage()
 {
     reset();
-    for (u32 i = 0; i < 1 << 20; i++) if (gImage[i]) { free(gImage[i]); gImage[i] = nullptr; gImageHas[i] = 0; }
+    for (u32 i = 0; i < 1 << 20; i++) if (gImage[i]) { free(gImage[i]); gImage[i] = nullptr; }
 }
 
 __declspec(dllexport) void load(u32 addr, const u8* data, u32 size)
@@ -1185,9 +1189,9 @@ __declspec(dllexport) void load(u32 addr, const u8* data, u32 size)
     reset();
     for (u32 i = 0; i < size; i++) {
         u32 a = addr + i, n = a >> 12;
-        if (!gImage[n]) gImage[n] = (u8*)calloc(PAGE, 1);
+        if (!gImage[n]) gImage[n] = (u8*)calloc(PAGE + PAGE / 32, 1);
         gImage[n][a & 0xFFF] = data[i];
-        gImageHas[n] |= 1u << (a & 0xFFF) / 128;
+        gImage[n][PAGE + (a & 0xFFF) / 32] |= 1u << ((a & 0xFFF) / 4 & 7);
     }
 }
 
@@ -1238,6 +1242,7 @@ __declspec(dllexport) void run(u32 entry, const u32* args, u32 count, u32 seed, 
 
 // Before the first run of a function whose runs should add up.
 __declspec(dllexport) void function(u32 lo, u32 hi) { gFeat.assign((hi - lo) / 4 + 1, 0); }
+__declspec(dllexport) void variables(u32 on) { gVariables = on; }
 __declspec(dllexport) void writable(const u32* addrs, u32 count) { gWritable = std::unordered_set<u32>(addrs, addrs + count); }
 
 typedef std::unordered_map<u32, u32> Fix;

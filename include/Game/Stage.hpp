@@ -320,7 +320,7 @@ StagePath* getPath(u32 pathID);             // NULL when the area has none with 
 
 u32 getForegroundScreenID(u32 foregroundID);
 
-u32 getAreaID(u8 group, u8 stage, u8 act);
+u32 getAreaID(s32 group, s32 stage, s32 act);
 
 // Makes an object as if the area's file had it: the settings and events are the object's own.
 StageEntity* spawnStageObject(u32 objectID, u32 settings, const Vec3* position);

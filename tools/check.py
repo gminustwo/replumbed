@@ -772,6 +772,9 @@ def load_world(module, obj, sigs=None, enums=()):
     e.returnsThis((ctypes.c_uint32 * len(these))(*these), len(these))
     size = (obj.veneers - OURS + 0x7F) & ~0x7F
     e.load(OURS, bytes(obj.image[:size]), size)
+    for m in game.modules_for(module):
+        for a, v in function_tables(m).items():
+            e.load(a, struct.pack('<I', v), 4)
     return takes
 
 
@@ -1180,6 +1183,20 @@ def at_start(module):
         f = game.at.get((module, a & ~1))
         if f:
             out.update(run_quietly(engine(), a, f.addr, f.addr + f.size, OURS))
+    return out
+
+
+@functools.lru_cache(None)
+def function_tables(module):
+    """The functions, with what is added to `this`, in tables that a module fills at the start: like constants from then on."""
+    game, words = the_game(), at_start(module)
+    starts = {f.addr | f.thumb for m in game.modules_for(module) for f in game.functions if f.module == m}
+    out = {}
+    for a, v in words.items():
+        if v in starts:
+            out[a] = v
+            if words.get(a + 4) in (None, 0):
+                out[a + 4] = 0
     return out
 
 

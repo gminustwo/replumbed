@@ -6,9 +6,9 @@
 namespace Minigame {
 
 // Object 353, ov128: Which Wiggler? The upper screen shows a Wiggler; the player touches the one with the same body
-// among those on the lower screen. Each one that is found gives a star and five seconds, a wrong one costs ten and makes
-// the others wake up or get angry. The levels before UNLIMITED_LEVEL have a fixed arrangement and number, then both are
-// random.
+// among those on the lower screen. Each one that is found gives a star and five seconds, a wrong one costs ten and
+// makes the others wake up or get angry. The levels before UNLIMITED_LEVEL have a fixed arrangement and number, then
+// both are random.
 class WhichWiggler : public OnePlayerGame {
 public:
     typedef void (WhichWiggler::*StateFunction)();

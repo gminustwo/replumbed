@@ -155,7 +155,7 @@ void SnowballSlam::TeamScore::draw()
         }
     }
     if (isOwn)
-        drawPictureOnBoth(snowballTeamArrows[arrowFrame], x - 15, y, OWN_PALETTE, OWN_PRIORITY);
+        drawPictureOnBoth(VersusGame::bracketPictures[arrowFrame], x - 15, y, OWN_PALETTE, OWN_PRIORITY);
     for (s32 i = 0; i < PLAYER_COUNT; i++) {
         if ((players & 1 << i) && (Net::consoleStates[i] & Net::CONSOLE_PAIRED)) {
             if (count > 0) {
@@ -168,7 +168,7 @@ void SnowballSlam::TeamScore::draw()
         }
     }
     if (isOwn)
-        drawPictureOnBoth(snowballTeamArrows[arrowFrame + 2], x - 10 + offset, y, OWN_PALETTE, OWN_PRIORITY);
+        drawPictureOnBoth(VersusGame::bracketPictures[arrowFrame + 2], x - 10 + offset, y, OWN_PALETTE, OWN_PRIORITY);
 
     s32 numberX = position.x + (count == 2 ? 84 : 42) + offset;
     if (score < 100)

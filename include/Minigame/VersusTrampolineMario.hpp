@@ -85,6 +85,8 @@ private:
 };
 CHECK_SIZEOF(VersusTrampolineMario, 0x148);
 
+inline bool isSet(const VersusTrampolineMario::StateFunction& function) { return *(const u32*)&function != 0; }
+
 // All of them; the game has the objects.
 namespace VersusTrampolineMarios {
 

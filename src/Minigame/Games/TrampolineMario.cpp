@@ -66,7 +66,7 @@ static fx32 superJumpSpeed = FX32(5.25);
 static void* turnAnimation;
 static void* climbAnimation;
 static void* jump2Animation;
-static void* jump2EndAnimation;
+void* jump2EndAnimation;                        // nothing uses it
 static void* turnEndAnimation;
 s32 atDoorCount;
 s32 count;
@@ -94,7 +94,9 @@ static DataFile rollJumpFile(0xD308);
 static DataFile fallFile(0xD30B);
 static DataFile unusedFile(0xD30A);             // slips and falls down
 
-static void** const jumpAnimations[TrampolineMario::JUMP_COUNT] = { &jumpAnimation, &jump2Animation, &wallJumpAnimation };
+static void** const jumpAnimations[TrampolineMario::JUMP_COUNT] = {
+    &jumpAnimation, &jump2Animation, &wallJumpAnimation
+};
 
 }
 
@@ -115,7 +117,7 @@ static inline void playOnce(ModelAnm& model, void* animation)
     model.init(animation, 0, FrameCtrl::ONCE, FX32(0.5), 0);
 }
 
-static inline void playSound(s32 sfxID, fx32 x)
+static inline void playSoundAt(s32 sfxID, fx32 x)
 {
     Sound::playSFXAt(sfxID, x + FX32(128));
 }
@@ -154,6 +156,12 @@ void TrampolineMario::updateMatrix()
     model.matrix = Game::modelMatrix;
 }
 
+inline void TrampolineMario::runTrail()
+{
+    emitterID = Particle::Handler::runEmitter(emitterID, PARTICLE_SUPER_JUMP_TRAIL, Vec3(position), NULL, NULL, NULL,
+                                              NULL);
+}
+
 void TrampolineMario::update()
 {
     lastPosition = position;
@@ -161,7 +169,7 @@ void TrampolineMario::update()
         (this->*updateFunction)();
     move();
     if (velocity.y > FX_Mul(superJumpStart, FX32(0.706)) && isPlaying(model, rollJumpFile))
-        emitterID = Particle::Handler::runEmitter(emitterID, PARTICLE_SUPER_JUMP_TRAIL, Vec3(position), NULL, NULL, NULL, NULL);
+        runTrail();
     updateMatrix();
     model.update();
 }
@@ -286,12 +294,12 @@ void TrampolineMario::updateDropOnFloor()
                 goal();
             else
                 landRight();
-            playSound(Sound::SFX_MGS_MLAND, position.x);
+            playSoundAt(Sound::SFX_MGS_MLAND, position.x);
         } else if (position.y >= floorHeights[LOWER_FLOOR] + LOWER_ROOM_HEIGHT && floor == LOWER_FLOOR) {
             position.y = floorHeights[LOWER_FLOOR] + LOWER_ROOM_HEIGHT;
         }
     } else if (position.y <= floorHeights[UPPER_FLOOR]) {
-        playSound(Sound::SFX_MGS_MLAND, position.x);
+        playSoundAt(Sound::SFX_MGS_MLAND, position.x);
         landLeft();
         return;
     }
@@ -373,7 +381,7 @@ void TrampolineMario::updateSuperRise()
     }
     // Twice more while he turns over.
     if (isPlaying(model, rollJumpFile) && (model.frameController.passing(12) || model.frameController.passing(24)))
-        playSound(Sound::SFX_MGS_MJUMP1, position.x);
+        playSoundAt(Sound::SFX_MGS_MJUMP1, position.x);
     OnePlayerGameDouble3D::lowerCamera->project(position, &screenPosition);
 
     if (isAtSide()) {
@@ -383,7 +391,7 @@ void TrampolineMario::updateSuperRise()
             jump = WALL_JUMP;
             playJump();
         }
-        playSound(Sound::SFX_MGS_MCLASH, position.x);
+        playSoundAt(Sound::SFX_MGS_MCLASH, position.x);
         velocity.x *= -1;
     } else if (contact == TURN_AROUND) {
         clearContact();
@@ -407,7 +415,7 @@ void TrampolineMario::superBounce()
     axis.z = normal.z;
     Particle::Handler::runEmitter(0, PARTICLE_SUPER_JUMP_1, Vec3(position), &axis, NULL, NULL, NULL);
     Particle::Handler::runEmitter(0, PARTICLE_SUPER_JUMP_2, Vec3(position), &axis, NULL, NULL, NULL);
-    emitterID = Particle::Handler::runEmitter(emitterID, PARTICLE_SUPER_JUMP_TRAIL, Vec3(position), NULL, NULL, NULL, NULL);
+    runTrail();
 
     velocity += Vec3::mul(normal, FX_Mul(superJumpSpeed, nearness));
     velocity.x = velocity.x < FX32(-1) ? FX32(-1) : MATH_MIN(velocity.x, FX32(1));
@@ -418,7 +426,7 @@ void TrampolineMario::superBounce()
     playOnce(model, rollJumpAnimation);
     model.setFrame(0);
     playVoice3D(0, Sound::VOICE_JUMP_B0, position.x);
-    playSound(Sound::SFX_MGS_MJUMP1, position.x);
+    playSoundAt(Sound::SFX_MGS_MJUMP1, position.x);
     unk74 = 0;
     setState(&TrampolineMario::updateSuperRise);
     updateSuperRise();
@@ -439,7 +447,7 @@ void TrampolineMario::updateRise()
             jump = WALL_JUMP;
             playJump();
         }
-        playSound(Sound::SFX_MGS_MCLASH, position.x);
+        playSoundAt(Sound::SFX_MGS_MCLASH, position.x);
         velocity.x *= -1;
     } else if (contact == TURN_AROUND) {
         clearContact();
@@ -501,7 +509,7 @@ void TrampolineMario::updateMiss()
 void TrampolineMario::miss()
 {
     if (livesLeft > 1)
-        playSound(Sound::SFX_MGS_MVFALL2, position.x);
+        playSoundAt(Sound::SFX_MGS_MVFALL2, position.x);
     else
         Sound::playGameSFX(Sound::SFX_MGS_MVFALL1);
     loop(model, fallAnimation);
@@ -524,7 +532,7 @@ void TrampolineMario::updateFall()
     if (isAtSide()) {
         if (reachFloor())
             return;
-        playSound(Sound::SFX_MGS_MCLASH, position.x);
+        playSoundAt(Sound::SFX_MGS_MCLASH, position.x);
         velocity.x *= -1;
     } else if (contact == TURN_AROUND) {
         clearContact();
@@ -769,7 +777,7 @@ void draw()
     NNS_G3dGlbLightColor(0, GX_RGB(31, 31, 31));
     NNS_G3dGlbLightVector(0, light.x, light.y, light.z);
 
-    // It is the same light: this one counts.
+    // The same light again: only this one counts.
     Vec3 light2(0, 0, -0xFF8);
     light2.applyRotYZ(-0x2000);
     NNS_G3dGlbLightColor(0, GX_RGB(31, 31, 31));

@@ -64,4 +64,6 @@ public:
 };
 CHECK_SIZEOF(VersusRanking, 0x94);
 
+inline bool isSet(const VersusRanking::Function& function) { return *(const u32*)&function != 0; }
+
 }

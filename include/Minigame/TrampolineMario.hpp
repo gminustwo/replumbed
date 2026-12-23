@@ -5,9 +5,9 @@
 
 namespace Minigame {
 
-// ov128: the Marios of Trampoline Time. Each comes in on the floor at the upper left, jumps off and has to get to the open one
-// of the two doors on the right with the help of the trampolines; at the other one he turns around and jumps again. In the 3D
-// picture (0, 0) is the middle of the upper edge of the lower screen, y goes up; a pixel is FX32(1).
+// ov128: the Marios of Trampoline Time. Each comes in on the floor at the upper left, jumps off and has to get to the
+// open one of the two doors on the right with the help of the trampolines; at the other one he turns around and jumps
+// again. In the 3D picture (0, 0) is the middle of the upper edge of the lower screen, y goes up; a pixel is FX32(1).
 class TrampolineMario : public TrampolineJumper {
 public:
     typedef void (TrampolineMario::*StateFunction)();
@@ -80,6 +80,7 @@ public:
 
 private:
     void playJump();
+    void runTrail();
     void turnBySpeed(s16 angle, fx32 leftSpeed);
     bool isAtSide() const;
     bool reachFloor();

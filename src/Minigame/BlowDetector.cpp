@@ -289,7 +289,7 @@ void turnOff()
     blowingFrames = 0;
 }
 
-bool isOn()
+BOOL isOn()
 {
     return isDetecting;
 }

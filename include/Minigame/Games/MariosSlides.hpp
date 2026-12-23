@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Math/Vec.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 
 namespace Minigame {
@@ -176,5 +177,7 @@ private:
     void drawStarFlight();
 };
 CHECK_SIZEOF(MariosSlides, 0x3700);
+
+extern GameProfile mariosSlidesProfile;
 
 }

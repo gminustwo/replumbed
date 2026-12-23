@@ -841,7 +841,7 @@ s32 VersusPairAGone::onCreate()
     visiblePlanes = GX_PLANE_BG0 | GX_PLANE_OBJ;
     visiblePlanesSub = GX_PLANE_BG3 | GX_PLANE_OBJ;
     G2_SetBG0Priority(1);
-    G2_SetBG1Priority(0);
+    G2S_SetBG1Priority(0);
     CasinoLuigi::setupCamera(&camera);
     if (!luigi.create())
         return 0;

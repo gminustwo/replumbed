@@ -95,7 +95,7 @@ extern OnMiss onMiss;                   // the game's, or NULL
 extern OnStomp onStomp;
 
 // What the game may change after reset().
-extern s32 burning;                     // the ground is hot
+extern u8 burning;                      // the ground is hot
 extern s32 groundY;                     // on the lower screen, in pixels
 extern fx32 baseGravity;                // for setSpeed()
 extern GXOamAttr* arrowPicture;

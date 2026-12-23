@@ -29,6 +29,7 @@ s32 Bettor::highestBet;
 FlyingCoins* FlyingCoins::current;
 s32 Bettor::pot;
 s32 Bettor::doneCount;
+s32 Bettor::winners[4];
 Bettor* Bettor::players[4];
 
 // ---------------------------------------------------------------- the flying coins

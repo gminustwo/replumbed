@@ -270,7 +270,7 @@ u8 getStartEntranceID(s32 playerID)
     return playerID == 0 ? stageBlocks.header->entrances[0] : stageBlocks.header->entrances[1];
 }
 
-u32 getAreaID(u8 group, u8 stage, u8 act)
+u32 getAreaID(s32 group, s32 stage, s32 act)
 {
     s32 stagesBefore = getStagesBefore(group) + stage;
     s32 areaID = 0;

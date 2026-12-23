@@ -5,6 +5,7 @@
 #include "Minigame/Display.hpp"
 #include "Minigame/Files.hpp"
 #include "Minigame/GamePictures.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/Program.hpp"
 #include "Minigame/Sound.hpp"
 #include "Nitro/Mi.hpp"
@@ -97,6 +98,15 @@ static const s32 cardsInRow1[MemoryMatch::LEVEL_COUNT] = { 4, 4, 4, 5 };
 static const s32 cardsInRows2[MemoryMatch::LEVEL_COUNT] = { 8, 8, 8, 10 };
 static const s32 cardsInRows3[MemoryMatch::LEVEL_COUNT] = { 0, 12, 12, 15 };
 static const s32 cardsInRows4[MemoryMatch::LEVEL_COUNT] = { 0, 0, 16, 20 };
+
+static const u32 memoryMatchArchives[] = {
+    FS::Archive::ARCHIVE_CARD, FS::Archive::ARCHIVE_MG_LUIGI_MODEL, FS::Archive::ARCHIVE_END
+};
+
+GameProfile memoryMatchProfile = {
+    MemoryMatch::create, SCENE_MEMORY_MATCH, SCENE_MEMORY_MATCH, GameScene::MUSIC_GOES_ON, Sound::BGM_CASINO,
+    memoryMatchArchives
+};
 
 const MemoryMatch::IndexFunction MemoryMatch::coinFunctions[COIN_STATE_COUNT] = {
     &MemoryMatch::updateCoinWaiting, &MemoryMatch::updateCoinFlying, &MemoryMatch::updateCoinThere

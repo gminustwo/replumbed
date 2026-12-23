@@ -5,6 +5,7 @@
 #include "Minigame/GameFiles.hpp"
 #include "Minigame/GamePictures.hpp"
 #include "Minigame/Program.hpp"
+#include "Minigame/Sound.hpp"
 #include "Nitro/Gx.hpp"
 #include "Nitro/Mi.hpp"
 #include "System/FS.hpp"
@@ -63,6 +64,13 @@ const MariosSlides::Level MariosSlides::levels[LEVEL_COUNT] = {
     { 3, 3, 4, 1, 0, 1, 1 },
     { 2, 1, 1, 1, 0, 3, 1 },
     { 3, 2, 4, 2, 0, 4, 0 }
+};
+
+static u32 mariosSlidesArchives[] = { FS::Archive::ARCHIVE_VS_AMIDA, FS::Archive::ARCHIVE_END };
+
+GameProfile mariosSlidesProfile = {
+    MariosSlides::create, SCENE_MARIOS_SLIDES, SCENE_MARIOS_SLIDES, GameScene::MUSIC_STARTS_OVER, Sound::BGM_CASINOM3,
+    mariosSlidesArchives
 };
 
 static GXOamAttr plant0[] = {
