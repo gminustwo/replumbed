@@ -7,6 +7,11 @@
 #include "Nitro/Gx.hpp"
 #include "Nitro/Mi.hpp"
 
+u8 Stage::exclusiveFlag;
+u16 Stage::clearedWithObjects;
+BOOL Stage::muteGroundPound;
+u16 Stage::clearedWithObjectsArray[24];
+
 #define OBJECT_BATTLE_STARS 0x21            // lets the stars of Mario vs. Luigi appear (ov020)
 
 const u8 Stage::fogTable[32] = {

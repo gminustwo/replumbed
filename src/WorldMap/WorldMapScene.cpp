@@ -30,7 +30,6 @@ TextBox WorldMapScene::textBox;
 
 #define SFX_COUNT_DOWN 0xED
 
-#define SCENE_STAGE_INTRO 0xD
 #define ACTOR_WORLD_MAP 0x13F
 #define OBJECT_WORLD_MAP_HUD 0x141
 #define OBJECT_WORLD_MAP_CAMERA 0x142
@@ -237,9 +236,9 @@ s32 WorldMapScene::onUpdate()
             }
         }
         if (shownStarCoins < 100)
-            OAM::updateCounter(WorldMapPictures::starCoins2, WorldMapPictures::digits, shownStarCoins, 2, COUNTER_FLAGS);
+            OAM::updateCounter(WorldMapPictures::starCoins2, WorldMapPictures::digits(), shownStarCoins, 2, COUNTER_FLAGS);
         else
-            OAM::updateCounter(WorldMapPictures::starCoins3, WorldMapPictures::digits, shownStarCoins, 3, COUNTER_FLAGS);
+            OAM::updateCounter(WorldMapPictures::starCoins3, WorldMapPictures::digits(), shownStarCoins, 3, COUNTER_FLAGS);
     }
     return 1;
 }
@@ -512,7 +511,7 @@ s32 WorldMapScene::onCreate()
             Save::mainSave.currentWorldmapNode = 0;
     }
     if (options & SETTING_OFFERS_SAVE)
-        Game::mapFlags |= Game::MAP_THEME_CHANGED;
+        Game::mapFlags |= Game::MAP_OFFERS_SAVE;
     if (options & SETTING_SAME_WORLD && !(Game::mapFlags & 1))
         WorldMap::worldFlags |= WorldInfo::WORLD_ACTORS_MOVE;
     if (options & SETTING_NEXT_WORLD) {

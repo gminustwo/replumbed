@@ -2,27 +2,27 @@
 #include "Game/StageFX.hpp"
 #include "Graphics/SpriteList.hpp"
 
-static GXOamAttr battleDigit8[] = {
+static GXOamAttr battleDigit7[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 7, 1)
 };
 
-static GXOamAttr battleDigit6[] = {
+static GXOamAttr battleDigit5[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 5, 1)
 };
 
-static GXOamAttr battleDigit2[] = {
+static GXOamAttr battleDigit1[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 1, 1)
 };
 
-static GXOamAttr battleDigit1[] = {
+static GXOamAttr battleDigit0[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 0, 1)
 };
 
-static GXOamAttr battleDigit4[] = {
+static GXOamAttr battleDigit3[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 3, 1)
 };
 
-static GXOamAttr battleDigit9[] = {
+static GXOamAttr battleDigit8[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 8, 1)
 };
 
@@ -38,26 +38,26 @@ static GXOamAttr marioHeadSprites[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16 | SPRITE_256_COLORS, 0, 0)
 };
 
-static GXOamAttr battleDigit5[] = {
+static GXOamAttr battleDigit4[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 4, 1)
 };
 
-static GXOamAttr battleDigit3[] = {
+static GXOamAttr battleDigit2[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 2, 1)
 };
 
-static GXOamAttr battleDigit10[] = {
+static GXOamAttr battleDigit9[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 9, 1)
 };
 
-static GXOamAttr battleDigit7[] = {
+static GXOamAttr battleDigit6[] = {
     LAST_SPRITE(0, 0, SPRITE_16X16, 6, 1)
 };
 
 GXOamAttr* MessagePictures::marioHead = marioHeadSprites;
 GXOamAttr* MessagePictures::luigiHead = luigiHeadSprites;
 GXOamAttr* MessagePictures::times = timesSprites;
-GXOamAttr* MessagePictures::digits[10] = { battleDigit1, battleDigit2, battleDigit3, battleDigit4, battleDigit5, battleDigit6, battleDigit7, battleDigit8, battleDigit9, battleDigit10 };
+GXOamAttr* MessagePictures::digits[10] = { battleDigit0, battleDigit1, battleDigit2, battleDigit3, battleDigit4, battleDigit5, battleDigit6, battleDigit7, battleDigit8, battleDigit9 };
 
 GXOamAttr MessagePictures::marioName[] = {
     SPRITE(0, 0, SPRITE_32X16, 0, 1),

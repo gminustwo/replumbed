@@ -1,5 +1,16 @@
 #include "System/Heap.hpp"
 
+u16 Memory::defaultHeapAllocatorFlags = 0x3;
+bool Memory::rootHeapCreated;
+u32 Memory::rootHeapInitialSize;
+Heap* Memory::gameHeapPtr;
+s32 Memory::rootHeapArenaID;
+OSSwitchThreadCallback Memory::prevSwitchThreadCallback;
+Heap* Memory::currentHeapPtr;
+Heap* Memory::rootHeapPtr;
+Memory::OnDeallocate Memory::heapDeallocationFunction;
+Memory::OnAllocate Memory::heapAllocationFunction;
+
 void Memory::deallocate(void* block)
 {
     currentHeapPtr->deallocate(block);

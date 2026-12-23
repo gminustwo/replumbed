@@ -2,6 +2,24 @@
 #include "Game/StageIntroScene.hpp"
 #include "Graphics/SpriteList.hpp"
 
+static GXOamAttr introPipe[] = {
+    SPRITE(-9, -9, SPRITE_16X16, 21, 0),
+    LAST_SPRITE(-8, -8, SPRITE_16X16, 21, 0)
+};
+
+GXOamAttr* StageIntroPictures::all[32] = {
+    StageIntroPictures::zero, StageIntroPictures::one, StageIntroPictures::two, StageIntroPictures::three,
+    StageIntroPictures::four, StageIntroPictures::five, StageIntroPictures::six, StageIntroPictures::seven,
+    StageIntroPictures::eight, StageIntroPictures::nine, StageIntroPictures::tower2, StageIntroPictures::nodeOne,
+    StageIntroPictures::nodeTwo, StageIntroPictures::nodeThree, StageIntroPictures::nodeFour,
+    StageIntroPictures::nodeFive, StageIntroPictures::nodeSix, StageIntroPictures::nodeSeven,
+    StageIntroPictures::nodeEight, StageIntroPictures::castle, introPipe, StageIntroPictures::unknownNode,
+    StageIntroPictures::ghostHouse, StageIntroPictures::warpCannon, StageIntroPictures::tower,
+    StageIntroPictures::fortress, StageIntroScene::worldPicture, StageIntroScene::marioLivesPicture,
+    StageIntroScene::luigiLivesPicture, StageIntroPictures::letterA, StageIntroPictures::letterB,
+    StageIntroPictures::letterC
+};
+
 GXOamAttr StageIntroPictures::nine[] = {
     LAST_SPRITE(0, -8, SPRITE_8X16, 9, 0)
 };

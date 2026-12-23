@@ -141,7 +141,8 @@ public:
     static const CollisionMgr::PointSensor defaultBottomSensor;
     static const CollisionMgr::LineSensorV defaultSideSensor;
     static const AcConfig defaultAcConfig;
-    static const OAM::Anim::FrameEntry animations[];        // by Animation
+    static GXOamAttr* const pictures[42];
+    static const OAM::Anim::FrameEntry animations[7];       // by Animation
     static const ActorProfile profile;
 
 private:

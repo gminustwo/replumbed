@@ -71,6 +71,11 @@ inline void BossKey::prepareRoom()
     Stage::stageLayout->copyTiles(x + 384, y, 0, y + 256);
 }
 
+static inline RisingMushroom* getNextMushroom(const RisingMushroom* last)
+{
+    return (RisingMushroom*)ProcessManager::getNextObjectByObjectID(RisingMushroom::RISING_MUSHROOM_ID, last);
+}
+
 inline void BossKey::clearMegaGoomba()
 {
     Actor* goomba = (Actor*)ProcessManager::getNextObjectByObjectID(OBJECT_MEGA_GOOMBA, NULL);
@@ -79,7 +84,7 @@ inline void BossKey::clearMegaGoomba()
     Particle::Handler::createSmokePuff(place);
     goomba->destroy();
 
-    RisingMushroom* mushroom = (RisingMushroom*)ProcessManager::getNextObjectByObjectID(RisingMushroom::RISING_MUSHROOM_ID, NULL);
+    RisingMushroom* mushroom = getNextMushroom(NULL);
     while (mushroom != NULL) {
         if (mushroom->updateFunction != &RisingMushroom::hiddenState) {
             place = mushroom->position;
@@ -87,7 +92,7 @@ inline void BossKey::clearMegaGoomba()
             Particle::Handler::createBigSmokePuff(place);
             mushroom->Base::destroy();
         }
-        mushroom = (RisingMushroom*)ProcessManager::getNextObjectByObjectID(RisingMushroom::RISING_MUSHROOM_ID, mushroom);
+        mushroom = getNextMushroom(mushroom);
     }
 }
 
@@ -377,7 +382,8 @@ bool BossKey::takenState()
 
 bool BossKey::breakWallTile(s32 tiles)
 {
-    Stage::stageLayout->changeTile(TILE_PIXEL(wallPosition.x), TILE_PIXEL(-wallPosition.y), StageLayout::REPLACE_WITH_NOTHING);
+    Stage::stageLayout->changeTile(TILE_PIXEL(wallPosition.x), TILE_PIXEL(-wallPosition.y),
+                                   StageLayout::REPLACE_WITH_NOTHING);
     Block::spawnPieces(wallPosition.x, wallPosition.y, Block::UPWARDS, 1, ACTOR_NORMAL, 3, 7);
     Vec3 smoke = wallPosition;
     smoke.z = position.z;
@@ -464,8 +470,10 @@ void BossKey::updateTrail()
 
 void BossKey::updateRing()
 {
-    ringEmitterIDs[0] = Particle::Handler::runEmitter(ringEmitterIDs[0], PARTICLE_RING, position, NULL, NULL, NULL, NULL);
-    ringEmitterIDs[1] = Particle::Handler::runEmitter(ringEmitterIDs[1], PARTICLE_RING_2, position, NULL, NULL, NULL, NULL);
+    ringEmitterIDs[0] = Particle::Handler::runEmitter(ringEmitterIDs[0], PARTICLE_RING, position, NULL, NULL, NULL,
+                                                      NULL);
+    ringEmitterIDs[1] = Particle::Handler::runEmitter(ringEmitterIDs[1], PARTICLE_RING_2, position, NULL, NULL, NULL,
+                                                      NULL);
 }
 
 bool BossKey::checkTaken()

@@ -319,11 +319,11 @@ void Handler::createParticleEx(u32 particleID, const Vec3& position, void* arg, 
         SPL_Create(pCurSPLManager, particleID, &wrapped);
 }
 
-void Handler::createParticle(u32 particleID, const Vec3& position)
+SPLEmitter* Handler::createParticle(u32 particleID, const Vec3& position)
 {
     Vec3 wrapped(position);
     wrap(wrapped);
-    SPL_Create(pHandler->splManager, particleID, &wrapped);
+    return SPL_Create(pHandler->splManager, particleID, &wrapped);
 }
 
 void Handler::renderParticles()

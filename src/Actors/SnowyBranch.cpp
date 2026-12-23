@@ -190,8 +190,8 @@ bool SnowyBranch::goneState(void* silent)
     return true;
 }
 
-// The timer: how long the pile still lies there. With a player in it: 0 until one presses a key, then the pile bulges for a
-// few frames.
+// The timer: how long the pile still lies there. With a player in it: 0 until a key is pressed, then the pile bulges
+// for a few frames.
 bool SnowyBranch::pileState(void*)
 {
     enum { BULGE_FRAMES = 6 };

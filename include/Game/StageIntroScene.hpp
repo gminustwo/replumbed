@@ -70,4 +70,6 @@ extern GXOamAttr tower2[];
 extern GXOamAttr castle[];
 extern GXOamAttr unknownNode[];
 
+extern GXOamAttr* all[32];                  // as the file has them
+
 }

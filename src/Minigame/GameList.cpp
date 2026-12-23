@@ -19,6 +19,7 @@ SingleGame singleGame;
 s32 multiplayerTab;
 s32 singlePlayerTab;
 bool scoresChanged;
+bool singlePlayerMenuOpen;
 
 const u32 multiplayerGamesSize = sizeof(multiplayerGames);
 

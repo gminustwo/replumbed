@@ -88,12 +88,6 @@ const FxRect Lakitu::lakituBox = { 0, FX32(8), FX32(16), FX32(16) };
 
 const ActorProfile Lakitu::profile = { construct, 0x27, 0x35, loadResources };
 
-// The guid of the cloud a player rides, or 0. PlayerBase has it under a name that says something else.
-static inline fx32& getRiddenCloud(Player& player)
-{
-    return player.colliderOffset;
-}
-
 inline void Lakitu::initializeCloud()
 {
     currentAcConfig = cloudAcConfig;
@@ -267,7 +261,7 @@ s32 Lakitu::onDestroy()
         Player& player = *Game::getPlayer(mountedPlayerID);
         mountedPlayerID = -1;
         player.physicsFlag &= ~Player::PHYSICS_IGNORE_HORIZONTAL_KEYS;
-        getRiddenCloud(player) = 0;
+        player.riddenCloudGUID = 0;
         Stage::cameraOffsetSpecial[player.linkedPlayerID] = false;
     }
     return true;
@@ -325,9 +319,9 @@ void Lakitu::damagePlayer(ActiveCollider& self, Player& player)
         playerCollisionCooldown[player.linkedPlayerID] = 0;
         if (position.y + MOUNT_HEIGHT < player.position.y || player.velocity.y >= 0
                 || player.collisionFlag & Player::TOUCHES_GROUND || !player.isNotClimbing()
-                || getRiddenCloud(player) != 0)
+                || player.riddenCloudGUID != 0)
             return;
-        getRiddenCloud(player) = guid;
+        player.riddenCloudGUID = guid;
         player.physicsFlag |= Player::PHYSICS_IGNORE_HORIZONTAL_KEYS;
         mountedPlayerID = player.linkedPlayerID;
         switchState(&Lakitu::riddenState);
@@ -431,7 +425,7 @@ bool Lakitu::riddenState()
     if (updateStep == -1) {
         mountedPlayerID = -1;
         player.physicsFlag &= ~Player::PHYSICS_IGNORE_HORIZONTAL_KEYS;
-        getRiddenCloud(player) = 0;
+        player.riddenCloudGUID = 0;
         Stage::cameraOffsetSpecial[player.linkedPlayerID] = false;
         position.z = FX32(128);
         properties &= ~NO_MEGA;
@@ -440,11 +434,11 @@ bool Lakitu::riddenState()
     if (updateDestroyCooldown()) {
         mountedPlayerID = -1;
         player.physicsFlag &= ~Player::PHYSICS_IGNORE_HORIZONTAL_KEYS;
-        getRiddenCloud(player) = 0;
+        player.riddenCloudGUID = 0;
         destroy(permanentDestroy);
         return true;
     }
-    if (getRiddenCloud(player) != (fx32)guid) {         // it jumped off
+    if (player.riddenCloudGUID != guid) {               // it jumped off
         switchState(&Lakitu::idleState);
         return true;
     }

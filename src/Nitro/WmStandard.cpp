@@ -53,7 +53,8 @@ static inline s32 requestWithMemory(u16 apiid, WMCallbackFunc callback)
 s32 WM_Disconnect(WMCallbackFunc callback, u16 aid)
 {
     WMWork* work = WMi_GetSystemWork();
-    s32 result = WMi_CheckStateEx(5, WM_STATE_PARENT, WM_STATE_MP_PARENT, WM_STATE_CHILD, WM_STATE_MP_CHILD, WM_STATE_DCF_CHILD);
+    s32 result = WMi_CheckStateEx(5, WM_STATE_PARENT, WM_STATE_MP_PARENT, WM_STATE_CHILD, WM_STATE_MP_CHILD,
+                                  WM_STATE_DCF_CHILD);
     if (result != WM_ERRCODE_SUCCESS)
         return result;
     if (work->status->state == WM_STATE_PARENT || work->status->state == WM_STATE_MP_PARENT) {

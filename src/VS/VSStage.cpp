@@ -31,6 +31,8 @@
 #include "System/Cache.hpp"
 #include "System/FS.hpp"
 
+BOOL VSStage::filesLoaded;
+
 #define OBJECT_STAGE_LAYOUT 0x12F
 #define OBJECT_VS_STATUS 0x130
 #define OBJECT_STAGE_CAMERA 0x13C

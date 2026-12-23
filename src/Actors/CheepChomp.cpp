@@ -87,13 +87,6 @@ inline void CheepChomp::swimTo(Vec3& way, fx32 speed)
     applyVelocity();
 }
 
-inline Vec3 CheepChomp::getDistanceTo(const Player& player) const
-{
-    Vec3 place(player.position);
-    Vec3 offset(centerOffset);
-    return Vec3::add(Vec3::sub(place, position), offset);
-}
-
 // The frame the next update gets to, whole.
 inline fx32 CheepChomp::getNextFrame() const
 {
@@ -138,7 +131,7 @@ bool CheepChomp::updateMain()
 
 s32 CheepChomp::onCreate()
 {
-    if (getActorCount(0x70) >= 2)
+    if ((s32)getActorCount(CHEEP_CHOMP) >= 2)
         return 0;
     if (!prepareResourcesSafe(0x80, Memory::gameHeapPtr))
         return 0;
@@ -365,7 +358,9 @@ void CheepChomp::moveOn(fx32 speed)
 
 void CheepChomp::chasePlayer(fx32 speed)
 {
-    Vec3 way = getDistanceTo(*getClosestPlayer(NULL, NULL));
+    Vec3 place(getClosestPlayer(NULL, NULL)->position);
+    Vec3 offset(centerOffset);
+    Vec3 way = Vec3::add(Vec3::sub(place, position), offset);
     playerDistance = way;
     way.z = 0;
     u8 side = getHorizontalDirectionToPlayer(position);
@@ -396,7 +391,9 @@ bool CheepChomp::swimState()
             model.setSpeed(ANIMATION_SPEED);
         if (!turning) {
             Player* player = getClosestPlayer(NULL, NULL);
-            Vec3 distance = getDistanceTo(*player);
+            Vec3 place(player->position);
+            Vec3 offset(centerOffset);
+            Vec3 distance = Vec3::add(Vec3::sub(place, position), offset);
             if (SQUARE(distance.x) + SQUARE(distance.y) <= FX32(120 * 120) && !player->isStarman())
                 switchState(chaseFunction);
         }

@@ -66,7 +66,7 @@ inline void Tightrope::updatePlayerOnIt(s32 index, s32 playerCount, Player& play
     fx32 centered = FX_Mul(FX_Div(fromEnd, halfWidth), FX32(1.125));
     if (centered > FX32(1))
         centered = FX32(1);
-    player.unk7C0 = FX_Mul(depth, FX_Mul(centered, FX32(0.5)) + FX32(0.5)) * JUMP_DURATION >> 12;
+    player.ropeJumpDuration = FX_Mul(depth, FX_Mul(centered, FX32(0.5)) + FX32(0.5)) * JUMP_DURATION >> 12;
 }
 
 inline void Tightrope::updateStrip()

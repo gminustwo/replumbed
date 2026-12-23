@@ -66,5 +66,13 @@ ov096 02188040 _ZN16RollingWheelLift7profileE
 ov096 0218804C _ZTV16RollingWheelLift
 ov096 02188208 _ZN6Barrel7profileE
 ov096 02188214 _ZTV6Barrel
+ov096 02188340 _ZGVZN16RollingWheelLift9renderAllEvE8fullSize
+ov096 02188344 _ZGVZN16RollingWheelLift11renderSeatsEvE6offset
 ov096 02188360 _ZZN16RollingWheelLift11renderSeatsEvE6offset  # filled at the first call
 ov096 02188370 _ZZN16RollingWheelLift9renderAllEvE8fullSize  # filled at the first call
+ov107 0218A06C _ZN12ClimbingRope10updateMainEv  # the base of ClimbingVine, object 0xC4
+ov107 0218A2D8 _ZN12ClimbingRope8onRenderEv
+ov107 0218A370 _ZN12ClimbingRope18onCleanupResourcesEv
+ov107 0218A374 _ZN12ClimbingRope9onDestroyEv
+ov107 0218A3B0 _ZN12ClimbingRope8onCreateEv
+ov107 0218A87C _ZTV12ClimbingRope

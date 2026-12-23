@@ -8,6 +8,8 @@
 #include "System/App.hpp"
 #include "System/Heap.hpp"
 
+const u16 ErrorScreen::fontColors[3] = { 0, 0, 32767 };
+
 #define PAD_BUTTON_DEBUG 0x2000             // only development consoles have it
 #define PALETTE_A 13
 #define PALETTE_B 14

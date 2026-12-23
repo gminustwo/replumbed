@@ -612,12 +612,14 @@ def small_on_stack(sig, enums):
 BEHIND = {'Vec2': range(4, 12), 'Vec3': range(4, 16), 'Vec3s': range(4, 10), 'VecFx32': 12, 'VecFx16': 6, 'fx32': 4, 's32': 4, 'u32': 4, 'fx16': 2, 's16': 2, 'u16': 2, 's8': 1, 'u8': 1}
 
 
-def read_behind(sig, enums):
-    """{argument: which bytes} of the parameters that are pointers or references to something small that the function only reads."""
+def behind(sig, enums, written=False):
+    """{argument: which bytes} of the parameters that are pointers or references to something small that the function only reads,
+    or to what it writes."""
     ret, params, this = sig
     n, out = this + by_memory(ret, enums), {}
     for t in params:
-        m = None if isinstance(t, ByValue) else re.fullmatch(r'const (.*?) ?[*&]', t)
+        m = None if isinstance(t, ByValue) else re.fullmatch(r'([^*&]*?) ?[*&]' if written else r'const (.*?) ?[*&]', t)
+        m = m if m and written != m[0].startswith('const ') else None
         size = m and (BEHIND.get(plain(m[1])) or SCALAR.get(plain(m[1]), (0,))[0])
         if size and n < 8:
             out[n] = range(size) if isinstance(size, int) else size
@@ -738,6 +740,7 @@ def load_world(module, obj, sigs=None, enums=()):
     e.writable((ctypes.c_uint32 * len(changed))(*changed), len(changed))
     e.resultKind(0, 0)
     e.argumentWords(0, 0)
+    e.outputBytes(0, 0, 0, 0)
     takes = {}
     for name, sig in (sigs or {}).items():
         f = target_of(name, module)
@@ -745,7 +748,9 @@ def load_world(module, obj, sigs=None, enums=()):
         if f and (f.module == there or there is None and f.module not in game.modules_for(module)):
             takes[f.addr] = argument_words(sig, enums)
             takes[('stack', f.addr)] = small_on_stack(sig, enums)
-            takes[('behind', f.addr)] = read_behind(sig, enums)
+            takes[('behind', f.addr)] = behind(sig, enums)
+            for j, which in behind(sig, enums, True).items():
+                e.outputBytes(f.addr, j, which.start, which.stop)
             if takes[f.addr] is not None:
                 e.argumentWords(f.addr, takes[f.addr])
             if plain(sig[0]) in KINDS:

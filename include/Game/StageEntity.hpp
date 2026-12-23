@@ -228,7 +228,7 @@ public:
     virtual bool preUpdate();
     virtual void postUpdate(BaseReturnState state);
     virtual bool preRender();
-    virtual ~StageEntity();
+    virtual ~StageEntity() {}
     virtual bool updateMain();
     virtual bool skipRender();
     virtual bool updateState1();

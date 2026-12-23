@@ -71,7 +71,7 @@ public:
     void slideIn(const u8* order);
     bool isThere() const;
     void updateRank(const u8* order);
-    void show(s32 y, s32 screen, s32 rankPosition);     // in the middle
+    void show(s16 y, s32 screen, s32 rankPosition);     // in the middle
 };
 CHECK_SIZEOF(ResultPlate, 0x7C);
 

@@ -20,6 +20,8 @@ struct Vec2s {
     s16 y;
 };
 
+void subtract(Vec2s* out, const Vec2s* a, const Vec2s* b);
+
 // The game's vectors have a virtual destructor, so the numbers start at 4.
 class Vec2 : public VecFx32Pair {
 public:

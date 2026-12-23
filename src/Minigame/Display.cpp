@@ -3,6 +3,8 @@
 
 bool Minigame::enabled3D = true;
 bool Minigame::swapPending;
+s32 Minigame::visibleWindows;
+s32 Minigame::visibleWindowsSub;
 u8 Minigame::visiblePlanesSub;
 u8 Minigame::visiblePlanes;
 s16 Minigame::subBG0Y;

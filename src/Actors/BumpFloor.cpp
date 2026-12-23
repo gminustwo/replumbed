@@ -146,7 +146,7 @@ void BumpFloorRenderer::render(const Vec3& position, const fx16* heights, s32 co
         TextureHelper::beginRender(position, TextureHelper::vertexScale);
 
         TextureHelper::bindTexture(infos[PART_LEFT]);
-        s32 endSteps = steps < END_HEIGHTS ? steps : END_HEIGHTS;
+        s32 endSteps = count <= END_HEIGHTS ? steps : END_HEIGHTS;
         fx32 middle = x + VERTEX(endSteps * STEP_WIDTH);
         G3_Begin(GX_BEGIN_QUADS);
         G3_TexCoord(0, 0);
@@ -208,9 +208,9 @@ inline bool BumpFloor::isFlat() const
     return true;
 }
 
-inline void BumpFloor::raise(s32 index, s16 angle, fx32 height)
+inline void BumpFloor::raise(s32 index, u32 count, s16 angle, fx32 height)
 {
-    if ((u32)index >= heightCount)
+    if ((u32)index >= count)
         return;
     fx32 raised = FX_Mul(FX_Sin(angle) + FX32(1), height) >> 6;
     if (heights[index] < raised)
@@ -250,14 +250,15 @@ s32 BumpFloor::onRender()
 // Each bump is a wave, from its lowest point to the next.
 void BumpFloor::updateHeights()
 {
-    MI_CpuClear16(heights, heightCount * sizeof(fx16));
+    u32 count = heightCount;
+    MI_CpuClear16(heights, count * sizeof(fx16));
     for (FloorBump* bump = bumps; bump < bumps + BUMP_COUNT; bump++) {
         s16 angle = -0x3000;
         if (Game::wrapType != 0) {
             fx32 x = (((bump->x & Game::wrapX) - (left & Game::wrapX)) & Game::wrapX) - BUMP_RADIUS;
             for (s32 i = 0; i < BUMP_HEIGHTS; i++) {
                 x &= Game::wrapX;
-                raise(x / STEP_WIDTH, angle, bump->height);
+                raise(x / STEP_WIDTH, count, angle, bump->height);
                 angle += 0x2000;
                 x += STEP_WIDTH;
             }
@@ -265,7 +266,7 @@ void BumpFloor::updateHeights()
             s32 index = (bump->x - left - BUMP_RADIUS) / STEP_WIDTH;
             s32 end = index + BUMP_HEIGHTS;
             for (; index < end; index++) {
-                raise(index, angle, bump->height);
+                raise(index, count, angle, bump->height);
                 angle += 0x2000;
             }
         }

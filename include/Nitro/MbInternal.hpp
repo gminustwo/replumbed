@@ -496,7 +496,8 @@ u16 MBi_GetTgid();
 u32 MBi_GetGgid();
 s32 MBi_BlockHeaderEnd(s32 size, u16 receivers, void* message);
 u16 MBi_calc_cksum(const void* data, s32 size);
-BOOL MBi_get_blockinfo(MBiBlockInfo* to, const MBiBlockTable* table, u32 block, const MBiFileInfo* fileInfo);   // false: no such one
+// False: there is no such block.
+BOOL MBi_get_blockinfo(MBiBlockInfo* to, const MBiBlockTable* table, u32 block, const MBiFileInfo* fileInfo);
 s32 MBi_SendMP(const void* data, s32 size, s32 receivers);      // these give a WMErrCode
 s32 MBi_SetMPData(WMCallbackFunc callback, const void* data, u16 size, u16 timeout, u16 receivers);
 void MBi_SetMaxScanTime(u16 time);

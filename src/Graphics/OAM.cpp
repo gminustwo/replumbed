@@ -204,7 +204,7 @@ void loadFiles(u32 entryID)
 
 void setupFile(File* file, u32 firstTile)
 {
-    GXOamAttr** pictures = file->pictures;
+    GXOamAttr* const* pictures = file->pictures;
     u32 count = file->pictureCount;
     u32 offset = firstTile - file->firstTile;
     for (u32 i = 0; i < count; i++) {

@@ -7,8 +7,8 @@
 #include "Physics/ActiveCollider.hpp"
 #include "Physics/Collider.hpp"
 
-// The flagpole at the end of a level: object 0x24. The tiles have the pole; this is its flag, the base that players stand
-// on, and what happens when one gets there. Mega Mario breaks the pole off, and it flies away as one model.
+// The flagpole at the end of a level: object 0x24. The tiles have the pole; this is its flag, the base that players
+// stand on, and what happens when one gets there. Mega Mario breaks the pole off, and it flies away as one model.
 class Flagpole : public StageEntity3DAnm {
 public:
     typedef bool (Flagpole::*StateFunction)();

@@ -17,6 +17,7 @@ void createArchiveHeap();
 void destroyArchiveHeap();
 Heap* getArchiveHeap();
 extern Heap* archiveHeap;
+extern u8 archiveMemory[0x2A800];
 
 void openArea(StageScene* scene);       // loads the area the scene was told, and makes what is always there
 void closeArea();

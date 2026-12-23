@@ -24,7 +24,7 @@ enum {
     OBJECT_SLEDGE_BRO = 0x46,
     OBJECT_FIRE_BRO = 0x58,
     OBJECT_BOOMERANG_BRO = 0x59,
-    OBJECT_UNK5B = 0x5B,
+    OBJECT_SNAILICORN = 0x5B,
     OBJECT_TOAD_HOUSE_BLOCK = 0x108
 };
 
@@ -174,7 +174,7 @@ bool Toadsworth::enemiesState()
         enemies += getActorCount(OBJECT_FIRE_BRO);
         enemies += getActorCount(OBJECT_BOOMERANG_BRO);
         enemies += getActorCount(OBJECT_SLEDGE_BRO);
-        enemies += getActorCount(OBJECT_UNK5B);
+        enemies += getActorCount(OBJECT_SNAILICORN);
         if (enemies == 0)
             switchState(enemiesBeatenFunction);
     }

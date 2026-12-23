@@ -32,7 +32,7 @@ main 02022D68 _ZN8Particle7Handler21getBossParticleFileIDEv           # takes no
 main 02018220 _ZN8TileText19drawNicknameSpritesEPKN3Net11ConsoleInfoElllh
 main 0201832C _ZN8TileText12drawNicknameEtlllh
 main 020183C0 _ZN8TileText12drawNicknameEPKN3Net11ConsoleInfoEPhllh
-main 0201846C _ZN8TileText11drawMessageEtttlh                        # 26 callers pass a message number of file 0xCA05
+main 0201846C _ZN8TileText11drawMessageEsttlh                        # 26 callers pass a message number of file 0xCA05
 main 020185C0 _ZN8TileText13drawCharacterEth
 main 020186F0 _ZN8TileText10drawEscapeEPKt
 main 0201877C _ZN8TileText8drawLineEh

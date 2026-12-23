@@ -1,5 +1,7 @@
 // ov042
 #include "Actors/Spiny.hpp"
+#include "Actors/Lakithunder.hpp"
+#include "Actors/Lakitu.hpp"
 #include "Actors/Timer.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
@@ -360,28 +362,16 @@ void Spiny::onCleanupResources()
 {
 }
 
-// Where a Lakitu (ov066) holds it, and the one with the thundercloud (object 0x81, ov017). To be replaced by their
-// members once these classes are written.
-static inline const Vec3& getHandPosition(const Base& lakitu)
-{
-    return *(const Vec3*)((const u8*)&lakitu + 0x59C);
-}
-
-static inline const Vec3& getThunderHandPosition(const Base& lakitu)
-{
-    return *(const Vec3*)((const u8*)&lakitu + 0x4C8);
-}
-
 s32 Spiny::onRender()
 {
     if (held) {
-        Base* lakitu = ProcessManager::getObjectByID(lakituGUID);
+        const Lakitu* lakitu = (Lakitu*)ProcessManager::getObjectByID(lakituGUID);
         if (lakitu != NULL) {
-            position = getHandPosition(*lakitu);
+            position = lakitu->handPosition;
         } else {
-            lakitu = ProcessManager::getObjectByID(thunderLakituGUID);
-            if (lakitu != NULL)
-                position = getThunderHandPosition(*lakitu);
+            const Lakithunder* lakithunder = (Lakithunder*)ProcessManager::getObjectByID(thunderLakituGUID);
+            if (lakithunder != NULL)
+                position = lakithunder->handPosition;
         }
     }
     if (notDrawn)

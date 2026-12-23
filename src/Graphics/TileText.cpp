@@ -4,7 +4,7 @@
 #include "Nitro/Mi.hpp"
 
 const u16 TileText::nicknameSpriteTiles[4] = { 0, 0x0014, '%', '6' };
-u16 TileText::messageID = 65535;
+s16 TileText::messageID = -1;
 u8 TileText::darker;
 u8 TileText::nicknameAid;
 u8 TileText::areaWidth;
@@ -116,7 +116,7 @@ static inline const u16* getMessage(u32 id)
     return (const u16*)((u8*)info + info->sectionSize + 8 + offset);
 }
 
-void drawMessage(u16 messageID, u16 tile, u16 entry, s32 centered, u8 darker)
+void drawMessage(s16 messageID, u16 tile, u16 entry, s32 centered, u8 darker)
 {
     nextCharacter = getMessage(messageID);
     TileText::messageID = messageID;

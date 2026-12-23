@@ -611,7 +611,8 @@ void Moray::placeColliders()
     placeBody(body4Collider);
 }
 
-void Moray::setSegment(const Vec3& front, const Vec3& back, fx32 aboveFront, fx32 belowFront, fx32 aboveBack, fx32 belowBack)
+void Moray::setSegment(const Vec3& front, const Vec3& back, fx32 aboveFront, fx32 belowFront, fx32 aboveBack,
+                       fx32 belowBack)
 {
     fx32 frontX = front.x - position.x;
     fx32 frontY = front.y - position.y;

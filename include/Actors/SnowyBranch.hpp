@@ -7,8 +7,8 @@
 #include "Physics/ActiveCollider.hpp"
 #include "Physics/CollisionMgr.hpp"
 
-// A fir branch with snow on it: object 0xD4. The snow comes down when a player gets near, and buries who it falls on. The
-// branch then springs up. Its own position is where the branch grows from the tree.
+// A fir branch with snow on it: object 0xD4. The snow comes down when a player gets near, and buries who it falls on.
+// The branch then springs up. Its own position is where the branch grows from the tree.
 class SnowyBranch : public StageEntity {
 public:
     typedef bool (SnowyBranch::*StateFunction)(void* arg);

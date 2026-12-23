@@ -12,8 +12,6 @@
 #define MB_MAGIC_NUMBER 1
 
 extern "C" {
-extern MBiBeacon* MBi_ReceivedBeacon;
-extern WMBssDesc MBi_ReceivedDesc;
 MBiBeacon* MBi_ReceivedBeacon;
 WMBssDesc MBi_ReceivedDesc;
 

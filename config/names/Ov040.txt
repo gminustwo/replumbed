@@ -45,4 +45,3 @@ ov040 02146AE4 _ZTV14BossRoomMarker
 ov040 02146C40 _ZN7BossKey7sFlyingE
 ov040 02146C48 _ZN7BossKey6sTakenE
 ov040 02146C50 _ZN7BossKey6sStillE
-ov049 02147998 _ZN14RisingMushroom11hiddenStateEl  # object 0xC0; BossKey asks whether it is in this state

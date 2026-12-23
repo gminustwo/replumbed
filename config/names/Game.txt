@@ -276,7 +276,7 @@ main 02012764 _ZN9BuildTime9onStartupEv                      # empty: the last t
 - 02088BB4 _ZN9BuildTime4textE
 - 0208AE58 _ZN7VSStage11filesLoadedE                         # set after loadFiles(), cleared after unloadFiles()
 main 02013164 _ZN5Scene10onGameInitEv                        # empty: gameInit calls it when all else is ready
-ov000 020CA878 _ZN5Stage19openedWithAllObjectsE
+ov000 020CA878 _ZN5Stage20openedWithAllObjectsE
 ov000 020CA87C _ZN5Stage18clearedAtAreaOpen1E                # only ever cleared
 ov000 020CA888 _ZN5Stage18clearedAtAreaOpen2E
 ov000 020CA2A8 _ZN5Stage18clearedWithObjectsE                # only ever cleared, by setupObjects()
@@ -291,3 +291,4 @@ ov053 0215CC9C _ZN7VSStage17createArchiveHeapEv
 ov000 020CAA28 _ZN7VSStage11archiveHeapE
 ov055 021726C0 _ZN4Game17setupBossFileDestEv                # BossBankOverlay::init
 ov055 02172700 _ZN4Game12bossFileDestE
+ov053 0215CCE0 _ZN7VSStage13archiveMemoryE

@@ -170,7 +170,7 @@ public:
     static void disable();          // for one frame
 
     // One burst. position is where the particle's emitter goes; the arguments replace what the file says.
-    static void createParticle(u32 particleID, const Vec3& position);
+    static SPLEmitter* createParticle(u32 particleID, const Vec3& position);
     static void createParticleAxis(u32 particleID, const Vec3& position, const VecFx16* axis);     // which way they fly
     static void createParticleRadius(u32 particleID, const Vec3& position, const fx32* radius);    // how far around
     static void createParticleLife(u32 particleID, const Vec3& position, const u16* frames);       // of each particle

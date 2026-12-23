@@ -13,3 +13,16 @@ main 0203BF5C 64 _ZN3Net21signalStrength3BottomE
 main 0203BF9C 32 _ZN3Net21signalStrengthPaletteE
 main 0204293C 2620 FSi_OverlayDigests
 ov008 020EA478 512 _ZN3End9SubScreen13subOBJPaletteE
+ov128 020FE728 32 _ZN8Minigame17trampolinePaletteE
+ov128 020FE748 1024 _ZN8Minigame17trampolineTextureE
+ov129 021189DC 32 _ZN8Minigame23versusTrampolinePaletteE
+ov129 021189FC 1024 _ZN8Minigame23versusTrampolineTextureE
+arm9b 02084870 64 FSi_DefaultDigestKey
+main 02026CE0 47516 _ZN2FS7Archive16menuCommonBinaryE
+main 0203267C 19924 _ZN2FS7Archive19messageCommonBinaryE
+main 02037450 7456 _ZN3SND18mbSoundArchiveFileE
+main 02039218 1120 _ZN11ErrorScreen4fontE
+ov008 020EAA10 14336 _ZN3End9SubScreen6subOBJE
+ov128 020FDFC0 64 _ZN8Minigame18pauseSubOBJPaletteE
+ov128 020FE000 952 _ZN8Minigame13pauseOBJTilesE
+ov130 021387C8 160 _ZN8Minigame15pauseOBJPaletteE

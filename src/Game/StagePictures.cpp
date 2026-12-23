@@ -2,57 +2,57 @@
 #include "Game/StageHUD.hpp"
 #include "Graphics/SpriteList.hpp"
 
-static GXOamAttr digit5[] = {
+static GXOamAttr hudDigit4[] = {
     SPRITE(0, -8, SPRITE_8X16, 8, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 8, 0)
 };
 
-static GXOamAttr digit3[] = {
+static GXOamAttr hudDigit2[] = {
     SPRITE(0, -8, SPRITE_8X16, 4, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 4, 0)
 };
 
-static GXOamAttr digit1[] = {
+static GXOamAttr hudDigit0[] = {
     SPRITE(0, -8, SPRITE_8X16, 0, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 0, 0)
 };
 
-static GXOamAttr digit7[] = {
+static GXOamAttr hudDigit6[] = {
     SPRITE(0, -8, SPRITE_8X16, 12, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 12, 0)
 };
 
-static GXOamAttr digit8[] = {
+static GXOamAttr hudDigit7[] = {
     SPRITE(0, -8, SPRITE_8X16, 14, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 14, 0)
 };
 
-static GXOamAttr digit9[] = {
+static GXOamAttr hudDigit8[] = {
     SPRITE(0, -8, SPRITE_8X16, 16, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 16, 0)
 };
 
-static GXOamAttr digit2[] = {
+static GXOamAttr hudDigit1[] = {
     SPRITE(0, -8, SPRITE_8X16, 2, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 2, 0)
 };
 
-static GXOamAttr digit6[] = {
+static GXOamAttr hudDigit5[] = {
     SPRITE(0, -8, SPRITE_8X16, 10, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 10, 0)
 };
 
-static GXOamAttr digit4[] = {
+static GXOamAttr hudDigit3[] = {
     SPRITE(0, -8, SPRITE_8X16, 6, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 6, 0)
 };
 
-static GXOamAttr digit10[] = {
+static GXOamAttr hudDigit9[] = {
     SPRITE(0, -8, SPRITE_8X16, 18, 0),
     LAST_SPRITE(1, -7, SPRITE_8X16, 18, 0)
 };
 
-GXOamAttr* StagePictures::digits[10] = { digit1, digit2, digit3, digit4, digit5, digit6, digit7, digit8, digit9, digit10 };
+GXOamAttr* StagePictures::digits[10] = { hudDigit0, hudDigit1, hudDigit2, hudDigit3, hudDigit4, hudDigit5, hudDigit6, hudDigit7, hudDigit8, hudDigit9 };
 
 GXOamAttr StagePictures::miniMushroom[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 392, 12)

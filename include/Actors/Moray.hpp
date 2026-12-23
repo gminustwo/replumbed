@@ -6,8 +6,8 @@
 #include "Physics/ActiveCollider.hpp"
 #include "Physics/CollisionMgr.hpp"
 
-// The eels: object 0x4B is an Unagi, which swims along or waits in a hole in the wall and bites. Object 0x4C, BigMoray, is
-// the Mega Unagi that chases the players and breaks through blocks; nothing hurts it.
+// The eels: object 0x4B is an Unagi, which swims along or waits in a hole in the wall and bites. Object 0x4C, BigMoray,
+// is the Mega Unagi that chases the players and breaks through blocks; nothing hurts it.
 class Moray : public StageEntity3DAnm {
 public:
     typedef bool (Moray::*StateFunction)();
@@ -35,7 +35,7 @@ public:
         fx32 rightBottom;
     };
 
-    // What follows is only for the big one, up to hitbox. The numbers are those of the model's nodes: head_01 and so on.
+    // Only for the big one, up to hitbox. The numbers are those of the model's nodes: head_01 and so on.
     CollisionMgr::LineSensorV sideSensor;   // breaks the blocks
     ActiveCollider head1Collider;
     ActiveCollider head2Collider;
@@ -125,7 +125,8 @@ public:
     bool isBehindEdge(s32 playerID);        // out of the camera on the side it swims to
     void placeColliders();
     // The part of the body between two nodes: how far it reaches above and below each.
-    void setSegment(const Vec3& front, const Vec3& back, fx32 aboveFront, fx32 belowFront, fx32 aboveBack, fx32 belowBack);
+    void setSegment(const Vec3& front, const Vec3& back, fx32 aboveFront, fx32 belowFront, fx32 aboveBack,
+                    fx32 belowBack);
     void updateHitbox();
     void bumpPlayer();
     void knockOut();

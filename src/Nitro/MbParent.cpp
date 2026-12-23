@@ -220,7 +220,8 @@ s32 MBi_CommParentSendDLFileInfo()
     MBi_LastFileInfoGame = number;
 
     for (u16 aid = 1; aid <= MB_CHILD_COUNT; aid++) {
-        if (MBi_ParentWork->childStates[aid - 1] == MB_COMM_PSTATE_REQ_ACCEPTED && (s8)MBi_ParentWork->childGames[aid - 1] == number)
+        if (MBi_ParentWork->childStates[aid - 1] == MB_COMM_PSTATE_REQ_ACCEPTED
+            && (s8)MBi_ParentWork->childGames[aid - 1] == number)
             receivers |= 1 << aid;
     }
     message.type = MB_MESSAGE_FILE_INFO;

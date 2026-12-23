@@ -90,8 +90,8 @@ public:
     virtual ~OptionsMenu();
     virtual void onOpen(s32 page);
     virtual bool onClose(s32 page);     // the one it was on. false: not yet
-    virtual void showTopMessage(u16 messageID);
-    virtual void showBottomMessage(u16 messageID);
+    virtual void showTopMessage(s16 messageID);
+    virtual void showBottomMessage(s16 messageID);
     virtual void hideTopMessage();
     virtual void hideBottomMessage();
     virtual void onAnswer(s32 answer);  // to QUESTION

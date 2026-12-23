@@ -137,12 +137,12 @@ void Pokey::activeCallback(ActiveCollider& self, ActiveCollider& other)
 
 s32 Pokey::getBodyPartSlot(ActiveCollider& collider) const
 {
-    s8 slot;
+    s32 slot;
     for (slot = initialHeight - 1; slot >= 0; slot--) {
         if (&collider == &bodyPartColliders[slot])
             break;
     }
-    return slot;
+    return (s8)slot;
 }
 
 s32 Pokey::onDestroy()
@@ -158,13 +158,15 @@ void Pokey::onCleanupResources()
 
 s32 Pokey::onRender()
 {
+    Vec3 drawn;
+    Vec3s turned;
     applyFireballWiggle();
     for (s32 i = 0; i < initialHeight; i++) {
         if (hiddenBodyParts & 1 << i)
             continue;
-        Vec3 drawn = Vec3::add(position, bodyPartPositions[i]);
+        drawn = Vec3::add(position, bodyPartPositions[i]);
         drawn.y += PART_CENTER_Y;
-        Vec3s turned = rotation;
+        turned = rotation;
         if (i != 0)
             turned.y = bodyPartRotations[i];
         else

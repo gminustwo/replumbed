@@ -16,8 +16,7 @@
 #include "System/Input.hpp"
 #include "System/Touch.hpp"
 
-void fn_ov130_02130EF4();               // these two are empty
-void fn_ov130_02130FA4();
+void fn_ov130_02130EF4();               // empty
 
 namespace Minigame {
 
@@ -116,7 +115,7 @@ void FreePlayMenu::askToExit()
     showBottomMessage(MESSAGE_EXIT);
 }
 
-void FreePlayMenu::showBottomMessage(u16 messageID)
+void FreePlayMenu::showBottomMessage(s16 messageID)
 {
     u8* tiles = (u8*)G2S_GetBG1CharPtr();
     TileText::setup(tiles, 0, 0, (u16*)G2S_GetBG1ScrPtr(), SCREEN_ENTRY(4, 4), 24, 4);
@@ -124,7 +123,7 @@ void FreePlayMenu::showBottomMessage(u16 messageID)
     visiblePlanesSub |= GX_PLANE_BG1 | GX_PLANE_BG2;
 }
 
-void FreePlayMenu::showTopMessage(u16 messageID)
+void FreePlayMenu::showTopMessage(s16 messageID)
 {
     u8* tiles = (u8*)G2_GetBG0CharPtr();
     TileText::setup(tiles, 0, 0, (u16*)G2_GetBG0ScrPtr(), SCREEN_ENTRY(4, 19), 24, 4);
@@ -370,13 +369,9 @@ void FreePlayScene::drawTabMessage(s32 genre)
         TileText::drawMessage(messageID, 0, 0, true, 0);
 }
 
-}
-
-void fn_ov130_02130FA4()
+void FreePlayScene::onCleanupResources()
 {
 }
-
-namespace Minigame {
 
 void FreePlayScene::drawMenu()
 {
@@ -484,7 +479,7 @@ s32 FreePlayScene::onUpdate()
             if (messageTimer == 0)
                 drawTabMessage(multiplayerTab);
         }
-        if (Input::getFirstConsoleKeysPressed(NULL, PAD_ALL_MASK)) {
+        if (Input::getFirstConsoleKeysPressed(NULL, 0xFFFF)) {
             Sound::playSFX(Sound::SFX_SYS_BUZZER);
         } else {
             for (s32 i = 0; i < NET_CONSOLE_COUNT; i++) {

@@ -1,4 +1,5 @@
-// Download play: with each beacon a parent tells a part of a program's description, or who takes part. The programs take turns.
+// Download play: with each beacon a parent tells a part of a program's description, or who takes part. The programs take
+// turns.
 #include "Nitro/MbInternal.hpp"
 
 #define FRAGMENT_COUNT(size) (((size) + MB_BEACON_FRAGMENT_SIZE - 1) / MB_BEACON_FRAGMENT_SIZE)
@@ -60,7 +61,8 @@ void MBi_SendVolatBeacon(u32 ggid, u16 tgid, u8 attribute)
     for (s32 i = 0; i < MB_CHILD_COUNT; i++) {
         if (!(bits & 2 << i))
             continue;
-        MIi_CpuCopy16(&MBi_BeaconSender.current->changing.members[i], &MBi_SentBeacon.u.changing.members[count], sizeof(MBUserInfo));
+        MIi_CpuCopy16(&MBi_BeaconSender.current->changing.members[i], &MBi_SentBeacon.u.changing.members[count],
+                      sizeof(MBUserInfo));
         count++;
         MBi_BeaconSender.current->broadcastPlayerBits |= 2 << i;
         if (count == MB_BEACON_MEMBER_COUNT)
@@ -91,7 +93,8 @@ void MBi_SendFixedBeacon(u32 ggid, u16 tgid, u8 attribute)
         MBi_SentBeacon.u.fixed.size = MB_BEACON_FRAGMENT_SIZE;
     } else {
         MBi_SentBeacon.u.fixed.size = end - MBi_BeaconSender.fragment;
-        MI_CpuClear16(&MBi_SentBeacon.u.fixed.data[MBi_SentBeacon.u.fixed.size], MB_BEACON_FRAGMENT_SIZE - MBi_SentBeacon.u.fixed.size);
+        MI_CpuClear16(&MBi_SentBeacon.u.fixed.data[MBi_SentBeacon.u.fixed.size],
+                      MB_BEACON_FRAGMENT_SIZE - MBi_SentBeacon.u.fixed.size);
     }
     MIi_CpuCopy16(MBi_BeaconSender.fragment, MBi_SentBeacon.u.fixed.data, MBi_SentBeacon.u.fixed.size);
     MBi_SentBeacon.u.fixed.fragmentNo = MBi_BeaconSender.fragmentNo;

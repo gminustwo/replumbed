@@ -21,8 +21,6 @@ enum ItemFile {
 
 enum { SFX_CRUSHED = 0x7C, SFX_STARMAN = 0x163 };
 
-enum { EFFECT_SHELL_SPARKLE = 0x13 };
-
 enum { OBJECT_HIT_BLOCK = 0xF0 };
 
 enum { TILE_VINE_STOP = 0x23 };         // a tile's behavior: vines don't grow beyond it
@@ -758,7 +756,7 @@ void Item::updateSparkles()
     u32 spot = Net::getRandomBelow(14);
     place.x += sparkleOffsetsX[spot];
     place.y += sparkleOffsetsY[spot] + FX32(8);
-    Effects::spawn(EFFECT_SHELL_SPARKLE, place, -1);
+    Effects::spawn(Effects::EFFECT_SHINE, place, -1);
 }
 
 void Item::updateBigBounce()

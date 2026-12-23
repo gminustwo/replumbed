@@ -30,3 +30,31 @@ ov097 021886D0 _ZN17BumpFloorRenderer12textureFilesE
 ov097 021886D8 _ZN9BumpFloor16defaultTopSensorE
 ov097 02188970 _ZN9BumpFloor7profileE
 ov097 0218897C _ZTV9BumpFloor
+ov097 02187620 _ZN12PoleRenderer6renderERK4Vec3t  # object 0xB8 and its part have no names in the reference; a pole (W_bou) with a Pendulum
+ov097 0218775C _ZN12PoleRenderer6createEl
+ov097 02187774 _ZN12PoleRenderer13setupTexturesEv
+ov097 021877B4 _ZN12PoleRenderer9setLengthEl
+ov097 021877E0 _ZN12PoleRenderer14prepareTextureEv
+ov097 02187810 _ZN12PoleRenderer11loadTextureEv
+ov097 02187828 _ZN12SwingingPoleD2Ev
+ov097 02187910 _ZN12SwingingPoleD0Ev
+ov097 02187A00 _ZN12SwingingPole9onDestroyEv
+ov097 02187A24 _ZN12SwingingPole8onRenderEv
+ov097 02187B38 _ZN12SwingingPole10updateMainEv
+ov097 02187C74 _ZN12SwingingPole8onCreateEv
+ov097 02187EF4 _ZN12SwingingPole9mainStateEv
+ov097 021880E4 _ZN12SwingingPole15updateAmplitudeEll
+ov097 021881CC _ZN12SwingingPole11updateAngleEv
+ov097 021881FC _ZN12SwingingPole13getHolderKeysERlS0_S0_
+ov097 02188294 _ZN12SwingingPole11updateStateEv
+ov097 021882D0 _ZN12SwingingPole11switchStateEMS_FbvE
+ov097 021883B4 _ZN12SwingingPole16setModelCallbackEPFvP9NNSG3dRS_E
+ov097 021883DC _ZN12SwingingPole13modelCallbackEP9NNSG3dRS_  # not object 0xC5, which only ov096 has
+ov097 02188460 _ZN12SwingingPole13setModelOwnerEPv
+ov097 02188468 _ZN12SwingingPole18onPrepareResourcesEv
+ov097 021884B0 _ZN12SwingingPole13loadResourcesEv
+ov097 021884D8 _ZN12SwingingPole9constructEv
+ov097 021886E4 _ZN12SwingingPole15lineWheelSpeedsE
+ov097 021886E8 _ZN12SwingingPole10lineSpeedsE
+ov097 02188A98 _ZN12SwingingPole7profileE
+ov097 02188AA4 _ZTV12SwingingPole

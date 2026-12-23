@@ -1,19 +1,10 @@
 #pragma once
 
 #include "Actors/BossFlash.hpp"
+#include "Actors/CheepskipperChild.hpp"
 #include "Entity/Process.hpp"
 #include "Game/StageEntity.hpp"
 #include "Graphics/Animation.hpp"
-
-// One of the little ones, object 0x88. Its code is in ov050.
-class CheepskipperChild : public StageEntity {
-public:
-    ModelAnm model;
-    u32 bossGUID;
-    s32 number;
-    u32 unk4A4[9];
-};
-CHECK_SIZEOF(CheepskipperChild, 0x4C8);
 
 // The boss of world 3's castle, object 0x87. It swims to and fro below the bridge and jumps up through it. Three little ones
 // swim along, and they all take turns to jump.

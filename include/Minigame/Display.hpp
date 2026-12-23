@@ -36,6 +36,8 @@ void updateSceneFader();
 
 extern u8 visiblePlanes;                // of the main screen, GX_PLANE_..., from the next frame on
 extern u8 visiblePlanesSub;
+extern s32 visibleWindows;              // only for the games: what they have again after a pause, bits
+extern s32 visibleWindowsSub;
 
 extern s16 bg0X, bg0Y;
 extern s16 bg1X, bg1Y;

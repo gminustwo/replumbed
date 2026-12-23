@@ -356,7 +356,7 @@ void ToadHouseBlock::updateOffer()
         toadsworth->unk500 |= 1 << number;
         used = true;
         StageHUD::theme = number | StageHUD::THEME_CHANGED;
-        Game::mapFlags |= Game::MAP_THEME_CHANGED;
+        Game::mapFlags |= Game::MAP_OFFERS_SAVE;
     }
 
     switch (offer) {

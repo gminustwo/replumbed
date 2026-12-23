@@ -49,8 +49,125 @@ static GXOamAttr cardPicture2[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 8, 1)
 };
 
+static GXOamAttr prizePicture6[] = {
+    LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 0, 5)
+};
+
+static GXOamAttr prizePicture7[] = {
+    LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 40, 5)
+};
+
+static GXOamAttr prizePicture8[] = {
+    LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 48, 5)
+};
+
+static GXOamAttr prizePicture9[] = {
+    LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 56, 5)
+};
+
+static GXOamAttr prizePicture10[] = {
+    LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 64, 5)
+};
+
+static GXOamAttr prizePicture11[] = {
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 72, 5)
+};
+
+static GXOamAttr prizePicture12[] = {
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 104, 5)
+};
+
+static GXOamAttr prizePicture13[] = {
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 136, 5)
+};
+
+static GXOamAttr prizePicture14[] = {
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 168, 5)
+};
+
+static GXOamAttr prizePicture15[] = {
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 200, 5)
+};
+
+static GXOamAttr prizePicture16[] = {
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 232, 5)
+};
+
+static GXOamAttr prizePicture17[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 264, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 272, 6)
+};
+
+static GXOamAttr prizePicture18[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 304, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 272, 6)
+};
+
+static GXOamAttr prizePicture19[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 312, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 272, 6)
+};
+
+static GXOamAttr prizePicture20[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 320, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 272, 6)
+};
+
+static GXOamAttr prizePicture21[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 328, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 272, 6)
+};
+
+static GXOamAttr prizePicture22[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 264, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 336, 6)
+};
+
+static GXOamAttr prizePicture23[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 304, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 336, 6)
+};
+
+static GXOamAttr prizePicture24[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 312, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 336, 6)
+};
+
+static GXOamAttr prizePicture25[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 320, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 336, 6)
+};
+
+static GXOamAttr prizePicture26[] = {
+    SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 328, 6),
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 336, 6)
+};
+
+static GXOamAttr prizePicture27[] = {
+    LAST_SPRITE(-32, -32, SPRITE_64X64 | SPRITE_256_COLORS, 368, 6)
+};
+
+static GXOamAttr prizePicture28[] = {
+    SPRITE(7, -8, SPRITE_16X16 | SPRITE_256_COLORS, 400, 6),
+    SPRITE(-2, -8, SPRITE_16X16 | SPRITE_256_COLORS, 402, 6),
+    LAST_SPRITE(-20, -8, SPRITE_16X16 | SPRITE_256_COLORS, 404, 6)
+};
+
+static GXOamAttr prizePicture29[] = {
+    SPRITE(7, -8, SPRITE_16X16 | SPRITE_256_COLORS, 400, 6),
+    SPRITE(-1, -8, SPRITE_16X16 | SPRITE_256_COLORS, 406, 6),
+    LAST_SPRITE(-20, -8, SPRITE_16X16 | SPRITE_256_COLORS, 404, 6)
+};
+
 GXOamAttr* const Item::cardPictures[4] = { cardPicture1, cardPicture2, cardPicture3, cardPicture4 };
-GXOamAttr* const Item::prizePictures[5] = { prizePicture1, prizePicture2, prizePicture3, prizePicture4, prizePicture5 };
+GXOamAttr* const Item::prizePictures[] = {
+    prizePicture1, prizePicture2, prizePicture3, prizePicture4, prizePicture5,
+    prizePicture6, prizePicture7, prizePicture8, prizePicture9, prizePicture10,
+    prizePicture11, prizePicture12, prizePicture13, prizePicture14, prizePicture15,
+    prizePicture16, prizePicture17, prizePicture18, prizePicture19, prizePicture20,
+    prizePicture21, prizePicture22, prizePicture23, prizePicture24, prizePicture25,
+    prizePicture26, prizePicture27, prizePicture28, prizePicture29
+};
 
 static GXOamAttr itemPicture4[] = {
     LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_256_COLORS, 12, 1)

@@ -214,7 +214,9 @@ extern GXOamAttr coins[];
 extern GXOamAttr time[];
 extern GXOamAttr starCoins2[];          // where the pictures for the lower screen are sold: two digits
 extern GXOamAttr starCoins3[];          // three
-extern GXOamAttr* digits[10];           // of the first two
+
+extern GXOamAttr* all[53];              // as the file has them, with those of MegaMeter: first the digits of coins and time
+inline GXOamAttr** digits() { return all; }
 
 extern GXOamAttr zero[];                // of the star coins
 extern GXOamAttr one[];
@@ -235,6 +237,7 @@ extern GXOamAttr starCoinsSpent[];      // instead of the counter
 namespace BattleCounterPictures {
 
 extern GXOamAttr coins[];
-extern GXOamAttr* digits[10];
+extern GXOamAttr* all[25];              // as the file has them, with those of VSStatus: first the digits
+inline GXOamAttr** digits() { return all; }
 
 }

@@ -110,7 +110,8 @@ s32 WM_GetMPReceiveBufferSize()
     if (isParent != true)
         return WM_CACHE_ALIGNED(size + CHILD_HEADERS_SIZE) * 2;
     WM_REFRESH(work->status->parentParam.maxChildren);
-    return WM_CACHE_ALIGNED((size + PARENT_RECEIVED_HEADER_SIZE) * work->status->parentParam.maxChildren + PARENT_HEADERS_SIZE) * 2;
+    size = (size + PARENT_RECEIVED_HEADER_SIZE) * work->status->parentParam.maxChildren + PARENT_HEADERS_SIZE;
+    return WM_CACHE_ALIGNED(size) * 2;
 }
 
 s32 WM_GetMPSendBufferSize()

@@ -36,8 +36,8 @@ public:
     virtual ~FreePlayMenu();
     virtual void onOpen(s32 page);
     virtual bool onClose(s32 page);
-    virtual void showTopMessage(u16 messageID);
-    virtual void showBottomMessage(u16 messageID);
+    virtual void showTopMessage(s16 messageID);
+    virtual void showBottomMessage(s16 messageID);
     virtual void hideTopMessage();
     virtual void hideBottomMessage();
     virtual void onAnswer(s32 answer);
@@ -76,6 +76,7 @@ public:
     virtual s32 onDestroy();
     virtual s32 onUpdate();
     virtual s32 onRender();
+    virtual void onCleanupResources();
     virtual ~FreePlayScene();
 
     void updateBackButton();
@@ -85,13 +86,13 @@ public:
     void updateMenu();
     void restorePalettes();
     void savePalettes();
-    static void loadMenuPalette();
-    static void loadTabPalettes();
+    void loadMenuPalette();
+    void loadTabPalettes();
     void drawTabMessage(s32 genre);
     void drawMenu();
     void drawTabs();
     void drawExit();
-    static void markIcon(s32 game);     // the chosen one: its second colors
+    void markIcon(s32 game);            // the chosen one: its second colors
     void showTab();
     void updateMapPosition();
 };

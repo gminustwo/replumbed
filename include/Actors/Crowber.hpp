@@ -21,8 +21,7 @@ public:
     StateFunction updateFunction;
     StateFunction prevUpdateFunction;
     AcConfig colliderConfig;
-    u32 unk4C8;
-    VecFx32 target;                         // where the player was when it had turned
+    Vec3 target;                            // where the player was when it had turned
     u32 turnAngle;                          // around the upright axis, with 12 binary places like the next one
     u32 diveAngle;
     s32 rollLeft;                           // an angle: until it is upright again

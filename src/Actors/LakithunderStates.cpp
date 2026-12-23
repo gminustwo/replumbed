@@ -252,10 +252,11 @@ bool Lakithunder::defeatedState()
         } else if (endTimer <= BURN_TIME) {
             if (burnEmitterIDs[0] == 0)
                 SND::playSFX(SFX_BOSS_DEATH, &place);
-            for (s32 i = 0; i < 2; i++)
-                burnEmitterIDs[i] = Particle::Handler::runEmitterBoss(burnEmitterIDs[i], PARTICLE_BURN + i, place, NULL,
-                                                                      NULL, NULL,
-                                                                      Particle::ControllerManual::getHandlerController());
+            for (s32 i = 0; i < 2; i++) {
+                Particle::ControllerBase* controller = Particle::ControllerManual::getHandlerController();
+                burnEmitterIDs[i] = Particle::Handler::runEmitterBoss(burnEmitterIDs[i], PARTICLE_BURN + i, place,
+                                                                      NULL, NULL, NULL, controller);
+            }
             updateWhite();
         }
     }
@@ -929,13 +930,14 @@ void Lakithunder::stopCharge()
 void Lakithunder::runCharge()
 {
     for (s32 i = 0; i < 2; i++)
-        chargeEmitterIDs[i] = Particle::Handler::runEmitterBoss(chargeEmitterIDs[i], PARTICLE_CHARGE + i, position, NULL,
-                                                                NULL, NULL, NULL);
+        chargeEmitterIDs[i] = Particle::Handler::runEmitterBoss(chargeEmitterIDs[i], PARTICLE_CHARGE + i, position,
+                                                                NULL, NULL, NULL, NULL);
 }
 
 void Lakithunder::runCloud()
 {
-    cloudEmitterID = Particle::Handler::runEmitterBoss(cloudEmitterID, PARTICLE_CLOUD, position, NULL, NULL, NULL, NULL);
+    cloudEmitterID = Particle::Handler::runEmitterBoss(cloudEmitterID, PARTICLE_CLOUD, position, NULL, NULL, NULL,
+                                                       NULL);
 }
 
 bool Lakithunder::isOutsideCamera(s32 widthIndex)

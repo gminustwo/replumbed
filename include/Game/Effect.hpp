@@ -157,6 +157,7 @@ public:
     static const BrickPiece bigBrickPieces2[CHILD_COUNT];
     static const BrickPiece* const brickPieces[4];          // the big ones are a mega player's
 
+public:
     static GXOamAttr* const pipeShardPictures[2];
     static GXOamAttr* const starPictures[5];
     static GXOamAttr* const shinePictures[6];
@@ -164,6 +165,7 @@ public:
     static GXOamAttr* const glitterPictures[];
     static GXOamAttr* const brickPictures[8][4];            // by color
     static GXOamAttr cardPicture[];
+    static GXOamAttr* const debrisPictures[8];
     static const OAM::Anim::FrameEntry volcanoDebrisPictures[2];
     static GXOamAttr* const pointsPictures[];               // by id
 };

@@ -66,7 +66,8 @@ s32 WM_SetMPDataToPortEx(WMCallbackFunc callback, void* arg, const void* data, u
     if (size == 0)
         return WM_ERRCODE_INVALID_PARAM;
     DC_StoreRange(data, size);
-    return WMi_GetSentResult(WMi_SendCommand(WM_APIID_SET_MP_DATA, 7, data, (u32)size, (u32)to, (u32)port, (u32)priority, callback, arg));
+    return WMi_GetSentResult(WMi_SendCommand(WM_APIID_SET_MP_DATA, 7, data, (u32)size, (u32)to, (u32)port, (u32)priority,
+                                             callback, arg));
 }
 
 s32 WM_SetMPFrequency(WMCallbackFunc callback, u16 frequency)

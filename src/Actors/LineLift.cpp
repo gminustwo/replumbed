@@ -143,7 +143,8 @@ bool LineLift::hiddenState(void*)
 void LineLift::startLine()
 {
     u32 bits = settings;
-    fx32 speed = speeds[(bits & SETTING_LEFTWARDS) >> SETTING_LEFTWARDS_SHIFT][(bits & SETTING_SPEED) >> SETTING_SPEED_SHIFT];
+    u32 leftwards = (bits & SETTING_LEFTWARDS) >> SETTING_LEFTWARDS_SHIFT;
+    fx32 speed = speeds[leftwards][(bits & SETTING_SPEED) >> SETTING_SPEED_SHIFT];
     line.create(Vec2(position.x, position.y), speed, false);
     line.setOffset(Vec2(END_SENSOR_X, 0), 1);
     line.setOffset(Vec2(-END_SENSOR_X, 0), 2);

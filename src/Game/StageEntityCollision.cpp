@@ -23,10 +23,6 @@ const u8 StageEntity::spritePriorities[4][4] = {
 
 u32 StageEntity::rowsInUse;
 
-StageEntity::~StageEntity()
-{
-}
-
 const ObjectBank& Stage::getObjectBank(u16 objectID)
 {
     return objectBanks[objectID];

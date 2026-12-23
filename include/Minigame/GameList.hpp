@@ -19,12 +19,15 @@ enum RecordKind {
     RECORD_TIME = 5                     // the best times
 };
 
+// What the players can choose before a game: one of three.
+enum Levels { LEVELS_NONE, LEVELS_DIFFICULTY, LEVELS_ROUNDS };
+
 struct MultiplayerGame {
     u16 sceneID;
     s16 title;                          // messages
     s16 help;
     s16 icon;
-    u8 levels;                          // 0: there is one only, otherwise Easy to Difficult, and 1 + what is set at first
+    u8 levels;                          // Levels
 };
 CHECK_SIZEOF(MultiplayerGame, 0xA);
 
@@ -72,5 +75,6 @@ extern s32 multiplayerTab;              // the genre that the menus show
 extern s32 singlePlayerTab;
 
 extern bool scoresChanged;              // the menu saves them
+extern bool singlePlayerMenuOpen;       // the options over the menu for one player; nobody reads it
 
 }

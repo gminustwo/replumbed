@@ -49,3 +49,6 @@ main 02039170 staticInitializers                   # the program's own, up to a 
 - 020982B4 __cs_ref                                # how often
 - 020982D8 __cs                                    # their mutexes
 arm9b 0207DEA0 _f_utof                             # missing from functions.tsv
+- 020983B0 _ZL12stderrBuffer
+- 020984B0 _ZL12stdoutBuffer
+- 020985B0 _ZL11stdinBuffer

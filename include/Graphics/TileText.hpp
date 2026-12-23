@@ -47,7 +47,7 @@ extern u8* tiles;                       // of the background
 extern u8* messageFile;
 extern u8* fontTiles;                   // 32 tiles in a row
 extern u32* upperTiles;
-extern u16 messageID;                   // the last one drawn, 0xFFFF: none
+extern s16 messageID;                   // the last one drawn, -1: none
 
 extern const u8 buttonCharacters[];     // the first of each two
 extern const u32 colorMasks[2];
@@ -61,7 +61,7 @@ enum Screens { MAIN_SCREEN, SUB_SCREEN, BOTH_SCREENS };
 void drawNicknameSprites(const Net::ConsoleInfo* console, s32 screens, s32 slot, s32 centered, u8 darker);
 void drawNickname(u16 aid, s32 entry, s32 width, s32 centered, u8 darker);      // next to the message, on the same screen
 void drawNickname(const Net::ConsoleInfo* console, u8* tiles, s32 width, s32 centered, u8 darker);
-void drawMessage(u16 messageID, u16 tile, u16 entry, s32 centered, u8 darker);  // both from the area's first on
+void drawMessage(s16 messageID, u16 tile, u16 entry, s32 centered, u8 darker);  // both from the area's first on
 
 void drawCharacter(u16 character, u8 darker);
 void drawEscape(const u16* escape);

@@ -3,8 +3,8 @@
 #include "Entity/Process.hpp"
 #include "Game/StageEntity3D.hpp"
 
-// Squiggler (object 0x7E): a sprout that turns out to be a small caterpillar. It comes out of the ground or a wall, looks around and
-// crawls along the ground, walls and ceilings. Its position is the middle of its head, three round parts follow.
+// Squiggler (object 0x7E): a sprout that turns out to be a small caterpillar. It comes out of the ground or a wall, looks around
+// and crawls along the ground, walls and ceilings. Its position is the middle of its head, three round parts follow.
 class Squiggler : public StageEntity3D {
 public:
     typedef bool (Squiggler::*StateFunction)();
@@ -54,6 +54,7 @@ public:
     TrailPlace headPlace;
     Vec2 tailTrail[TRAIL_LENGTH];           // the same for the tail, which stops at other times
     TrailPlace tailPlace;
+    u8 unk1293;
     u8 straightFrames;                      // how long it has crawled straight on
     s8 tailDistance;                        // how far the tail is behind when it has caught up, in steps of the trail
     ActiveCollider tailCollider;

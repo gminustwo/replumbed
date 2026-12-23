@@ -4,8 +4,8 @@
 #include "Game/StageEntity.hpp"
 #include "Graphics/Model.hpp"
 
-// Pokey: object 0x62. Its parts are numbered from the head down, so what lies on part n are the parts before it. Each hit takes the
-// one that was hit out; without its head it falls apart.
+// Pokey: object 0x62. Its parts are numbered from the head down, so what lies on part n are the parts before it. Each hit takes
+// the one that was hit out; without its head it falls apart.
 class Pokey : public StageEntity {
 public:
     typedef bool (Pokey::*StateFunction)(void* arg);

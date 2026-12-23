@@ -26,8 +26,8 @@ public:
 };
 CHECK_SIZEOF(SnowFloorPicture, 0x20);
 
-// Snow that gives way under the players: object 0xC8. Points 8 pixels apart go down where somebody stands and slowly come
-// back up. There are two lines of them: one to stand on, and one that is drawn.
+// Snow that gives way under the players: object 0xC8. Points 8 pixels apart go down where somebody stands and slowly
+// come back up. There are two lines of them: one to stand on, and one that is drawn.
 class SnowFloor : public StageEntity {
 public:
     enum Setting { SETTING_WIDTH = 0xF };       // in tiles, less one

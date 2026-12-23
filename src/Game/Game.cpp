@@ -12,6 +12,19 @@
 #include "System/App.hpp"
 #include "System/Input.hpp"
 
+bool Game::megaMushroomExists;
+u8 Game::clearedAtStart1;
+u8 Game::clearedAtStart2;
+u8 Game::clearedAtStart3;
+u8 Game::clearedAtStart4;
+u8 Game::clearedByVSMenu;
+u8 Game::clearedWithStage;
+u32 Game::clearedAtStart5;
+u8 Game::clearedBySetExit1;
+u8 Game::clearedBySetExit2;
+u8 Game::clearedBySetExit3;
+u8 Game::clearedWithStageArray[8];
+
 u8 Game::holdKeyMode;
 u16 Game::currentNodeSettings;
 u32 Game::visiblePlaneSub;

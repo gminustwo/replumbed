@@ -85,7 +85,7 @@ public:
 
 private:
     bool isFlat() const;
-    void raise(s32 index, s16 angle, fx32 height);
+    void raise(s32 index, u32 count, s16 angle, fx32 height);
     void startBump(const CollisionMgr& manager);
     void throwOff(StageActor& actor);
 };

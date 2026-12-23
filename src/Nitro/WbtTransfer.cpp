@@ -27,7 +27,8 @@ s32 WBTi_next_user_request(WBTWork* work, u8* to)
         MIi_CpuCopy32(next, current, sizeof(*current));
         current->counter = counter;
         s16 ownPacketSize = WBTi_get_my_data_packet_size();
-        size = WBTi_MakeReqSyncCommand(to, current->targets, current->counter, ownPacketSize, WBTi_get_peer_data_packet_size());
+        size = WBTi_MakeReqSyncCommand(to, current->targets, current->counter, ownPacketSize,
+                                       WBTi_get_peer_data_packet_size());
         break;
     }
     case WBT_COMMAND_GET_BLOCK_INFO:
@@ -53,7 +54,8 @@ s32 WBTi_next_user_request(WBTWork* work, u8* to)
     case WBT_COMMAND_USER_DATA:
         MIi_CpuCopy32(next, current, sizeof(*current));
         current->counter = counter;
-        size = WBTi_MakeReqUserDataCommand(to, current->targets, current->counter, &current->data.user, current->data.user.size);
+        size = WBTi_MakeReqUserDataCommand(to, current->targets, current->counter, &current->data.user,
+                                           current->data.user.size);
         break;
     }
     next->type = WBT_COMMAND_NONE;
@@ -68,7 +70,8 @@ s32 WBTi_current_user_request(WBTWork* work, u8* to)
     switch (current->type) {
     case WBT_COMMAND_SYNC: {
         s16 ownPacketSize = WBTi_get_my_data_packet_size();
-        size = WBTi_MakeReqSyncCommand(to, current->targets, current->counter, ownPacketSize, WBTi_get_peer_data_packet_size());
+        size = WBTi_MakeReqSyncCommand(to, current->targets, current->counter, ownPacketSize,
+                                       WBTi_get_peer_data_packet_size());
         break;
     }
     case WBT_COMMAND_GET_BLOCK:
@@ -89,7 +92,8 @@ s32 WBTi_current_user_request(WBTWork* work, u8* to)
         }
         break;
     case WBT_COMMAND_USER_DATA:
-        size = WBTi_MakeReqUserDataCommand(to, current->targets, current->counter, &current->data.user, current->data.user.size);
+        size = WBTi_MakeReqUserDataCommand(to, current->targets, current->counter, &current->data.user,
+                                           current->data.user.size);
         break;
     }
     return size;
@@ -197,7 +201,8 @@ s32 WBTi_token_check_req_sync(WBTWork* work, s32 aid, u8* to)
         return 0;
     s32 blockCount = WBT_NumOfRegisteredBlock();
     s16 ownPacketSize = WBTi_get_my_data_packet_size();
-    s32 size = WBTi_MakeResSyncCommand(to, 1 << aid, message->counter, blockCount, ownPacketSize, WBTi_get_peer_data_packet_size());
+    s32 size = WBTi_MakeResSyncCommand(to, 1 << aid, message->counter, blockCount, ownPacketSize,
+                                       WBTi_get_peer_data_packet_size());
     message->state = WBT_MESSAGE_DONE;
     return size;
 }

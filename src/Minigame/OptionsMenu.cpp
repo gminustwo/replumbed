@@ -186,11 +186,11 @@ void OptionsMenu::hideTopMessage()
 {
 }
 
-void OptionsMenu::showBottomMessage(u16 messageID)
+void OptionsMenu::showBottomMessage(s16 messageID)
 {
 }
 
-void OptionsMenu::showTopMessage(u16 messageID)
+void OptionsMenu::showTopMessage(s16 messageID)
 {
 }
 

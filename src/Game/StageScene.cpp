@@ -42,6 +42,11 @@
 #include "System/Touch.hpp"
 #include "VS/VSMenuScene.hpp"
 #include "VS/VSStage.hpp"
+#include "WorldMap/WorldMapScene.hpp"
+
+u8 Stage::openedWithAllObjects;
+u8 Stage::clearedAtAreaOpen1;
+u8 Stage::clearedAtAreaOpen2;
 
 const u16 Stage::objectIDTable[326] = {
     21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 325, 325, 325, 325, 325, 325, 325, 325, 325, 325, 22, 239, 69, 23, 24,
@@ -115,12 +120,6 @@ s32 Stage::waterAlpha;
 #define NODE_PICTURE_SHOP 0x17          // the Toad house that sells pictures for the bottom screen
 #define NODE_FINAL_CASTLE 0x10          // of Game::currentNodeSettings
 #define WORLD_8 7
-
-// Of the world map's settings, with the world.
-#define MAP_WORLD_MASK 0xF
-#define MAP_AFTER_STAGE 0x100
-#define MAP_OPENS_WORLD 0x1000
-#define MAP_WARP_CANNON 0x2000
 
 #define GROUND_POUNDS_0 (COLLISION_GROUND_POUND_0 | COLLISION_AIR_GROUND_POUND_0)
 #define GROUND_POUNDS_1 (COLLISION_GROUND_POUND_1 | COLLISION_AIR_GROUND_POUND_1)
@@ -404,8 +403,8 @@ void Stage::exitLevel(ExitFlag flag)
         switchScene(SCENE_VS_MENU, 0);
     }
     else {
-        u32 settings = Game::worldMapSettings | MAP_AFTER_STAGE;
-        u32 world = settings & MAP_WORLD_MASK;
+        u32 settings = Game::worldMapSettings | WorldMapScene::SETTING_FROM_STAGE;
+        u32 world = settings & WorldMapScene::SETTING_WORLD_MASK;
         if (flag & EXIT_MUSHROOM_HOUSE) {
             Game::mapFlags |= Game::MAP_MUSHROOM_HOUSE;
         }
@@ -416,10 +415,10 @@ void Stage::exitLevel(ExitFlag flag)
                 Game::checkpointCollected = false;
             }
             if (flag & EXIT_WARP_CANNON) {
-                settings |= MAP_WARP_CANNON;
+                settings |= WorldMapScene::SETTING_NEXT_WORLD;
                 Game::mapFlags &= ~Game::MAP_STAGE_COMPLETED;
                 if (!(Save::mainSave.worldFlags[world] & MainSave::WORLD_UNLOCKED))
-                    settings |= MAP_OPENS_WORLD;
+                    settings |= WorldMapScene::SETTING_OFFERS_SAVE;
             }
         }
         else if (flag & EXIT_RETURN_TO_MAP) {
@@ -1021,7 +1020,7 @@ s32 StageScene::onDestroy()
     else {
         NormalStage::closeArea();
         if (oldBottomScreenTheme != (s32)Save::mainSave.bottomScreenTheme)
-            Game::mapFlags |= Game::MAP_THEME_CHANGED;
+            Game::mapFlags |= Game::MAP_OFFERS_SAVE;
     }
     SubScroll::stop();
     if (Game::isVS())
@@ -1129,13 +1128,13 @@ void StageScene::updateCounters()
 {
     s32 coins = Game::getPlayerCoins(Game::localPlayerID);
     if (Game::isVS()) {
-        OAM::updateCounter(BattleCounterPictures::coins, BattleCounterPictures::digits, coins, 1, OAM::COUNTER_NONE);
+        OAM::updateCounter(BattleCounterPictures::coins, BattleCounterPictures::digits(), coins, 1, OAM::COUNTER_NONE);
         return;
     }
     if (!(Game::mapFlags & Game::MAP_TOAD_HOUSE)) {
         s32 seconds = Stage::getSecondsLeft();
-        OAM::updateCounter(CounterPictures::coins, CounterPictures::digits, coins, 2, OAM::COUNTER_NONE);
-        OAM::updateCounter(CounterPictures::time, CounterPictures::digits, seconds, 3, OAM::COUNTER_NONE);
+        OAM::updateCounter(CounterPictures::coins, CounterPictures::digits(), coins, 2, OAM::COUNTER_NONE);
+        OAM::updateCounter(CounterPictures::time, CounterPictures::digits(), seconds, 3, OAM::COUNTER_NONE);
         return;
     }
     if (Game::currentWorldNode != NODE_PICTURE_SHOP || (Save::mainSave.completion & MainSave::ALL_STAR_COINS_SPENT))

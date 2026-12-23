@@ -53,6 +53,8 @@ static u32 gStackFrom[STACK_SIZE / 4];
 static std::unordered_set<u32> gReturnsThis;    // constructors and destructors: the ABI has them return their object
 static std::unordered_map<u32, u8> gKind;       // functions whose result is narrower than a word: 1 bool, 2 u8, 3 s8, 4 u16, 5 s16
 static std::unordered_set<u32> gStarts;         // where functions start: made-up pointers can only lead there
+struct Outputs { u8 from[8], to[8]; };
+static std::unordered_map<u32, Outputs> gOutputs;  // which bytes behind its arguments a function writes
 static u8 gStubKind;                            // the same as gKind, for calls through made-up pointers
 static bool gStubCalled;
 static u32 gArg[8], gArgs;                // the made-up pointers among the arguments
@@ -401,16 +403,20 @@ static void answer(u32 target, u32 lr)
     gOnStack.push_back(more);
     for (int i = 0; i < 4; i++) gBehind.push_back(behind(C.r[i]));
     for (int i = 0; i < 4; i++) gBehind.push_back(behind(more.word[i]));
-    for (int i = 0; i < 4; i++)
-        if (isStack(C.r[i]) && C.from[i] != JUNK && (words == gWords.end() || i < words->second)) {
-            // What an earlier call had put there may be something else now.
-            u32 end = std::min(C.r[i] + 0x100, STACK + STACK_SIZE);
+    auto outputs = gOutputs.find(target & ~1u);
+    for (int i = 0; i < 8; i++) {
+        u32 at = i < 4 ? C.r[i] : more.word[i - 4];
+        if (isStack(at) && (i >= 4 || C.from[i] != JUNK) && (words == gWords.end() || i < words->second)) {
+            // What an earlier call had put there may be something else now, and so is what the function is known to write.
+            u32 end = std::min(at + 0x100, STACK + STACK_SIZE), from = 1, to = 0;
+            if (outputs != gOutputs.end()) from = at + outputs->second.from[i], to = at + outputs->second.to[i];
             for (auto& q : gPassed)
-                if (q.at > C.r[i]) end = std::min(end, q.at);
-            for (u32 b = C.r[i]; b < end; b++)
-                if (gStackSet[b - STACK] == 2) gStackSet[b - STACK] = 0;
-            gPassed.push_back({ C.r[i], mix(k * 8 + i, 0x77777777) });
+                if (q.at > at) end = std::min(end, q.at);
+            for (u32 b = at; b < end; b++)
+                if (gStackSet[b - STACK] == 2 || (b >= from && b < to)) gStackSet[b - STACK] = 0;
+            gPassed.push_back({ at, mix(k * 8 + i, 0x77777777) });
         }
+    }
     for (int i = gReturnsThis.count(target & ~1u); i < 2; i++) {
         u32 key = FROM_CALL | k * 2 + i;
         auto f = gFix.find(key);
@@ -1193,6 +1199,11 @@ __declspec(dllexport) void returnsThis(const u32* addrs, u32 count)
 __declspec(dllexport) void alwaysRun(u32 start, u32 end) { if (start) gOpen.push_back({ start, end }); else gOpen.clear(); }
 __declspec(dllexport) void functionStarts(const u32* addrs, u32 count) { gStarts = std::unordered_set<u32>(addrs, addrs + count); }
 __declspec(dllexport) void resultKind(u32 addr, u32 kind) { if (addr) gKind[addr] = u8(kind); else { gKind.clear(); gStubKind = u8(kind); } }
+__declspec(dllexport) void outputBytes(u32 addr, u32 argument, u32 from, u32 to)
+{
+    if (!addr) gOutputs.clear();
+    else gOutputs[addr].from[argument] = u8(from), gOutputs[addr].to[argument] = u8(to);
+}
 __declspec(dllexport) void argumentWords(u32 addr, u32 count) { if (addr) gWords[addr] = u8(count); else gWords.clear(); }
 __declspec(dllexport) u32 sawUnset() { return gUnset; }
 __declspec(dllexport) u32 sawOdd() { return gOdd; }

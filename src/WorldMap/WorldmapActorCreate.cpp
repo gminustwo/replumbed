@@ -662,8 +662,8 @@ s32 WorldmapActor::onCreate()
     initLeavesBuilding();
     if (weatherParticles[world] != -1)
         Particle::Handler::createParticle(weatherParticles[world], position);
-    if (Game::mapFlags & Game::MAP_THEME_CHANGED)
-        saveReasons = SAVE_THEME;
+    if (Game::mapFlags & Game::MAP_OFFERS_SAVE)
+        saveReasons = SAVE_OFFERED;
     initMap();
     initPlayer();
     respawnActors();

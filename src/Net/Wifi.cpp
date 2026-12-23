@@ -26,6 +26,7 @@ WMBssDesc Wifi::parentsBssDesc[4];
 MBGameInfo Wifi::MB::fakeChildParentGameInfo[4];
 
 #define WM_DMA_CHANNEL 1
+#define WM_SYSTEM_BUF_SIZE 0xF00
 #define WFS_PORT 1
 #define WFS_PACKET_SIZE 252
 #define FAKE_CHILD_PLAYER_NO 7
@@ -33,7 +34,7 @@ MBGameInfo Wifi::MB::fakeChildParentGameInfo[4];
 
 namespace Wifi {
 
-extern u8 wmWork[];
+u8 wmWork[WM_SYSTEM_BUF_SIZE];
 BOOL multiBootEnded;
 
 u8 maxChildren = 3;

@@ -10,13 +10,12 @@
 #include "Minigame/MultiBootScene.hpp"
 #include "Minigame/Picture.hpp"
 #include "Minigame/Program.hpp"
+#include "Minigame/ResultScene.hpp"
 #include "Minigame/Sound.hpp"
 #include "Net/Net.hpp"
 #include "Net/Wifi.hpp"
 #include "System/FS.hpp"
 #include "System/SoftReset.hpp"
-
-void fn_ov130_0212B9B0();
 
 namespace Minigame {
 
@@ -189,7 +188,7 @@ s32 LobbyScene::onDestroy()
             FS::Archive::unloadMinigameArchives();
         break;
     case SCENE_MULTIPLAYER_MENU:
-        fn_ov130_0212B9B0();
+        clearUnusedResults();
         resetArchiveScenes();
         break;
     }

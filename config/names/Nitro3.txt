@@ -147,3 +147,5 @@ arm9b 0206B80C DGTi_Hash2ProcessBlocks                # SHA-1 of whole blocks
 - 0208572C DGTi_ProcessFunction                       # DGT_SetOverlayTableMode
 - 02096170 DGTi_OverlayTableMode
 - 020945D4 OSi_IsResetInitialized
+arm9b 02084870 FSi_DefaultDigestKey
+arm9b 0208576C _ZL11programName

@@ -52,7 +52,7 @@ main 02026314 _ZN3OAM8objSizesE                             # width and height b
 - 02087720 _ZN3OAM8zoomSetsE                                # Vec2[4]
 - 02087760 _ZN3OAM6layersE                                  # not matrices: list heads of the parameter called affineSet
 - 020877A0 _ZN3OAM9layersSubE
-- 0212F62C _ZN3OAM11fileEntriesE                            # setFilesUnloaded clears 28
+ov011 0212F62C _ZN3OAM11fileEntriesE                            # setFilesUnloaded clears 28
 ov000 020CAEF8 _ZN5Stage12zoomMatricesE                      # 020ADB50 puts cameraZoom on their diagonals
 main 0200B39C _ZN3OAM4Anim7drawSubEllNS_5FlagsEhhPK4Vec2tPKsNS_8SettingsE   # here and below the angle is a u16: table index without a sign, passed on as 16 bits
 main 0200B3F4 _ZN3OAM4Anim10drawSpriteEllNS_5FlagsEhhPK4Vec2tPKsNS_8SettingsE
@@ -112,3 +112,49 @@ main 02019C88 _ZN12RopePendulumD2Ev
 main 02019B78 _ZN3G3D8shutdownEv                          # symbols.txt has the wrong length in the name
 main 0200761C _ZN3GFX12onBeginFrameEv                        # empty: beginFrame calls it
 arm9b 020446B0 _ZN3GFX6onInitEv                             # empty: the first thing GFX::init and the minigames' setup call
+ov011 0212EF14 _ZN11SpriteFiles10textWindowE        # these are what OAM::fileEntries leads to; the pictures were looked at with their tiles
+ov011 0212F344 _ZN11SpriteFiles6commonE
+ov011 0212EE94 _ZN11SpriteFiles6goombaE
+ov011 0212EED4 _ZN11SpriteFiles11koopaTroopaE
+ov011 0212EC90 _ZN11SpriteFiles18textWindowPicturesE
+ov009 020DB1A4 _ZN11SpriteFiles9titleLogoE
+ov009 020DB1C4 _ZN11SpriteFiles15titleLogoTiltedE
+ov009 020DBA4C _ZN11SpriteFiles17titleLogoPicturesE
+ov009 020DB198 _ZN11SpriteFiles23titleLogoTiltedPicturesE
+ov054 0216FB90 _ZN11SpriteFiles8worldMapE
+ov054 0216FBB0 _ZN11SpriteFiles10stageIntroE
+ov054 0216FD10 _ZN11SpriteFiles8gameOverE
+ov054 0216FBD0 _ZN11SpriteFiles8countersE
+ov054 0216FE94 _ZN11SpriteFiles12stageObjectsE
+ov054 0216FDD4 _ZN11SpriteFiles13marioMessagesE
+ov054 0216FE04 _ZN11SpriteFiles13luigiMessagesE
+ov054 0216FBF0 _ZN11SpriteFiles6bubbleE
+ov054 0216FC10 _ZN11SpriteFiles8lavaRockE
+ov054 0216FC90 _ZN11SpriteFiles13volcanoDebrisE
+ov054 0216FCF0 _ZN11SpriteFiles11phantomHandE
+ov054 0216FB50 _ZN11SpriteFiles3booE
+ov054 0216FB70 _ZN11SpriteFiles15toadHouseBlocksE
+ov054 0216FC50 _ZN11SpriteFiles10pipeArrowsE
+ov054 0216FCB0 _ZN11SpriteFiles10hiddenDoorE
+ov054 0216FCD0 _ZN11SpriteFiles14toadHouseCardsE
+ov054 0216FD30 _ZN11SpriteFiles9mushroomsE
+ov054 0216F65C _ZN11SpriteFiles16gameOverPicturesE
+ov054 0216F6C4 _ZN11SpriteFiles13clearPicturesE
+ov054 0216F6E8 _ZN11SpriteFiles14timeUpPicturesE
+ov054 0216F714 _ZN11SpriteFiles14bubblePicturesE
+ov054 0216F718 _ZN11SpriteFiles16lavaRockPicturesE
+ov054 0216FC30 _ZN11SpriteFiles17pipeArrowPicturesE
+ov052 0215C4CC _ZN11SpriteFiles7vsIntroE
+ov052 0215C52C _ZN11SpriteFiles10vsCountersE
+ov052 0215C5D4 _ZN11SpriteFiles10vsMessagesE
+ov052 0215C574 _ZN11SpriteFiles12marioResultsE
+ov052 0215C5A4 _ZN11SpriteFiles12luigiResultsE
+ov052 0215C3D4 _ZN11SpriteFiles15vsIntroPicturesE
+ov052 0215C468 _ZN11SpriteFiles14vsNamePicturesE
+ov052 0215C438 _ZN11SpriteFiles18vsStarMarkPicturesE
+ov052 0215C824 _ZN11SpriteFiles13vsWinPicturesE
+ov052 0215C848 _ZN11SpriteFiles14vsLosePicturesE
+ov054 0216F0AC _ZN18StageIntroPictures3allE
+ov054 0216FC70 _ZN6Effect14debrisPicturesE
+ov011 0212EEF4 _ZN8Fireball8picturesE
+ov011 0212F3E4 _ZN11KoopaTroopa8picturesE

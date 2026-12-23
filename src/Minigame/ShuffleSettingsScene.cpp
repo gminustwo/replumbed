@@ -43,7 +43,7 @@ void ShuffleSettingsMenu::hideTopMessage()
     visiblePlanes &= ~(GX_PLANE_BG1 | GX_PLANE_BG2);
 }
 
-void ShuffleSettingsMenu::showBottomMessage(u16 messageID)
+void ShuffleSettingsMenu::showBottomMessage(s16 messageID)
 {
     u8* tiles = (u8*)G2S_GetBG0CharPtr();
     TileText::setup(tiles, 0, 15, (u16*)G2S_GetBG0ScrPtr(), SCREEN_ENTRY(4, 4), 24, 6);
@@ -51,7 +51,7 @@ void ShuffleSettingsMenu::showBottomMessage(u16 messageID)
     visiblePlanesSub |= GX_PLANE_BG0 | GX_PLANE_BG1;
 }
 
-void ShuffleSettingsMenu::showTopMessage(u16 messageID)
+void ShuffleSettingsMenu::showTopMessage(s16 messageID)
 {
     u8* tiles = (u8*)G2_GetBG1CharPtr();
     TileText::setup(tiles, 0, 15, (u16*)G2_GetBG1ScrPtr(), SCREEN_ENTRY(4, 19), 24, 4);

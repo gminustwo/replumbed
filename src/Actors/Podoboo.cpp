@@ -56,13 +56,13 @@ s32 Podoboo::onRender()
 
     Vec3 center(position.x, position.y + FX32(8), 0);
     if (!inLava) {
-        OAM::drawSprite(PhantomHandsTarget::pictures[picture], center.x, center.y, (OAM::Flags)flags, 0, 3, &drawScale,
-                        rotation.x, pivot, OAM::SETTINGS_NONE);
+        OAM::drawSprite(PhantomHandsTarget::pictures[picture], center.x, center.y, (OAM::Flags)(u8)flags, 0, 3,
+                        &drawScale, rotation.x, pivot, OAM::SETTINGS_NONE);
     }
     for (u8 i = 0; i < TRAIL_COUNT; i++) {
         if (trailActive[i]) {
             OAM::drawSprite(PhantomHandsTarget::pictures[PICTURE_TRAIL + trailPictures[i]], trailPositions[i].x,
-                            trailPositions[i].y, (OAM::Flags)flags, 0, 3, &drawScale, rotation.x, pivot,
+                            trailPositions[i].y, (OAM::Flags)(u8)flags, 0, 3, &drawScale, rotation.x, pivot,
                             OAM::SETTINGS_NONE);
         }
     }

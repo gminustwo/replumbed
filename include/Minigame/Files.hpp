@@ -18,3 +18,15 @@
 #define FILE_GAME_ICONS_TILES 0xD817
 #define FILE_GAME_ICONS_PUZZLE_PALETTE 0xD818
 #define FILE_GAME_ICONS_TABLE_PALETTE 0xD819
+
+// ov129's games: the common sprites (VersusGame.hpp), and the background of those with cards.
+#define FILE_VERSUS_SPRITE_PALETTE 0xDB00
+#define FILE_VERSUS_SPRITE_TILES 0xDB01
+#define FILE_CARD_BACKGROUND_TILES 0xCD00
+#define FILE_CARD_BACKGROUND_PALETTE 0xCD01
+#define FILE_CARD_BACKGROUND_LOWER 0xCD02           // screen data
+#define FILE_CARD_BACKGROUND_UPPER 0xCD03
+
+// ov128's games with cards.
+#define FILE_CARD_PALETTE 0xCD07                    // sprites, GamePictures.hpp: cardPictures
+#define FILE_CARD_TILES 0xCD14

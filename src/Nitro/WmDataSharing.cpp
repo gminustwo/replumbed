@@ -28,7 +28,8 @@ static inline BOOL isSent(s32 result)
 // False: it failed for good.
 static inline BOOL sendSet(WMDataSharingInfo* info, u16 index, u16 ready)
 {
-    s32 result = WM_SetMPDataToPortEx(WmDataSharingSetDataCallback, info, &info->sets[index], info->setSize, info->consoles & ready,
+    s32 result = WM_SetMPDataToPortEx(WmDataSharingSetDataCallback, info, &info->sets[index], info->setSize,
+                                      info->consoles & ready,
                                       info->port, DATA_SHARING_PRIORITY);
     if (result == WM_ERRCODE_NO_CHILD) {
         // No callback comes. Go on as if it had been sent.

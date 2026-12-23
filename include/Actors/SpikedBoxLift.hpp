@@ -113,7 +113,7 @@ public:
     virtual bool updateMain();
     virtual bool skipRender();
 
-    fx32 getRight();                        // nothing uses these two
+    fx32 getRight();                        // for Bowser Jr., who stays on it
     fx32 getLeft();
     fx32 getMiddle() const
     {

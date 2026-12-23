@@ -107,7 +107,9 @@ def scan(name, source, includes, std):
             known['typedefs'].setdefault(q, n['type']['qualType'])
     walk(ast, [], False)
     os.makedirs(CACHE, exist_ok=True)
-    json.dump(known, open(cache, 'w'))
+    with open(f'{cache}.{os.getpid()}', 'w') as f:               # others may be reading it
+        json.dump(known, f)
+    os.replace(f.name, cache)
     return known
 
 

@@ -98,7 +98,7 @@ static inline s32 limitRank(s32 rank)
     return rank >= last ? last : rank;
 }
 
-void ResultPlate::show(s32 y, s32 screen, s32 rankPosition)
+void ResultPlate::show(s16 y, s32 screen, s32 rankPosition)
 {
     SlidingSprite::setup(NEVER, MIDDLE_X, y, 0, 0);
     this->screen = screen;

@@ -1,5 +1,7 @@
 // ov028
 #include "Actors/BowserJr.hpp"
+#include "Actors/SpikedBoxLift.hpp"
+#include "Actors/TiltMetalDish.hpp"
 #include "Actors/KoopaTroopa.hpp"
 #include "Actors/Timer.hpp"
 #include "Game/Game.hpp"
@@ -55,10 +57,6 @@ enum {
 #define STOMP_JUMP_VELOCITY FX32(0.34375)
 #define HALF_IN_SHELL FX32(5)               // the frame up to which he can be stomped
 #define PARTICLE_Z FX32(512)
-
-extern "C" fx32 fn_ov020_0212FB34(const Base* lift);        // its left end
-extern "C" fx32 fn_ov020_0212FB10(const Base* lift);        // its right end
-extern "C" void _ZN13TiltMetalDish7getEndsERlS0_(const Base* dish, fx32& left, fx32& right);
 
 const u16 BowserJr::runnerActions3[1] = { ACTION_RUN };
 const u16 BowserJr::runnerActions1[1] = { ACTION_RUN };
@@ -522,17 +520,17 @@ void BowserJr::keepOnLift()
     fx32 right;
     u8 found = 0;
     if (liftGUID != 0) {
-        Base* lift = ProcessManager::getObjectByID(liftGUID);
+        SpikedBoxLift* lift = (SpikedBoxLift*)ProcessManager::getObjectByID(liftGUID);
         if (lift != NULL) {
-            left = fn_ov020_0212FB34(lift) + FX32(1);
-            right = fn_ov020_0212FB10(lift) - FX32(1);
+            left = lift->getLeft() + FX32(1);
+            right = lift->getRight() - FX32(1);
             found++;
         }
     }
     if (dishGUID != 0) {
-        Base* dish = ProcessManager::getObjectByID(dishGUID);
+        TiltMetalDish* dish = (TiltMetalDish*)ProcessManager::getObjectByID(dishGUID);
         if (dish != NULL) {
-            _ZN13TiltMetalDish7getEndsERlS0_(dish, left, right);
+            dish->getEnds(left, right);
             found++;
         }
     }
@@ -673,7 +671,8 @@ void BowserJr::onStomped()
             return;
         switchState(knockedOverFunction);
         SND::playSFX(SFX_HIT_WALL_2, &position);
-        Vec3 place(position.x + megaBumpOffsetsX[getHorizontalDirectionToPlayer(position)], position.y + FX32(16), PARTICLE_Z);
+        fx32 x = position.x + megaBumpOffsetsX[getHorizontalDirectionToPlayer(position)];
+        Vec3 place(x, position.y + FX32(16), PARTICLE_Z);
         Particle::Handler::createParticle(PARTICLE_BUMP_1, place);
         Particle::Handler::createParticle(PARTICLE_BUMP_2, place);
         Particle::Handler::createParticle(PARTICLE_BUMP_3, place);

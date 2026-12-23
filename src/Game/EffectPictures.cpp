@@ -2,6 +2,47 @@
 #include "Game/Effect.hpp"
 #include "Graphics/SpriteList.hpp"
 
+static GXOamAttr debrisPicture8[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_FLIP_V | SPRITE_256_COLORS, 2, 2)
+};
+
+static GXOamAttr debrisPicture4[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_FLIP_V | SPRITE_256_COLORS, 0, 2)
+};
+
+static GXOamAttr debrisPicture1[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_256_COLORS, 0, 2)
+};
+
+static GXOamAttr debrisPicture7[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_FLIP_H | SPRITE_FLIP_V | SPRITE_256_COLORS, 2, 2)
+};
+
+static GXOamAttr debrisPicture2[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_FLIP_H | SPRITE_256_COLORS, 0, 2)
+};
+
+static GXOamAttr debrisPicture6[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_FLIP_H | SPRITE_256_COLORS, 2, 2)
+};
+
+static GXOamAttr debrisPicture5[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_256_COLORS, 2, 2)
+};
+
+static GXOamAttr debrisPicture3[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_FLIP_H | SPRITE_FLIP_V | SPRITE_256_COLORS, 0, 2)
+};
+
+static OAM::Anim::Frame bigDebrisFrames[] = { { debrisPicture1, 3 }, { debrisPicture2, 3 }, { debrisPicture3, 3 }, { debrisPicture4, 3 } };
+static OAM::Anim::Frame smallDebrisFrames[] = { { debrisPicture5, 3 }, { debrisPicture6, 3 }, { debrisPicture7, 3 }, { debrisPicture8, 3 } };
+const OAM::Anim::FrameEntry Effect::volcanoDebrisPictures[2] = { { bigDebrisFrames, 4 }, { smallDebrisFrames, 4 } };
+
+GXOamAttr* const Effect::debrisPictures[8] = {
+    debrisPicture1, debrisPicture2, debrisPicture3, debrisPicture4, debrisPicture5, debrisPicture6,
+    debrisPicture7, debrisPicture8
+};
+
 static GXOamAttr pointsPicture10[] = {
     LAST_SPRITE(-8, -8, SPRITE_16X16, 10, 0)
 };

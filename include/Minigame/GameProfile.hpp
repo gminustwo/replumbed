@@ -9,7 +9,7 @@ struct GameProfile {
     Object* (*constructor)();
     u16 updatePriority;
     u16 renderPriority;
-    s32 unk8;                           // 1 or 2; nobody reads it
+    s32 unk8;                           // GameScene::MusicUse
     s32 musicID;                        // Sound::MusicID
     const u32* archives;                // FS::Archive's, a list
 };

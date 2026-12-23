@@ -45,7 +45,7 @@ enum {                              // attr3 of the sprites of a picture
 
 struct File {                       // tiles, and the pictures made of them
     u32 fileID;
-    GXOamAttr** pictures;
+    GXOamAttr* const* pictures;
     u32 pictureCount;
     u32 firstTile;                  // where the pictures expect the tiles: where they are, once loaded
 };

@@ -167,12 +167,12 @@ bool LightningBolt::strikeState(s32 arg)
         fx32 floor = GROUND_Y;
         place.y = GROUND_Y;
         for (s32 i = 0; i < EMITTER_COUNT; i++)
-            groundEmitterIDs[i] = Particle::Handler::runEmitterBoss(groundEmitterIDs[i], PARTICLE_GROUND + i, place, NULL,
-                                                                    &floor, NULL, NULL);
+            groundEmitterIDs[i] = Particle::Handler::runEmitterBoss(groundEmitterIDs[i], PARTICLE_GROUND + i, place,
+                                                                    NULL, &floor, NULL, NULL);
     }
     for (s32 i = 0; i < EMITTER_COUNT; i++)
-        boltEmitterIDs[i] = Particle::Handler::runEmitterBoss(boltEmitterIDs[i], PARTICLE_BOLT + i, position, NULL, NULL,
-                                                              NULL, NULL);
+        boltEmitterIDs[i] = Particle::Handler::runEmitterBoss(boltEmitterIDs[i], PARTICLE_BOLT + i, position, NULL,
+                                                              NULL, NULL, NULL);
     if (shook != shakes && shakes)
         ViewShaker::start(SHAKE_THUNDER, viewID);
 

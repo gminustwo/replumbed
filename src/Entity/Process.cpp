@@ -4,6 +4,7 @@ const char* const Game::processListNames[6] = { "NULL", "CONNECT", "CREATE", "EX
 u32 Game::nextFreeID = 1;
 u32 Game::currentExecutingProcessList = 1;
 ProcessNode* Game::currentProcessNode;
+SceneGraph Game::actorTree;
 ProcessSet Game::executeProcess;
 ProcessList Game::deleteProcess;
 ProcessSet Game::renderProcess;

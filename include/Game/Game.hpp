@@ -46,7 +46,7 @@ enum MapFlag {                      // what the world map has to know of the sta
     MAP_MUSHROOM_HOUSE = 2,
     MAP_STAGE_COMPLETED = 4,
     MAP_STAGE_LEFT = 8,             // the player gave up: everything is as before
-    MAP_THEME_CHANGED = 0x10,       // the bottom screen's
+    MAP_OFFERS_SAVE = 0x10,         // it asks whether to save
     MAP_TOAD_HOUSE = 0x20           // the stage is one: no clock, no checkpoint
 };
 

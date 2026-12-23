@@ -669,6 +669,8 @@ inline void G3_Normal(fx16 x, fx16 y, fx16 z)
 {
     G3_COMMAND(0x04000484) = (x >> 3 & 0x3FF) | (y >> 3 & 0x3FF) << 10 | (z >> 3 & 0x3FF) << 20;
 }
+#define G3_PACK_NORMAL(x, y, z) (((x) >> 3 & 0x3FF) | ((y) >> 3 & 0x3FF) << 10 | ((z) >> 3 & 0x3FF) << 20)
+inline void G3_DirectNormal(u32 normal) { G3_COMMAND(0x04000484) = normal; }       // packed
 
 // The parameters of the commands that take several things in one word.
 #define G3_PACK_POLYGON_ATTR(lights, polygonMode, cull, polygonID, alpha, misc) \

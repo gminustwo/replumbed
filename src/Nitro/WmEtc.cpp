@@ -72,7 +72,8 @@ s32 WM_SetGameInfo(WMCallbackFunc callback, const void* gameInfo, u16 size, u32 
     MIi_CpuCopy16(gameInfo, WMi_GameInfo, size);
     DC_StoreRange(WMi_GameInfo, size);
     WMi_SetCallbackTable(WM_APIID_SET_GAME_INFO, callback);
-    return WMi_GetSentResult(WMi_SendCommand(WM_APIID_SET_GAME_INFO, 5, WMi_GameInfo, (u32)size, ggid, (u32)tgid, (u32)attribute));
+    return WMi_GetSentResult(WMi_SendCommand(WM_APIID_SET_GAME_INFO, 5, WMi_GameInfo, (u32)size, ggid, (u32)tgid,
+                                             (u32)attribute));
 }
 
 s32 WM_SetWEPKey(WMCallbackFunc callback, u16 mode, const void* key)

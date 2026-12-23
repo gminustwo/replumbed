@@ -8,6 +8,8 @@ class CheepChomp : public StageEntity3DAnm {
 public:
     typedef bool (CheepChomp::*StateFunction)();
 
+    enum ObjectID { CHEEP_CHOMP = 0x70 };
+
     ActiveCollider mouthCollider;
     FxRect hitbox;
     Vec3 playerDistance;                    // to the player it chases
@@ -60,7 +62,6 @@ public:
     bool switchState(const StateFunction& function);
 
     inline fx32 getNextFrame() const;
-    inline Vec3 getDistanceTo(const Player& player) const;
     inline void turnTo(fx32 x, fx32 y, s16 step);
     inline void swimTo(Vec3& way, fx32 speed);
     void moveOn(fx32 speed);                // to where the player was

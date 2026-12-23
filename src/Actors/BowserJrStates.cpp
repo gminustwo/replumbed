@@ -652,9 +652,9 @@ void BowserJr::throwShell()
 {
     if (thrownShell != SHELL_NOT_THROWN)
         return;
-    KoopaTroopa* shell = (KoopaTroopa*)spawnActor(KoopaTroopa::KOOPA_TROOPA,
-                                                  KoopaTroopa::SETTING_IN_SHELL | 1 << KoopaTroopa::SETTING_DESPAWNS_SHIFT,
-                                                  &handPosition, NULL, NULL, NULL);
+    u32 shellSettings = KoopaTroopa::SETTING_IN_SHELL | 1 << KoopaTroopa::SETTING_DESPAWNS_SHIFT;
+    KoopaTroopa* shell = (KoopaTroopa*)spawnActor(KoopaTroopa::KOOPA_TROOPA, shellSettings, &handPosition, NULL, NULL,
+                                                  NULL);
     if (shell != NULL) {
         if (withBowser)
             shell->bowserJrThrow(direction, 0);

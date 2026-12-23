@@ -1,19 +1,20 @@
 #include "Graphics/Font.hpp"
 #include "Graphics/OAM.hpp"
+#include "Graphics/SpriteFiles.hpp"
 #include "Graphics/SpriteList.hpp"
 #include "Graphics/TextBox.hpp"
 #include "System/FS.hpp"
 
-const GXOamAttr arrowLeftOAM[] = {
+static GXOamAttr arrowLeftOAM[] = {
     LAST_SPRITE(-8, -8, SPRITE_8X16, 0, 0)
 };
-const GXOamAttr arrowRightOAM[] = {
+static GXOamAttr arrowRightOAM[] = {
     LAST_SPRITE(0, -8, SPRITE_8X16 | SPRITE_FLIP_H, 0, 0)
 };
-const GXOamAttr aButtonOAM[] = {
+static GXOamAttr aButtonOAM[] = {
     LAST_SPRITE(-8, -8, SPRITE_16X16, 17, 0)
 };
-const GXOamAttr opaqueBoxOAM[] = {
+static GXOamAttr opaqueBoxOAM[] = {
     SPRITE(80, 0, SPRITE_32X32 | SPRITE_FLIP_H, 1, 0),
     SPRITE(80, -32, SPRITE_32X32 | SPRITE_FLIP_H, 1, 0),
     SPRITE(80, 24, SPRITE_32X32 | SPRITE_FLIP_H | SPRITE_FLIP_V, 5, 0),
@@ -43,6 +44,7 @@ const GXOamAttr opaqueBoxOAM[] = {
     SPRITE(-112, 24, SPRITE_32X32 | SPRITE_FLIP_V, 5, 0),
     LAST_SPRITE(-112, -56, SPRITE_32X32, 5, 0)
 };
+GXOamAttr* SpriteFiles::textWindowPictures[4] = { arrowLeftOAM, arrowRightOAM, opaqueBoxOAM, aButtonOAM };
 
 // Where the texts go in the sprites' video memory.
 #define TEXT_VRAM 0x1D580

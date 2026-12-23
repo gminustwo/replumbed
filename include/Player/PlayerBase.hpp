@@ -290,7 +290,7 @@ public:
     Vec3 positionStep;
     Vec3 unk734;
     Vec3 carriedOffset;                     // where it holds another player, in its hands
-    fx32 colliderOffset;
+    u32 riddenCloudGUID;                    // of the Lakitu whose cloud it is in, 0: none
     fx32 modelScale;
     u32 unk75C;
     u32 unk760;
@@ -339,7 +339,7 @@ public:
     u8 unk7BD;
     u8 unk7BE;
     u8 higherJumpFlag;                      // 1: as with little gravity, with animations of its own
-    u8 unk7C0;
+    u8 ropeJumpDuration;                    // of a jump off a tightrope
     u8 unhurtableTimer;                     // it doesn't blink meanwhile
     u8 noItemTimer;                         // until then it takes no items
     u8 unk7C3;

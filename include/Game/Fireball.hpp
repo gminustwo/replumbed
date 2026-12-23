@@ -90,7 +90,8 @@ public:
     static const fx32 playerBounceVelocitiesY[CollisionMgr::STEEPNESS_COUNT][2];
     static const fx32 enemyBounceVelocitiesX[CollisionMgr::STEEPNESS_COUNT][2];
     static const fx32 enemyBounceVelocitiesY[CollisionMgr::STEEPNESS_COUNT][2];
-    static const OAM::Anim::FrameEntry animations[];        // by Animation
+    static GXOamAttr* const pictures[8];
+    static const OAM::Anim::FrameEntry animations[2];       // by Animation
     static ActiveCollider activeCollider;                   // for whichever is updated now
     static PlatformMgr platformManagers[COUNT];             // by id
     static CollisionMgr collisionManagers[COUNT];

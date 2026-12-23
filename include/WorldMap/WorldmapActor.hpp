@@ -79,7 +79,7 @@ public:
 
     enum BridgeFlag { BRIDGE_EXISTS = 1, BRIDGE_SHOWN = 2, BRIDGE_RISES = 4, BRIDGE_READY = 8 };
     enum PlayerFlag { PLAYER_IN_PIPE = 1, PLAYER_FROZEN = 2 };  // both stop his animation
-    enum SaveReason { SAVE_BOWSER_JR = 1, SAVE_TOWER_DONE = 2, SAVE_THEME = 4, SAVE_SIGN = 8, SAVE_TOWER_FELL = 0x10 };
+    enum SaveReason { SAVE_BOWSER_JR = 1, SAVE_TOWER_DONE = 2, SAVE_OFFERED = 4, SAVE_SIGN = 8, SAVE_TOWER_FELL = 0x10 };
     enum WalkEffects { WALK_JUMPS = 1, WALK_LANDS = 2 };
     enum Arrow { ARROW_LEFT = 1, ARROW_RIGHT = 2 };
     enum Route { ROUTE_START, ROUTE_TOWER, ROUTE_CASTLE, ROUTE_TOWER_2, ROUTE_FINAL_CASTLE };   // in WorldMap::routes

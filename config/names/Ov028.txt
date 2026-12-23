@@ -1,5 +1,5 @@
 # Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
-ov028 0213BF00 _ZN8BowserJrD1Ev
+ov028 0213BF00 _ZN8BowserJrD1Ev  # object 0x71: no name was known (Broozer is in ov108); its files are koopa_jr, its sounds SE_EMY_KPJR
 ov028 0213BF44 _ZN8BowserJrD0Ev
 ov028 0213BF90 _ZN8BowserJr5spawnERK4Vec3
 ov028 0213BFBC _ZN8BowserJr9onDestroyEv
@@ -43,7 +43,7 @@ ov028 02140BEC _ZN8BowserJr11updateBlinkEv
 ov028 02140C40 _ZNK8BowserJr8getPhaseEv
 ov028 02140C64 _ZN8BowserJr11updateStateEv
 ov028 02140CAC _ZN8BowserJr11switchStateERKMS_FbvE
-ov028 02140D38 _ZN8BowserJr13loadResourcesEv
+ov028 02140D38 _ZN8BowserJr13loadResourcesEv  # the animations' and the nodes' names in those files gave the states' and the bib's names
 ov028 02140D84 _ZN8BowserJr9constructEv
 ov028 02140DD4 _ZN8BowserJr14runnerActions3E
 ov028 02140DD8 _ZN8BowserJr14runnerActions1E

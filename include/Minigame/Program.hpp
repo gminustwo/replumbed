@@ -58,6 +58,7 @@ s32 playLidSFX(u32 sfxID, s32 length);  // length, 0 after a connection error
 void setSoundMode(u32 mode);            // OptionSave::Sound
 void setOutputEffect(NNSSndCaptureOutputEffectType effect);
 void seedRandom();
+inline u32 getRandomBelow(u32 count) { return (random.update() >> 16 & 0x7FFF) * count >> 15; }     // on one console
 
 bool isPuzzleObject(u32 objectID);      // what ov127 and ov129 have
 bool isActionObject(u32 objectID);      // what ov128 has
@@ -72,7 +73,7 @@ u32 allocatePalette(u32 size, bool is4Pltt);
 
 // ov127: how the video memory for textures is given away.
 void initTextureMemory();               // for the banks that are textures now
-u32 allocatePaletteMemory(u32 size, bool fromStart);
+u32 allocatePaletteMemory(u32 size, BOOL fromStart);
 void allocateTextureMemory(u32* address, u32 size);
 
 }

@@ -301,7 +301,7 @@ bool Player::tryKeyJump()
         } else if (collisionFlag & TOUCHES_TIGHTROPE) {
             jump.force = constants->jumpVelocity;
             switchMainState(&Player::jumpState, &jump);
-            jumpDuration = unk7C0;
+            jumpDuration = ropeJumpDuration;
         } else {
             jump.force = 0;
             switchMainState(&Player::jumpState, &jump);
