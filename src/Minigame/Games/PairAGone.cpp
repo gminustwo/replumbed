@@ -3,6 +3,7 @@
 #include "Graphics/SpriteList.hpp"
 #include "Math/Math.hpp"
 #include "Minigame/Banner.hpp"
+#include "Minigame/CoinBet.hpp"
 #include "Minigame/Display.hpp"
 #include "Minigame/Files.hpp"
 #include "Minigame/GamePictures.hpp"
@@ -12,15 +13,6 @@
 #include "Nitro/Mi.hpp"
 #include "System/FS.hpp"
 #include "System/Touch.hpp"
-
-void fn_ov128_020BEE78(s32 count);
-void fn_ov128_020BF594(s32 count);
-void fn_ov128_020BFB64();
-void fn_ov128_020BFCE0();
-void fn_ov128_020BFDC8();
-extern s32 lbl_ov128_020FE5C0;
-extern u16 lbl_ov128_02104844;
-extern s32 lbl_ov128_02104874;
 
 namespace Minigame {
 
@@ -279,8 +271,8 @@ void PairAGone::Card::update(s32 index)
             vanishTimer = VANISH_FRAMES;
             state = CHOSEN;
             Sound::playGameSFX(Sound::SFX_MGM_C_SOROU);
-            if (lbl_ov128_02104874 == 0)
-                lbl_ov128_02104874 = 1;
+            if (!CoinBet::locked)
+                CoinBet::locked = true;
         } else {
             Sound::playSFX(Sound::SFX_SYS_BUZZER);
             firstCard->state = LIES;
@@ -402,7 +394,7 @@ s32 PairAGone::onRender()
 {
     CasinoLuigi::setupCamera(&camera);
     drawCoins(12, 12, ON_LOWER);
-    fn_ov128_020BFB64();
+    CoinBet::draw();
     drawStars();
     // The falling ones on top.
     Card* card = Card::lastCard;
@@ -484,7 +476,7 @@ s32 PairAGone::onUpdate()
         Card::touchable = false;
         break;
     }
-    fn_ov128_020BFCE0();
+    CoinBet::update();
     luigi.update();
     Card::updateAll();
     return 1;
@@ -501,10 +493,10 @@ bool PairAGone::isEndingDone(s32)
         if (!luigi.isWaiting())
             break;
         if (Card::cardsLeft != 0) {
-            fn_ov128_020BF594(Card::cardsLeft);
+            CoinBet::lose(Card::cardsLeft);
             timer = -1;
         } else {
-            fn_ov128_020BEE78(Card::reward);
+            CoinBet::win(Card::reward);
         }
         dealtCards = 0;
         step++;
@@ -520,7 +512,7 @@ bool PairAGone::isEndingDone(s32)
             if (card != NULL)
                 card->visible = false;
             dealtCards++;
-        } else if (lbl_ov128_02104844 <= 1) {
+        } else if (CoinBet::state <= CoinBet::DONE) {
             step++;
         }
         break;
@@ -547,8 +539,8 @@ void PairAGone::restart(s32)
     luigi.afterDeal = CasinoLuigi::WAIT_FOR_PLAYER;
     timer = 0;
     step = BEGIN;
-    fn_ov128_020BFDC8();
-    lbl_ov128_020FE5C0 = 1;
+    CoinBet::reset();
+    CoinBet::showsChange = true;
 }
 
 s32 PairAGone::onCreate()

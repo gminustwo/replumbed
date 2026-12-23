@@ -5,9 +5,9 @@
 
 namespace Minigame {
 
-// Object 343, ov128: Lakitu Launch. For 30 seconds the player shoots Spiny eggs from a sling into two pipes that Lakitus
-// carry over the upper screen. Then the pipes throw them out again, one point for each. After every fourth egg a pipe
-// sinks or falls for a moment. How the pipes fly changes with every game.
+// Object 343, ov128: Lakitu Launch. For 30 seconds the player shoots Spiny eggs from a sling into two pipes that
+// Lakitus carry over the upper screen. Then the pipes throw them out again, one point for each. After every fourth egg
+// a pipe sinks or falls for a moment. How the pipes fly changes with every game.
 class LakituLaunch : public OnePlayerGame {
 public:
     typedef void (LakituLaunch::*Function)(s32 index);

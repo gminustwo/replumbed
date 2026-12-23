@@ -681,6 +681,14 @@ void VersusLuigiJack::Card::onUpdate()
     }
 }
 
+VersusLuigiJack::Card::Card()
+{
+}
+
+VersusLuigiJack::Card::~Card()
+{
+}
+
 void VersusLuigiJack::Card::onSetup()
 {
     turnSpeed = FX32(0.25);

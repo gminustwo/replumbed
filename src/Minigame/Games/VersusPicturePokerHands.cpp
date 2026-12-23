@@ -41,12 +41,12 @@ typedef VersusPicturePoker::Purse Purse;
 
 s32 Card::deck[PICTURE_COUNT] = { 5, 5, 5, 5, 5, 5 };
 
-static GXOamAttr** pokerIconPictures[VersusPicturePoker::PICTURE_COUNT] = {
+static GXOamAttr** versusPokerIconPictures[VersusPicturePoker::PICTURE_COUNT] = {
     cloudIconPictures, mushroomIconPictures, flowerIconPictures, luigiIconPictures, marioIconPictures, starIconPictures
 };
 
-// Of pokerCardPictures: from the back to the front, first for a card that isn't known.
-static u16 pokerTurnPictures[VersusPicturePoker::PICTURE_COUNT + 1][TURN_STEPS] = {
+// Of versusPokerCardPictures: from the back to the front, first for a card that isn't known.
+static u16 versusPokerTurnPictures[VersusPicturePoker::PICTURE_COUNT + 1][TURN_STEPS] = {
     { 0, 0, 0, 0, 0 },
     { 0, 1, 2, 4, 3 },
     { 0, 1, 2, 6, 5 },
@@ -58,7 +58,7 @@ static u16 pokerTurnPictures[VersusPicturePoker::PICTURE_COUNT + 1][TURN_STEPS] 
 
 s32 Card::discards[PICTURE_COUNT];
 
-static GXOamAttr* pokerCardPictures[3 + 2 * VersusPicturePoker::PICTURE_COUNT] = {
+static GXOamAttr* versusPokerCardPictures[3 + 2 * VersusPicturePoker::PICTURE_COUNT] = {
     cardPictures[0], cardPictures[1], cardPictures[2],          // the back
     cardPictures[5], cardPictures[6],                           // the front and turned half
     cardPictures[13], cardPictures[14],
@@ -370,7 +370,7 @@ void VersusPicturePoker::drawPictureList()
 {
     for (s32 i = 0; i < PICTURE_COUNT; i++) {
         bool lit = winningPictures & 1 << i && Math::frameCounter & BLINK;
-        drawPictureOnLower(pokerIconPictures[i][lit], LIST_X, LIST_Y - i * LIST_SPACING, OWN_PALETTE, OWN_PRIORITY);
+        drawPictureOnLower(versusPokerIconPictures[i][lit], LIST_X, LIST_Y - i * LIST_SPACING, OWN_PALETTE, OWN_PRIORITY);
     }
 }
 
@@ -398,10 +398,11 @@ void Card::draw(Vec2 offset)
     s32 step = 0;
     if (hand->player == Net::localAid || hand->shown)
         step = turned >> 12;
+    const GXOamAttr* image = versusPokerCardPictures[versusPokerTurnPictures[picture + 1][step]];
     if (hand->side == ON_LOWER)
-        drawPictureOnLower(pokerCardPictures[pokerTurnPictures[picture + 1][step]], x, y, OWN_PALETTE, 1);
+        drawPictureOnLower(image, x, y, OWN_PALETTE, 1);
     else
-        drawPictureOnUpper(pokerCardPictures[pokerTurnPictures[picture + 1][step]], x, y, OWN_PALETTE, 1);
+        drawPictureOnUpper(image, x, y, OWN_PALETTE, 1);
 }
 
 inline bool Card::moveHome()

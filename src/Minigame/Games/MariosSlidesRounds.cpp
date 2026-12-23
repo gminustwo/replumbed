@@ -360,7 +360,8 @@ inline void MariosSlides::drawStarFlight()
             if (++starFrames[i] > STAR_LAST_FRAME)
                 starFrames[i] = 0;
         }
-        drawPictureOnBoth(spinningStarPictures[starFrames[i]], goalPositions[i].x >> 12, (goalPositions[i].y >> 12) - 4, -1, 0);
+        drawPictureOnBoth(spinningStarPictures[starFrames[i]], goalPositions[i].x >> 12,
+                          (goalPositions[i].y >> 12) - 4, -1, 0);
     }
     for (s32 i = 0; i < MAX_GLITTER; i++) {
         if (glitter[i].active) {

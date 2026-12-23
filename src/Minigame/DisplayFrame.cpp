@@ -1,11 +1,11 @@
 #include "Minigame/Display.hpp"
+#include "Graphics/GFX.hpp"
 #include "Minigame/Program.hpp"
 #include "Nitro/Mi.hpp"
 #include "Nitro/Os.hpp"
 #include "System/Heap.hpp"
 #include "System/Save.hpp"
 
-extern "C" void fn_020446B0();      // empty
 
 namespace Minigame {
 
@@ -37,7 +37,7 @@ void endFrame()
 
 void initDisplay()
 {
-    fn_020446B0();
+    GFX::onInit();
     GX_SetPower(GX_POWER_ALL_2D3D);
     GX_VBlankIntr(true);
     GX_SetBankForLCDC(GX_VRAM_ALL);

@@ -7,12 +7,12 @@
 
 namespace Minigame {
 
-#define FILE_LOWER_TILES 0xD000
-#define FILE_LOWER_PALETTE 0xD001
-#define FILE_LOWER_SCREEN 0xD002
-#define FILE_UPPER_TILES 0xD003
-#define FILE_UPPER_PALETTE 0xD004
-#define FILE_UPPER_SCREEN 0xD005
+#define FILE_UPPER_TILES 0xD000
+#define FILE_UPPER_PALETTE 0xD001
+#define FILE_UPPER_SCREEN 0xD002
+#define FILE_LOWER_TILES 0xD003
+#define FILE_LOWER_PALETTE 0xD004
+#define FILE_LOWER_SCREEN 0xD005
 #define FILE_WIGGLER_TILES 0xD006
 #define FILE_WIGGLER_PALETTE 0xD007
 #define WIGGLER_PALETTE_SIZE 0xC0
@@ -358,9 +358,9 @@ s32 VersusWhichWiggler::onCreate()
 
 void VersusWhichWiggler::loadBackgrounds()
 {
-    void* tiles = FS::loadExtFile(FILE_LOWER_TILES);
-    void* screen = FS::loadExtFile(FILE_LOWER_SCREEN);
-    void* palette = FS::loadExtFile(FILE_LOWER_PALETTE);
+    void* tiles = FS::loadExtFile(FILE_UPPER_TILES);
+    void* screen = FS::loadExtFile(FILE_UPPER_SCREEN);
+    void* palette = FS::loadExtFile(FILE_UPPER_PALETTE);
     G2_SetBG3Priority(1);
     G2_SetBG3Control(GX_BGCNT(0, 0, 6, 5, 0));
     MI_UncompressLZ16(tiles, G2_GetBG3CharPtr());
@@ -371,9 +371,9 @@ void VersusWhichWiggler::loadBackgrounds()
     FS::unloadFile(screen);
     FS::unloadFile(palette);
 
-    tiles = FS::loadExtFile(FILE_UPPER_TILES);
-    screen = FS::loadExtFile(FILE_UPPER_SCREEN);
-    palette = FS::loadExtFile(FILE_UPPER_PALETTE);
+    tiles = FS::loadExtFile(FILE_LOWER_TILES);
+    screen = FS::loadExtFile(FILE_LOWER_SCREEN);
+    palette = FS::loadExtFile(FILE_LOWER_PALETTE);
     G2S_SetBG3Priority(2);
     G2S_SetBG3Control(GX_BGCNT(0, 0, 6, 5, 0));
     MI_UncompressLZ16(tiles, G2S_GetBG3CharPtr());

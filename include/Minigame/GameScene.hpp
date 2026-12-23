@@ -17,7 +17,7 @@ public:
         DOUBLE_3D                       // on both, in turns: each gets a new one every second frame. The sprites are then
     };                                  // the main screen's only, which is once this and once that screen
 
-    enum MusicUse {                     // GameProfile::unk8
+    enum MusicUse {                     // GameProfile::musicUse
         NO_MUSIC,
         MUSIC_STARTS_OVER,              // with every game
         MUSIC_GOES_ON                   // also from one game to the next
@@ -94,7 +94,7 @@ extern s32 screenGap;
 s32 getScreenGap();
 void setScreenGap(s32 pixels);
 
-extern s32 screen3D;                    // with DOUBLE_3D: the one that gets this frame's picture, 0 the lower, 1 the upper
+extern u16 screen3D;                    // with DOUBLE_3D: the one that gets this frame's picture, 0 the lower, 1 the upper
 
 // Passes the frame's functions on to the current game.
 class GameFrameHook : public FrameHook {

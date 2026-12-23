@@ -221,7 +221,7 @@ public:
     u8 unk996;
     u8 circlingCount;                   // the last row of Fly Guys had one: the next one doesn't
 
-    VersusBalloonRacing() {}
+    VersusBalloonRacing();
     virtual s32 onCreate();
     virtual s32 onUpdate();
     virtual s32 onRender();

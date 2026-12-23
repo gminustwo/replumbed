@@ -4,6 +4,8 @@
 # NITRO-System: sound
 arm9b 0206CAA4 PM_DeletePreSleepCallback              # the stream's end gives it what PM_PrependPreSleepCallback had
 arm9b 0206CA8C PM_DeletePostSleepCallback
+- 02092BBC NNSi_SndUnusedLimit                      # my name, like the next one's
+- 02092BC0 NNSi_SndUnusedFlag
 - 02092BC4 NNSi_SndIsInitialized
 - 02092BC8 NNSi_SndPreSleepInfo
 - 02092BD4 NNSi_SndPostSleepInfo
@@ -98,6 +100,8 @@ arm9b 02064DAC OSi_PutChar
 - 020945A0 OSi_ReservedTimers
 - 020945A8 OSi_NeedsTickReset
 - 020945C0 OSi_UseVAlarm
+- 020945C4 OSi_PreviousVCount
+- 020945C8 OSi_VFrameCount
 - 020945CC OSi_VAlarmQueue
 - 020945DC OSi_LockedVramBanks
 - 020945E0 OSi_VramBankOwners

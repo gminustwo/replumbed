@@ -190,7 +190,7 @@ public:
 
     PacketByte();
     virtual ~PacketByte();
-    u8 read(u16 aid);
+    u8 read(s32 aid);
     void write(u8 value);
 };
 CHECK_SIZEOF(PacketByte, 8);
@@ -201,7 +201,7 @@ public:
 
     PacketInt();
     virtual ~PacketInt();
-    u32 read(u16 aid);
+    u32 read(s32 aid);
     void write(u32 value);
 };
 CHECK_SIZEOF(PacketInt, 8);
@@ -389,13 +389,13 @@ bool checkMultiBootGgid();
 u32 getLocalizedGgid();
 MBGameRegistry* getLocalizedGameInfo();
 
-Packet* getPacket(u16 aid);         // the last from a console, NULL: none
-PacketAction getPacketAction(u16 aid);
-u16 getPacketTick(u16 aid);
-u8 getPacketByte(u16 aid, u32 offset);
+Packet* getPacket(s32 aid);         // the last from a console, NULL: none
+PacketAction getPacketAction(s32 aid);
+u16 getPacketTick(s32 aid);
+u8 getPacketByte(s32 aid, u32 offset);
 void setPacketByte(u32 offset, u8 data);
-u16 getConsoleKeys(u16 aid);
-TPData getConsoleTouchPad(u16 aid);
+u16 getConsoleKeys(s32 aid);
+TPData getConsoleTouchPad(s32 aid);
 void clearUnused2A();
 
 // A marker is a bit each console sets when it gets somewhere; checkMarker tells whether all have.
@@ -461,8 +461,8 @@ s32 allocPacketBytes(u32 mask);     // bit 0 is the first byte; returns its offs
 void freePacketBytes(u32 offset, u32 mask);
 void writePacketByte(u32 offset, u8 value);
 void writePacketInt(u32 offset, u32 value);
-u8 readPacketByte(u16 aid, u32 offset);
-u32 readPacketInt(u16 aid, u32 offset);
+u8 readPacketByte(s32 aid, u32 offset);
+u32 readPacketInt(s32 aid, u32 offset);
 bool checkAllPacketBits(u32 offset, u8 mask);
 
 s32 createPacketSequencer(u8** consoleBuffers, u8 bufferSize, OnPacketTransferComplete complete, void* arg);
@@ -506,7 +506,7 @@ inline PacketAction Core::getFastTransferAction(PacketAction action)
     }
 }
 
-inline u8 PacketByte::read(u16 aid)
+inline u8 PacketByte::read(s32 aid)
 {
     return Core::readPacketByte(aid, byteOffset);
 }
@@ -516,7 +516,7 @@ inline void PacketByte::write(u8 value)
     Core::writePacketByte(byteOffset, value);
 }
 
-inline u32 PacketInt::read(u16 aid)
+inline u32 PacketInt::read(s32 aid)
 {
     return Core::readPacketInt(aid, byteOffset);
 }

@@ -100,3 +100,5 @@ CHECK_SIZEOF(Vec3s, 0xC);
 extern const Vec3 zeroVec3;
 extern const Vec2 zeroVec2;
 extern const Vec3s zeroVec3s;
+extern const Vec2s zeroVec2s;
+extern const Vec2s oneVec2s;            // (1, 1)

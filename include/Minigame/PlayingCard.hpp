@@ -12,11 +12,13 @@ namespace Minigame {
 // derived classes.
 class PlayingCard {
 public:
+    enum Suit { CLUBS, SPADES, HEARTS, DIAMONDS };
+
     Vec2 position;                      // the middle, in pixels; on the lower screen
     Vec2 target;
     Vec2 step;                          // to target, per frame
-    u8 suit;                            // 0 to 3
-    u8 number;                          // 1 to 13
+    u8 suit;                            // Suit
+    u8 number;                          // 1 to 13: ace to king
     bool faceUp[4];                     // for each player
     fx32 turned[4];                     // how far: 0 to 4, face up
     s32 moveFrames;

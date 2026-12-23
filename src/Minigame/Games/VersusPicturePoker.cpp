@@ -10,9 +10,9 @@
 
 namespace Minigame {
 
-#define FILE_POKER_LIST_PALETTE 0xCD05          // behind the list of the pictures, on the upper screen
-#define FILE_POKER_LIST 0xCD06                  // screen data
-#define FILE_POKER_LIST_TILES 0xCD13
+#define FILE_HAND_LIST_PALETTE 0xCD05           // the hands and what they pay, on the upper screen
+#define FILE_HAND_LIST 0xCD06                   // screen data
+#define FILE_HAND_LIST_TILES 0xCD13
 #define FILE_DRAW_BUTTON_TILES 0xCD0A           // the first of four: "Hold" and "Draw"
 #define FILE_FOLD_BUTTON_TILES 0xCD0E           // "Hold" and "Fold", in Japanese
 
@@ -685,9 +685,9 @@ s32 VersusPicturePoker::onCreate()
 {
     setScreenGap(SCREEN_GAP);
     loadCasinoBackgroundAbove();
-    void* listTiles = FS::loadExtFile(FILE_POKER_LIST_TILES);
-    void* listPalette = FS::loadExtFile(FILE_POKER_LIST_PALETTE);
-    void* list = FS::loadExtFile(FILE_POKER_LIST);
+    void* listTiles = FS::loadExtFile(FILE_HAND_LIST_TILES);
+    void* listPalette = FS::loadExtFile(FILE_HAND_LIST_PALETTE);
+    void* list = FS::loadExtFile(FILE_HAND_LIST);
     G2_SetBG2Control(GX_BGCNT(0, 0, 4, 4, 0));
     MI_UncompressLZ16(listTiles, G2_GetBG2CharPtr());
     GX_LoadBGPltt(listPalette, 0x1C0, 0x40);
@@ -741,12 +741,12 @@ Object* VersusPicturePoker::create()
     return new VersusPicturePoker;
 }
 
-static const u32 pokerArchives[] = {
+static const u32 versusPokerArchives[] = {
     FS::Archive::ARCHIVE_MG_LUIGI_MODEL, FS::Archive::ARCHIVE_CASINO, FS::Archive::ARCHIVE_CARD, FS::Archive::ARCHIVE_END
 };
 GameProfile versusPicturePokerProfile = {
     VersusPicturePoker::create, SCENE_VS_PICTURE_POKER, SCENE_VS_PICTURE_POKER, GameScene::MUSIC_GOES_ON, Sound::BGM_CASINO,
-    pokerArchives
+    versusPokerArchives
 };
 
 }

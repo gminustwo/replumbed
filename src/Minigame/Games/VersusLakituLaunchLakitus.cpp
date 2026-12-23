@@ -194,8 +194,8 @@ void VersusLakituLaunch::finish()
     clearShots();
 }
 
-// Goes on when all baskets are empty and all eggs gone. The fourth player's Lakitus aren't asked: they take as long as the
-// second player's or longer, so with many eggs in this basket the game ends too early, without the last points.
+// Goes on when all baskets are empty and all eggs gone. The fourth player's Lakitus aren't asked: when only they have caught
+// any, nothing here waits for their first egg.
 void VersusLakituLaunch::checkCounted()
 {
     for (s32 i = 0; i < LAUNCH_PLAYERS - 1; i++) {

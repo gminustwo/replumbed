@@ -401,7 +401,7 @@ void VersusBalloonRacing::updateFlyGuys()
     }
 }
 
-// Two for each height. In the longer games there are twice as many rows, and one of the two can circle around the other.
+// Two for each height. The longer games have twice as many rows, and one of the two can circle around the other.
 void VersusBalloonRacing::startFlyGuys()
 {
     static const s32 circleX[4] = { 112, 0, -112, 0 };
@@ -843,6 +843,10 @@ void VersusBalloonRacing::reset()
     }
     finishedCount = 0;
     draw = false;
+}
+
+VersusBalloonRacing::VersusBalloonRacing()
+{
 }
 
 VersusBalloonRacing::~VersusBalloonRacing()

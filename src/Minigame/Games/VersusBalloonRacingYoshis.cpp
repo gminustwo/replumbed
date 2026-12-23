@@ -38,42 +38,48 @@ const VersusBalloonRacing::PlayerFunction VersusBalloonRacing::yoshiFunctions[] 
 };
 
 // By Yoshi::Animation: for each picture its number in redYoshiPictures and so on, and how long it is shown.
-static const u8 standFrames[] = { 0, 1, 2, 1 };
-static const u8 hangFrames[] = { 3, 4, 5 };
-static const u8 hitFrames[] = { 6, 7, 8, 7, 8, 7, 8, 7, 6 };
-static const u8 fallFrames[] = { 6, 7, 9, 10 };
-static const u8 goalFrames[] = { 26, 27, 28, 15 };
-static const u8 goalFirstFrames[] = { 18, 19, 20, 21, 22, 23, 24, 25 };
-static const u8 sitFrames[] = { 17, 15, 17, 15 };
-static const u8 crashFrames[] = { 11, 12, 13, 14, 15, 16, 15 };
+static const u8 versusStandFrames[] = { 0, 1, 2, 1 };
+static const u8 versusHangFrames[] = { 3, 4, 5 };
+static const u8 versusHitFrames[] = { 6, 7, 8, 7, 8, 7, 8, 7, 6 };
+static const u8 versusFallFrames[] = { 6, 7, 9, 10 };
+static const u8 versusGoalFrames[] = { 26, 27, 28, 15 };
+static const u8 versusGoalFirstFrames[] = { 18, 19, 20, 21, 22, 23, 24, 25 };
+static const u8 versusSitFrames[] = { 17, 15, 17, 15 };
+static const u8 versusCrashFrames[] = { 11, 12, 13, 14, 15, 16, 15 };
 
-static const u8 standTimes[] = { 12, 12, 12, 12 };
-static const u8 hangTimes[] = { 120, 4, 4 };
-static const u8 hitTimes[] = { 4, 3, 3, 3, 3, 3, 3, 3, 4 };
-static const u8 fallTimes[] = { 4, 4, 5, 5 };
-static const u8 goalTimes[] = { 9, 6, 4, 120 };
-static const u8 goalFirstTimes[] = { 6, 1, 2, 5, 13, 2, 4, 8 };
-static const u8 sitTimes[] = { 200, 8, 10, 8 };
-static const u8 crashTimes[] = { 2, 4, 6, 6, 4, 4, 120 };
+static const u8 versusStandTimes[] = { 12, 12, 12, 12 };
+static const u8 versusHangTimes[] = { 120, 4, 4 };
+static const u8 versusHitTimes[] = { 4, 3, 3, 3, 3, 3, 3, 3, 4 };
+static const u8 versusFallTimes[] = { 4, 4, 5, 5 };
+static const u8 versusGoalTimes[] = { 9, 6, 4, 120 };
+static const u8 versusGoalFirstTimes[] = { 6, 1, 2, 5, 13, 2, 4, 8 };
+static const u8 versusSitTimes[] = { 200, 8, 10, 8 };
+static const u8 versusCrashTimes[] = { 2, 4, 6, 6, 4, 4, 120 };
 
-static const u8 animationLengths[VersusBalloonRacing::Yoshi::ANIMATION_COUNT] = { 4, 3, 9, 4, 4, 8, 4, 7 };
-static const u8* const animationFrames[VersusBalloonRacing::Yoshi::ANIMATION_COUNT] = {
-    standFrames, hangFrames, hitFrames, fallFrames, goalFrames, goalFirstFrames, sitFrames, crashFrames
+static const u8 versusYoshiAnimationLengths[VersusBalloonRacing::Yoshi::ANIMATION_COUNT] = { 4, 3, 9, 4, 4, 8, 4, 7 };
+static const u8* const versusYoshiAnimationFrames[VersusBalloonRacing::Yoshi::ANIMATION_COUNT] = {
+    versusStandFrames, versusHangFrames, versusHitFrames, versusFallFrames, versusGoalFrames,
+    versusGoalFirstFrames, versusSitFrames, versusCrashFrames
 };
-static const u8* const animationTimes[VersusBalloonRacing::Yoshi::ANIMATION_COUNT] = {
-    standTimes, hangTimes, hitTimes, fallTimes, goalTimes, goalFirstTimes, sitTimes, crashTimes
+static const u8* const versusYoshiAnimationTimes[VersusBalloonRacing::Yoshi::ANIMATION_COUNT] = {
+    versusStandTimes, versusHangTimes, versusHitTimes, versusFallTimes, versusGoalTimes,
+    versusGoalFirstTimes, versusSitTimes, versusCrashTimes
 };
 
 // Where the balloons hang, in pixels from the Yoshi, for one, two and three of them.
-static const s32 oneBalloonX[] = { 0 };
-static const s32 twoBalloonsX[] = { -8, 8 };
-static const s32 threeBalloonsX[] = { -12, 0, 12 };
-static const s32* const balloonPlacesX[] = { oneBalloonX, oneBalloonX, twoBalloonsX, threeBalloonsX };
+static const s32 versusOneBalloonX[] = { 0 };
+static const s32 versusTwoBalloonsX[] = { -8, 8 };
+static const s32 versusThreeBalloonsX[] = { -12, 0, 12 };
+static const s32* const versusBalloonPlacesX[] = {
+    versusOneBalloonX, versusOneBalloonX, versusTwoBalloonsX, versusThreeBalloonsX
+};
 
-static const s32 oneBalloonY[] = { -28 };
-static const s32 twoBalloonsY[] = { -28, -28 };
-static const s32 threeBalloonsY[] = { -28, -30, -28 };
-static const s32* const balloonPlacesY[] = { oneBalloonY, oneBalloonY, twoBalloonsY, threeBalloonsY };
+static const s32 versusOneBalloonY[] = { -28 };
+static const s32 versusTwoBalloonsY[] = { -28, -28 };
+static const s32 versusThreeBalloonsY[] = { -28, -30, -28 };
+static const s32* const versusBalloonPlacesY[] = {
+    versusOneBalloonY, versusOneBalloonY, versusTwoBalloonsY, versusThreeBalloonsY
+};
 
 static inline bool isPaired(s32 player) { return Net::consoleStates[player] & Net::CONSOLE_PAIRED; }
 
@@ -336,13 +342,13 @@ inline s32 VersusBalloonRacing::getBalloonNumber(s32 player, s32 balloon, s32 co
 s32 VersusBalloonRacing::getBalloonY(s32 player, s32 balloon)
 {
     s32 count = countBalloons(player);
-    return balloonPlacesY[count][getBalloonNumber(player, balloon, count)];
+    return versusBalloonPlacesY[count][getBalloonNumber(player, balloon, count)];
 }
 
 s32 VersusBalloonRacing::getBalloonX(s32 player, s32 balloon)
 {
     s32 count = countBalloons(player);
-    return balloonPlacesX[count][getBalloonNumber(player, balloon, count)];
+    return versusBalloonPlacesX[count][getBalloonNumber(player, balloon, count)];
 }
 
 void VersusBalloonRacing::loseBalloon(s32 player)
@@ -451,14 +457,14 @@ void VersusBalloonRacing::checkFlyGuys(s32 player)
 void VersusBalloonRacing::animateYoshi(s32 player)
 {
     Yoshi& yoshi = yoshis[player];
-    if (animationTimes[yoshi.animation][yoshi.animationFrame] == ANIMATION_STAYS)
+    if (versusYoshiAnimationTimes[yoshi.animation][yoshi.animationFrame] == ANIMATION_STAYS)
         return;
     yoshi.animationTimer++;
-    if (yoshi.animationTimer < animationTimes[yoshi.animation][yoshi.animationFrame])
+    if (yoshi.animationTimer < versusYoshiAnimationTimes[yoshi.animation][yoshi.animationFrame])
         return;
     yoshi.animationTimer = 0;
     yoshi.animationFrame++;
-    if (yoshi.animationFrame < animationLengths[yoshi.animation])
+    if (yoshi.animationFrame < versusYoshiAnimationLengths[yoshi.animation])
         return;
     yoshi.animationFrame = 0;
     if (yoshi.animation == Yoshi::ANIMATION_FALL)
@@ -532,7 +538,7 @@ void VersusBalloonRacing::updateFalling(s32 player)
 void VersusBalloonRacing::updateHit(s32 player)
 {
     Yoshi& yoshi = yoshis[player];
-    if (yoshi.animationFrame == animationLengths[yoshi.animation] - 1) {
+    if (yoshi.animationFrame == versusYoshiAnimationLengths[yoshi.animation] - 1) {
         yoshi.state = Yoshi::RISING;
         setAnimation(yoshi, Yoshi::ANIMATION_HANG);
     }
@@ -600,7 +606,7 @@ void VersusBalloonRacing::drawYoshis()
         if (yoshi.visible) {
             s32 x = yoshi.x >> 12;
             s32 y = (yoshi.y - layers[2].y) >> 12;
-            s32 frame = animationFrames[yoshi.animation][yoshi.animationFrame];
+            s32 frame = versusYoshiAnimationFrames[yoshi.animation][yoshi.animationFrame];
             const GXOamAttr* picture;
             if (player == 0)
                 picture = redYoshiPictures[frame];
@@ -634,7 +640,8 @@ void VersusBalloonRacing::startYoshis()
         s32 x;                                  // of the first one, in pixels
         s32 distance;
     };
-    static const Row rows[5] = { { 0, 0 }, { 0, 0 }, { 80, 96 }, { 48, 80 }, { 32, 64 } };     // by the number of players
+    // By the number of players.
+    static const Row rows[5] = { { 0, 0 }, { 0, 0 }, { 80, 96 }, { 48, 80 }, { 32, 64 } };
 
     s32 count = 0;
     for (s32 i = 0; i < 4; i++) {

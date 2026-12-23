@@ -52,7 +52,7 @@ s32 Core::createPacketSequencer(u8** consoleBuffers, u8 bufferSize, OnPacketTran
     return -1;
 }
 
-u32 Core::readPacketInt(u16 aid, u32 offset)
+u32 Core::readPacketInt(s32 aid, u32 offset)
 {
     if (!(packetFreeBytesRecvBitmap[aid] & 0xF << offset))
         return 0;
@@ -63,7 +63,7 @@ u32 Core::readPacketInt(u16 aid, u32 offset)
     return value;
 }
 
-u8 Core::readPacketByte(u16 aid, u32 offset)
+u8 Core::readPacketByte(s32 aid, u32 offset)
 {
     if (!(packetFreeBytesRecvBitmap[aid] & 1 << offset))
         return 0;

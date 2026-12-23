@@ -18,8 +18,8 @@ extern "C" {
 u16 OSi_UseAlarm;
 OSAlarmQueue OSi_AlarmQueue;
 u16 OSi_UseVAlarm;
-s32 lbl_020945C4;
-s32 lbl_020945C8;
+s32 OSi_PreviousVCount;                 // only set here, like the next one: what would use them isn't in the game
+s32 OSi_VFrameCount;
 OSVAlarmQueue OSi_VAlarmQueue;
 }
 
@@ -42,6 +42,6 @@ void OS_InitVAlarm()
     OSi_VAlarmQueue.head = NULL;
     OSi_VAlarmQueue.tail = NULL;
     OS_DisableIrqMask(OS_IE_V_COUNT);
-    lbl_020945C8 = 0;
-    lbl_020945C4 = 0;
+    OSi_VFrameCount = 0;
+    OSi_PreviousVCount = 0;
 }

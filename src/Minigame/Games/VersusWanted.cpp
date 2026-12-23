@@ -12,13 +12,13 @@
 namespace Minigame {
 
 // The files of vs_wanted.
-#define FILE_LOWER_TILES 0xD700
-#define FILE_LOWER_PALETTE 0xD701
-#define FILE_LOWER_MAP 0xD702
-#define FILE_POSTER_BACK 0xD703         // loaded, but black is what gets shown
-#define FILE_POSTER_TILES 0xD704        // also the black tile for the dark on both screens
-#define FILE_POSTER_PALETTE 0xD705
-#define FILE_POSTER_MAP 0xD706
+#define FILE_WALL_TILES 0xD700          // with the four posters
+#define FILE_WALL_PALETTE 0xD701
+#define FILE_WALL_MAP 0xD702
+#define FILE_LOWER_BACK_MAP 0xD703      // loaded, but BG3 is black instead
+#define FILE_LOWER_TILES 0xD704         // also the black tile for the dark on the upper screen
+#define FILE_LOWER_PALETTE 0xD705
+#define FILE_LOWER_MAP 0xD706
 #define FILE_SPRITE_TILES 0xD707
 #define FILE_SPRITE_PALETTE 0xD708
 
@@ -517,13 +517,13 @@ void VersusWanted::placeHeads()
 
 void VersusWanted::chooseWanted()
 {
-    // The more time is left, the more often it is Wario or Yoshi.
+    // The more time is left, the more often it is Luigi.
     static const u8 wantedFaces[30] = {
         MARIO, YOSHI, LUIGI, WARIO, MARIO, YOSHI, LUIGI, WARIO, YOSHI, MARIO,                   // less than 10 seconds
         WARIO, MARIO, YOSHI, LUIGI, WARIO, MARIO, LUIGI, YOSHI, WARIO, LUIGI,
         YOSHI, LUIGI, WARIO, LUIGI, MARIO, LUIGI, WARIO, LUIGI, LUIGI, MARIO                    // 20 and more
     };
-    static const u16 posters[FACE_COUNT] = { 0x308, 0x300, 0x318, 0x310 };      // 8 x 8 tiles, below the screen's map
+    static const u16 posters[FACE_COUNT] = { 0x308, 0x300, 0x318, 0x310 };      // 8 x 8 tiles in the map, below the screen
 
     s32 first = 0;
     if (timeLeft >= 20)
@@ -746,17 +746,17 @@ s32 VersusWanted::onUpdate()
 
 s32 VersusWanted::onCreate()
 {
-    void* tiles = FS::loadExtFile(FILE_LOWER_TILES);
+    void* tiles = FS::loadExtFile(FILE_WALL_TILES);
     if (tiles == NULL)
         return 0;
 
-    // The lower screen: BG3 the wall, BG2 the dark before it.
+    // The upper screen: BG3 the wall with the poster, BG2 the dark in front of it.
     visiblePlanes |= GX_PLANE_BG3;
     G2_SetBG3Priority(2);
     G2_SetBG3Control(GX_BGCNT(0, 0, 0x12, 6, 0));
     MI_UncompressLZ16(tiles, G2_GetBG3CharPtr());
-    loadPalette(FILE_LOWER_PALETTE, GX_LoadBGPltt, GAME_BG_PALETTE_START, GAME_BG_PALETTE_SIZE);
-    void* map = FS::loadExtFile(FILE_LOWER_MAP);
+    loadPalette(FILE_WALL_PALETTE, GX_LoadBGPltt, GAME_BG_PALETTE_START, GAME_BG_PALETTE_SIZE);
+    void* map = FS::loadExtFile(FILE_WALL_MAP);
     GX_LoadBG3Scr(map, 0, SCREEN_DATA_SIZE);
     FS::unloadFile(map);
     visiblePlanes |= GX_PLANE_BG2;
@@ -764,28 +764,28 @@ s32 VersusWanted::onCreate()
     G2_BG2Mosaic(false);
     G2_SetBG2Offset(0, 0);
     G2_SetBG2Control(GX_BGCNT(0, 0, 0x14, 4, 0));
-    loadGraphics(FILE_POSTER_TILES, G2_GetBG2CharPtr, 0x4000);
-    loadPalette(FILE_POSTER_PALETTE, GX_LoadBGPltt, 0x40, 0x20);
+    loadGraphics(FILE_LOWER_TILES, G2_GetBG2CharPtr, 0x4000);
+    loadPalette(FILE_LOWER_PALETTE, GX_LoadBGPltt, 0x40, 0x20);
     MIi_CpuClear16(2 << 12 | BLACK_TILE, G2_GetBG2ScrPtr(), SCREEN_DATA_SIZE);
     void* spriteTiles = FS::loadExtFile(FILE_SPRITE_TILES);
     void* spritePalette = FS::loadExtFile(FILE_SPRITE_PALETTE);
     MI_UncompressLZ16(spriteTiles, (void*)GX_VRAM_OBJ);
     GX_LoadOBJPltt(spritePalette, 0, GAME_SPRITE_PALETTE_SIZE);
 
-    // The upper one, where BG2 only shows after the first round.
+    // The lower screen: black, and BG2 only shows after a round.
     G2S_SetBG2Priority(0);
     G2S_BG2Mosaic(false);
     G2S_SetBG2Offset(0, 0);
     G2S_SetBG2Control(GX_BGCNT(0, 0, 0x12, 4, 0));
-    loadGraphics(FILE_POSTER_TILES, G2S_GetBG2CharPtr, 0x4000);
-    loadPalette(FILE_POSTER_PALETTE, GXS_LoadBGPltt, 0x1E0, 0x20);
-    map = FS::loadExtFile(FILE_POSTER_MAP);
+    loadGraphics(FILE_LOWER_TILES, G2S_GetBG2CharPtr, 0x4000);
+    loadPalette(FILE_LOWER_PALETTE, GXS_LoadBGPltt, 0x1E0, 0x20);
+    map = FS::loadExtFile(FILE_LOWER_MAP);
     GXS_LoadBG2Scr(map, 0, SCREEN_DATA_SIZE);
     FS::unloadFile(map);
     visiblePlanesSub |= GX_PLANE_BG3;
     G2S_SetBG3Priority(0);
     G2S_SetBG3Control(GX_BGCNT(0, 0, 0x14, 4, 0));
-    map = FS::loadExtFile(FILE_POSTER_BACK);
+    map = FS::loadExtFile(FILE_LOWER_BACK_MAP);
     MIi_CpuClear16(15 << 12 | BLACK_TILE, G2S_GetBG3ScrPtr(), SCREEN_DATA_SIZE);
     FS::unloadFile(map);
     MI_UncompressLZ16(spriteTiles, (void*)GXS_VRAM_OBJ);

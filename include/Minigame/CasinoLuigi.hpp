@@ -65,8 +65,8 @@ public:
     void shuffle(s32 unused, s16 cards, s16* counter);      // and then deals. All games have 4 as the first number
     void deal(s16 cards, s16* counter);                     // without shuffling
     void dealMore(s16 cards, s16* counter);                 // the same without taking the cards first
-    void win();                         // the player has lost
-    void lose();
+    void win();                         // the player has won
+    void lose();                        // the player has lost
     void wait();                        // nothing; each of the others ends with it
 
     bool isWaiting() const;             // wait()

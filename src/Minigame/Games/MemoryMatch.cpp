@@ -2,6 +2,7 @@
 #include "Minigame/Games/MemoryMatch.hpp"
 #include "Math/Math.hpp"
 #include "Minigame/Banner.hpp"
+#include "Minigame/CoinBet.hpp"
 #include "Minigame/Display.hpp"
 #include "Minigame/Files.hpp"
 #include "Minigame/GamePictures.hpp"
@@ -11,15 +12,6 @@
 #include "Nitro/Mi.hpp"
 #include "System/FS.hpp"
 #include "System/Touch.hpp"
-
-void fn_ov128_020BEE78(s32 count);
-void fn_ov128_020BF52C();
-void fn_ov128_020BFB64();
-void fn_ov128_020BFCDC(s32 count);
-void fn_ov128_020BFCE0();
-void fn_ov128_020BFDC8();
-extern s32 lbl_ov128_020FE5C0;
-extern u16 lbl_ov128_02104844;
 
 namespace Minigame {
 
@@ -270,7 +262,7 @@ void MemoryMatch::checkPair()
     Sound::playSFX(Sound::SFX_SYS_BUZZER);
     Sound::playGameSFX(Sound::SFX_MGM_L_NOPAIR);
     falsePairs++;
-    fn_ov128_020BF52C();
+    CoinBet::loseOne();
     if (falsePairs < maxFalsePairs) {
         first.state = CARD_TURNS_DOWN;
         second.state = CARD_TURNS_DOWN;
@@ -458,10 +450,10 @@ void MemoryMatch::updatePay()
     if (timer != 0) {
         timer--;
         if (timer == 0 && pairsFound >= pairCount)
-            fn_ov128_020BEE78(REWARD);
+            CoinBet::win(REWARD);
         return;
     }
-    if (lbl_ov128_02104844 == 1) {
+    if (CoinBet::state == CoinBet::DONE) {
         timer = 0;
         step = TURN_ALL;
     }
@@ -843,7 +835,7 @@ void MemoryMatch::chooseLevel()
 
 void MemoryMatch::onShuffle()
 {
-    fn_ov128_020BFCDC(maxFalsePairs);
+    CoinBet::raise(maxFalsePairs);
 }
 
 bool MemoryMatch::isEndingDone(s32)
@@ -864,8 +856,8 @@ void MemoryMatch::restart(s32)
     s32 count = getCoins();
     if (count >= MAX_FALSE_PAIRS)
         count = MAX_FALSE_PAIRS;
-    fn_ov128_020BFDC8();
-    lbl_ov128_020FE5C0 = 1;
+    CoinBet::reset();
+    CoinBet::showsChange = true;
     maxFalsePairs = count;
 }
 
@@ -873,7 +865,7 @@ s32 MemoryMatch::onRender()
 {
     CasinoLuigi::setupCamera(&camera);
     drawCoins(12, 12, ON_LOWER);
-    fn_ov128_020BFB64();
+    CoinBet::draw();
     drawTheStars();
     drawHint();
     drawCards();
@@ -884,7 +876,7 @@ s32 MemoryMatch::onRender()
 s32 MemoryMatch::onUpdate()
 {
     (this->*stateFunctions[state])();
-    fn_ov128_020BFCE0();
+    CoinBet::update();
     luigi.update();
     return 1;
 }
@@ -909,8 +901,8 @@ s32 MemoryMatch::onCreate()
     coins = getSavedCoins();
     shownCoins = coins;
     stars = getSavedStars();
-    fn_ov128_020BFDC8();
-    lbl_ov128_020FE5C0 = 1;
+    CoinBet::reset();
+    CoinBet::showsChange = true;
     maxFalsePairs = MAX_FALSE_PAIRS;
     setScreenGap(32);
     EndSequence::moveTextsUp();

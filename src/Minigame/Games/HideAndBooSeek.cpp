@@ -6,11 +6,6 @@
 #include "System/FS.hpp"
 #include "System/Touch.hpp"
 
-extern s32 lbl_ov128_020FE3E8;              // EndSequence's: where "Clear" comes
-extern s32 lbl_ov128_020FE3EC;
-extern s32 lbl_ov128_020FE41C;              // and "Game Over"
-extern s32 lbl_ov128_020FE420;
-
 namespace Minigame {
 
 #define FILE_BOO_WALL_TILES 0xD900
@@ -188,8 +183,7 @@ void HideAndBooSeek::updateFinish()
     } else {
         if (isNewRecord())
             timeVisible = false;
-        lbl_ov128_020FE420 = 128;
-        lbl_ov128_020FE41C = -128;
+        EndSequence::setGameOverPosition(128, -128);
         startEndSequence(EndSequence::GAME_OVER);
     }
     hidePauseHint();
@@ -403,8 +397,7 @@ s32 HideAndBooSeek::onCreate()
     phase = LIGHT_OFF;
     introTimer = 32;
     showBanner(Banner::LEVEL, 128, 168, ON_UPPER, OWN_PRIORITY, Banner::USUAL_MOTION);
-    lbl_ov128_020FE3E8 = 128;
-    lbl_ov128_020FE3EC = -128;
+    EndSequence::setClearPosition(128, -128);
     stars = 0;
     return 1;
 }

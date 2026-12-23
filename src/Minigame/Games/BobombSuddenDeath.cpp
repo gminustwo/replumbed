@@ -46,10 +46,10 @@ namespace Minigame {
 #define ROOM_FRAME_COUNT 8
 
 static const u8 roomFloorRows[ROOM_FRAME_COUNT + 1] = { 7, 9, 8, 9, 8, 9, 8, 7, 6 };       // that can be seen
-static const s32 gateX[] = { 128, 128, 128, 128 };
-static const s32 gateY[] = { 8, 184, 8, 184 };
+static const s32 suddenDeathGateX[] = { 128, 128, 128, 128 };
+static const s32 suddenDeathGateY[] = { 8, 184, 8, 184 };
 static const u16 roomFrameTimes[ROOM_FRAME_COUNT] = { 2, 4, 1, 2, 1, 120, 2, 1 };
-static const s32 rollerY[] = { 16, 180, 16, 180 };
+static const s32 suddenDeathRollerY[] = { 16, 180, 16, 180 };
 static const s32 roomColumns[] = { 1, 1, 25, 25, 1, 1, 25, 25 };
 static const s32 roomRows[] = { 0, 14, 0, 14, 0, 14, 0, 14 };
 
@@ -77,24 +77,30 @@ const BobombSuddenDeath::IndexFunction BobombSuddenDeath::bombFunctions[BOMB_STA
     &BobombSuddenDeath::updateThrown
 };
 
-// The frames of a Bob-omb's animations, by Animation: numbers of bombPictures[], and how long each one stays.
-static const u8 pinkStanding[] = { 0, 1 };
-static const u8 blackStanding[] = { 2, 3 };
-static const u8 standingTimes[] = { 8, 8 };
-static const u8 pinkWalking[] = { 4, 5, 4, 5 };
-static const u8 walkingTimes[] = { 5, 5, 5, 5 };
-static const u8 blackWalking[] = { 6, 7, 6, 7 };
-static const u8 blackFlashing[] = { 12, 13, 14, 15 };
-static const u8 flashingTimes[] = { 3, 3, 3, 3 };
-static const u8 animationLengths[BobombSuddenDeath::ANIMATION_COUNT] = { 2, 4, 4, 6 };
-static const u8 pinkFlashing[] = { 10, 11, 14, 15 };
-static const u8 explodingTimes[] = { 12, 6, 6, 6, 6, 6 };
-static const u8 blackExploding[] = { 17, 19, 20, 21, 22, 23 };
-static const u8 pinkExploding[] = { 16, 19, 20, 21, 22, 23 };
+// The frames of a Bob-omb's animations, by Animation: numbers of suddenDeathBombPictures[], and how long each one stays.
+static const u8 suddenDeathPinkStanding[] = { 0, 1 };
+static const u8 suddenDeathBlackStanding[] = { 2, 3 };
+static const u8 suddenDeathStandingTimes[] = { 8, 8 };
+static const u8 suddenDeathPinkWalking[] = { 4, 5, 4, 5 };
+static const u8 suddenDeathWalkingTimes[] = { 5, 5, 5, 5 };
+static const u8 suddenDeathBlackWalking[] = { 6, 7, 6, 7 };
+static const u8 suddenDeathBlackFlashing[] = { 12, 13, 14, 15 };
+static const u8 suddenDeathFlashingTimes[] = { 3, 3, 3, 3 };
+static const u8 suddenDeathAnimationLengths[BobombSuddenDeath::ANIMATION_COUNT] = { 2, 4, 4, 6 };
+static const u8 suddenDeathPinkFlashing[] = { 10, 11, 14, 15 };
+static const u8 suddenDeathExplodingTimes[] = { 12, 6, 6, 6, 6, 6 };
+static const u8 suddenDeathBlackExploding[] = { 17, 19, 20, 21, 22, 23 };
+static const u8 suddenDeathPinkExploding[] = { 16, 19, 20, 21, 22, 23 };
 
-static const u8* const pinkFrames[] = { pinkStanding, pinkWalking, pinkFlashing, pinkExploding };
-static const u8* const blackFrames[] = { blackStanding, blackWalking, blackFlashing, blackExploding };
-static const u8* const frameTimes[] = { standingTimes, walkingTimes, flashingTimes, explodingTimes };
+static const u8* const suddenDeathPinkFrames[] = {
+    suddenDeathPinkStanding, suddenDeathPinkWalking, suddenDeathPinkFlashing, suddenDeathPinkExploding
+};
+static const u8* const suddenDeathBlackFrames[] = {
+    suddenDeathBlackStanding, suddenDeathBlackWalking, suddenDeathBlackFlashing, suddenDeathBlackExploding
+};
+static const u8* const suddenDeathFrameTimes[] = {
+    suddenDeathStandingTimes, suddenDeathWalkingTimes, suddenDeathFlashingTimes, suddenDeathExplodingTimes
+};
 
 static const u16* const roomTiles[] = { upperLeftRoomTiles, lowerLeftRoomTiles, upperRightRoomTiles, lowerRightRoomTiles };
 
@@ -104,7 +110,7 @@ GameProfile bobombSuddenDeathProfile = {
     Sound::BGM_BOMB, bobombSuddenDeathArchives
 };
 
-static const GXOamAttr* const bombPictures[] = {
+static const GXOamAttr* const suddenDeathBombPictures[] = {
     pinkBobombPicture0, pinkBobombPicture1, blackBobombPicture0, blackBobombPicture1,
     litPinkBobombPicture0, litPinkBobombPicture1, litBlackBobombPicture0, litBlackBobombPicture1,
     litGoldBobombPicture0, litGoldBobombPicture1, flashingPinkBobombPicture0, flashingPinkBobombPicture1,
@@ -233,7 +239,7 @@ void BobombSuddenDeath::showRoller(s32 index, s32 team)
     roller.active = true;
     roller.visible = true;
     roller.x = FX32(FIELD_WIDTH / 2);
-    roller.y = FX32(rollerY[index]);
+    roller.y = FX32(suddenDeathRollerY[index]);
     roller.timer = 0;
     roller.frame = 0;
     roller.team = team;
@@ -327,8 +333,8 @@ void BobombSuddenDeath::setupGates()
         gate.active = true;
         gate.visible = true;
         gate.state = GATE_CLOSED;
-        gate.x = FX32(gateX[i]);
-        gate.y = FX32(gateY[i]);
+        gate.x = FX32(suddenDeathGateX[i]);
+        gate.y = FX32(suddenDeathGateY[i]);
         gate.frame = 0;
         gate.timer = 0;
         gate.team = (i & OTHER_TEAM_GATE) ? 1 : 0;
@@ -526,7 +532,7 @@ void BobombSuddenDeath::animateBomb(s32 index)
         bomb.soundID = Sound::runSound(bomb.soundID, Sound::SFX_ARCHIVE, Sound::SFX_MGS_BSMOKE, Sound::SET_PAN, 0, 0,
                                        Sound::getPan(bomb.x), 0);
     }
-    if (bomb.animationTimer >= frameTimes[bomb.animation][frame]) {
+    if (bomb.animationTimer >= suddenDeathFrameTimes[bomb.animation][frame]) {
         bomb.animationTimer = 0;
         frame++;
         if (bomb.animation != EXPLODING && bomb.state != BOMB_HELD
@@ -535,7 +541,7 @@ void BobombSuddenDeath::animateBomb(s32 index)
         if (bomb.animation == EXPLODING && frame == 1)
             Sound::playSFXAt(Sound::SFX_MGS_BOMBOM, bomb.x);
     }
-    if (frame >= animationLengths[bomb.animation]) {
+    if (frame >= suddenDeathAnimationLengths[bomb.animation]) {
         if (bomb.animation == EXPLODING) {
             bomb.active = false;
             bomb.visible = false;
@@ -754,8 +760,8 @@ void BobombSuddenDeath::drawBombs()
     for (s32 i = 0; i < MAX_BOMBS; i++) {
         const Bomb& bomb = bombs[i];
         if (bomb.visible) {
-            s32 picture = bomb.black ? blackFrames[bomb.animation][bomb.frame] : pinkFrames[bomb.animation][bomb.frame];
-            drawPictureOn(bombPictures[picture], bomb.x >> 12, bomb.y >> 12, getSide(bomb.team), 1);
+            const u8* frames = bomb.black ? suddenDeathBlackFrames[bomb.animation] : suddenDeathPinkFrames[bomb.animation];
+            drawPictureOn(suddenDeathBombPictures[frames[bomb.frame]], bomb.x >> 12, bomb.y >> 12, getSide(bomb.team), 1);
         }
     }
 }

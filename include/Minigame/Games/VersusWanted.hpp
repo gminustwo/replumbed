@@ -21,9 +21,9 @@ public:
 
     enum State {
         WAITING,                        // two frames
-        SEARCHLIGHTS,                   // the new heads come up in the light of the spotlights
+        SEARCHLIGHTS,                   // two spotlights find the poster on the dark upper screen; the heads get their places
         PLAYING,
-        ROUND_END                       // everything is dark but the wanted one
+        ROUND_END                       // only the wanted one is left, and the light goes on
     };
 
     enum Grid {                         // rows of heads, 32 pixels apart
@@ -93,7 +93,7 @@ public:
     };
     CHECK_SIZEOF(FallingThing, 0x14);
 
-    // A hole in the dark, from the window of the sprites.
+    // A hole in the dark of the upper screen, from the window of the sprites.
     struct Spotlight {
         enum Kind {
             NOT_YET,                    // until the timer is over
@@ -127,7 +127,7 @@ public:
     };
     CHECK_SIZEOF(TimeBonus, 0x14);
 
-    // A round hole in the dark, from window 0 and an interrupt in every line.
+    // A round hole there that grows, from window 0 and an interrupt in every line.
     struct Circle {
         enum Step { CLOSED, GROWING, OPEN };
 

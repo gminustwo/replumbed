@@ -8,14 +8,13 @@
 #include "Nitro/G3d.hpp"
 #include "Nitro/Gx.hpp"
 
-void subtract(Vec2s* out, const Vec2s* a, const Vec2s* b);
-
 namespace Minigame {
 
 #define POINT_SCALE FX32(256)           // of the points' numbers in the 3D engine
 #define TEXTURE_SIZE 0x400
 #define PALETTE_SIZE 0x20
-#define TEXTURE_PARAMS (GX_TEXGEN_NORMAL | GX_TEXFMT_PLTT16 << 26 | 3 << 23 | 2 << 20 | 0x40000 | GX_TEXREPEAT_T | GX_TEXREPEAT_S)     // 32 x 64
+#define TEXTURE_PARAMS \
+    (GX_TEXGEN_NORMAL | GX_TEXFMT_PLTT16 << 26 | 3 << 23 | 2 << 20 | 0x40000 | GX_TEXREPEAT_T | GX_TEXREPEAT_S)    // 32 x 64
 #define CLOTH_LIGHT 1
 
 #define LIFETIME 600
@@ -61,6 +60,15 @@ static const fx32 swingWeights[TRAMPOLINE_POINTS][TRAMPOLINE_POINTS] = {
     { FX32(6), FX32(9), FX32(9), FX32(6) },
     { 0, FX32(6), FX32(6), 0 }
 };
+
+Trampoline::Trampoline()
+{
+    state = UNUSED;
+}
+
+Trampoline::~Trampoline()
+{
+}
 
 void Trampoline::swing(const Vec3& position, const Vec3& velocity)
 {
@@ -406,7 +414,8 @@ void Trampoline::setup(Vec2s& start, Vec2s& end)
         fx32 above = VEC_DotProduct(&normal, &distance);
         fx32 rise = VEC_DotProduct(&normal, &velocity);
         VEC_DotProduct(&direction, &velocity);
-        if (rise < FX32(1.0 / 16) && above <= jumperAbove && above > -CATCH_DEPTH && along > -halfWidth && along < halfWidth) {
+        if (rise < FX32(1.0 / 16) && above <= jumperAbove && above > -CATCH_DEPTH && along > -halfWidth
+            && along < halfWidth) {
             jumper = jumpers[i];
             jumperAbove = above;
             jumperAlong = along;

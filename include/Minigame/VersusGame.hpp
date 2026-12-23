@@ -9,7 +9,7 @@
 
 namespace Minigame {
 
-#define VERSUS_PICTURE_COUNT 32
+#define VERSUS_PICTURE_COUNT 31
 #define VERSUS_DIGIT_PICTURE_COUNT 100
 
 // ov129: a game for several players. The common part: the video memory with the common sprites, whose turn it is first and
@@ -58,8 +58,7 @@ public:
         WHITE_MINUTE,
         WHITE_SECOND,
         EQUALS,
-        HAND,
-        PICTURE_31                      // of one game's own sprites
+        HAND
     };
 
     enum Digits {                       // the first of ten in digitPictures[]. The players are red, green, yellow and blue

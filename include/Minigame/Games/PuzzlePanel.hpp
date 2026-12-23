@@ -242,6 +242,12 @@ private:
 };
 CHECK_SIZEOF(PuzzlePanel, 0x2EAC);
 
+inline void PuzzlePanel::updatePanels()
+{
+    for (s32 i = 0; i < panelCount; i++)
+        (this->*panelFunctions[panelStates[i]])(i);
+}
+
 extern GameProfile puzzlePanelProfile;
 
 }

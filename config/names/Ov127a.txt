@@ -340,6 +340,8 @@ ov127 020B6FE4 _ZZN8Minigame5Spark8drawStarEvE8pictures
 main 0208B748 zeroVec3
 main 0208B764 zeroVec2
 main 0208B77C zeroVec3s
+main 0208B674 zeroVec2s
+main 0208B670 oneVec2s
 
 ov127 020A6D0C _ZN8MinigameL12kPlayerPlaceE
 ov127 020B1A3C _ZN8MinigameL9toadPathsE

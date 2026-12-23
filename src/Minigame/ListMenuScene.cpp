@@ -1,5 +1,6 @@
 // ov130
 #include "Minigame/ListMenuScene.hpp"
+#include "Game/BuildTime.hpp"
 #include "Game/ErrorScreen.hpp"
 #include "Math/Math.hpp"
 #include "Minigame/Display.hpp"
@@ -10,7 +11,6 @@
 #include "System/Input.hpp"
 #include "System/Touch.hpp"
 
-extern char lbl_02088BB4[];             // when the game was built
 
 namespace Minigame {
 
@@ -105,7 +105,7 @@ void ListMenuScene::drawItems()
                 putOnBoth(screen, subScreen, ' ', COLUMN_COUNT);
                 continue;
             }
-            const char* text = lbl_02088BB4;
+            const char* text = BuildTime::text;
             for (s32 column = 0; column < COLUMN_COUNT; column++) {
                 if (*text != '\0') {
                     putOnBoth(screen, subScreen, *text, 1);

@@ -165,7 +165,7 @@ void setMarker(u32 index)
     Core::setMarker(index);
 }
 
-TPData getConsoleTouchPad(u16 aid)
+TPData getConsoleTouchPad(s32 aid)
 {
     TPData point;
     const Packet* packet = getPacket(aid);
@@ -183,7 +183,7 @@ TPData getConsoleTouchPad(u16 aid)
     return point;
 }
 
-u16 getConsoleKeys(u16 aid)
+u16 getConsoleKeys(s32 aid)
 {
     const Packet* packet = getPacket(aid);
     return packet != NULL ? packet->keys : 0;
@@ -242,7 +242,7 @@ void uploadSignalStrengthIcon(void* charPtr, const void* iconTop, const void* ic
     MIi_CpuCopyFast(iconBottom, to + SIGNAL_ICON_ROW_SIZE, SIGNAL_ICON_ROW_SIZE);
 }
 
-u8 getPacketByte(u16 aid, u32 offset)
+u8 getPacketByte(s32 aid, u32 offset)
 {
     const Packet* packet = getPacket(aid);
     if (packet == NULL || (packet->action & ACTION_TYPE_MASK) != ACTION_TRANSFER)
@@ -255,19 +255,19 @@ void setPacketByte(u32 offset, u8 data)
     sendPacket.data[offset] = data;
 }
 
-u16 getPacketTick(u16 aid)
+u16 getPacketTick(s32 aid)
 {
     const Packet* packet = getPacket(aid);
     return packet != NULL ? packet->tick : 0;
 }
 
-PacketAction getPacketAction(u16 aid)
+PacketAction getPacketAction(s32 aid)
 {
     const Packet* packet = getPacket(aid);
     return packet != NULL ? (PacketAction)packet->action : ACTION_NONE;
 }
 
-Packet* getPacket(u16 aid)
+Packet* getPacket(s32 aid)
 {
     if (isConnected()) {
         Packet* packet = (Packet*)Wifi::getSharedData(aid);

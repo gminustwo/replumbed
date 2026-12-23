@@ -50,12 +50,12 @@ namespace Minigame {
 const u32 VersusMariosSlides::archives[] = { 0x22, 0x2F };
 const u32 VersusMariosSlides::archives2[] = { 0x22, 0x2F };
 GameProfile versusMariosSlides2Profile = {
-    VersusMariosSlides::create, SCENE_VS_MARIOS_SLIDES_2, SCENE_VS_MARIOS_SLIDES_2, GameScene::MUSIC_GOES_ON,
+    VersusMariosSlides::create, SCENE_VS_MARIOS_SLIDES_2, SCENE_VS_MARIOS_SLIDES_2, GameScene::MUSIC_STARTS_OVER,
     Sound::BGM_CASINOM3, VersusMariosSlides::archives
 };
 GameProfile versusMariosSlidesProfile = {
-    VersusMariosSlides::create2, SCENE_VS_MARIOS_SLIDES, SCENE_VS_MARIOS_SLIDES, GameScene::MUSIC_GOES_ON, Sound::BGM_CASINOM3,
-    VersusMariosSlides::archives2
+    VersusMariosSlides::create2, SCENE_VS_MARIOS_SLIDES, SCENE_VS_MARIOS_SLIDES, GameScene::MUSIC_STARTS_OVER,
+    Sound::BGM_CASINOM3, VersusMariosSlides::archives2
 };
 
 static GXOamAttr uprightPlant0[] = {

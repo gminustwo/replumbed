@@ -15,13 +15,13 @@
 namespace Minigame {
 
 // The files of vs_mogura.
-#define FILE_UPPER_BACK 0xE600          // screen data
-#define FILE_UPPER_FRONT 0xE601
-#define FILE_UPPER_TILES 0xE602
-#define FILE_UPPER_PALETTE 0xE603
-#define FILE_LOWER_TILES 0xE604
-#define FILE_LOWER_PALETTE 0xE605
-#define FILE_LOWER_MAP 0xE606
+#define FILE_LOWER_BACK 0xE600          // screen data
+#define FILE_LOWER_FRONT 0xE601
+#define FILE_LOWER_TILES 0xE602
+#define FILE_LOWER_PALETTE 0xE603
+#define FILE_UPPER_TILES 0xE604
+#define FILE_UPPER_PALETTE 0xE605
+#define FILE_UPPER_MAP 0xE606
 #define FILE_SPRITE_TILES 0xE607
 #define FILE_SPRITE_PALETTE 0xE608
 
@@ -269,22 +269,22 @@ s32 VersusWhackAMonty::onCreate()
 {
     G2_SetBG3Priority(0);
     G2_SetBG3Control(GX_BGCNT(0, 0, 0x12, 4, 0));
-    loadGraphics(FILE_LOWER_TILES, G2_GetBG3CharPtr);
-    loadGraphics(FILE_LOWER_MAP, G2_GetBG3ScrPtr);
-    loadPaletteFlushed(FILE_LOWER_PALETTE, GX_LoadBGPltt, GAME_BG_PALETTE_START, GAME_BG_PALETTE_SIZE);
+    loadGraphics(FILE_UPPER_TILES, G2_GetBG3CharPtr);
+    loadGraphics(FILE_UPPER_MAP, G2_GetBG3ScrPtr);
+    loadPaletteFlushed(FILE_UPPER_PALETTE, GX_LoadBGPltt, GAME_BG_PALETTE_START, GAME_BG_PALETTE_SIZE);
     visiblePlanes |= GX_PLANE_BG3;
 
     G2S_SetBG2Priority(1);
     G2S_SetBG3Priority(3);
     G2S_SetBG2Control(GX_BGCNT(0, 0, 0x10, 4, 0));
     G2S_SetBG3Control(GX_BGCNT(0, 0, 0x18, 4, 0));
-    void* tiles = FS::loadExtFile(FILE_UPPER_TILES);
+    void* tiles = FS::loadExtFile(FILE_LOWER_TILES);
     MI_UncompressLZ16(tiles, G2S_GetBG2CharPtr());
     MI_UncompressLZ16(tiles, G2S_GetBG3CharPtr());
     FS::unloadFile(tiles);
-    loadGraphics(FILE_UPPER_FRONT, G2S_GetBG2ScrPtr);
-    loadGraphics(FILE_UPPER_BACK, G2S_GetBG3ScrPtr);
-    loadPaletteFlushed(FILE_UPPER_PALETTE, GXS_LoadBGPltt, GAME_BG_PALETTE_START, GAME_BG_PALETTE_SIZE);
+    loadGraphics(FILE_LOWER_FRONT, G2S_GetBG2ScrPtr);
+    loadGraphics(FILE_LOWER_BACK, G2S_GetBG3ScrPtr);
+    loadPaletteFlushed(FILE_LOWER_PALETTE, GXS_LoadBGPltt, GAME_BG_PALETTE_START, GAME_BG_PALETTE_SIZE);
     visiblePlanesSub |= GX_PLANE_BG2 | GX_PLANE_BG3;
 
     loadGameSprites(FILE_SPRITE_TILES, FILE_SPRITE_PALETTE);
@@ -548,7 +548,8 @@ inline void VersusWhackAMonty::Hole::drawPart(const GXOamAttr* picture, s32 prio
                        priority);
 }
 
-// They are drawn in parts, from the head down: only as many as are out of the hole.
+// They are drawn in parts, from the head down: only as many as are out of the hole. The edges of the holes, on BG2, are in
+// front of priorities 2 and 3.
 void VersusWhackAMonty::Hole::draw()
 {
     if (starTimer > 0) {

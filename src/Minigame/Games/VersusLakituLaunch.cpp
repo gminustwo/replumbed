@@ -353,7 +353,8 @@ void VersusLakituLaunch::updateShotPulled(s32 index)
         drawBand();
 }
 
-// Straight up until it stands still, and then straight down. Shot downward, it goes on to the side and slows down there.
+// Where it was shot until it stands still, and then straight down. Shot downward, it falls at once and only slows down to
+// the side first.
 void VersusLakituLaunch::updateShotFlying(s32 index)
 {
     Shot& shot = shots[index];

@@ -84,11 +84,11 @@ class Game:
         return None
 
     def changed(self):
-        """The words of the modules' data that code stores to by their address: variables, not constants."""
-        path = os.path.join(BUILD, 'changed.json')
+        """The words of each module's data that code stores to by their address: variables, not constants."""
+        path = os.path.join(BUILD, 'variables.json')
         if os.path.exists(path):
             return json.load(open(path))
-        found = set()
+        found = {}
         for f in self.functions:
             if f.thumb:
                 continue
@@ -107,13 +107,13 @@ class Game:
                     n = w & 0xFFF if k == 2 else (w >> 4 & 0xF0) | w & 15
                     a = held[rn] + (n if w >> 23 & 1 else -n)
                     if self.owner(a, f.module):
-                        found.add(a & ~3)
+                        found.setdefault(self.owner(a, f.module), set()).add(a & ~3)
                 elif w & 0x0F000000 == 0x0B000000:
                     for r in (0, 1, 2, 3, 12):
                         held.pop(r, None)
                 elif not store and k != 5:
                     held.pop(rd, None)
-        found = sorted(found)
+        found = {m: sorted(a) for m, a in found.items()}
         json.dump(found, open(path, 'w'))
         return found
 

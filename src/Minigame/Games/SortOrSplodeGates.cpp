@@ -206,7 +206,9 @@ void SortOrSplode::drawRollers()
     for (s32 i = 0; i < GATE_COUNT; i++) {
         const Roller& roller = rollers[i];
         if (roller.visible) {
-            const GXOamAttr* picture = i == LOWER_GATE ? smallRollerPictures[roller.frame] : largeRollerPictures[roller.frame];
+            const GXOamAttr* picture = largeRollerPictures[roller.frame];
+            if (i == LOWER_GATE)
+                picture = smallRollerPictures[roller.frame];
             drawPictureOnLower(picture, roller.x >> 12, roller.y >> 12, -1, 1);
         }
     }

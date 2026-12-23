@@ -16,7 +16,7 @@ const u16 drawingColors[16] = { 0, 0, GX_COLOR_WHITE };
 GameScene* currentGame;
 GameFrameHook gameFrameHook;
 s32 screenGap;
-s32 screen3D;
+u16 screen3D;
 u32 drawnPixels;                        // the eight that a dot goes into
 
 void GameScene::postDestroy(BaseReturnState state)
@@ -325,7 +325,7 @@ GameScene::GameScene()
     frame = 0;
     const GameProfile* profile = getGameProfile(id);
     musicID = profile->musicID;
-    musicUse = profile->unk8;
+    musicUse = profile->musicUse;
 }
 
 void resetBackgroundOffsets()

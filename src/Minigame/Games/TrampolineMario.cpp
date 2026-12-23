@@ -6,15 +6,11 @@
 #include "Math/Matrix.hpp"
 #include "Minigame/Camera.hpp"
 #include "Minigame/DataFile.hpp"
+#include "Minigame/Games/TrampolineTime.hpp"
 #include "Minigame/MissMark.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/Sound.hpp"
-#include "Minigame/Trampoline.hpp"
 #include "Net/Net.hpp"
-
-void fn_ov128_020ECE30(fx32 y, s32 number);     // the score beside the door
-void fn_ov128_020ED810();                       // the doors can change again
-void fn_ov128_020ED824();                       // they can't
 
 namespace Minigame {
 
@@ -53,7 +49,7 @@ static const VecFx32 places[PLACE_COUNT] = {
 
 s32 livesLeft = LIVES;
 
-s32 openDoor;
+s16 openDoor;
 static void* walkAnimation;
 static fx32 gravity = 0xE0;
 static void* fallAnimation;
@@ -237,7 +233,7 @@ void TrampolineMario::updateGoal()
         OnePlayerGameDouble3D::lowerCamera->project(position, &x, &y);
     }
     y -= 32;
-    fn_ov128_020ECE30(y << 12, (s16)score);
+    DoorScores::add(y << 12, (s16)score);
 
     place++;
     if (place >= PLACE_COUNT)
@@ -270,7 +266,7 @@ void TrampolineMario::updateClimb()
     velocity.y = 0;
     if (!isPlaying(model, climbFile) || !model.finished())
         return;
-    if (floor == (s16)openDoor)
+    if (floor == openDoor)
         goal();
     else
         landRight();
@@ -290,7 +286,7 @@ void TrampolineMario::updateDropOnFloor()
 {
     if (position.x > 0) {
         if (position.y <= floorHeights[floor]) {
-            if (floor == (s16)openDoor)
+            if (floor == openDoor)
                 goal();
             else
                 landRight();
@@ -793,9 +789,9 @@ void update()
     for (s32 i = 0; i < count; i++)
         marios[i].update();
     if (atDoorCount != 0)
-        fn_ov128_020ED824();
+        TrampolineTime::holdDoors();
     else
-        fn_ov128_020ED810();
+        TrampolineTime::releaseDoors();
     MissMarks::update();
 }
 

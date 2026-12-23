@@ -1,5 +1,6 @@
 #include "Minigame/Program.hpp"
 #include "Entity/Process.hpp"
+#include "Game/BuildTime.hpp"
 #include "Game/Game.hpp"
 #include "Game/SceneOverlay.hpp"
 #include "Game/VBlank.hpp"
@@ -18,7 +19,6 @@
 #include "System/SoftReset.hpp"
 #include "System/Touch.hpp"
 
-void fn_02012744();                 // reads /BUILDTIME
 
 namespace Minigame {
 
@@ -93,7 +93,7 @@ void init()
     if (multiBoot)
         OS_DisableIrqMask(OS_IE_CARD_IREQ);
     if (!multiBoot)
-        fn_02012744();
+        BuildTime::load();
     Memory::setupGameHeap(GAME_HEAP_SIZE, NULL);
     initDisplay();
     Math::resetCounters();

@@ -4,8 +4,8 @@ extern "C" {
 void NNSi_SndPreSleep(void* arg);
 void NNSi_SndPostSleep(void* arg);
 
-u8 lbl_02092BBC;                        // only set, like the next one
-BOOL lbl_02092BC0;
+u8 NNSi_SndUnusedLimit;                        // only set, like the next one
+BOOL NNSi_SndUnusedFlag;
 BOOL NNSi_SndIsInitialized;
 PMSleepCallbackInfo NNSi_SndPreSleepInfo;
 PMSleepCallbackInfo NNSi_SndPostSleepInfo;
@@ -37,6 +37,6 @@ void NNS_SndInit()
     NNSi_SndInitResourceMgr();
     NNSi_SndCaptureInit();
     NNSi_SndPlayerInit();
-    lbl_02092BBC = 0xFF;
-    lbl_02092BC0 = true;
+    NNSi_SndUnusedLimit = 0xFF;
+    NNSi_SndUnusedFlag = true;
 }

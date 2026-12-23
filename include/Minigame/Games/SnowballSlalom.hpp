@@ -17,6 +17,10 @@ public:
     typedef void (SnowballSlalom::*FlakeFunction)(s32 index);
 
     enum {
+        SCREEN_GAP = 80,
+        LOWER_SCREEN_Y = 192 + SCREEN_GAP,          // from the top of the upper screen
+        VIEW_HEIGHT = LOWER_SCREEN_Y + 192,
+        SMALLEST_RADIUS = FX32(4),
         BLOCK_SIZE = 16,                // pixels
         COURSE_WIDTH = 16,              // blocks
         COURSE_LENGTH = 368,

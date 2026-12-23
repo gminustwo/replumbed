@@ -40,7 +40,7 @@ from game import ROOT, Game  # noqa: E402
 CLANG = os.environ.get('CLANG', 'C:/msys64/ucrt64/bin/clang.exe')
 FLAGS = ('--target=armv5te-none-eabi -mcpu=arm946e-s -marm -mfloat-abi=soft -O2 -std=gnu++98 -ffreestanding -fno-builtin '
          '-fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections '
-         '-finline-hint-functions -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new -fno-threadsafe-statics -fno-use-cxa-atexit -Wall -Wextra -Wno-unused-parameter '
+         '-finline-hint-functions -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new -fno-threadsafe-statics -fno-use-cxa-atexit -mllvm -no-stack-coloring -Wall -Wextra -Wno-unused-parameter '
          '-Wno-long-long -Wno-c++11-long-long').split()
 SRC = os.path.join(ROOT, 'src')
 OBJ = os.path.join(ROOT, 'build', 'obj')
@@ -736,8 +736,9 @@ def load_world(module, obj, sigs=None, enums=()):
     World.count += 1
     starts = [f.addr for m in game.modules_for(module) for f in game.functions if f.module == m]
     e.functionStarts((ctypes.c_uint32 * len(starts))(*starts), len(starts))
-    changed = game.changed()
+    changed = [a for m in game.modules_for(module) for a in game.changed().get(m, ())]
     e.writable((ctypes.c_uint32 * len(changed))(*changed), len(changed))
+    e.variables(1)
     e.resultKind(0, 0)
     e.argumentWords(0, 0)
     e.outputBytes(0, 0, 0, 0)

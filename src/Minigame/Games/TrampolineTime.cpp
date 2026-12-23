@@ -11,8 +11,6 @@
 #include "System/FS.hpp"
 #include "System/Touch.hpp"
 
-extern const Vec2s lbl_0208B674;            // (0, 0)
-
 namespace Minigame {
 
 #define FILE_TRAMPOLINE_SCREEN 0xDA00
@@ -354,7 +352,7 @@ bool TrampolineTime::commitFrame()
     if (!OnePlayerGameDouble3D::commitFrame())
         return false;
     if (!isPaused()) {
-        if ((u16)screen3D == 0) {
+        if (screen3D == 0) {
             visiblePlanes &= ~GX_PLANE_BG3;
             setBG2Offset(0, height + shake);
             G2_SetBG2Offset(0, height + shake);
@@ -379,7 +377,7 @@ s32 TrampolineTime::onRender()
 {
     arrow.draw(height);
     DoorScores::draw();
-    if ((u16)screen3D == 1) {
+    if (screen3D == 1) {
         s32 x = 110;
         s32 lives = TrampolineMarios::livesLeft;
         for (s32 i = 0; i < 3; i++) {
@@ -648,8 +646,8 @@ bool TrampolineTime::isEndingDone(s32 step)
 void TrampolineTime::restart(s32 step)
 {
     G2_SetBlendAlpha(GX_PLANE_BG0, GX_PLANE_BG1 | GX_PLANE_BG2 | GX_PLANE_BG3 | GX_PLANE_OBJ | GX_PLANE_BACKDROP, 16, 16);
-    lineStart = lbl_0208B674;
-    lineEnd = lbl_0208B674;
+    lineStart = zeroVec2s;
+    lineEnd = zeroVec2s;
     releaseDoors();
     setScore(0);
     fx32 rest = FX32((s32)score % 5) / 4;

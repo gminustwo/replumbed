@@ -5,13 +5,13 @@
 #include "Math/Math.hpp"
 #include "Math/Matrix.hpp"
 #include "Minigame/DataFile.hpp"
+#include "Minigame/Games/VersusTrampolineTime.hpp"
 #include "Minigame/Sound.hpp"
 #include "Minigame/VersusGame.hpp"
 #include "Minigame/VersusTrampoline.hpp"
 #include "Net/Net.hpp"
 #include "Nitro/G3d.hpp"
 
-extern "C" void fn_ov129_02113994(const Vec2& position, s16 number);        // the game's mark for a miss, 0 to 2
 
 namespace Minigame {
 
@@ -38,7 +38,7 @@ namespace VersusTrampolineMarios {
 VersusTrampolineMario* marios;
 s32 maxCount;
 s32 count;
-s32 unusedCount;                        // counts the misses; nothing reads these two
+s32 unusedCount;                        // goes down with every miss; nobody reads this and the next one
 s32 ending;
 s32 nextGoesUp;
 s32 missesLeft[2] = { TRAMPOLINE_MARIO_MISSES, TRAMPOLINE_MARIO_MISSES };
@@ -333,7 +333,7 @@ void VersusTrampolineMario::bounce()
 
 static inline void chooseDirection(VersusTrampolineMario* mario)
 {
-    if (nextGoesUp == false) {
+    if (!nextGoesUp) {
         mario->velocity.y = FX_Mul(-mario->jumpSpeed, FX32(0.75));
         nextGoesUp = true;
     } else {
@@ -411,7 +411,7 @@ void VersusTrampolineMario::updateMiss()
         place.y = FX32(GX_LCD_HEIGHT);
     else
         place.y = FX32(-GX_LCD_HEIGHT - 16) - getScreenGap();       // the gap in pixels: next to nothing
-    fn_ov129_02113994(Vec2(place), number);
+    Minigame::VersusTrampolineTime::showMissed(Vec2(place), number);
     waitToFall();
 }
 

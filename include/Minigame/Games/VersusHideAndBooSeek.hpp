@@ -10,9 +10,9 @@
 namespace Minigame {
 
 // ov129: Hide and Boo Seek for 2 to 4 players. The same as the game for one (HideAndBooSeek), but everybody rubs the dark
-// away on their own screen, and a Boo is a point for the first one who finds it. For the others it gets another color. The number
-// of rounds isn't fixed: there is one time for all of them, and only the round in which it runs out is the last one.
-// Instead of Luigi a lamp shines around on the wall of the upper screen, and sometimes there is a Boo on it.
+// away on their own screen, and a Boo is a point for the first one who finds it; for the others it has another color. The
+// number of rounds isn't fixed: there is one time for all of them, and only the round in which it runs out is the last
+// one. Instead of Luigi a lamp shines around on the wall of the upper screen, and sometimes there is a Boo on it.
 class VersusHideAndBooSeek : public VersusGame {
 public:
     typedef void (VersusHideAndBooSeek::*StateFunction)();

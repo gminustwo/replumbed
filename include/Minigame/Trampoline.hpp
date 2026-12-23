@@ -46,8 +46,8 @@ public:
     u8 state;                           // State
     u8 alpha;
 
-    Trampoline() { state = UNUSED; }
-    ~Trampoline() {}
+    Trampoline();
+    ~Trampoline();
 
     void swing(const Vec3& position, const Vec3& velocity);     // somebody hits it there
     void updateNormals();

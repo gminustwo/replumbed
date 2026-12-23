@@ -54,8 +54,8 @@ static const u16 bubbleTimes3[] = { 12, 10, 8, 4, 4 };
 static const u16 bubbleFrames3[] = { 0x6CA0, 0x6CC0, 0x6CE0, 0x6D00, 0x60A0 };
 
 static const u16 glowTimes[BobombTrampoline::GLOW_FRAME_COUNT] = { 120, 12, 8, 12, 8, 12 };
-static const s32 startX[EDGE_COUNT] = { -16, 128, 272, 128 };
-static const s32 startY[EDGE_COUNT] = { 96, -16, 96, 208 };
+static const s32 bombEdgeX[EDGE_COUNT] = { -16, 128, 272, 128 };
+static const s32 bombEdgeY[EDGE_COUNT] = { 96, -16, 96, 208 };
 
 extern const u16 moltenMetalPalette0[16];
 extern const u16 moltenMetalPalette1[16];
@@ -86,7 +86,7 @@ static const u8 pinkFlashingFrames[] = { 10, 11, 14, 15 };
 static const u8 blackFlashingFrames[] = { 12, 13, 14, 15 };
 static const u8 pinkWalkingFrames[] = { 4, 5, 4, 5 };
 static const u8 flashingFrameTimes[] = { 3, 3, 3, 3 };
-static const u8 frameCounts[BobombTrampoline::ANIMATION_COUNT] = { 2, 4, 4, 6, 29 };
+static const u8 bombFrameCounts[BobombTrampoline::ANIMATION_COUNT] = { 2, 4, 4, 6, 29 };
 static const u8 explodingFrameTimes[] = { 12, 6, 6, 6, 6, 6 };
 static const u8 pinkExplodingFrames[] = { 16, 19, 20, 21, 22, 23 };
 static const u8 blackExplodingFrames[] = { 17, 19, 20, 21, 22, 23 };
@@ -600,7 +600,7 @@ void BobombTrampoline::animateBomb(s32 index)
         if (bomb.animation == SINKING && frame == 23)
             playSoundAt(Sound::SFX_MGS_BOMBOM, bomb.x);
     }
-    if (frame >= frameCounts[bomb.animation]) {
+    if (frame >= bombFrameCounts[bomb.animation]) {
         if (bomb.animation == SINKING) {
             if (spawnTimer >= 32)
                 spawnTimer = 32;
@@ -861,12 +861,12 @@ void BobombTrampoline::spawnBomb()
         Net::getRandom();
         bomb.half = half;
         if (half == 0) {
-            bomb.x = FX32(startX[EDGE_TOP]);
-            bomb.y = FX32(startY[EDGE_TOP]);
+            bomb.x = FX32(bombEdgeX[EDGE_TOP]);
+            bomb.y = FX32(bombEdgeY[EDGE_TOP]);
             bomb.angle = startAngles[EDGE_TOP] + (getSharedRandomBelow(5) << 11);
         } else {
-            bomb.x = FX32(startX[EDGE_BOTTOM]);
-            bomb.y = FX32(startY[EDGE_BOTTOM] - (192 + SCREEN_GAP));
+            bomb.x = FX32(bombEdgeX[EDGE_BOTTOM]);
+            bomb.y = FX32(bombEdgeY[EDGE_BOTTOM] - (192 + SCREEN_GAP));
             bomb.angle = startAngles[EDGE_BOTTOM] + (getSharedRandomBelow(5) << 11);
         }
         bomb.black = true;

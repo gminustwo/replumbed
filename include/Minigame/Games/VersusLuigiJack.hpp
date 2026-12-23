@@ -11,8 +11,8 @@ namespace Minigame {
 #define JACK_LIMIT 21                           // more than that is a bust
 #define JACK_BUST_COINS 5                       // what a player who is bust pays to the winners; the others the difference
 
-// ov129, object 374: Luigi-Jack, which is Blackjack among the players. Everybody gets two cards, then those whose turn it is
-// take more or stand. The players with the best hand get coins from all others. Three, five or seven rounds, or until
+// ov129, object 374: Luigi-Jack, which is Blackjack among the players. Everybody gets two cards, then those whose turn it
+// is take more or stand. The players with the best hand get coins from all others. Three, five or seven rounds, or until
 // somebody has no coins left.
 class VersusLuigiJack : public VersusGame3D {
 public:
@@ -26,8 +26,8 @@ public:
         Vec2 shownStep;
         Vec2 shownTarget;
 
-        Card() {}
-        ~Card() {}
+        Card();
+        ~Card();
         virtual Vec2 getPosition();
         virtual void onSetup();
         virtual void onUpdate();

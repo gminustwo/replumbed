@@ -100,7 +100,7 @@ extern s32 livesLeft;                   // the game is over at 0
 extern s32 score;                       // who have got through the open door
 extern s32 inPlayCount;
 extern s32 atDoorCount;                 // on the floors at the right: then the doors don't change
-extern s32 openDoor;                    // Floor
+extern s16 openDoor;                    // Floor
 
 bool create(TrampolineMario* marios, s32 count);        // also makes them the trampolines' jumpers
 void start(u32 level, s32 height);      // gets faster with the level; all hidden
