@@ -49,6 +49,7 @@ static std::vector<Passed> gPassed;
 static std::vector<u8> gGave;                     // per call of the game's run: which registers held addresses in the stack
 static std::unordered_map<u32, u32> gFix; // word address (or FROM_...) -> value
 static u8 gStackSet[STACK_SIZE];                 // per byte: 1 written, 2 made up
+static bool gSaved[STACK_SIZE / 4];              // per word: a register that a function saved at its start
 static u32 gStackLow = STACK;                   // the lowest one used since the last reset
 static bool gUnset;                             // the run read stack, or worked with a register, that nothing had set
 static bool gUnsetResult;                       // the same for the result
@@ -275,8 +276,15 @@ static bool lostIo(int rn, int rm)
 
 static bool isStack(u32 a) { return a >= STACK && a < STACK + STACK_SIZE; }
 
+// An index that leads out of a table on the stack: the game never has such a number.
+static void indexed(u32 a, int rn, int rm)
+{
+    if (gLearning && rn >= 0 && rm >= 0 && isStack(C.r[rn]) && (!isStack(a) || a >= SP0 || gSaved[(a - STACK) / 4])) gOdd = true;
+}
+
 static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
 {
+    indexed(a, rn, rm);
     if (crooked(rn, size)) { stop(BAD_ADDRESS, a); return 0; }
     if (gLearning && a & (size - 1)) gOdd = true;                   // the game's own pointers are never misaligned
     a &= ~(size - 1);
@@ -320,6 +328,7 @@ static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
 
 static void write(u32 a, u32 size, u32 v, int rn = -1, int rm = -1, u32 from = NONE)
 {
+    indexed(a, rn, rm);
     if (crooked(rn, size)) { stop(BAD_ADDRESS, a); return; }
     if (gLearning && a & (size - 1)) gOdd = true;
     a &= ~(size - 1);
@@ -334,6 +343,7 @@ static void write(u32 a, u32 size, u32 v, int rn = -1, int rm = -1, u32 from = N
     if (isStack(a)) {
         if (a < gStackLow) gStackLow = a & ~3u;
         memset(gStackSet + (a - STACK), 1, size);
+        gSaved[(a - STACK) / 4] = false;
         gStackFrom[(a - STACK) / 4] = size == 4 ? from : NONE;
     } else if (p.written[(a & 0xFFF) / 4] != 1 && !(gQuiet && p.written[(a & 0xFFF) / 4])) {
         p.written[(a & 0xFFF) / 4] = gQuiet ? 2 : 1;
@@ -436,6 +446,7 @@ static void answer(u32 target, u32 lr)
     for (int i = 0; i < 8; i++) {
         u32 at = i < 4 ? C.r[i] : more.word[i - 4];
         if (i < 4 && left >> i & 1) continue;
+        if (outputs != gOutputs.end() && outputs->second.from[i] == 255) continue;      // it only reads there
         if (isStack(at) && (i >= 4 || C.from[i] != JUNK) && (words == gWords.end() || i < words->second)) {
             // What an earlier call had put there may be something else now, and so is what the function is known to write.
             u32 end = std::min(at + 0x100, STACK + STACK_SIZE), from = 1, to = 0;
@@ -722,7 +733,10 @@ static void arm(u32 op)
         u32 vals[16], from[16];
         for (int i = 0; i < 16; i++) if (list >> i & 1) {
             if (load) { vals[i] = read(a, 4, rn); from[i] = gStatus ? NONE : sourceOf(a); }
-            else write(a, 4, i == 15 ? pc + 12 : C.r[i], rn, -1, C.from[i]);
+            else {
+                write(a, 4, i == 15 ? pc + 12 : C.r[i], rn, -1, C.from[i]);
+                if (rn == 13 && op >> 14 & 1 && isStack(a)) gSaved[(a - STACK) / 4] = true;
+            }
             a += 4;
         }
         if (op & 1 << 21) C.r[rn] = end;
@@ -931,6 +945,8 @@ enum { ADD, AND, XOR, SHL, SHR, ASR, RSB };
 static Src gSrc[16];
 static std::unordered_map<u32, Src> gStackSrc;
 static std::vector<Want> gWants;
+static bool gRepairing;                         // see repair()
+static u32 gSalt, gFlagsAt;
 
 static u32 forward(const Op& o, u32 v)
 {
@@ -1059,8 +1075,10 @@ static void track(u32 op, u32 pc, const u32* before, size_t calls)
         case 15: r = then(y, XOR, ~0u, b); break;
         }
         if (o == 10 && k == 1) gCompared = b;
+        if (op >> 20 & 1) gFlagsAt = pc;
         if (op >> 20 & 1 && in) {
             u64 key = u64(pc) << 8;
+            if (gRepairing && o == 10 && k == 1 && b < 0x10000) want(r, mix(gSalt, 0x9E57) % (b + 1) - b, key | 0x10);    // a value up to the limit
             if (r.at != NONE) {
                 want(r, 0, key);
                 want(r, 1, key | 1);
@@ -1296,7 +1314,7 @@ __declspec(dllexport) void run(u32 entry, const u32* args, u32 count, u32 seed, 
     gLo = lo; gHi = hi; gSelfLo = selfLo; gSelfHi = selfHi;
     gCover = nullptr;
     if (learn) {
-        gFix.clear();
+        if (learn == 1) gFix.clear();                   // 2: the same world as before, with what repair() changed
         for (int tries = 0; tries < 200; tries++) {
             if (!once(entry, args, count, budget) || gFixAt == NONE) break;
             auto f = gFix.find(gFixAt);
@@ -1321,6 +1339,27 @@ static std::vector<std::pair<Fix, u32>> gQueue;         // worlds to try; how ma
 #define MAX_UNFINISHED 4
 static std::unordered_map<u64, u8> gTries;
 
+// Runs the version with checks built in. When one of them stops it, the value that it looked at gets changed to a possible one.
+// 0: that can't be done, 1: something changed, 2: no check stopped it.
+__declspec(dllexport) u32 repair(u32 entry, const u32* args, u32 count, u32 seed, u32 mock, u32 selfLo, u32 selfHi, u32 budget, u32 salt)
+{
+    u32 lo = gLo, hi = gHi, objects = gObjects;
+    gSeed = seed; gMock = mock; gLearning = false;
+    gLo = gSelfLo = selfLo; gHi = gSelfHi = selfHi;
+    gObjects = 0; gCover = nullptr;
+    gSalt = salt; gFlagsAt = NONE;
+    gTrack = gRepairing = true;
+    once(entry, args, count, budget);
+    gTrack = gRepairing = false;
+    gLo = lo; gHi = hi; gObjects = objects;
+    if (gStatus != BAD_INSTRUCTION || (gBadAddr & 0xFFF000F0) != 0xE7F000F0) return 2;
+    const Want* best = nullptr;
+    for (auto& w : gWants)
+        if (u32(w.key >> 8) == gFlagsAt && (!best || w.key & 0x10 || (!(best->key & 0x10) && mix(salt, u32(w.key)) % 2))) best = &w;
+    if (!best) return 0;
+    gFix[best->at] = best->word;
+    return 1;
+}
 __declspec(dllexport) void steerBegin(u32 first, u32 objects)
 {
     gObjects = objects;

@@ -22,10 +22,10 @@ public:
     };
 
     struct Cursor {
-        s16 x;                          // in pixels
-        s16 y;
-        s16 lastX;                      // where the stylus was; it moves only by 2 pixels or more
-        s16 lastY;
+        u16 x;                          // in pixels
+        u16 y;
+        u16 lastX;                      // where the stylus was; it moves only by 2 pixels or more
+        u16 lastY;
         bool enabled;
         bool visible;
         bool onUpper;

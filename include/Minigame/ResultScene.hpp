@@ -158,7 +158,7 @@ public:
     u8 unkC79;
     u8 matchOver;                       // someone has POINTS_TO_WIN in Free Play
     s8 mainMusicStarted;                // -1 until the final picture is there
-    s8 chooser;                         // who chooses the next game in Free Play
+    u8 chooser;                         // who chooses the next game in Free Play
     u8 unkC7D[12];
     u8 order[4];                        // the players, first those with the best place, later with the most points
     u8 unkC8D[4];

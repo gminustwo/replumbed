@@ -676,6 +676,22 @@ def behind(sig, enums, written=False):
     return out
 
 
+def only_read(name, sig, enums):
+    """The arguments that point to something that the function doesn't change."""
+    ret, params, this = sig
+    n = by_memory(ret, enums)
+    out = [n] if this and name.startswith('_ZNK') else []
+    n += this
+    for t in params:
+        if not isinstance(t, ByValue) and re.fullmatch(r'const [^*&]*? ?[*&]', t):
+            out.append(n)
+        words = argument_words(('void', [t], False), enums)
+        if words is None:
+            break
+        n += words
+    return [j for j in out if j < 8]
+
+
 KINDS = {'long long': 6, 'unsigned long long': 6, 'bool': 1, 'unsigned char': 2, 'signed char': 3, 'char': 3, 'unsigned short': 4, 'short': 5}
 
 
@@ -807,6 +823,8 @@ def load_world(module, obj, sigs=None, enums=()):
                 takes[('behind', f.addr)] = {j: range(which.start, min(which.stop, which.start + 8)) for j, which in takes[('behind', f.addr)].items()}
             for j, which in behind(sig, enums, True).items():
                 e.outputBytes(f.addr, j, which.start, which.stop)
+            for j in only_read(name, sig, enums):
+                e.outputBytes(f.addr, j, 255, 0)
             if takes[f.addr] is not None:
                 e.argumentWords(f.addr, takes[f.addr])
             if plain(sig[0]) in KINDS:
@@ -868,6 +886,8 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
             grade, note, reached = test_with(f, entry, sig, enums, obj, 4000, name, takes, limit)
             if grade == 'untested':
                 grade, note, reached = test_with(f, entry, sig, enums, obj, runs // 4, name, takes, limit, 100)
+        if grade == 'partial' and runs < 4000:          # much of it wasn't reached
+            grade, note, reached = test_with(f, entry, sig, enums, obj, runs * 100, name, takes, limit or 30)
         if grade != 'WRONG':
             return grade, note + (f', calls through pointers return {what}' if kind else ''), reached
         first = first or (grade, note, reached)
@@ -900,11 +920,31 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             return False
         r = Result()
         e.run(at[0], words, count, seed, mock, 0, f.addr, f.addr + f.size, SANE, sane.veneers, 80000 * longer, None, ctypes.byref(r))
-        return r.status == 3
+        return r.status == 3 and r.badAddr & 0xFFF000F0 == 0xE7F000F0      # what a check that fails runs into
+
+    def repaired(words, count, seed, mock):
+        """What such a world shows when the values that can't be are changed to possible ones: (Did, difference, doubtful),
+        or None if that doesn't work."""
+        sane, r = obj.sane(), Result()
+        at = sane.functions()[name][0]
+        for salt in range(60):
+            how = e.repair(at, words, count, seed, mock, SANE, sane.veneers, 80000 * longer, salt)
+            if not how:
+                return None
+            e.run(start, words, count, seed, mock, 2, f.addr, f.addr + f.size, OURS, end, 20000 * longer, None, ctypes.byref(r))
+            if r.status:
+                return None
+            if how == 2:
+                a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
+                e.run(entry, words, count, seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000 * longer, None, ctypes.byref(r))
+                diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, words[0] if count else 0)
+                return a, diff, bool(diff) and bool(unset_read or odd or unset_result and isinstance(diff, Returned) or isinstance(diff, Odd))
+        return None
 
     def inside(diff):
         """Whether calls differ because one of the two has a function inside that the other calls."""
         return isinstance(diff, Calls) and (diff.theirs in theirs - ours or diff.ours in ours - theirs)
+    changed = 0                         # worlds that were made possible
     doubt = []                          # differences in worlds that the game never has: they prove nothing
     cover = (ctypes.c_uint8 * (f.size // 2 + 1))()
     good = {0: 0, 1: 0}
@@ -961,8 +1001,12 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
                 doubt.append(diff)
                 continue
             if diff and (odd or ruled_out(words, len(args), seed, mock)):
-                impossible.append(diff)
-                continue
+                better = None if odd or changed >= 4 * runs else repaired(words, len(args), seed, mock)
+                if better is None or better[2]:
+                    impossible.append(diff)
+                    continue
+                a, diff, _ = better
+                changed += 1
             if inside(diff) and mock and good[0] >= runs // 2:
                 inlined = inlined or diff
                 break
@@ -1007,8 +1051,12 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
                 doubt.append(diff)
                 continue
             if diff and (odd or ruled_out(words, len(args), seed, mock)):
-                impossible.append(diff)
-                continue
+                better = None if odd or changed >= 4 * runs else repaired(words, len(args), seed, mock)
+                if better is None or better[2]:
+                    impossible.append(diff)
+                    continue
+                a, diff, _ = better
+                changed += 1
             if inside(diff) and mock and good[0] >= runs // 2:
                 inlined = inlined or diff
                 break
@@ -1028,10 +1076,10 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
         return 'untested', f'the game never finished: {why}' if not impossible else f'all worlds impossible: {impossible[0]}', reached
     if name in explained() and sum(good.values()) < runs // 8:
         return 'WRONG', f'{len(impossible)} runs differ and only {sum(good.values())} agree, too many for "{explained()[name][2]}": {impossible[0]}', 0
-    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f' ({explained()[name][2]})' if name in explained() else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
+    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {changed} worlds made possible' if changed else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f' ({explained()[name][2]})' if name in explained() else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
     if reached < 0.75 or len(doubt) > sum(good.values()):
         return 'partial', note, reached
-    return ('equivalent' if good[0] >= runs // 8 else 'mocked'), note, reached
+    return ('equivalent' if good[0] >= min(runs, RUNS) // 8 else 'mocked'), note, reached
 
 
 @functools.lru_cache(None)
@@ -1119,7 +1167,7 @@ FRESH = '--fresh' in sys.argv
 
 
 # A new value makes every kept result old: change it when this file or the engine judges differently.
-RULES = bytes.fromhex('8c8356ba545f378ccae65136d43189cdfb8b3418eff887d150264dd61e867ea0')
+RULES = bytes.fromhex('b8b010cf78918249a3ad2041f2f73113739d9dfcd558532e9a9b21500cc3e871')
 
 
 @functools.lru_cache(None)

@@ -15,3 +15,4 @@ OSi_DoUnlockByWord	call \d \(0xc\w+\): argument 0 is 0x0 		the callback has no p
 FSi_GetPathCommand	memory at|ours stopped: bad address		the file isn't in its folder, though the archive's own function reports success: the entry isn't set
 FS_ChangeDir	memory at 0x20960(ec|f0|f4|f8):		the folder isn't found, though the archive's own function reports success: its place isn't set
 _ZN6Player9idleStateEPv	(memory at \w+:|call 0 \(_ZN6Player11startIdlingEb\): argument 1 is) \w+ in the game, 0x1 in ours	u32(args[1]) > 1	a bool that is neither 0 nor 1
+_ZN13WorldmapActor11tryBowserJrEv	memory at 0x2085ac4	u32(0x2088bfc) > 7	there is no such world: getNextWorld returns whatever was in a register
