@@ -1,0 +1,15 @@
+# Functions that differ from the game's in worlds that can't be, but that check.py can't tell from others, and why.
+# check.py counts the worlds that differ in its notes; an eighth as many as it tries must agree at least.
+_ZN12ScreenEffect18onPrepareResourcesEv	an object number that isn't an effect's: the file isn't set
+_ZN16EndingController16loadModelTextureEP13NNSG3dResMdl_PKcPvmS4_m	a name of more than 16 letters: End::Graphics::getResourceIndex writes it over the registers saved on the stack
+_ZN13GameOverScene8onCreateEv	no room left for the pictures: OAM::loadFilesToVRAM adds a size that isn't set
+_ZN9TitleDemo6createEP6Object	no room left for the pictures: OAM::loadFilesToVRAM adds a size that isn't set
+_ZN14TightropeStrip13updateHeightsEv	fewer than two points: the last height isn't set
+_ZN8Minigame13PuzzleWiggler12canBeTouchedEv	a member function of NULL with an adjustment, which the two compilers compare in different ways
+_ZN8Minigame13VersusWiggler12canBeTouchedEv	a member function of NULL with an adjustment, which the two compilers compare in different ways
+CARDi_PulledOutCallback	the callback has no parameters: the game's r0 only holds the flag stored before
+CTRDGi_PulledOutCallback	the callback has no parameters: the game's r0 only holds the flag stored before
+OSi_DoUnlockByWord	the callback has no parameters: the game's r0 only holds the 0 stored before
+FSi_GetPathCommand	the file isn't in its folder, though the archive's own function reports success: the entry isn't set
+FS_ChangeDir	the folder isn't found, though the archive's own function reports success: its place isn't set
+_ZN6Player9idleStateEPv	a bool that is neither 0 nor 1

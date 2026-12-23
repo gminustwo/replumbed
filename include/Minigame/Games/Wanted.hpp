@@ -235,4 +235,6 @@ public:
 };
 CHECK_SIZEOF(Wanted, 0x3318);
 
+extern GameProfile wantedProfile;
+
 }

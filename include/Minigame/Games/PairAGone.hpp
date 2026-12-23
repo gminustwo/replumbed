@@ -118,4 +118,6 @@ public:
 };
 CHECK_SIZEOF(PairAGone, 0x4414);
 
+extern GameProfile pairAGoneProfile;
+
 }

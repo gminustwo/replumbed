@@ -12,7 +12,7 @@
 extern "C" {
 void PXI_InitFifo();
 
-BOOL PXIi_IsInitialized;
+u16 PXIi_IsInitialized;
 }
 
 void PXI_Init()

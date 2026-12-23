@@ -226,4 +226,6 @@ private:
 };
 CHECK_SIZEOF(MemoryMatch, 0x33B8);
 
+extern GameProfile memoryMatchProfile;
+
 }

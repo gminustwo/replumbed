@@ -173,4 +173,6 @@ CHECK_SIZEOF(VersusLuigiJack, 0x8350);
 
 inline bool isSet(const VersusLuigiJack::StateFunction& function) { return *(const u32*)&function != 0; }
 
+extern GameProfile versusLuigiJackProfile;
+
 }

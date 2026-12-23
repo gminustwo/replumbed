@@ -108,4 +108,6 @@ private:
 };
 CHECK_SIZEOF(WhichWiggler, 0x2F54);
 
+extern GameProfile whichWigglerProfile;
+
 }

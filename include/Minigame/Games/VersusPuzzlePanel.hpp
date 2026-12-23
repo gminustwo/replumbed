@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/PlayerCursors.hpp"
 #include "Minigame/SpritePool.hpp"
 #include "Minigame/VersusGame.hpp"
@@ -277,5 +278,7 @@ inline Vec2 VersusPuzzlePanel::getCursorPosition(s32 player) const
 {
     return Vec2((u16)cursors.cursors[player].x << 12, (u16)cursors.cursors[player].y << 12);
 }
+
+extern GameProfile versusPuzzlePanelProfile;
 
 }

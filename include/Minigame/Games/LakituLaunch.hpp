@@ -277,4 +277,6 @@ public:
 };
 CHECK_SIZEOF(LakituLaunch, 0x353C);
 
+extern GameProfile lakituLaunchProfile;
+
 }

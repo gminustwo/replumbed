@@ -385,7 +385,7 @@ void ScreenEffect::readSway(u32 settings)
 
 bool ScreenEffect::onPrepareResources()
 {
-    void* file;
+    void* file = NULL;
     switch (id) {
     case OBJECT_HAZE:
         file = FS::Cache::getFile(FILE_HAZE);

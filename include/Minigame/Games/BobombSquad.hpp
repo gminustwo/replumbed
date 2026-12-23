@@ -333,4 +333,6 @@ private:
 };
 CHECK_SIZEOF(BobombSquad, 0x3AF8);
 
+extern GameProfile bobombSquadProfile;
+
 }

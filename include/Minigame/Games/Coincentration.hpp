@@ -302,4 +302,6 @@ public:
 };
 CHECK_SIZEOF(Coincentration, 0x3164);
 
+extern GameProfile coincentrationProfile;
+
 }

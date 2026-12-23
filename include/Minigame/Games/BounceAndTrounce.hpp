@@ -57,4 +57,6 @@ public:
 };
 CHECK_SIZEOF(BounceAndTrounce, 0x3CF0);
 
+extern GameProfile bounceAndTrounceProfile;
+
 }

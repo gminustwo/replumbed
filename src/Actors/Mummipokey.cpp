@@ -159,9 +159,9 @@ void Mummipokey::onCleanupResources()
     body3Collider.unlink();
 }
 
-static inline void updateNodePosition(Model& model, u32 node, Vec3& position)
+// The matrix is for all calls: it stays as it is when the model doesn't have the node.
+static inline void updateNodePosition(Model& model, u32 node, MtxFx43& matrix, Vec3& position)
 {
-    MtxFx43 matrix;
     model.getNodeMatrix(node, &matrix);
     VecFx32 middle = { FX32(10), FX32(2), 0 };
     MTX_MultVec43(&middle, &matrix, &position);
@@ -178,11 +178,12 @@ void Mummipokey::postRender3D()
     MTX::rotateZ(Game::modelMatrix, angles.z);
     groundModel.drawAt(Game::modelMatrix, &size);
 
-    updateNodePosition(model, NODE_ROOT, rootPosition);
-    updateNodePosition(model, NODE_BODY_1, body1Position);
-    updateNodePosition(model, NODE_BODY_2, body2Position);
-    updateNodePosition(model, NODE_BODY_3, body3Position);
-    updateNodePosition(model, NODE_HEAD, headPosition);
+    MtxFx43 matrix;
+    updateNodePosition(model, NODE_ROOT, matrix, rootPosition);
+    updateNodePosition(model, NODE_BODY_1, matrix, body1Position);
+    updateNodePosition(model, NODE_BODY_2, matrix, body2Position);
+    updateNodePosition(model, NODE_BODY_3, matrix, body3Position);
+    updateNodePosition(model, NODE_HEAD, matrix, headPosition);
     model.getNodePosition(NODE_UPPER_JAW, mouthPosition);
 }
 

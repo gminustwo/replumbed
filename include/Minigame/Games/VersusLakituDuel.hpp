@@ -399,4 +399,6 @@ inline void VersusLakituDuel::playStarSound(s32 index)
     }
 }
 
+extern GameProfile versusLakituDuelProfile;
+
 }

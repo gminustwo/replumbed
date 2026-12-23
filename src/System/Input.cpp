@@ -159,12 +159,12 @@ u16 updateVirtualPlayerInput(u32 playerID)
     return keys;
 }
 
-void setPlayerMapping(bool normal, u32 playerID)
+void setPlayerMapping(u32 controls, u32 playerID)
 {
     Mapping& mapping = playerMapping[playerID];
     mapping.unk0 = 0;
     mapping.unk14 = 0;
-    if (normal) {
+    if (controls != 0) {
         mapping.jumpKeys = PAD_BUTTON_A | PAD_BUTTON_B;
         mapping.runKeys = PAD_BUTTON_X | PAD_BUTTON_Y;
     } else {

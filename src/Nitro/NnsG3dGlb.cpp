@@ -6,6 +6,8 @@
 extern "C" {
 void NNSi_G3dGlbCalcWV();
 
+NNSG3dGlb_ NNS_G3dGlb;
+
 const MtxFx43* NNS_G3dGlbGetInvWV()
 {
     if (!(NNS_G3dGlb.flag & NNS_G3D_GLB_FLAG_BASE_CAMERA)) {

@@ -296,4 +296,6 @@ public:
 };
 CHECK_SIZEOF(VersusLakituLaunch, 0x16E8);
 
+extern GameProfile versusLakituLaunchProfile;
+
 }

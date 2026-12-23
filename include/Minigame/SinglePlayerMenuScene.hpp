@@ -129,6 +129,8 @@ public:
     void markIcon(s32 game);            // the chosen one: its second colors
     void showTab();
     void updateMapPosition();
+    static void unusedLeave();                  // empty
+    static void unusedUpdate();                 // empty
 };
 CHECK_SIZEOF(SinglePlayerMenuScene, 0x424);
 

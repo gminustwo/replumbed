@@ -7,6 +7,7 @@
 //
 // Chance rarely meets a test like `mode == 0x181`. So steer() also remembers where each compared value came from, gives
 // that word the value the test looks for, and keeps the worlds that reach something new.
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -45,6 +46,7 @@ static std::vector<Call> gCalls;
 static std::vector<Io> gIo;
 static std::vector<Write> gWrites;
 static std::vector<Passed> gPassed;
+static std::vector<u8> gGave;                     // per call of the game's run: which registers held addresses in the stack
 static std::unordered_map<u32, u32> gFix; // word address (or FROM_...) -> value
 static u8 gStackSet[STACK_SIZE];                 // per byte: 1 written, 2 made up
 static u32 gStackLow = STACK;                   // the lowest one used since the last reset
@@ -69,6 +71,9 @@ static bool gQuiet;                             // it is running: what it writes
 static std::vector<Write> gQuietWrites;
 static u32 gEnd;                                // a function that never returns: a run is over when it gets there
 static bool gEnded;                             // it got there
+static std::vector<std::pair<u32, u32>> gSetUps;  // what the game's code called meanwhile, and for which object
+static u32 gQuietEnd;                           // where ours goes on after such a call
+static std::unordered_map<u32, u32> gIoReads;  // how often each of the hardware's registers was read
 static u32 gSkipped;                            // a function that does nothing when it is called
 struct Back { u32 lr, sp; };
 static std::vector<Back> gBools;                // running functions that return a bool
@@ -118,7 +123,7 @@ static u32 madeUp(u32 key)
 
 static bool valid(u32 a)
 {
-    return (a >= 0x01FF8000 && a < 0x02800000) || (a >= 0x04000000 && a < 0x04002000) ||
+    return (a >= 0x01FF8000 && a < 0x02800000) || (a >= 0x04000000 && a < 0x04002000) || (a >= 0x04100000 && a < 0x04100020) ||
            (a >= 0x05000000 && a < 0x07000800) || (a >= HEAP && a < HEAP + HEAP_SIZE + 0x100000) ||
            (a >= STACK && a < STACK + STACK_SIZE);
 }
@@ -153,7 +158,7 @@ static Page& page(u32 a)
         if (base >= STACK && base < STACK + STACK_SIZE)
             v = 0;
         else if (guards(base + i))
-            v = madeUp(base + i) & ~1u;
+            v = 0;              // not set up yet: the game looks at bit 0, clang at the whole byte
         else {
             auto f = gFix.empty() ? gFix.end() : gFix.find(base + i);
             v = f != gFix.end() ? f->second : madeUp(base + i);
@@ -198,7 +203,7 @@ static bool crooked(int rn, u32 size)
     return true;
 }
 
-static bool isIo(u32 a) { return a >= 0x04000000 && a < 0x04002000; }
+static bool isIo(u32 a) { return (a >= 0x04000000 && a < 0x04002000) || (a >= 0x04100000 && a < 0x04100020); }
 
 static u32 ioRead(u32 a)
 {
@@ -234,6 +239,9 @@ static u32 ioRead(u32 a)
     case 0x040002BC: return u32(gSqrtIn >> 32);
     }
     auto f = gFix.empty() ? gFix.end() : gFix.find(a);
+    // The code may wait for a change: from some time on every read gives something else.
+    u32 n = ++gIoReads[a];
+    if (n > 64) return madeUp(a + (n - 64) * 0x10001);
     return f != gFix.end() ? f->second : madeUp(a);
 }
 
@@ -267,6 +275,7 @@ static bool isStack(u32 a) { return a >= STACK && a < STACK + STACK_SIZE; }
 static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
 {
     if (crooked(rn, size)) { stop(BAD_ADDRESS, a); return 0; }
+    if (gLearning && a & (size - 1)) gOdd = true;                   // the game's own pointers are never misaligned
     a &= ~(size - 1);
     if (!valid(a)) {
         if (rn >= 0) wantPointer(rn, rm);
@@ -307,6 +316,7 @@ static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
 static void write(u32 a, u32 size, u32 v, int rn = -1, int rm = -1, u32 from = NONE)
 {
     if (crooked(rn, size)) { stop(BAD_ADDRESS, a); return; }
+    if (gLearning && a & (size - 1)) gOdd = true;
     a &= ~(size - 1);
     if (!valid(a)) {
         if (rn >= 0) wantPointer(rn, rm);
@@ -410,8 +420,17 @@ static void answer(u32 target, u32 lr)
     for (int i = 0; i < 4; i++) gBehind.push_back(behind(C.r[i]));
     for (int i = 0; i < 4; i++) gBehind.push_back(behind(more.word[i]));
     auto outputs = gOutputs.find(target & ~1u);
+    u8 gave = 0;
+    for (int i = 0; i < 4; i++) gave |= (isStack(C.r[i]) && C.from[i] != JUNK) << i;
+    if (gLearning) {
+        gGave.resize(k + 1);
+        gGave[k] = gave;
+    }
+    // Nobody knows how many arguments the function takes: what only ours has in a register is left over.
+    u8 left = words == gWords.end() && !gLearning && k < gGave.size() ? gave & ~gGave[k] : 0;
     for (int i = 0; i < 8; i++) {
         u32 at = i < 4 ? C.r[i] : more.word[i - 4];
+        if (i < 4 && left >> i & 1) continue;
         if (isStack(at) && (i >= 4 || C.from[i] != JUNK) && (words == gWords.end() || i < words->second)) {
             // What an earlier call had put there may be something else now, and so is what the function is known to write.
             u32 end = std::min(at + 0x100, STACK + STACK_SIZE), from = 1, to = 0;
@@ -419,7 +438,10 @@ static void answer(u32 target, u32 lr)
             for (auto& q : gPassed)
                 if (q.at > at) end = std::min(end, q.at);
             for (u32 b = at; b < end; b++)
-                if (gStackSet[b - STACK] == 2 || (b >= from && b < to)) gStackSet[b - STACK] = 0;
+                if (gStackSet[b - STACK] == 2) gStackSet[b - STACK] = 0;
+            for (u32 b = from; b < to && b < STACK + STACK_SIZE; b++) gStackSet[b - STACK] = 0;
+            if (from < to)
+                gPassed.erase(std::remove_if(gPassed.begin(), gPassed.end(), [&](const Passed& q) { return q.at > at && q.at < to; }), gPassed.end());
             gPassed.push_back({ at, mix(k * 8 + i, 0x77777777) });
         }
     }
@@ -468,6 +490,10 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
     u32 at = a & ~1u;
     if (call && gSkipped && at == gSkipped) { C.r[15] = C.r[14] & ~1u; C.t = C.r[14] & 1; return; }
     if (at == gEnd && at) { answer(at, STOP); C.r[0] = 0x5AFE0004; gEnded = true; return; }
+    if (call && gQuiet && gLearning && C.r[14] > gLo && C.r[14] <= gHi) gSetUps.push_back({ at, C.r[0] });
+    if (call && !gLearning && !gQuiet)
+        for (auto& s : gSetUps)
+            if (s.first == at && s.second == C.r[0]) { gQuiet = true; gQuietEnd = C.r[14] & ~1u; }
     bool inside = gQuiet || isOpen(at) || isHelper(at) || isHelper(C.r[15]) || (at >= gLo && at < gHi) || (at >= gSelfLo && at < gSelfHi);
     if (at >= STUBS && at < STUBS + STUBS_SIZE) { answer(at, C.r[14]); return; }
     bool lost = reg >= 0 && reg < 14 && gLearning && C.from[reg] < JUNK;      // a made-up pointer
@@ -484,6 +510,10 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
         // A call, or a jump to another function at the end of this one.
         bool ret = !call && reg == 14;
         if (!ret) { answer(at | (a & 1), C.r[14]); return; }
+    }
+    if (call && gLearning && C.r[14] > gLo && C.r[14] <= gHi) {
+        auto words = gWords.find(at);
+        for (u32 i = 0; words != gWords.end() && i < words->second && i < 4; i++) gUnset |= C.from[i] == JUNK;
     }
     if (call && gLearning && !C.r[1] && (at == gDivisions[0] || at == gDivisions[1])) gOdd = true;     // the game never divides by 0
     if (call && gBools.size() < 100) {
@@ -1093,7 +1123,8 @@ static void reset()
 {
     for (u32 n : gTouched) { free(gPage[n].data); free(gPage[n].written); gPage[n] = {}; }
     gTouched.clear(); gCalls.clear(); gIo.clear(); gWrites.clear(); gPassed.clear(); gQuietWrites.clear(); gOnStack.clear(); gBehind.clear();
-    gQuiet = false;
+    gQuiet = false; gQuietEnd = 0; gIoReads.clear();
+    if (gLearning) gSetUps.clear();
     memset(gStackSet + (gStackLow - STACK), 0, STACK + STACK_SIZE - gStackLow);
     memset((u8*)gStackFrom + (gStackLow - STACK), 0xFF, STACK + STACK_SIZE - gStackLow);
     gStackLow = STACK + STACK_SIZE;
@@ -1161,6 +1192,7 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
             gOdd |= u8(C.r[0]) > 1;
             gBools.pop_back();
         }
+        if (gQuietEnd && pc == gQuietEnd) gQuiet = false, gQuietEnd = 0;
         if (!gGuards.empty() && pc >= gLo && pc < gHi) {
             gQuiet = false;
             for (auto& g : gGuards) gQuiet |= pc >= g.lo && pc < g.hi;
@@ -1252,7 +1284,7 @@ __declspec(dllexport) void run(u32 entry, const u32* args, u32 count, u32 seed, 
 {
     gSeed = seed; gMock = mock; gLearning = learn;
     gArgs = 0;
-    for (u32 i = 0; i < count && gArgs < 8; i++) if (args[i] >= HEAP && args[i] < HEAP + HEAP_SIZE) gArg[gArgs++] = args[i];
+    for (u32 i = 0; i < count && gArgs < 8; i++) if (args[i] >= HEAP && args[i] < HEAP + HEAP_SIZE && !(args[i] & 15)) gArg[gArgs++] = args[i];
     gLo = lo; gHi = hi; gSelfLo = selfLo; gSelfHi = selfHi;
     gCover = nullptr;
     if (learn) {
@@ -1276,7 +1308,9 @@ __declspec(dllexport) void variables(u32 on) { gVariables = on; }
 __declspec(dllexport) void writable(const u32* addrs, u32 count) { gWritable = std::unordered_set<u32>(addrs, addrs + count); }
 
 typedef std::unordered_map<u32, u32> Fix;
-static std::vector<std::pair<Fix, bool>> gQueue;        // worlds to try; whether it is the first
+static std::vector<std::pair<Fix, u32>> gQueue;         // worlds to try; how many steps from the first one, all without an end
+#define FROM_FINISHED 100                               // instead: made from one that came to an end
+#define MAX_UNFINISHED 4
 static std::unordered_map<u64, u8> gTries;
 
 __declspec(dllexport) void steerBegin(u32 first, u32 objects)
@@ -1284,7 +1318,7 @@ __declspec(dllexport) void steerBegin(u32 first, u32 objects)
     gObjects = objects;
     if (first) gTries.clear();
     gQueue.clear();
-    gQueue.push_back({ Fix(), true });
+    gQueue.push_back({ Fix(), 0 });
 }
 
 // Look for a world in which the game's version does something new. Returns 0 when there is none left, else the world stays
@@ -1294,12 +1328,12 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
 {
     gSeed = seed; gMock = mock; gLearning = true;
     gArgs = 0;
-    for (u32 i = 0; i < count && gArgs < 8; i++) if (args[i] >= HEAP && args[i] < HEAP + HEAP_SIZE) gArg[gArgs++] = args[i];
+    for (u32 i = 0; i < count && gArgs < 8; i++) if (args[i] >= HEAP && args[i] < HEAP + HEAP_SIZE && !(args[i] & 15)) gArg[gArgs++] = args[i];
     gLo = lo; gHi = hi; gSelfLo = selfLo; gSelfHi = selfHi;
     while (!gQueue.empty() && *runs) {
         --*runs;
         gFix = std::move(gQueue.back().first);
-        bool root = gQueue.back().second;
+        u32 steps = gQueue.back().second;
         gQueue.pop_back();
         gCover = nullptr; gTrack = false;
         for (int tries = 0; tries < 60; tries++) {
@@ -1308,19 +1342,19 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
             if (f != gFix.end() && f->second == gFixValue) break;
             gFix[gFixAt] = gFixValue;
         }
-        if (gStatus && !root) continue;
+        if (gStatus && steps >= MAX_UNFINISHED) continue;
         gNew = 0;
         gCover = gStatus ? nullptr : cover;
         gTrack = true;
         once(entry, args, count, budget);
         gTrack = false;
         gCover = nullptr;
-        if (!gNew && !root) continue;
+        if (!gNew && steps && !gStatus) continue;
         for (size_t i = gWants.size(); i-- > 0;) {
             const Want& w = gWants[i];
             if (gQueue.size() > 3000 || gTries[w.key] >= 5 || (!(w.key & 0x80) && settled(u32(w.key >> 8)))) continue;
             gTries[w.key]++;
-            gQueue.push_back({ gFix, false });
+            gQueue.push_back({ gFix, gStatus ? steps + 1 : FROM_FINISHED });
             gQueue.back().first[w.at] = w.word;
         }
         if (gStatus || !gNew) continue;

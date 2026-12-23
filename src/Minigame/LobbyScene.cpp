@@ -46,6 +46,7 @@ u8 parentButtonY[PARENT_COUNT + 1][PARENT_COUNT] = {      // for each number of 
     { 40, 96, 152, HIDDEN_Y },
     { 24, 72, 120, 168 }
 };
+u16 lobbyScene = SCENE_TEST_MENU;
 s16 startButtonX[] = { -128, 104 };       // hidden, shown
 
 LobbyScene::~LobbyScene()

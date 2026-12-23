@@ -317,4 +317,6 @@ private:
 };
 CHECK_SIZEOF(VersusBalloonRacing, 0x998);
 
+extern GameProfile versusBalloonRacingProfile;
+
 }

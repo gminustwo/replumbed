@@ -5,11 +5,6 @@
 
 namespace Minigame {
 
-#define MAX_PANELS 36                   // 6 x 6; the first levels have 4 x 4
-#define MAX_PANEL_DUST 64
-#define REMEMBERED_PUZZLES 5
-#define REMEMBERED_TURNS 10             // of each
-
 // ov128, object 350: Puzzle Panel. A touched panel turns over, and with it the ones around it. The panels have to show the
 // goal on the upper screen after as many touches as were needed to mix them up; every mistake costs one of three hearts.
 // Two sphinxes that look like Yoshi watch, and fly off when a puzzle is solved.
@@ -17,6 +12,13 @@ class PuzzlePanel : public OnePlayerGame {
 public:
     typedef void (PuzzlePanel::*StateFunction)();
     typedef void (PuzzlePanel::*PanelFunction)(s32 panel);
+
+    enum {
+        MAX_PANELS = 36,                // 6 x 6; the first levels have 4 x 4
+        MAX_PANEL_DUST = 64,
+        REMEMBERED_PUZZLES = 5,
+        REMEMBERED_TURNS = 10           // of each
+    };
 
     enum Phase {
         START,

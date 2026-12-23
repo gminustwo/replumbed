@@ -5,11 +5,6 @@
 
 namespace Minigame {
 
-#define MAX_BOOS 16
-#define NO_BOO 0xFF                         // for u8
-#define LUIGI_WALKING_PICTURES 11
-#define LUIGI_RESULT_PICTURES 7
-
 // ov128, object 354: Hide and Boo Seek. A large Boo turns the light off, and the small ones hide in the dark on the
 // lower screen. The player rubs the dark away with the stylus and has to uncover all of them within a few seconds.
 // Meanwhile Luigi walks through the upper screen with a flashlight.
@@ -17,6 +12,8 @@ class HideAndBooSeek : public OnePlayerGame {
 public:
     typedef void (HideAndBooSeek::*StateFunction)();
     typedef void (HideAndBooSeek::*IndexFunction)(s32 index);
+
+    enum { MAX_BOOS = 16, NO_BOO = 0xFF, LUIGI_WALKING_PICTURES = 11, LUIGI_RESULT_PICTURES = 7 };
 
     enum Phase {
         START,

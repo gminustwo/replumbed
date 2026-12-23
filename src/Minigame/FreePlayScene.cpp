@@ -16,8 +16,6 @@
 #include "System/Input.hpp"
 #include "System/Touch.hpp"
 
-void fn_ov130_02130EF4();               // empty
-
 namespace Minigame {
 
 #define FILE_TITLE_SCREEN 0xD801
@@ -335,7 +333,7 @@ void FreePlayScene::loadTabPalettes()
 
 }
 
-void fn_ov130_02130EF4()
+void Minigame::FreePlayScene::unusedUpdate()
 {
 }
 
@@ -492,7 +490,7 @@ s32 FreePlayScene::onUpdate()
         }
         random.update();
         Net::getRandom();
-        fn_ov130_02130EF4();
+        unusedUpdate();
         updateTabs();
         updateGames();
         updateBackButton();

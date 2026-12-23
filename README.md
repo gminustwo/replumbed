@@ -1,7 +1,8 @@
 # New Super Mario Bros. decompilation
 
 C++ that does what the code of *New Super Mario Bros.* (Nintendo DS, USA, `A2DE`) does, written from the game's own
-instructions and checked against them. Local work: it holds no game data, but is written from game code.
+instructions and checked against them: the Mario game, Mario vs. Luigi, the minigames and the Nintendo libraries. Local
+work: it holds no game data, but is written from game code.
 
 ## Setup
 
@@ -29,10 +30,25 @@ instructions and checked against them. Local work: it holds no game data, but is
 
 `GUIDE.md` has the method and rules.
 
-## Known so far
+## How it stands
+
+@STATUS@
+
+What isn't in `src/`:
+
+- What a compiler makes on its own: the static initializers of the modules, and the constructors and destructors of array
+  elements and of classes that don't write one.
+- What only exists as assembly: `OS_IrqHandler_ThreadSwitch`, `OS_SaveContext`, `OS_LoadContext`, `OSi_ExceptionHandler`,
+  `OSi_SetExContext`, `App::terminateWithContext`, `__TransferControl` and the function that throws, six comparisons of
+  `float` and `double`.
+- Pictures, palettes, sounds and large tables: `config/assets.txt` says where they are in the ROM.
+
+It doesn't build into a ROM: the units compile, but nothing links them.
+
+## About the game's code
 
 - Modules: `main` (0x02000000), `arm9b` (0x02043380, the engine and the SDK), `itcm` (0x01FF8000), 131 overlays. About
-  15,500 functions, 3.03 MB of code.
+  15,700 functions, 2.89 MB of code.
 - The compiler was Metrowerks CodeWarrior for ARM; which version is not known yet. Nothing here is matched with it: a grade
   says that a function behaves the same, not that it compiles to the same bytes.
 - Its C++ ABI is the common one: virtual tables, constructors that return `this`, and mangled names are what clang makes.
