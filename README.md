@@ -26,13 +26,28 @@ work: it holds no game data, but is written from game code.
 - `facts.py NAME...`: what is known about a class: its fields, enums, functions and variables with their addresses.
   `facts.py --at MODULE ADDRESS...` says what is at an address.
 - `progress.py`: how much is done. `selftest.py`: plants mistakes and sees that `check.py` notices.
-- `game.py update`: finds the functions again (`config/functions.tsv`).
+- `game.py update`: finds the functions again (`config/functions.tsv`). Some entries there were corrected by hand: compare before
+  keeping its result.
 
 `GUIDE.md` has the method and rules.
 
 ## How it stands
 
-@STATUS@
+All of the game's code is written: 15,367 of 15,666 functions, 98.0% of the bytes. The rest is what a compiler makes on
+its own (187 static initializers, 50,352 bytes) and 112 small pieces (8,868 bytes); see below. What `check.py` says:
+
+| Grade | Functions | |
+|---|---|---|
+| equivalent | 14,604 | did the same in every run |
+| mocked | 731 | the same, with made-up results for the functions they call |
+| partial | 26 | no difference, but the runs reached less than 3/4 of the instructions |
+| untested | 6 | destructors that clang leaves out or that have no signature |
+| WRONG | 0 | |
+
+`config/progress.tsv` has the grade of every function. `config/explained.tsv` lists the functions that differ in worlds that
+can't be, and why. Some of the partial ones were also compared with the game's instructions by reading: the collision sensors
+(`CollisionMgr`), `Player::activeCallback`, `FS::readFileSafe`, `WorldmapActor::onPrepareResources` and `PM_GoSleepMode`. The
+others, mostly exceptions and hardware that isn't there, are the least certain part.
 
 What isn't in `src/`:
 
