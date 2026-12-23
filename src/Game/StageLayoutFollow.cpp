@@ -6,6 +6,9 @@
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
 #include "System/Input.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define SFX_LOOK_ENDS 0xEA
 #define SFX_LOOK 0xEC
@@ -496,6 +499,15 @@ fx32 StageLayout::clampScrollX(AffineLayer& layer, fx32 x, s32 playerID)
     fx32 limit = Stage::scrollLimitLeft[playerID];
     if (Stage::lockedLeft[playerID] != 0)
         limit = Stage::lockedLeft[playerID];
+#ifdef NSMB_PC
+    // A place that is narrower than a wide view: it is shown from its left end on (updateCamera sees to it at zoom 1).
+    if (PC_viewWidth() > FX32(GX_LCD_WIDTH)
+        && Stage::scrollLimitRight[playerID] - limit < Stage::cameraWidth[playerID]) {
+        stoppedX[playerID] = true;
+        x += FX_Div(limit - corner.x, Stage::cameraZoom[playerID]);
+        return Stage::cameraZoom[playerID] != FX32(1) ? NEXT_WHOLE_PIXEL(x) : x;
+    }
+#endif
     if (corner.x <= limit) {
         stoppedX[playerID] = true;
         x += FX_Div(limit - corner.x, Stage::cameraZoom[playerID]);

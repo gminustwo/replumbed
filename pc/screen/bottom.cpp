@@ -1,4 +1,4 @@
-// The bottom screen's parts the one-screen view still needs (bottom.h). The pieces' places were measured on the game's bottom screen.
+// The bottom screen's parts the one-screen view still needs (bottom.h).
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "bottom.h"
@@ -12,7 +12,7 @@ namespace nsmb
 {
 namespace
 {
-const uint32_t kKeyB = 1u << 1, kKeySelect = 1u << 2;
+const uint32_t kKeyB = 1u << 1, kKeySelect = 1u << 2, kKeyItem = 1u << 12;     // (the item's: controls.h)
 // The stored item's circle on the bottom screen in a level (x 184-247, y 120-183): a touch in it
 // uses the item. Touched for this many game frames, then let go.
 const uint32_t kItemX = 216, kItemY = 152;
@@ -56,11 +56,11 @@ uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
     }
     if (scene == Scene::Stage && !last.bottomMenu)
     {
-        // Select uses the stored item: a touch on its circle, as the DS has it.
-        if ((pressed & kKeySelect) && !last.paused && tap == 0)
+        // The stored item's button: a touch on its circle, as the DS has it.
+        if ((pressed & kKeyItem) && !last.paused && tap == 0)
         {
             tap = kTapFrames;
-            fprintf(stderr, "input: Select: the stored item touched for the game (item %d)\n", storedItem.load());
+            fprintf(stderr, "input: the stored item touched for the game (item %d)\n", storedItem.load());
         }
         keys &= ~kKeySelect;
     }
@@ -71,7 +71,7 @@ uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
         tap--;
     }
     heldBack &= keys;
-    return keys & ~heldBack;
+    return keys & ~heldBack & 0xFFF;
 }
 
 void BottomAfterFrame(const GameState& s)
@@ -86,38 +86,4 @@ bool MapPanelOpen() { return panelOpen; }
 bool OnMap() { return onMap; }
 bool LevelHud() { return levelHud; }
 int StoredItem() { return storedItem; }
-
-int StarCoinPieces(float topWidth, Piece out[3])
-{
-    // On the bottom screen: three coins rising to the right (31x32 each, measured in 1-1), drawn
-    // there as sprites only once collected (the empty slots are its background, left out here).
-    // On the top: 0.4 their size, in a row ending just left of the timer's clock (x 204-217,
-    // y 2-14 on a DS; the widescreen HUD moves it right by the view's extra width).
-    const float clockLeft = 204.0f + (topWidth > 256.0f ? topWidth - 256.0f : 0.0f);
-    const float k = 0.4f, size = 35.0f, pitch = 15.0f;
-    for (int i = 0; i < 3; i++)
-    {
-        Piece& p = out[i];
-        p.sx = 30.0f + 44.0f * i;
-        p.sy = 148.0f - 6.0f * i;
-        p.sw = p.sh = size;
-        p.w = p.h = size * k;
-        p.x = clockLeft - 3.0f - p.w - pitch * (2 - i);
-        p.y = 8.5f - p.h / 2;
-    }
-    return 3;
-}
-
-Piece StoredItemPiece(float topWidth)
-{
-    // The item's circle (64x64 at 184, 120), at the top center, 24 pixels across.
-    Piece p;
-    p.sx = 184.0f;
-    p.sy = 120.0f;
-    p.sw = p.sh = 64.0f;
-    p.w = p.h = 24.0f;
-    p.x = topWidth / 2 - p.w / 2;
-    p.y = 1.0f;
-    return p;
-}
 }

@@ -68,11 +68,14 @@ from the [melonDS](https://melonds.kuribo64.net) core. The player needs their ow
 and levels are read from it. Windows only so far.
 
 - One screen: the upper one. The lower one takes its place while the game has a menu there (the file select, the options),
-  and what else it showed is on the upper one: the star coins and the stored item in a level (Select drops it), the world's
-  overview on the map (Select).
+  and what else it showed is on the upper one: in a level the world's number, the progress strip, the lives, the score, the
+  star coins and the stored item (Select drops it), on the map the world's overview (Select).
+- The parts of a level's HUD can be moved, sized, faded and hidden one by one (the menu's HUD page).
+- The game saves by itself after every level completed (the menu's GAME page turns it off).
 - The view is as wide as the window, up to 21:9, in levels, on the world map, on the title screen and in the intro.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.
 - A launcher, a menu over the game (F1, Esc, or Back + Start), and 8 save states.
+- Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
 
 Build it in MSYS2's UCRT64 shell (gcc, clang, lld, cmake, ninja, SDL2, zlib, and a Python 3):
 
@@ -86,7 +89,8 @@ cmake --build build/pc/host
 
 Keys: arrows, X (A), Z (B), S (X), A (Y), Q (L), W (R), Enter (Start), Backspace (Select). F5 saves a state, F7 loads it,
 F6 changes the slot, F11 switches fullscreen, F8 writes a marker into the log. On a controller the buttons are the DS's by
-place; in menus the bottom one accepts, but for Nintendo's controllers. `nsmb-pc --help` lists the options, among them those
+place; in menus the bottom one accepts, but for Nintendo's controllers. The menu's CONTROLS page changes the keys and the
+controller's buttons, and can give the stored item one of its own. `nsmb-pc --help` lists the options, among them those
 for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).
 
 How it works:
@@ -103,6 +107,26 @@ How it works:
   states (the game's own saves stay good). Changes to the rest of the program don't matter.
 - `boot-test` (a target of its own) runs the game without a window; given `original` it runs the ROM's program instead, to
   compare with.
+
+### Texture packs
+
+A pack is one file, `user/textures/NAME.nsmbhd`; the menu's DISPLAY page chooses it. It has larger pictures for the tiles,
+sprites and 3D textures, found by what the game's own look like, so one picture serves every place that shows it, in every
+coloring. The program reads them as they are needed, or all at the start ("Textures in memory").
+
+Packs hold pictures made from the game's, so none is part of this repo. To make one from your ROM, with Python 3 (`numpy`,
+`Pillow`, `zstandard`) and [Upscayl](https://upscayl.org) installed:
+
+```sh
+nsmb-pc orig/baserom.nds --play --texture-dump DUMP       # play: every picture shown goes into the folder DUMP
+python tools/textures/collect.py orig/baserom.nds WORK DUMP...
+python tools/textures/enlarge.py WORK
+python tools/textures/pack.py WORK NAME.nsmbhd
+```
+
+`collect.py` takes the 3D textures from the ROM and the tiles and sprites from any number of dumps, each with what stands
+around it in the game, so that edges meet. `enlarge.py` runs the upscaler on them, and `pack.py` holds the result to the
+game's colors.
 
 ## About the game's code
 

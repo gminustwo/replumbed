@@ -15,6 +15,13 @@
 #include "System/FS.hpp"
 #include "System/Save.hpp"
 
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#define HUD_PIECE(piece) PCHud hudPiece(piece)
+#else
+#define HUD_PIECE(piece) (void)0
+#endif
+
 #define SFX_STAR_COIN_SHOWN 0x124
 #define SFX_THEME_CHANGED 0x18F
 
@@ -379,14 +386,17 @@ void StageHUD::renderBattle(s32 playerID)
 
 void StageHUD::renderItem(s32 playerID)
 {
+    HUD_PIECE(PC_HUD_ITEM);
     s32 x = (slide[playerID].x >> 12) - OptionsMenu::hudX;
     s32 y = -(slide[playerID].y >> 12);
+#ifndef NSMB_PC          // (a button of the player's uses it)
     if (canUseItem(playerID) && touchHintTimer[playerID] != 0 && itemStates[playerID] < ITEM_GOES_DOWN) {
         if (!Game::isVS())
             UI::drawSub(OBJECT_TOUCH, StagePictures::touch, 0, x, y);
         else
             UI::drawSub(BATTLE_OBJECT_TOUCH, BattlePictures::touch, 0, x, y);
     }
+#endif
 
     u8 palette = 0;
     s32 item;
@@ -412,6 +422,7 @@ void StageHUD::renderStarCoins()
 {
     if (Game::mapFlags & Game::MAP_TOAD_HOUSE)
         return;
+    HUD_PIECE(PC_HUD_STAR_COINS);
     for (s32 i = 0; i < STAR_COIN_COUNT; i++) {
         if (hasStarCoin(i) && starCoinFrames[i] != STAR_COIN_ABSENT) {
             u8 palette = 0;
@@ -432,16 +443,19 @@ void StageHUD::renderStarCoins()
 
 void StageHUD::renderScore()
 {
+    HUD_PIECE(PC_HUD_SCORE);
     UI::drawSub(OBJECT_SCORE, StagePictures::score, 0, -OptionsMenu::hudX, 0);
 }
 
 void StageHUD::renderLives()
 {
+    HUD_PIECE(PC_HUD_LIVES);
     UI::drawSub(OBJECT_LIVES, livesPictures[Game::luigiMode], 0, -OptionsMenu::hudX, 0);
 }
 
 void StageHUD::renderProgress()
 {
+    HUD_PIECE(PC_HUD_PROGRESS);
     u32 blink = ~0;
     s32 x;
     if (ProgressBarObject::playerProgress[0] >= 0) {
@@ -485,6 +499,7 @@ void StageHUD::renderProgress()
 
 void StageHUD::renderStageNumber()
 {
+    HUD_PIECE(PC_HUD_WORLD);
     if (Game::currentWorldNode == NODE_TOWER2) {
         UI::drawSub(OBJECT_WIDE_WORLD_NUMBER, nodePictures[Save::mainSave.currentWorld + 1], 0, -OptionsMenu::hudX, 0);
         UI::drawSub(OBJECT_WIDE_STAGE_NUMBER, nodePictures[Game::currentWorldNode], 0, -OptionsMenu::hudX, 0);

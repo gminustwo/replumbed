@@ -6,6 +6,9 @@
 #include "Game/StageData.hpp"
 #include "Graphics/GFX.hpp"
 #include "Nitro/Mi.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define PIXEL(value) ((u16)((value) >> 12))
 #define TO_TILE(pixels) ((pixels) & 0xFFF0)
@@ -226,11 +229,20 @@ void StageLayout::updateModelTiles(s32 playerID)
     u32 rows = (u32)(Stage::cameraHeight[playerID] + (top & (TILE_SIZE - 1)) + TILE_SIZE - 1) / TILE_SIZE;
     tileRenderer.grid.fill(NULL);
 
+#ifdef NSMB_PC
+    const bool holdsPlaces = turn == TURN_NONE && currentLoops[playerID] == 0;
+#endif
     const u8* map = modelTileMap;
     for (u32 row = 0; row < rows; row++) {
         const TextureInfo** tile = tileRenderer.grid.tiles[rows - row];
         s32 x = firstX;
         for (u32 column = 0; column < columns; column++) {
+#ifdef NSMB_PC
+            u32 tileX = Stage::hasSetting(STAGE_WRAP_AROUND) ? x & wrapMask : x;
+            if (holdsPlaces && y >= 0 && y < HEIGHT && PC_modelTilePlaces[getModelTileIndex(x, y)] != PC_tilePlace(tileX, y)
+                && getModelTileIndex(tileX, y) == getModelTileIndex(x, y))
+                showModelTile(getTile(tileX, y), tileX, y);
+#endif
             u32 texture = map[getModelTileIndex(x, y)];
             if (texture >= TEXTURE_QUICKSAND_TOP && texture <= TEXTURE_QUICKSAND_TOP_LAST) {
                 texture = (u8)(TEXTURE_QUICKSAND_TOP + quicksand.frame);

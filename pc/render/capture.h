@@ -15,6 +15,7 @@
 
 #include "GPU2D.h"
 #include "GPU3D.h"
+#include "game_host.h"
 #include "level_layer.h"
 
 namespace melonDS { class GPU; namespace GPU2D { class SoftRenderer; } }
@@ -55,6 +56,7 @@ struct EngineState
     std::vector<u8> bgExtPal, objExtPal;
     u8 palette[1024];                       // BG 512 bytes, then OBJ 512
     u8 oam[1024];
+    game::SpriteOwner owners[128];          // what each of the sprites belongs to
     u8 objMosaicYAtSprites[192];            // (sprites of a line are drawn the line before)
 };
 
@@ -81,6 +83,10 @@ struct Frame3D
     // list it renders by screen position, which changes as things move; this stays from frame to
     // frame while the same models are drawn).
     std::vector<u32> Submission;
+    // Every polygon as the game sent it, and what is needed to make the list above of them again (scene3d.h).
+    std::vector<melonDS::SentPolygon> Sent;
+    bool ManualSort = false;                           // the translucent ones stay as they were sent
+    int HiresScale = 16;                               // HiresPosition is in these parts of a pixel
     std::vector<u8> Texture;                           // 512 KB: the four texture slots
     std::vector<u8> TexPal;                            // 96 KB: the six texture palette slots
 
@@ -91,6 +97,7 @@ struct Frame3D
     Frame3D& operator=(Frame3D&&) = default;
     Frame3D& operator=(const Frame3D& o);
     void CopyGeometry(const Frame3D& o);   // all but the texture memory
+    void CopyState(const Frame3D& o);      // neither polygons nor texture memory
     void Relink();   // the polygons' pointers into this frame's own arrays
 };
 
@@ -112,7 +119,12 @@ struct Frame
     // In a level: its whole terrain, to draw that BG from rather than from the DS's map (level_layer.h).
     LevelLayer level;
     bool bottomFocus = false;               // a menu the game draws on the bottom screen is up: show that one
+    // In a level: its HUD's pieces (PC/Values.hpp: PCHudPiece), which the renderer can put elsewhere (GLRenderer::SetHud).
+    bool hud = false;
+    uint32_t hudDrawn = 0;                  // a bit for each one drawn, PC_HUD_MEGA_METER too
+    int hudSlide = 0;                       // how far the game has them out of the picture (0 down to -kHudSlide)
 };
+const int kHudSlide = 20;                   // (COUNTER_HEIGHT)
 
 // The census of what the game uses (bits of Frame::features).
 enum Feature : uint64_t
@@ -184,6 +196,7 @@ public:
     // The level's terrain, for the frames completed after this (the game's thread, as the frames are).
     void SetLevelLayer(const LevelLayer& l) { Level = l; }
     void SetBottomFocus(bool on) { BottomFocus = on; }
+    void SetHud(bool on) { Hud = on; }
     // Every feature an engine used since the last call (the census), cleared by reading it.
     uint64_t TakeFeatures(int engine) { return Seen[engine].exchange(0); }
 
@@ -204,5 +217,6 @@ private:
     std::atomic<float> TopShift{0.0f};
     LevelLayer Level;
     std::atomic<bool> BottomFocus{false};
+    std::atomic<bool> Hud{false};
 };
 }

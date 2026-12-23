@@ -9,6 +9,10 @@
 #include "Graphics/UI.hpp"
 #include "Player/Player.hpp"
 
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
+
 GXOamAttr MegaMeterPictures::fullPart[] = {
     SPRITE(0, 0, SPRITE_8X8, 0, 0),
     SPRITE(0, 0, SPRITE_8X8, 0, 0),
@@ -274,6 +278,9 @@ s32 MegaMeter::onRender()
         }
     }
     if (visible) {
+#ifdef NSMB_PC
+        PC_hudDrawn |= 1 << PC_HUD_MEGA_METER;
+#endif
         OAM::draw(fillPicture, fillPosition.x, fillPosition.y + offsetY, OAM::FLAGS_NONE, 0, 0, NULL, 0, NULL,
                   OAM::SETTINGS_NONE);
         OAM::draw(framePicture, framePosition.x, framePosition.y + offsetY, OAM::FLAGS_NONE, 0, 0, NULL, 0, NULL,

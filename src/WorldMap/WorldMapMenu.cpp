@@ -9,6 +9,9 @@
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 #include "WorldMap/WorldMapScene.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define SFX_CURSOR 0xE5
 #define SFX_DIALOG 0xE6
@@ -82,6 +85,21 @@ static inline bool save()
     }
     return saved;
 }
+
+#ifdef NSMB_PC
+bool PC_saveDue;
+
+void PC_autosave()
+{
+    if (!PC_saveDue)
+        return;
+    PC_saveDue = false;
+    if (Save::writeSave(Save::optionSave.activeSlot, &Save::mainSave))
+        PC_shared.values[PC_OUT_AUTOSAVES]++;
+    else
+        Scene::switchToFileCorruptedScene(SAVE_FAILED);
+}
+#endif
 
 void WorldMap::changeScene(u16 scene, u32 settings)
 {

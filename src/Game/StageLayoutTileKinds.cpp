@@ -56,6 +56,9 @@ static const u8 waterTextures[] = { 0x78, 0x79, 0x79 };
 #ifdef NSMB_PC          // for pc/screen/level.cpp, which draws a whole level
 extern "C" const void* const PC_tileKinds[];
 extern "C" const void* const PC_tileKinds[] = { textures300, textures315, quicksandTextures, waterTiles };
+
+#include "PC/View.hpp"
+u32 PC_modelTilePlaces[0x400];
 #endif
 
 // Three groups of eight. Each group is solid in some way while its event is on.
@@ -181,6 +184,9 @@ u32 StageLayout::getSwitchedBehavior(u32 behavior, u16 tile)
 u16 StageLayout::showModelTile(u16 tile, u16 x, u16 y)
 {
     u16 index = getModelTileIndex(x, y);
+#ifdef NSMB_PC
+    PC_modelTilePlaces[index] = PC_tilePlace(x, y);
+#endif
     u8 texture = 0;
     switch (tileset) {
     case 0x01:

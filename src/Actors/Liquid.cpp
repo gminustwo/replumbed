@@ -583,6 +583,12 @@ void Liquid::drawSurface()
     waves.draw(place, alpha);
 }
 
+#ifdef NSMB_PC
+#define PLANTS_WIDTH 768                        // for the widest view (the texture repeats)
+#else
+#define PLANTS_WIDTH 385
+#endif
+
 // One picture, 385 x 64 pixels.
 void Liquid::drawPlants()
 {
@@ -594,7 +600,7 @@ void Liquid::drawPlants()
         return;
     fx32 x = left - FX32(1);
     fx32 textureLeft = (x + textureX) & 0x1FF000;
-    fx32 textureRight = textureLeft + FX32(385);
+    fx32 textureRight = textureLeft + FX32(PLANTS_WIDTH);
     G3_LoadMtx43(&Game::viewMatrix);
     G3_Translate(x, surface.y, surface.z);
     G3_Scale(FX32(128), FX32(128), FX32(1));
@@ -609,9 +615,9 @@ void Liquid::drawPlants()
     G3_TexCoord(textureLeft, FX32(64));
     G3_VtxXY(0, FX32(-0.5));
     G3_TexCoord(textureRight, FX32(64));
-    G3_VtxXY(FX32(3.0078125), FX32(-0.5));
+    G3_VtxXY(FX32(PLANTS_WIDTH / 128.0), FX32(-0.5));
     G3_TexCoord(textureRight, 0);
-    G3_VtxXY(FX32(3.0078125), 0);
+    G3_VtxXY(FX32(PLANTS_WIDTH / 128.0), 0);
     G3_End();
 }
 

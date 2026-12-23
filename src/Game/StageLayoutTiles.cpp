@@ -7,6 +7,9 @@
 #include "Nitro/Mi.hpp"
 #include "Physics/CollisionMgr.hpp"
 #include "Player/Player.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define TO_TILE(pixels) ((pixels) & 0xFFF0)
 #define TILE_PIXELS 16
@@ -144,6 +147,11 @@ void StageLayout::changeTile(u32 x, u32 y, u32 id)
         tile = newTile;
     }
 
+#ifdef NSMB_PC
+    u32& place = PC_modelTilePlaces[getModelTileIndex(x, y)];
+    if (place == PC_tilePlace(x, y))
+        place = 0;
+#endif
     // Is the place in BG2?
     u16 lookShift = lookShifts[playerID];
     u16 reach = lookShift + BG2_REACH;
@@ -171,11 +179,17 @@ void StageLayout::changeTile(u32 x, u32 y, u32 id)
 
     if (id >= REPLACE_WITH_MODEL_FIRST && id <= REPLACE_WITH_MODEL_LAST) {
         modelTileMap[getModelTileIndex(x, y)] = replacementTextures[id - REPLACE_WITH_MODEL_FIRST];
+#ifdef NSMB_PC
+        place = PC_tilePlace(x, y);
+#endif
         return;
     }
     if (oldTile >= MODEL_TILE_FIRST && oldTile < TILESET_FIRST
         && modelTileTextures[(u16)(oldTile - MODEL_TILE_FIRST)] != 0) {
         modelTileMap[getModelTileIndex(x, y)] = 0;
+#ifdef NSMB_PC
+        place = PC_tilePlace(x, y);
+#endif
         return;
     }
 
@@ -285,6 +299,9 @@ void StageLayout::loadTiles()
         repeatChunks();
     for (u16 i = 0; i < MODEL_TILE_MAP_SIZE; i++)
         modelTileMap[i] = 0;
+#ifdef NSMB_PC
+    MI_CpuClear32(PC_modelTilePlaces, sizeof(PC_modelTilePlaces));
+#endif
 
     if (Game::isVS()) {
         for (u16 i = 0; i < chunkCount; i++) {

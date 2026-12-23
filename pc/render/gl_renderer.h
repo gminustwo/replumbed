@@ -6,15 +6,29 @@
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "capture.h"
 #include "gl3d.h"
+#include "hdtex.h"
+#include "scene3d.h"
 
 namespace render
 {
+// A part of a screen's picture (a level's HUD: Frame::hud) and where it goes on the top one, in DS pixels.
+struct HudPiece
+{
+    int screen = 1;                         // 0 the top one, 1 the bottom one
+    float sx = 0, sy = 0, sw = 0, sh = 0;
+    float x = 0, y = 0, w = 0, h = 0;
+    uint32_t layers = 0x10;                 // what of it: bits 0-3 the BGs, bit 4 the piece's sprites
+    int piece = 0;                          // PCHudPiece
+    float sprites = 1.0f, ground = 1.0f;    // how opaque its sprites and its BGs are
+};
+
 class GLRenderer
 {
 public:
@@ -32,10 +46,12 @@ public:
     // vertices that moved a plausible distance are drawn there, everything else as this frame has it.
     void Draw(float scale, float alpha = 1.0f);
     // How many 3D polygons and sprites were paired with the previous frame's (the last Upload).
-    int Paired3D() const { return Pairs3D; }
-    int Unpaired3D() const { return Unpaired3DCount; }
-    // (tests) Each 3D polygon of the current frame and its partner, one a line, into f.
-    void DumpPairs(const std::string& path) const;
+    int Paired3D() const { return Scene.Paired(); }
+    int Unpaired3D() const { return Scene.Unpaired(); }
+    // (tests) What each thing in the current frame's 3D scene was found as in the one before, into a file.
+    void DumpPairs(const std::string& path) const { Scene.Dump(path); }
+    // (tests) How many polygons Scene3D makes unlike melonDS's of the last frame uploaded.
+    int DifferFromDS() { return Scene.DifferFromDS(); }
 
     // The screens' textures (0 top, 1 bottom): RGBA8, 256*scale x 192*scale, row 0 at the bottom (GL).
     unsigned Screen(int screen) const { return ScreenByScreen[screen]; }
@@ -64,23 +80,29 @@ public:
     }
     // The framebuffer holding a screen (to blit it to the window).
     unsigned ScreenFbo(int screen) const { return E[0].screen == screen ? E[0].fbo : E[1].fbo; }
-    // The bottom screen's sprites alone, drawn by Draw while wanted (frontend/overlay: the star coins
-    // and the stored item shown on the top screen): RGBA8 with alpha, the bottom screen's size, row 0
-    // at the bottom; only its lower half is drawn. HudTexture() is 0 when the last Draw made none.
-    void SetHudPass(bool on) { HudWanted = on; }
-    unsigned HudTexture() const { return HudReady ? HudTex : 0u; }
+    // A level's HUD in pieces (screen/hud.h), for the next Draw: the sprites of the game's HUD are left out of the top
+    // screen where the game has them, and these are drawn on it, under the game's own fades and wipes. Off: as the game has it.
+    void SetHud(bool on, std::vector<HudPiece> pieces, float opacity)
+    {
+        HudOn = on;
+        HudPieces = std::move(pieces);
+        HudOpacity = opacity;
+    }
+    // What of the HUD the frame drawn has, and how far it is out of the picture (0: not, 1: all of it).
+    bool HudFrame() const { return Current && Current->hud && !E[0].fallback && !E[1].fallback; }
+    uint32_t HudDrawn() const { return Current ? Current->hudDrawn : 0; }
+    float HudAway(float alpha) const;
     // Whether a screen shows melonDS's own picture this frame (a feature not drawn here yet).
     bool Fallback(int screen) const { return FallbackScreen[screen]; }
     // The 3D layer drawn by the GPU at the screens' size (on, the default), or melonDS's software 3D
     // picture (256x192) as the 2D renderer then sees exactly what melonDS's does (tests).
     void SetHigh3D(bool on) { High3D = on; }
-    // (tests) terrain tiles the game stops drawing in 3D a frame early drawn that frame too (Hold3D: on)
+    // (tests) terrain tiles the game stops drawing in 3D a frame early drawn that frame too (Scene3D::Pair: on)
     void SetHold3D(bool on, bool logAll = false) { Hold3DOn = on; Hold3DLogAll = logAll; }
-    // (tests) A 256-pixel picture in the middle of a wide screen: 3D objects that do not reach its
-    // 256 pixels all hidden (on), or only those standing still there (off, the default: the intro's
-    // characters now stop and go away beyond the wide screen's sides, screen/widescreen.cpp, and walk
-    // in and out across them; those it keeps waiting just off the DS's screen stay out of sight).
-    void SetFit3DHide(bool on) { Fit3DHideOn = on; }
+    // The texture pack (hdtex.h): opened and closed through Textures(); drawn while one is open and this is on.
+    HdTextures& Textures() { return Pack; }
+    bool SetHd(bool on, std::string& why);
+    bool HdActive() const { return HdOn && Pack.IsOpen(); }
     bool High3DActive() const { return High3D && Hi3D != nullptr; }
     // What the GPU drew for a screen, as melonDS's pictures are (BGRA, top row first); tests.
     void Read(int screen, std::vector<uint32_t>& bgra);
@@ -88,8 +110,8 @@ public:
 private:
     struct Engine
     {
-        unsigned bgVram = 0, objVram = 0, pal = 0, oam = 0, lines = 0, scroll = 0, sprList = 0, sprPos = 0;
-        unsigned bgVramTex = 0, objVramTex = 0, palTex = 0, oamTex = 0, linesTex = 0, scrollTex = 0, sprListTex = 0, sprPosTex = 0;
+        unsigned bgVram = 0, objVram = 0, pal = 0, oam = 0, lines = 0, scroll = 0, sprList = 0, sprPos = 0, hudList = 0;
+        unsigned bgVramTex = 0, objVramTex = 0, palTex = 0, oamTex = 0, linesTex = 0, scrollTex = 0, sprListTex = 0, sprPosTex = 0, hudListTex = 0;
         unsigned fbo = 0;
         unsigned bgVramMask = 0, objVramMask = 0;
         int screen = 0;
@@ -98,17 +120,18 @@ private:
     void UploadEngine(int n, const Frame& f);
     void UploadLevel(const Frame& f);
     void FillMotion(int n, float alpha);
-    void Pair3D();
-    void Hold3D();
-    const Frame3D& WithHeld3D(const Frame3D& scene, float alpha);
-    void Fit3D();
-    void ApplyFit3D(Frame3D& scene) const;
+    void BindEngine(int n, bool hud, bool hi3d, float scaleX, float scaleY, float wide);
     Engine E[2];
+    // (how much smaller than its 8 pixels to one of the DS's the pack is drawn, as a level of its smaller copies)
+    static float HdLod(float scale) { return scale >= 8.0f ? 0.0f : scale <= 1.0f ? 3.0f : 3.0f - std::log2(scale); }
+    HdTextures Pack;
+    bool HdOn = false;
+    unsigned HdProgram = 0, Drawing = 0;    // (Drawing: the one BindEngine bound)
     unsigned Program = 0, Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};
     unsigned ScreenTex[2] = {0, 0};         // by engine (each engine's render target)
-    unsigned HudTex = 0, HudFbo = 0;        // (SetHudPass)
-    int HudW = 0, HudH = 0;
-    bool HudWanted = false, HudReady = false;
+    bool HudOn = false;                     // (SetHud)
+    std::vector<HudPiece> HudPieces;
+    float HudOpacity = 1.0f;
     unsigned ScreenByScreen[2] = {0, 0};    // by screen (top, bottom)
     int CurW[2] = {0, 0}, CurH = 0;   // (CurW by engine)
     float TopWide = 256.0f;
@@ -123,39 +146,9 @@ private:
     bool FallbackScreen[2] = {false, false};
     const Frame* Current = nullptr;
     const Frame* Previous = nullptr;
-    std::vector<int> Pair3DTable;          // current polygon -> previous polygon, or -1
-    std::vector<int> Pair3DRot;            // which of the partner's vertices is each one's (start, direction)
-    std::vector<std::pair<float, float>> Pair3DMotion;   // an unpaired polygon's guessed motion (pixels a frame)
-    int Pairs3D = 0, Unpaired3DCount = 0;
-    Frame3D Interp3D;                      // the current scene's geometry, moved between the frames
-    // Terrain tiles the game draws in 3D (pipes) that left the scene this frame (Hold3D): the game
-    // cleared them (Mega Mario smashed a pipe) and draws what flies off in their place only from
-    // the next frame, so this frame (on a DS too) has neither. They are drawn this frame as well,
-    // moved with the terrain.
-    std::vector<melonDS::Polygon> Held3DPolys;
-    std::vector<melonDS::Vertex> Held3DVerts;   // 10 a polygon, where they were in the previous frame
-    float Held3DX = 0.0f, Held3DY = 0.0f;       // how far the terrain moved in the 3D layer since (pixels)
+    float ScrollX = 0.0f, ScrollY = 0.0f;  // how far a level's terrain moved on the screen since the previous frame (pixels)
+    Scene3D Scene;
     long Held3DEvents = 0;
-    Frame3D WithHeld;
-    // A 256-pixel picture moved to the middle of a wide screen (Frame::topShift) with its 3D seen
-    // wider (Fit3D): each current polygon's fate, and the scene drawn with them.
-    enum : uint8_t { Fit_Keep = 0, Fit_Hide = 1, Fit_Stretch = 2 };
-    std::vector<uint8_t> Fit3DFate;
-    int Fit3DHidden = 0, Fit3DStretched = 0;
-    bool Fit3DHideOn = false;
-    // The parts of the 3D scene in the frame before (Fit3D: polygons that touch and have the same
-    // texture): texture key, place (3D layer, 1/16 pixels), the x it was last seen moving from, the
-    // frames since, and whether it stands still.
-    struct Fit3DTrack
-    {
-        uint64_t key;
-        int32_t x, y, ax;
-        int stillFrames;
-        bool standing;
-    };
-    std::vector<Fit3DTrack> Fit3DTracks;
-    int32_t Fit3DX0 = 0, Fit3DX1 = 0;      // the old screen's ends in the 3D layer (1/16 pixels)
-    Frame3D Fitted;
     std::vector<uint32_t> Staging;
     std::unique_ptr<GL3D> Hi3D;
     bool High3D = true;

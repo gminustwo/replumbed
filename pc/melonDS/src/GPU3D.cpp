@@ -106,7 +106,7 @@ const u8 CmdNumParams[256] =
 {
     // 0x00
     0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,   // (0x0F: nsmb-ds-decomp's tag, see SentPolygon)
     // 0x10
     1, 0, 1, 1, 1, 0, 16, 12, 16, 12, 9, 3, 3,
     0, 0, 0,
@@ -300,6 +300,9 @@ void GPU3D::Reset() noexcept
     NumPolygons = 0;
     PolygonOrdinal = 0;
     CurRAMBank = 0;
+    SentPolygons.clear();
+    RenderSentPolygons.clear();
+    TagOwner = TagPart = TagRun = 0;
 
     FlushRequest = 0;
     FlushAttributes = 0;
@@ -313,6 +316,12 @@ void GPU3D::Reset() noexcept
 void GPU3D::DoSavestate(Savestate* file) noexcept
 {
     file->Section("GP3D");
+    if (!file->Saving)          // nsmb-ds-decomp
+    {
+        SentPolygons.clear();
+        RenderSentPolygons.clear();
+        SentWhole = false;
+    }
 
     SoftRenderer* softRenderer = dynamic_cast<SoftRenderer*>(CurrentRenderer.get());
     if (softRenderer && softRenderer->IsThreaded())
@@ -961,6 +970,27 @@ void GPU3D::SubmitPolygon() noexcept
     int nverts = PolygonMode & 0x1 ? 4:3;
     int prev, next;
     const u32 ordinal = PolygonOrdinal++;   // nsmb-ds-recomp
+    if (ordinal < MaxPolygons * 2)          // nsmb-ds-decomp
+    {
+        SentPolygon& sent = SentPolygons.emplace_back();
+        sent.Owner = TagOwner;
+        sent.Part = TagPart;
+        sent.Run = TagRun;
+        sent.Attr = CurPolygonAttr;
+        sent.TexParam = TexParam;
+        sent.TexPalette = TexPalette;
+        sent.ZeroDotWLimit = ZeroDotWLimit;
+        for (int i = 0; i < 6; i++) sent.Viewport[i] = Viewport[i];
+        sent.WBuffer = (FlushAttributes & 0x2) != 0;
+        sent.NumVertices = nverts;
+        for (int i = 0; i < nverts; i++)
+        {
+            const Vertex& from = TempVertexBuffer[i];
+            memcpy(sent.Vertices[i].Position, from.Position, sizeof from.Position);
+            memcpy(sent.Vertices[i].Color, from.Color, sizeof from.Color);
+            memcpy(sent.Vertices[i].TexCoords, from.TexCoords, sizeof from.TexCoords);
+        }
+    }
 
     // submitting a polygon starts the polygon pipeline
     // noting that for now we are only reserving one vertex slot
@@ -2152,6 +2182,12 @@ void GPU3D::ExecuteCommand() noexcept
 
                 switch (entry.Command)
                 {
+                case 0x0F: // nsmb-ds-decomp: who draws from here on
+                    TagOwner = ExecParams[0];
+                    TagPart = ExecParams[1];
+                    TagRun++;
+                    break;
+
                 case 0x16: // load 4x4
                     if (MatrixMode == 0)
                     {
@@ -2490,6 +2526,9 @@ void GPU3D::VBlank() noexcept
                 }
 
                 RenderNumPolygons = NumPolygons;
+                if (!SentWhole) SentPolygons.clear();      // nsmb-ds-decomp
+                RenderSentPolygons.swap(SentPolygons);
+                RenderFlushAttributes = FlushAttributes;
                 RenderNumVertices = NumVertices;
                 RenderDroppedPolygons = DroppedPolygons;
                 RenderFrameIdentical = false;
@@ -2534,6 +2573,9 @@ void GPU3D::VBlank() noexcept
             NumPolygons = 0;
             NumOpaquePolygons = 0;
             PolygonOrdinal = 0;
+            SentPolygons.clear();     // nsmb-ds-decomp
+            SentWhole = true;
+            TagRun = 0;
             DroppedPolygons = 0;
 
             FlushRequest = 0;

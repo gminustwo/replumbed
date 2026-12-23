@@ -279,10 +279,29 @@ static inline const Size& getSize(const GXOamAttr& obj)
     return objSizes[obj.size + obj.shape * 4];
 }
 
+#ifdef NSMB_PC
+static PCSprite spriteOwners[2][OAM_OBJ_COUNT];         // of objBuffer2 and objBuffer2Sub
+static PCSprite drawnPicture;
+
+static inline void beginPicture(s32 x, s32 y)
+{
+    drawnPicture.owner = PC_owner;
+    drawnPicture.x = x;
+    drawnPicture.y = y;
+    drawnPicture.picture = PC_picture++;
+}
+#define BEGIN_PICTURE(x, y) beginPicture(x, y)
+#else
+#define BEGIN_PICTURE(x, y) (void)0
+#endif
+
 // attr3 of what a picture and all it is drawn with come to.
 static inline void addObj(const Screen& screen, GXOamAttr obj, s32 flags, u8 layerID)
 {
     Layer& layer = screen.layers[layerID];
+#ifdef NSMB_PC
+    spriteOwners[screen.objs == objBuffer2Sub][flags & BEHIND ? *screen.fromTail : *screen.fromHead] = drawnPicture;
+#endif
     if (flags & BEHIND) {
         u16 id = *screen.fromTail;
         obj.attr3 = layer.lastBehind;
@@ -355,6 +374,7 @@ struct Transform {
 static inline bool drawPlain(const Screen& screen, const GXOamAttr* oamAttrs, s32 x, s32 y, s32 flags, u8 palette, u8 layer,
                              s32 settings)
 {
+    BEGIN_PICTURE(x, y);
     for (;; oamAttrs++) {
         if (*screen.slotsLeft == 0)
             return false;
@@ -382,6 +402,7 @@ static inline bool drawPlain(const Screen& screen, const GXOamAttr* oamAttrs, s3
 static inline bool drawScaled(const Screen& screen, const GXOamAttr* oamAttrs, s32 x, s32 y, s32 flags, u8 palette, u8 layer,
                               const Transform& transform, bool setMode, s32 settings)
 {
+    BEGIN_PICTURE(x, y);
     for (;; oamAttrs++) {
         if (*screen.slotsLeft == 0)
             return false;
@@ -411,6 +432,7 @@ static inline bool drawScaled(const Screen& screen, const GXOamAttr* oamAttrs, s
 static inline bool drawTurned(const Screen& screen, const GXOamAttr* oamAttrs, s32 x, s32 y, s32 flags, u8 palette, u8 layer,
                               const Transform& transform, u16 angle, const s16* pivot, bool setMode, s32 settings)
 {
+    BEGIN_PICTURE(x, y);
     fx32 sin = FX_Sin(angle);
     fx32 cos = FX_Cos(angle);
     for (;; oamAttrs++) {
@@ -635,20 +657,27 @@ static inline void copyObj(GXOamAttr& to, const GXOamAttr& from)
 }
 
 // The lists begin with the last one drawn, so those that go in front are filled in from the back.
+#ifdef NSMB_PC
+static inline void sortObjs(GXOamAttr* to, const GXOamAttr* from, const Layer* layers, PCSprite* toOwners,
+                            const PCSprite* fromOwners)
+#define COPY_OBJ(slot, id) (copyObj(to[slot], from[id]), (void)(toOwners[slot] = fromOwners[id]))
+#else
 static inline void sortObjs(GXOamAttr* to, const GXOamAttr* from, const Layer* layers)
+#define COPY_OBJ(slot, id) copyObj(to[slot], from[id])
+#endif
 {
     s32 slot = 0;
     for (u32 i = 0; i < OAM_LAYER_COUNT; i++) {
         const Layer& layer = layers[i];
         u16 id = layer.last;
         for (u32 j = 0; j < layer.count; j++) {
-            copyObj(to[slot + layer.count - 1 - j], from[id]);
+            COPY_OBJ(slot + layer.count - 1 - j, id);
             id = from[id].attr3;
         }
         slot += layer.count;
         id = layer.lastBehind;
         for (u32 j = 0; j < layer.countBehind; j++) {
-            copyObj(to[slot + j], from[id]);
+            COPY_OBJ(slot + j, id);
             id = from[id].attr3;
         }
         slot += layer.countBehind;
@@ -657,8 +686,16 @@ static inline void sortObjs(GXOamAttr* to, const GXOamAttr* from, const Layer* l
 
 void load()
 {
+#ifdef NSMB_PC
+    MI_CpuFill8(PC_shared.sprites, 0, sizeof(PC_shared.sprites));
+    sortObjs(objBuffer1, objBuffer2, layers, PC_shared.sprites[0], spriteOwners[0]);
+    sortObjs(objBuffer1Sub, objBuffer2Sub, layersSub, PC_shared.sprites[1], spriteOwners[1]);
+    PC_shared.values[PC_OUT_HUD_DRAWN] = PC_hudDrawn;
+    PC_hudDrawn = 0;
+#else
     sortObjs(objBuffer1, objBuffer2, layers);
     sortObjs(objBuffer1Sub, objBuffer2Sub, layersSub);
+#endif
     Game::flushDataCache(objBuffer1, sizeof(objBuffer1));
     GX_LoadOAM(objBuffer1, 0, sizeof(objBuffer1));
     Game::flushDataCache(objBuffer1Sub, sizeof(objBuffer1Sub));

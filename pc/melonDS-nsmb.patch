@@ -28,15 +28,41 @@
  
 --- a/src/GPU3D.cpp
 +++ b/src/GPU3D.cpp
-@@ -298,6 +298,7 @@
+@@ -106,7 +106,7 @@
+ {
+     // 0x00
+     0,
+-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,   // (0x0F: nsmb-ds-decomp's tag, see SentPolygon)
+     // 0x10
+     1, 0, 1, 1, 1, 0, 16, 12, 16, 12, 9, 3, 3,
+     0, 0, 0,
+@@ -298,7 +298,11 @@
      CurPolygonRAM = &PolygonRAM[0];
      NumVertices = 0;
      NumPolygons = 0;
 +    PolygonOrdinal = 0;
      CurRAMBank = 0;
++    SentPolygons.clear();
++    RenderSentPolygons.clear();
++    TagOwner = TagPart = TagRun = 0;
  
      FlushRequest = 0;
-@@ -424,7 +425,7 @@
+     FlushAttributes = 0;
+@@ -312,6 +316,12 @@
+ void GPU3D::DoSavestate(Savestate* file) noexcept
+ {
+     file->Section("GP3D");
++    if (!file->Saving)          // nsmb-ds-decomp
++    {
++        SentPolygons.clear();
++        RenderSentPolygons.clear();
++        SentWhole = false;
++    }
+ 
+     SoftRenderer* softRenderer = dynamic_cast<SoftRenderer*>(CurrentRenderer.get());
+     if (softRenderer && softRenderer->IsThreaded())
+@@ -424,7 +434,7 @@
          vtx.DoSavestate(file);
      }
  
@@ -45,7 +71,7 @@
      {
          Polygon* poly = &PolygonRAM[i];
  
-@@ -506,8 +507,8 @@
+@@ -506,8 +516,8 @@
          ClipMatrixDirty = true;
          UpdateClipMatrix();
  
@@ -56,15 +82,36 @@
      }
  
      file->Var32(&RenderNumPolygons);
-@@ -959,6 +960,7 @@
+@@ -959,6 +969,28 @@
  
      int nverts = PolygonMode & 0x1 ? 4:3;
      int prev, next;
 +    const u32 ordinal = PolygonOrdinal++;   // nsmb-ds-recomp
++    if (ordinal < MaxPolygons * 2)          // nsmb-ds-decomp
++    {
++        SentPolygon& sent = SentPolygons.emplace_back();
++        sent.Owner = TagOwner;
++        sent.Part = TagPart;
++        sent.Run = TagRun;
++        sent.Attr = CurPolygonAttr;
++        sent.TexParam = TexParam;
++        sent.TexPalette = TexPalette;
++        sent.ZeroDotWLimit = ZeroDotWLimit;
++        for (int i = 0; i < 6; i++) sent.Viewport[i] = Viewport[i];
++        sent.WBuffer = (FlushAttributes & 0x2) != 0;
++        sent.NumVertices = nverts;
++        for (int i = 0; i < nverts; i++)
++        {
++            const Vertex& from = TempVertexBuffer[i];
++            memcpy(sent.Vertices[i].Position, from.Position, sizeof from.Position);
++            memcpy(sent.Vertices[i].Color, from.Color, sizeof from.Color);
++            memcpy(sent.Vertices[i].TexCoords, from.TexCoords, sizeof from.TexCoords);
++        }
++    }
  
      // submitting a polygon starts the polygon pipeline
      // noting that for now we are only reserving one vertex slot
-@@ -1092,10 +1094,11 @@
+@@ -1092,10 +1124,11 @@
  
      // reject the polygon if it's not going to fit in polygon/vertex RAM
  
@@ -77,7 +124,7 @@
          return;
      }
  
-@@ -1207,6 +1210,7 @@
+@@ -1207,6 +1240,7 @@
  
      Polygon* poly = &CurPolygonRAM[NumPolygons++];
      poly->NumVertices = 0;
@@ -85,16 +132,32 @@
  
      poly->Attr = CurPolygonAttr;
      poly->TexParam = TexParam;
-@@ -2486,6 +2490,8 @@
+@@ -2148,6 +2182,12 @@
+ 
+                 switch (entry.Command)
+                 {
++                case 0x0F: // nsmb-ds-decomp: who draws from here on
++                    TagOwner = ExecParams[0];
++                    TagPart = ExecParams[1];
++                    TagRun++;
++                    break;
++
+                 case 0x16: // load 4x4
+                     if (MatrixMode == 0)
+                     {
+@@ -2486,6 +2526,11 @@
                  }
  
                  RenderNumPolygons = NumPolygons;
++                if (!SentWhole) SentPolygons.clear();      // nsmb-ds-decomp
++                RenderSentPolygons.swap(SentPolygons);
++                RenderFlushAttributes = FlushAttributes;
 +                RenderNumVertices = NumVertices;
 +                RenderDroppedPolygons = DroppedPolygons;
                  RenderFrameIdentical = false;
              }
              else
-@@ -2521,12 +2527,14 @@
+@@ -2521,12 +2566,17 @@
          if (FlushRequest)
          {
              CurRAMBank = CurRAMBank?0:1;
@@ -107,11 +170,14 @@
              NumPolygons = 0;
              NumOpaquePolygons = 0;
 +            PolygonOrdinal = 0;
++            SentPolygons.clear();     // nsmb-ds-decomp
++            SentWhole = true;
++            TagRun = 0;
 +            DroppedPolygons = 0;
  
              FlushRequest = 0;
          }
-@@ -2581,6 +2589,11 @@
+@@ -2581,6 +2631,11 @@
      return ScrolledLine;
  }
  
@@ -125,7 +191,15 @@
      return CurrentRenderer && CurrentRenderer->Accelerated;
 --- a/src/GPU3D.h
 +++ b/src/GPU3D.h
-@@ -79,6 +79,10 @@
+@@ -21,6 +21,7 @@
+ 
+ #include <array>
+ #include <memory>
++#include <vector>
+ 
+ #include "Savestate.h"
+ #include "FIFO.h"
+@@ -79,9 +80,27 @@
  
      u32 SortKey;
  
@@ -136,7 +210,24 @@
      void DoSavestate(Savestate* file) noexcept;
  };
  
-@@ -113,6 +117,9 @@
++// nsmb-ds-decomp: a polygon as the game sent it, before culling and clipping, and whose it is (command 0x0F, which a DS does
++// not have: the owner, and which part of it): to draw it again between two frames (pc/render/scene3d.cpp).
++struct SentPolygon
++{
++    u32 Owner, Part;
++    u32 Run;            // the how many-eth tag of the frame it came after
++    u32 Attr, TexParam, TexPalette;
++    u32 ZeroDotWLimit;
++    u32 Viewport[6];
++    bool WBuffer;
++    int NumVertices;
++    struct { s32 Position[4]; s32 Color[3]; s16 TexCoords[2]; } Vertices[4];
++};
++
+ class Renderer3D;
+ class NDS;
+ 
+@@ -113,6 +132,9 @@
      void SetRenderXPos(u16 xpos) noexcept;
      [[nodiscard]] u16 GetRenderXPos() const noexcept { return RenderXPos; }
      u32* GetLine(int line) noexcept;
@@ -146,7 +237,7 @@
  
      void WriteToGXFIFO(u32 val) noexcept;
  
-@@ -312,17 +319,28 @@
+@@ -312,17 +334,33 @@
      Polygon* LastStripPolygon = nullptr;
      u32 NumOpaquePolygons = 0;
  
@@ -164,6 +255,11 @@
      Polygon* CurPolygonRAM = nullptr;
      u32 NumVertices = 0;
      u32 NumPolygons = 0;
++    // nsmb-ds-decomp: every polygon the game sent, this frame so far and of the frame given to the renderer.
++    std::vector<SentPolygon> SentPolygons, RenderSentPolygons;
++    u32 TagOwner = 0, TagPart = 0, TagRun = 0;
++    bool SentWhole = true;      // not in the frame that a save state was made in: what was sent before that is not in it
++    u32 RenderFlushAttributes = 0;
 +    u32 PolygonOrdinal = 0;   // nsmb-ds-recomp: polygons sent this frame, culled ones too
      u32 CurRAMBank = 0;
  
@@ -178,7 +274,7 @@
  
      u32 FlushRequest = 0;
      u32 FlushAttributes = 0;
-@@ -349,6 +367,9 @@
+@@ -349,6 +387,9 @@
      virtual void RenderFrame(GPU& gpu) = 0;
      virtual void RestartFrame(GPU& gpu) {};
      virtual u32* GetLine(int line) = 0;

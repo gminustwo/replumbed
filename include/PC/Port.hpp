@@ -8,12 +8,20 @@
 #define PC_STATUS_IRQ_OFF 0x80
 
 extern "C" {
+struct PCSprite {               // what each of a screen's 128 sprites belongs to
+    u32 owner;                  // PC_owner
+    s16 x;                      // where its picture was drawn
+    s16 y;
+    u32 picture;                // the how many-eth its owner drew in the frame
+};
+
 struct PCShared {               // what both sides see; pc/host/game_host.cpp has the same
     u32 irq;                    // an interrupt waits that the game has switched on
     u32 spin;                   // reads of variables that others change, until the console gets some time
     u32 frame;
     u32 turnOver;               // it is the console's turn
     u32 values[60];             // PCValue: what the program tells the game's PC code (PC/Values.hpp)
+    PCSprite sprites[2][128];   // of the main screen and the lower one, as they were loaded last
 };
 extern PCShared PC_shared;
 extern u32 PC_status;

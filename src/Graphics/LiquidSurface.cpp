@@ -5,11 +5,21 @@
 #include "Nitro/Gx.hpp"
 #include "Nitro/Mi.hpp"
 #include "Nitro/Os.hpp"
+#ifdef NSMB_PC
+#include "Game/Stage.hpp"
+#include "PC/View.hpp"
+#endif
 
 #define COLUMN_WIDTH FX32(2)
 #define COLUMN_SHIFT 13
 #define DEPTH FX32(480)                         // how far down the picture goes
-#define VERTEX(pixels) ((fx16)((pixels) >> 6))  // in units of 64 pixels
+#ifdef NSMB_PC
+#define VERTEX_SHIFT 7                          // a wide view's end is out of reach in units of 64 pixels
+#else
+#define VERTEX_SHIFT 6
+#endif
+#define VERTEX_SCALE FX32(1 << VERTEX_SHIFT)
+#define VERTEX(pixels) ((fx16)((pixels) >> VERTEX_SHIFT))
 
 #define POLYGON_ID 4
 #define HIGHEST FX32(64)
@@ -35,7 +45,7 @@ static inline fx32 roundToPixel(fx32 height)
 void LiquidMesh::draw(const Vec3& position, u32 alpha, fx16 textureScale)
 {
     G3_Translate(position.x, position.y, position.z);
-    G3_Scale(FX32(64), FX32(64), FX32(64));
+    G3_Scale(VERTEX_SCALE, VERTEX_SCALE, VERTEX_SCALE);
     TextureHelper::setDefaultColor();
     G3_PolygonAttr(0, 0, GX_CULL_BACK, POLYGON_ID, alpha, 0);
     TextureHelper::setTextureIndentity();
@@ -48,7 +58,20 @@ void LiquidMesh::draw(const Vec3& position, u32 alpha, fx16 textureScale)
     G3_Vtx(0, VERTEX(height), 0);
     G3_TexCoord(0, FX_Mul(textureHeight, textureScale));
     G3_VtxXY(0, VERTEX(-DEPTH));
+#ifdef NSMB_PC
+    // To the view's right side; it starts up to 16 pixels left of it, and moves on with the picture between two frames.
+    fx32 width = PC_viewWidth();
+    if (width < Stage::cameraWidth[Game::localPlayerID])
+        width = Stage::cameraWidth[Game::localPlayerID];
+    s32 columns = (width + FX32(48)) >> COLUMN_SHIFT;
+    if (columns < 224)
+        columns = 224;
+    if (columns > COLUMN_COUNT)
+        columns = COLUMN_COUNT;
+    for (s32 i = 1; i < columns; i++) {
+#else
     for (s32 i = 1; i < COLUMN_COUNT; i++) {
+#endif
         height = roundToPixel(heights[i]);
         textureHeight = height + DEPTH;
         G3_TexCoord(i * COLUMN_WIDTH, 0);
@@ -106,7 +129,15 @@ void LiquidSurface::draw(const Vec3& position, u32 alpha)
         wrapped.x = FX32(-16);
     updateHeights(place, wrapped);
     limitHeights();
+#ifdef NSMB_PC
+    // (its first column goes on by 16 pixels at a time: another part of it then, that moves with the level)
+    PC_tag3D(PC_owner, place.x >> 16);
+    PC_tagHeld = true;
     mesh.draw(wrapped, alpha, settings->textureScale);
+    PC_tagHeld = false;
+#else
+    mesh.draw(wrapped, alpha, settings->textureScale);
+#endif
 }
 
 void LiquidSurface::updateHeights(const Vec3& position, const Vec3& wrapped)

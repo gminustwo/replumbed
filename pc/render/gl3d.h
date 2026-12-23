@@ -9,6 +9,7 @@
 #include "GPU3D.h"
 #include "OpenGLSupport.h"
 #include "capture.h"
+#include "hdtex.h"
 
 namespace render
 {
@@ -32,7 +33,8 @@ public:
     float GetScale() const { return ScaleY; }
     // Draws f's polygons with tex's texture memory (the same frame, or a frame whose geometry was
     // moved between two game frames, which keeps the game frame's textures).
-    void Render(const Frame3D& f, const Frame3D& tex);
+    // hd: a texture pack to take the polygons' textures from, where it has them (hdtex.h).
+    void Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd = nullptr);
     void Render(const Frame3D& f) { Render(f, f); }
     // The most polygons a scene can have: as many as the geometry engine keeps a frame
     // (melonDS::GPU3D::MaxPolygons, more than a DS's 2048) and some the renderer adds (GLRenderer::Hold3D).
@@ -46,6 +48,7 @@ public:
 
 private:
     GL3D() noexcept = default;
+    float HiresScale = 16.0f;       // (Frame3D::HiresScale)
 
     struct RendererPolygon
     {
@@ -105,6 +108,10 @@ private:
     } ShaderConfig {};
 
     GLuint ShaderConfigUBO {};
+    const HdTextures* Hd = nullptr;    // (Render's)
+    mutable uint64_t HdOf = ~0ull;          // the last texture looked up, and what it was
+    mutable u32 HdIs = 0;
+    u32 HdTexture(const Polygon* poly) const;
     int NumFinalPolys {}, NumOpaqueFinalPolys {};
 
     GLuint ClearVertexBufferID = 0, ClearVertexArrayID {};
@@ -114,9 +121,9 @@ private:
     // * XYZW: 4x16bit
     // * RGBA: 4x8bit
     // * ST: 2x16bit
-    // * polygon data: 3x32bit (polygon/texture attributes)
+    // * polygon data: 3x32bit (polygon/texture attributes), 1x32bit (HdTextures::Texture)
     GLuint VertexBufferID {};
-    u32 VertexBuffer[MaxPolygons * 11 * 7] {};   // (each polygon its own: up to 10 and a center one)
+    u32 VertexBuffer[MaxPolygons * 11 * 8] {};   // (each polygon its own: up to 10 and a center one)
     u32 NumVertices {};
 
     GLuint VertexArrayID {};

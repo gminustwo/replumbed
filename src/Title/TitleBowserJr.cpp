@@ -174,6 +174,10 @@ s32 TitleBowserJr::onRender()
 {
     if (demo->hidden)
         return true;
+#ifdef NSMB_PC
+    if (state == STATE_AWAY)            // beside the DS's screen, but in a wide view
+        return true;
+#endif
     MTX::setTranslation(Game::modelMatrix, position.x, position.y, position.z);
     MTX::rotateReversed(Game::modelMatrix, rotation.x, rotation.y, rotation.z);
     model.draw(Game::modelMatrix, &scale);

@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <climits>
 #include <map>
 #include <memory>
@@ -52,8 +53,11 @@ extern "C" {
 #include "game_host.h"
 #include "state.h"
 #include "extra.h"
+#include "PC/Values.hpp"
 #include "bottom.h"
+#include "hud.h"
 #include "overlay.h"
+#include "controls.h"
 #include "hotkeys.h"
 #include "level.h"
 #include "level_layer.h"
@@ -142,7 +146,6 @@ struct Options
     bool log3DBlinks = false;   // --log-3d-blinks (tests): log 3D models missing from a frame but in the ones around it
     bool logTileChanges = false;   // --log-tile-changes (tests): log the level's tiles that change
     bool hold3D = true;         // --hold-3d on|off (tests): render::GLRenderer::Hold3D
-    bool fitHide = false;       // --fit-hide on|off (tests): render::GLRenderer::SetFit3DHide
     int tileColumns = 28;       // --tile-columns N (tests): nsmb::SetTileColumns
     long resetAt = -1;          // --reset-at F (tests): the DS is switched off and on before frame F
     std::vector<u32> peek;      // (tests) addresses whose 32-bit values go into the log
@@ -153,6 +156,10 @@ struct Options
     std::vector<Poke> poke;     // (tests) written before every frame from its frame on (each --poke its own)
     long pictureLog = 0;        // (tests) log this many pictures' timing from --picture-log-from on
     long pictureLogFrom = 0;
+    int checkBetween = 0;       // --check-between N (tests): CheckBetween, from N odd pixels on
+    std::string textures;       // --textures FILE|off (tests): this texture pack, whatever the settings say
+    std::string textureDump;    // --texture-dump DIR: the game's pictures the pack does not have go there (tools/textures)
+    bool dsHud = false;         // --ds-hud (tests): a level's HUD where the game has it
     bool shotBetween = false;   // with --shot-at: also the pictures between the shot frame and the one before
     // --input: from each frame on, these DS keys are held (tests). Empty: the player's input.
     std::vector<std::pair<long, u32>> script;
@@ -164,12 +171,16 @@ struct Options
     std::vector<StateStep> stateScript;
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
+    // --ui-script "P:key Down,P:pad a,P:shot name,..." (tests): keys and a made-up controller's buttons before the window's pass P
+    // (down for 3 passes), its picture after it (DIR/name.png of --ui-shots), or "quit".
+    struct UiStep { long pass; std::string verb, arg; };
+    std::vector<UiStep> uiScript;
 };
 
 // "120:A,130:-,400:START,600:A+RIGHT": keys held from each frame on ("-" releases all).
 bool ParseScript(const std::string& text, std::vector<std::pair<long, u32>>& out)
 {
-    static const char* const names[] = {"A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y"};
+    static const char* const names[] = {"A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y", "ITEM"};
     size_t p = 0;
     while (p < text.size())
     {
@@ -186,7 +197,7 @@ bool ParseScript(const std::string& text, std::vector<std::pair<long, u32>>& out
             size_t plus = list.find('+', q);
             std::string k = list.substr(q, plus == std::string::npos ? std::string::npos : plus - q);
             int found = -1;
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 13; i++)
                 if (k == names[i]) found = i;
             if (found < 0) return false;
             keys |= 1u << found;
@@ -199,6 +210,103 @@ bool ParseScript(const std::string& text, std::vector<std::pair<long, u32>>& out
     }
     std::sort(out.begin(), out.end());
     return true;
+}
+
+bool WriteScreensPng(const std::string& path, const std::vector<u32>& top, const std::vector<u32>& bottom, int topW,
+                     int bottomW, int h);
+
+// (tests) --check-between: a picture halfway between two frames can only show what one of them has at that place or near it.
+// What does not is a model that shattered, a hole in one, something that flew to another's place.
+void CheckBetween(render::GLRenderer& gl, const render::Frame& now, int least, const std::string& dir, long frame)
+{
+    static render::Frame before;
+    static std::vector<u32> pictureBefore;
+    static int widthBefore = 0, saved = 0;
+    const float scale = 2.0f;
+    const int reach = 8;            // pixels of the picture: 4 of the DS's
+    std::vector<u32> half, picture;
+    const bool follows = before.number && before.number + 1 == now.number;
+    if (follows)
+    {
+        gl.Upload(before, now);
+        if (int differ = gl.DifferFromDS())
+            fprintf(stderr, "test: error: frame %ld: %d 3D polygons are not as melonDS makes them\n", frame, differ);
+        gl.Draw(scale, 0.5f);
+        gl.Read(0, half);
+        gl.Draw(scale, 1.0f);
+    }
+    else
+    {
+        gl.Upload(now);
+        gl.Draw(scale, 1.0f);
+    }
+    gl.Read(0, picture);
+    const int w = gl.Width(0), h = (int)picture.size() / std::max(1, w);
+    if (follows && w == widthBefore && picture.size() == pictureBefore.size())
+    {
+        // The least and most of each color within reach, in both frames.
+        const size_t n = picture.size();
+        std::vector<uint8_t> odd(n, 0), lo(n), hi(n), a(n), b(n);
+        for (int c = 0; c < 24; c += 8)
+        {
+            for (size_t i = 0; i < n; i++)
+            {
+                const uint8_t p = picture[i] >> c, q = pictureBefore[i] >> c;
+                lo[i] = std::min(p, q);
+                hi[i] = std::max(p, q);
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                a = lo;
+                b = hi;
+                const int step = pass ? w : 1;
+                for (int d = -reach; d <= reach; d++)
+                {
+                    const ptrdiff_t off = (ptrdiff_t)d * step;
+                    const size_t from = off < 0 ? (size_t)-off : 0, to = off > 0 ? n - (size_t)off : n;
+                    for (size_t i = from; i < to; i++)
+                    {
+                        lo[i] = std::min(lo[i], a[i + off]);
+                        hi[i] = std::max(hi[i], b[i + off]);
+                    }
+                }
+            }
+            for (size_t i = 0; i < n; i++)
+            {
+                const int v = half[i] >> c & 0xFF;
+                odd[i] |= v + 24 < lo[i] || v > hi[i] + 24;
+            }
+        }
+        int count = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+        for (size_t i = 0; i < n; i++)
+            if (odd[i])
+            {
+                const int x = (int)(i % w), y = (int)(i / w);
+                count++;
+                x0 = std::min(x0, x); x1 = std::max(x1, x);
+                y0 = std::min(y0, y); y1 = std::max(y1, y);
+            }
+        if (count >= least)
+        {
+            fprintf(stderr, "test: between frames %ld and %ld: %d odd pixels, %d,%d - %d,%d\n", frame - 1, frame, count, x0, y0, x1, y1);
+            if (saved < 60)
+            {
+                std::vector<u32> all(n * 3);
+                std::copy(pictureBefore.begin(), pictureBefore.end(), all.begin());
+                std::copy(half.begin(), half.end(), all.begin() + (ptrdiff_t)n);
+                std::copy(picture.begin(), picture.end(), all.begin() + (ptrdiff_t)n * 2);
+                char name[80];
+                snprintf(name, sizeof name, "/odd_%06ld_%d.png", frame, count);
+                WriteScreensPng(dir + name, all, {}, w, 0, h * 3);
+                snprintf(name, sizeof name, "/odd_%06ld.txt", frame);
+                gl.DumpPairs(dir + name);
+                saved++;
+            }
+        }
+    }
+    before = now;
+    pictureBefore = std::move(picture);
+    widthBefore = w;
 }
 
 void Usage()
@@ -224,8 +332,6 @@ void Usage()
         "                     enters 1-1 plays that one)\n"
         "  --tile-columns N   (tests) the terrain that is 3D (pipes) is drawn in strips of N columns (4-28)\n"
         "  --reset-at F       (tests) the DS is switched off and on before frame F\n"
-        "  --fit-hide on|off  (tests) on the title screen and in the intro, 3D objects that do not reach\n"
-        "                     the DS's 256 pixels in the middle hidden (on), or drawn (off)\n"
         "  --hold-3d on|off   (tests) terrain tiles the game draws in 3D (pipes) and stops drawing a frame\n"
         "                     before what replaces them, drawn that frame too (on), or as on a DS (off)\n"
         "  --log-tile-changes (tests) log the level's tiles that change\n"
@@ -238,6 +344,9 @@ void Usage()
         "                     (Circle) goes back in menus; original: the DS's layout everywhere\n"
         "  --shot-between     with --shot-at and the window's GPU renderer: also save the pictures\n"
         "                     drawn between each shot frame and the one before (and the 3D pairs)\n"
+        "  --check-between N  (tests, with the window's GPU renderer) log each picture halfway between two\n"
+        "                     frames that has N or more pixels unlike anything near them in either, and\n"
+        "                     save the first 60 in --shot-dir (the frame before, halfway, the frame)\n"
         "  --scale N          window size, in multiples of the DS screens (default 2)\n"
         "  --fullscreen       borderless fullscreen\n"
         "  --user DIR         the user folder (default: user/ beside the program)\n"
@@ -253,6 +362,7 @@ void Usage()
         "  --play             start the game at once, without the launcher\n"
         "  --load-state N     start the game from save state slot N (1-8)\n"
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
+        "  --ui-script S      (tests, with --hidden) \"P:key Down,P:pad a,P:shot name,P:quit\": input for the window's pass P\n"
         "  --ui-shots DIR     (tests, with --hidden) save the launcher's pages as pictures in DIR, then stop\n"
         "                     (with --ui-shot-at F: the game starts, and the menu's pages at frame F)\n"
         "  --help             this list\n");
@@ -591,34 +701,11 @@ enum DsKey { KeyA, KeyB, KeySelect, KeyStart, KeyRight, KeyLeft, KeyUp, KeyDown,
 
 struct Input
 {
-    u32 held = 0;                   // DS keys, bit set = pressed
+    std::set<SDL_Scancode> held;    // the keyboard's keys (controls.h: what each does)
     bool touching = false;
     int touchX = 0, touchY = 0;
 };
 
-int KeyFor(SDL_Scancode sc)
-{
-    switch (sc)
-    {
-    case SDL_SCANCODE_X: return KeyA;
-    case SDL_SCANCODE_Z: return KeyB;
-    case SDL_SCANCODE_S: return KeyX;
-    case SDL_SCANCODE_A: return KeyY;
-    case SDL_SCANCODE_Q: return KeyL;
-    case SDL_SCANCODE_W: return KeyR;
-    case SDL_SCANCODE_RETURN: return KeyStart;
-    case SDL_SCANCODE_RSHIFT:
-    case SDL_SCANCODE_BACKSPACE: return KeySelect;
-    case SDL_SCANCODE_RIGHT: return KeyRight;
-    case SDL_SCANCODE_LEFT: return KeyLeft;
-    case SDL_SCANCODE_UP: return KeyUp;
-    case SDL_SCANCODE_DOWN: return KeyDown;
-    default: return -1;
-    }
-}
-
-// In play the buttons keep the DS's layout by position: the right face button is A, the
-// bottom one B, the top one X, the left one Y.
 // A controller made by Nintendo: its A is the right button, as on the DS, so its layout is the
 // DS's in menus too.
 bool NintendoPad(SDL_GameController* pad)
@@ -631,40 +718,6 @@ bool NintendoPad(SDL_GameController* pad)
     case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return true;
     default: return false;
     }
-}
-
-// The DS's keys from a controller. SDL's buttons are by position here (A the bottom one, B the
-// right one: SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS off). In play the face buttons keep the
-// DS's layout by position (bottom B, right A, left Y, top X); menuSwap (menus, on controllers
-// other than Nintendo's): the bottom button (Xbox A, Cross) is the DS's A, which accepts, and
-// the right one (Xbox B, Circle) its B, which goes back.
-u32 PadKeys(SDL_GameController* pad, float deadzone, bool menuSwap = false)
-{
-    if (!pad) return 0;
-    u32 k = 0;
-    auto b = [&](SDL_GameControllerButton btn) { return SDL_GameControllerGetButton(pad, btn) != 0; };
-    if (b(SDL_CONTROLLER_BUTTON_B)) k |= 1u << (menuSwap ? KeyB : KeyA);
-    if (b(SDL_CONTROLLER_BUTTON_A)) k |= 1u << (menuSwap ? KeyA : KeyB);
-    if (b(SDL_CONTROLLER_BUTTON_Y)) k |= 1u << KeyX;
-    if (b(SDL_CONTROLLER_BUTTON_X)) k |= 1u << KeyY;
-    if (b(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) k |= 1u << KeyL;
-    if (b(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) k |= 1u << KeyR;
-    if (b(SDL_CONTROLLER_BUTTON_START)) k |= 1u << KeyStart;
-    if (b(SDL_CONTROLLER_BUTTON_BACK) && !hotkeys::BackIsModifier()) k |= 1u << KeySelect;   // (else a tap: hotkeys.h)
-    if (b(SDL_CONTROLLER_BUTTON_DPAD_UP)) k |= 1u << KeyUp;
-    if (b(SDL_CONTROLLER_BUTTON_DPAD_DOWN)) k |= 1u << KeyDown;
-    if (b(SDL_CONTROLLER_BUTTON_DPAD_LEFT)) k |= 1u << KeyLeft;
-    if (b(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) k |= 1u << KeyRight;
-    float lx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX) / 32767.0f;
-    float ly = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY) / 32767.0f;
-    const float dz = std::max(deadzone, 0.35f);   // a direction, not an analog value: half way
-    if (lx > dz) k |= 1u << KeyRight;
-    if (lx < -dz) k |= 1u << KeyLeft;
-    if (ly > dz) k |= 1u << KeyDown;
-    if (ly < -dz) k |= 1u << KeyUp;
-    if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) k |= 1u << KeyL;
-    if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) k |= 1u << KeyR;
-    return k;
 }
 
 std::string PadDescription(SDL_GameController* pad, int index)
@@ -862,6 +915,10 @@ int main(int argc, char** argv)
         else if (a == "--test-crash") opt.testCrash = true;
         else if (a == "--gl-test") opt.glTest = true;
         else if (a == "--shot-between") opt.shotBetween = true;
+        else if (a == "--ds-hud") opt.dsHud = true;
+        else if (a == "--textures") opt.textures = next();
+        else if (a == "--texture-dump") opt.textureDump = next();
+        else if (a == "--check-between") opt.checkBetween = std::max(1, atoi(next().c_str()));
         else if (a == "--picture-log") { opt.pictureLog = atol(next().c_str()); opt.pictureLogFrom = atol(next().c_str()); }
         else if (a == "--peek" || a == "--poke")
         {
@@ -898,7 +955,6 @@ int main(int argc, char** argv)
         else if (a == "--log-3d-blinks") opt.log3DBlinks = true;
         else if (a == "--log-tile-changes") opt.logTileChanges = true;
         else if (a == "--hold-3d") opt.hold3D = next() != "off";
-        else if (a == "--fit-hide") opt.fitHide = next() == "on";
         else if (a == "--tile-columns") opt.tileColumns = atoi(next().c_str());
         else if (a == "--reset-at") opt.resetAt = atol(next().c_str());
         else if (a == "--test-level")
@@ -934,6 +990,21 @@ int main(int argc, char** argv)
         }
         else if (a == "--launcher") opt.launcher = true;
         else if (a == "--ui-shots") opt.uiShots = next();
+        else if (a == "--ui-script")
+        {
+            const std::string text = next();
+            for (size_t p = 0; p < text.size();)
+            {
+                size_t e = text.find(',', p);
+                if (e == std::string::npos) e = text.size();
+                const std::string item = text.substr(p, e - p);
+                const size_t colon = item.find(':'), space = item.find(' ');
+                Options::UiStep st{atol(item.c_str()), item.substr(colon + 1, space == std::string::npos ? space : space - colon - 1),
+                                   space == std::string::npos ? "" : item.substr(space + 1)};
+                opt.uiScript.push_back(st);
+                p = e + 1;
+            }
+        }
         else if (a == "--ui-shot-at") opt.uiShotAt = atol(next().c_str());
         else if (a == "--play") opt.play = true;
         else if (a == "--load-state") { opt.loadState = std::clamp(atoi(next().c_str()), 1, states::kSlots); opt.play = true; }
@@ -1027,12 +1098,21 @@ int main(int argc, char** argv)
     };
     applySettings();
     hotkeys::Load(settings);
+    controls::Load(settings);
     if (opt.testCrash) fprintf(stderr, "test: --test-crash: the program will crash on purpose after 60 frames\n");
 
     if (getenv("SDL_AUDIO_DRIVER") && !strcmp(getenv("SDL_AUDIO_DRIVER"), "dummy")) opt.mute = true;
     Uint32 sdlFlags = SDL_INIT_TIMER | SDL_INIT_EVENTS;
     if (!opt.headless) sdlFlags |= SDL_INIT_VIDEO;
     if (!opt.headless && !opt.hidden) sdlFlags |= SDL_INIT_GAMECONTROLLER;
+    if (opt.hidden && !opt.uiScript.empty())
+    {
+        // (a test's made-up controller, and none of the real ones)
+        for (const char* driver : {"SDL_JOYSTICK_HIDAPI", "SDL_JOYSTICK_RAWINPUT", "SDL_JOYSTICK_WGI", "SDL_XINPUT_ENABLED", "SDL_DIRECTINPUT_ENABLED"})
+            SDL_SetHint(driver, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        sdlFlags |= SDL_INIT_GAMECONTROLLER;
+    }
     if (!opt.mute) sdlFlags |= SDL_INIT_AUDIO;
     // Real pixels on scaled Windows desktops (otherwise Windows stretches the window and it looks soft).
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
@@ -1063,6 +1143,7 @@ int main(int argc, char** argv)
     std::vector<SDL_GameController*> pads;
     // Controllers come and go (SDL's events): opened here, for the game, the menu and the shortcuts.
     auto padAdded = [&](int index) {
+        if (opt.hidden && !SDL_JoystickIsVirtual(index)) return;
         SDL_GameController* p = SDL_GameControllerOpen(index);
         if (!p) return;
         pads.push_back(p);
@@ -1119,7 +1200,6 @@ int main(int argc, char** argv)
             else
             {
                 playGL->SetHold3D(opt.hold3D, opt.logTileChanges);
-                playGL->SetFit3DHide(opt.fitHide);
                 overlay = std::make_unique<render::Overlay>();
                 std::string why;
                 if (!overlay->Init(why))
@@ -1133,12 +1213,12 @@ int main(int argc, char** argv)
         else glWhy = std::string("no OpenGL 3.3 context: ") + SDL_GetError();
         if (playGL)
         {
-            vsync = SDL_GL_SetSwapInterval(1) == 0;
+            vsync = SDL_GL_SetSwapInterval(opt.textureDump.empty() ? 1 : 0) == 0 && opt.textureDump.empty();
             ri.name = "OpenGL (the GPU renderer)";
             fprintf(stderr, "gpu: %s, %s, OpenGL %s\n", (const char*)glGetString(GL_VENDOR), (const char*)glGetString(GL_RENDERER),
                     (const char*)glGetString(GL_VERSION));
             // The launcher and the menu (not for tests: they never take input).
-            if (!opt.hidden || !opt.uiShots.empty()) ui::Init(window, playContext);
+            if (!opt.hidden || !opt.uiShots.empty() || !opt.uiScript.empty()) ui::Init(window, playContext);
         }
         else
         {
@@ -1150,6 +1230,14 @@ int main(int argc, char** argv)
             if (!renderer) renderer = SDL_CreateRenderer(window, -1, 0);
             SDL_GetRendererInfo(renderer, &ri);
         }
+    }
+    // The texture packs in user/textures, by name.
+    std::vector<std::string> texturePacks;
+    {
+        std::error_code none;
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/textures"), none))
+            if (e.path().extension() == ".nsmbhd") texturePacks.push_back(e.path().stem().u8string());
+        std::sort(texturePacks.begin(), texturePacks.end());
     }
     const std::string versionText = std::string("v") + NSMB_VERSION + NSMB_PLAYTEST;
     const std::string kUsaSha1 = "a22713711b5cd58dfbafc9688dadea66c59888ce";
@@ -1175,7 +1263,53 @@ int main(int argc, char** argv)
     };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
     bool showLauncher = ui::Ready() && !testRun && !opt.play && !opt.glTest;
-    if (!opt.uiShots.empty()) showLauncher = ui::Ready();   // (tests: the launcher's pages, then the game or the end)
+    long uiPass = 0;
+    std::vector<std::pair<long, Options::UiStep>> uiHeld;   // (until which pass)
+    if (!opt.uiScript.empty() && SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0) < 0)
+        fprintf(stderr, "test: no made-up controller: %s\n", SDL_GetError());
+    auto uiScriptInput = [&](const Options::UiStep& st, bool down) {
+        if (st.verb == "key")
+        {
+            SDL_Event e{};
+            e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+            e.key.windowID = SDL_GetWindowID(window);
+            e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+            e.key.keysym.scancode = SDL_GetScancodeFromName(st.arg.c_str());
+            e.key.keysym.sym = SDL_GetKeyFromScancode(e.key.keysym.scancode);
+            SDL_PushEvent(&e);
+        }
+        else if (!pads.empty())
+            SDL_JoystickSetVirtualButton(SDL_GameControllerGetJoystick(pads[0]), SDL_GameControllerGetButtonFromString(st.arg.c_str()), down);
+    };
+    // Before a pass's events, and after its picture is drawn (false: the script ends the program).
+    auto uiScriptBefore = [&] {
+        if (opt.uiScript.empty()) return;
+        uiPass++;
+        for (size_t i = 0; i < uiHeld.size();)
+            if (uiHeld[i].first <= uiPass) uiScriptInput(uiHeld[i].second, false), uiHeld.erase(uiHeld.begin() + (ptrdiff_t)i);
+            else i++;
+        for (const Options::UiStep& st : opt.uiScript)
+        {
+            if (st.pass != uiPass || (st.verb != "key" && st.verb != "pad")) continue;
+            uiScriptInput(st, true);
+            uiHeld.push_back({uiPass + 3, st});
+        }
+    };
+    auto uiScriptAfter = [&](int dw, int dh) {
+        for (const Options::UiStep& st : opt.uiScript)
+        {
+            if (st.pass != uiPass) continue;
+            if (st.verb == "shot")
+            {
+                MakeDirs(opt.uiShots);
+                SaveWindowPng(opt.uiShots + "/" + st.arg + ".png", dw, dh);
+            }
+            if (st.verb == "quit") return false;
+        }
+        return true;
+    };
+    const bool uiPages = !opt.uiShots.empty() && opt.uiScript.empty();
+    if (uiPages) showLauncher = ui::Ready();   // (tests: the launcher's pages, then the game or the end)
     int uiShotPass = 0;
     if (showLauncher && !opt.launcher && setting("launcher.skip") == "1")
     {
@@ -1190,6 +1324,7 @@ int main(int argc, char** argv)
     {
         fprintf(stderr, "start: the launcher\n");
         ui::Model m;
+        m.texturePacks = texturePacks;
         m.settings = &settings;
         m.version = versionText;
         m.romPath = opt.rom;
@@ -1256,11 +1391,12 @@ int main(int argc, char** argv)
             ui::Toast("New Super Mario Bros. (USA): ready");
         };
         ui::Open(true);
-        if (!opt.uiShots.empty()) ui::ShowPage(0);
+        if (uiPages) ui::ShowPage(0);
         bool play = false, quitLauncher = false;
         while (!play && !quitLauncher)
         {
             SDL_Event e;
+            uiScriptBefore();
             while (SDL_PollEvent(&e))
             {
                 ui::Event(e);
@@ -1322,7 +1458,8 @@ int main(int argc, char** argv)
             glClearColor(0.28f, 0.5f, 0.97f, 1);
             glClear(GL_COLOR_BUFFER_BIT);
             ui::Render();
-            if (!opt.uiShots.empty())
+            if (!uiScriptAfter(dw, dh)) quitLauncher = true;
+            if (uiPages)
             {
                 // (tests) Each page for 20 pictures, then its picture.
                 const int page = uiShotPass / 20;
@@ -1333,7 +1470,7 @@ int main(int argc, char** argv)
                 }
                 uiShotPass++;
                 if (uiShotPass % 20 == 0) ui::ShowPage(uiShotPass / 20);
-                if (uiShotPass == 20 * 5)
+                if (uiShotPass == 20 * ui::PageCount())
                 {
                     if (opt.uiShotAt >= 0 && m.romProblem.empty()) { play = true; uiShotPass = 0; }
                     else quitLauncher = true;
@@ -1513,7 +1650,7 @@ int main(int argc, char** argv)
     int eventCount = 0;                // this picture's window events (for the slow line)
     double eventPollTime = 0, slowestEventTime = 0;
     Uint32 slowestEventType = 0;
-    struct PadState { bool swapped = false; u32 held = 0; };
+    struct PadState { bool menu = false; u32 held = 0; };
     std::map<SDL_GameController*, PadState> padStates;
     std::string layoutPending;         // the layout now, logged once it holds for half a second
     double layoutSince = 0;
@@ -1630,6 +1767,7 @@ int main(int argc, char** argv)
     // a thread of its own (below), so that a slow game frame never holds up a picture. (Tests that
     // draw with OpenGL inside a game frame, take shots or compare keep it on the main thread.)
     const bool threaded = between && !opt.noGameThread && opt.shotAt.empty() && !gl;
+    u32 autosavesSeen = 0;              // (the game's thread)
     std::atomic<u32> liveKeys{0}, liveTouch{0};   // the player's input, from the main thread
     std::atomic<bool> liveClick{false};           // a mouse button went down (any button counts on the title)
     nsmb::GameState lastState;                    // after the last game frame (the game's thread)
@@ -1720,6 +1858,7 @@ int main(int argc, char** argv)
         if (nsmb::TitleHoldsLogo()) lastState.bottomMenu = false;
         nsmb::BottomAfterFrame(lastState);
         gameMenu = lastState.menu;
+        autosavesSeen = game::GetValue(PC_OUT_AUTOSAVES);
         levelLayer.bg = -1;
         levelLayerShown.bg = -1;
         cutNext = true;
@@ -1874,6 +2013,12 @@ int main(int argc, char** argv)
                 lastState = gs;
                 nsmb::BottomAfterFrame(gs);
                 gameMenu = gs.menu;
+                if (const u32 saves = game::GetValue(PC_OUT_AUTOSAVES); saves != autosavesSeen)
+                {
+                    autosavesSeen = saves;
+                    fprintf(stderr, "save: the game saved by itself, on the map after a level, frame %ld\n", frame + 1);
+                    gameMessage("Game saved");
+                }
                 // Levels and the world map show the wide view, but for a level's pause menu (drawn
                 // for the DS's 256 pixels).
                 nsmb::AfterFrame(gs);
@@ -1936,6 +2081,7 @@ int main(int argc, char** argv)
                     theCapture->SetLevelLayer(levelLayerShown);
                     levelLayerShown = levelLayer;
                     theCapture->SetBottomFocus(gs.bottomMenu);
+                    theCapture->SetHud(nsmb::LevelHud() && !gs.paused);
                 }
             }
             if (!opt.peek.empty() && frame + 1 >= opt.peekFrom && (frame + 1) % opt.peekEvery == 0)
@@ -2017,6 +2163,11 @@ int main(int argc, char** argv)
             const int fb = nds->GPU.FrontBuffer;
             top = nds->GPU.Framebuffer[fb][0].get();
             bottom = nds->GPU.Framebuffer[fb][1].get();
+            if (opt.checkBetween && playGL && theCapture && theCapture->Latest(playFrame))
+            {
+                SDL_GL_MakeCurrent(window, playContext);
+                CheckBetween(*playGL, playFrame, opt.checkBetween, opt.shotDir, frame);
+            }
             if (opt.shotAt.count(frame) && top && bottom)
             {
                 char name[64];
@@ -2069,6 +2220,8 @@ int main(int argc, char** argv)
                         playGL->Read(0, before[0]);
                         playGL->Read(1, before[1]);
                         playGL->Upload(curFrame, playFrame);
+                        if (int differ = playGL->DifferFromDS())
+                            fprintf(stderr, "test: error: %d 3D polygons are not as melonDS makes them\n", differ);
                         {
                             char dump[64];
                             snprintf(dump, sizeof dump, "/frame_%06ld_pairs.txt", frame);
@@ -2175,6 +2328,41 @@ int main(int argc, char** argv)
         saveSettings();
         setFullscreen(on);
     };
+    // The HUD of a level (screen/hud.h): in pieces on the one screen (--ds-hud, a test: as the game has it).
+    nsmb::HudSettings hudSettings = nsmb::ReadHudSettings(settings);
+    const bool hudApart = !opt.dsHud && playGL;
+    game::SetValue(PC_HUD_PIECES, hudApart ? 1 : 0);
+    game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
+    // The texture pack (render/hdtex.h): user/textures/NAME.nsmbhd, the first there is unless the settings say which or none.
+    auto applyTextures = [&]() {
+        if (!playGL) return;
+        SDL_GL_MakeCurrent(window, playContext);
+        const std::string want = setting("display.textures", "auto");
+        std::string file = opt.textures, name = opt.textures;
+        if (file.empty() && want != "off")
+        {
+            for (const std::string& p : texturePacks)
+                if (want == "auto" || want == p) { name = p; file = host::UserDir + "/textures/" + p + ".nsmbhd"; break; }
+            if (file.empty() && want != "auto") fprintf(stderr, "textures: error: there is no pack \"%s\" in user/textures\n", want.c_str());
+        }
+        std::string why;
+        playGL->Textures().Close();
+        if (file.empty() || file == "off")
+        {
+            playGL->SetHd(false, why);
+            fprintf(stderr, "textures: the game's own\n");
+            return;
+        }
+        const double t = Now();
+        if (!playGL->SetHd(true, why) || !playGL->Textures().Open(file, setting("display.textures_in_memory") == "1", why))
+        {
+            playGL->SetHd(false, why);
+            fprintf(stderr, "textures: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+        }
+        else fprintf(stderr, "textures: \"%s\" (opened in %.0f ms)\n", name.c_str(), (Now() - t) * 1000.0);
+    };
+    if (playGL) playGL->Textures().SetDump(opt.textureDump);
+    applyTextures();
     auto applyLive = [&](const std::string& key) {
         saveSettings();
         fprintf(stderr, "settings: changed in the menu: %s -> %s\n", key.c_str(), setting(key.c_str(), "(the default)").c_str());
@@ -2192,9 +2380,13 @@ int main(int argc, char** argv)
             soundMuted = setting("audio.mute") == "1";
             if (soundMuted && audio) SDL_ClearQueuedAudio(audio);
         }
+        else if (key == "display.textures" || key == "display.textures_in_memory") applyTextures();
+        else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
+        else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
         else if (key == "input.menu_buttons" && !menuButtonsGiven) opt.menuButtons = setting("input.menu_buttons", "auto");
     };
     ui::Model uiModel;
+    uiModel.texturePacks = texturePacks;
     uiModel.settings = &settings;
     uiModel.inGame = true;
     uiModel.version = versionText;
@@ -2287,6 +2479,7 @@ int main(int argc, char** argv)
             eventCount = 0;
             eventPollTime = slowestEventTime = 0;
             slowestEventType = 0;
+            uiScriptBefore();
             double polled = Now();
             while (SDL_PollEvent(&e))
             {
@@ -2314,7 +2507,7 @@ int main(int argc, char** argv)
                 case SDL_KEYUP:
                 {
                     const SDL_Scancode sc = e.key.keysym.scancode;
-                    const bool press = e.type == SDL_KEYDOWN && !e.key.repeat && !opt.hidden;
+                    const bool press = e.type == SDL_KEYDOWN && !e.key.repeat && (!opt.hidden || !opt.uiScript.empty());
                     if (press && (sc == SDL_SCANCODE_F1 || sc == SDL_SCANCODE_ESCAPE))
                     {
                         // The menu; without one (no GPU renderer), Esc closes the program as before.
@@ -2342,13 +2535,8 @@ int main(int argc, char** argv)
                                 sceneNow().empty() ? "?" : sceneNow().c_str(), nds->ARM9.R[15]);
                         break;
                     }
-                    if (e.key.repeat) break;   // (a key held down: not pressed again)
-                    int k = KeyFor(e.key.keysym.scancode);
-                    if (k >= 0)
-                    {
-                        if (e.type == SDL_KEYDOWN) in.held |= 1u << k;
-                        else in.held &= ~(1u << k);
-                    }
+                    if (e.type == SDL_KEYDOWN) in.held.insert(sc);
+                    else in.held.erase(sc);
                     break;
                 }
                 case SDL_CONTROLLERDEVICEADDED: padAdded(e.cdevice.which); break;
@@ -2396,7 +2584,7 @@ int main(int argc, char** argv)
                 }
             }
             eventPollTime += Now() - polled;   // (the last call, which found none)
-            if (opt.hidden) in = Input();   // tests never read the keyboard or mouse
+            if (opt.hidden && opt.uiScript.empty()) in = Input();   // tests never read the keyboard or mouse
             if (ui::Ready())
             {
                 for (int a : hotkeys::Tick(pads, ui::IsOpen(), Now()))
@@ -2455,7 +2643,7 @@ int main(int argc, char** argv)
             }
             steps = (int)std::max(0L, due - gameDone);
         }
-        if (!opt.uiShots.empty() && opt.uiShotAt >= 0 && frameMirror.load() >= opt.uiShotAt && !ui::IsOpen() && uiShotPass == 0)
+        if (uiPages && opt.uiShotAt >= 0 && frameMirror.load() >= opt.uiShotAt && !ui::IsOpen() && uiShotPass == 0)
         {
             uiShotPass = 0;
             askState(true, 2);   // (a state with the window's picture, shown on the states page)
@@ -2487,24 +2675,25 @@ int main(int argc, char** argv)
         if (!threaded) top = bottom = nullptr;
         newFrame = false;
         {
-            u32 k = in.held;
+            u32 k = controls::KeyBits(in.held);
             for (SDL_GameController* p : pads)
             {
-                // In menus, the menu layout on controllers other than Nintendo's. A face button held
-                // when the layout changes counts as up until it is let go (the button that chose a
-                // level does not jump in it).
-                const bool swap = opt.menuButtons != "original" && gameMenu.load() && !NintendoPad(p);
-                const u32 now = PadKeys(p, 0.05f, swap), face = (1u << KeyA) | (1u << KeyB);
+                // In menus the bottom button accepts on controllers other than Nintendo's (SDL's buttons
+                // are by position here: SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS off). A button held
+                // when a menu ends or begins counts as up until it is let go (the button that chose a
+                // level does not jump in it); not the directions.
+                const bool menu = gameMenu.load();
+                const u32 now = controls::PadBits(p, 0.05f, menu, opt.menuButtons == "original" || NintendoPad(p));
                 PadState& st = padStates[p];
-                if (swap != st.swapped)
+                if (menu != st.menu)
                 {
-                    st.held = now & face;
-                    st.swapped = swap;
+                    st.held = now & ~((1u << KeyRight) | (1u << KeyLeft) | (1u << KeyUp) | (1u << KeyDown));
+                    st.menu = menu;
                 }
                 st.held &= now;
                 if (!hotkeys::Muted(p)) k |= now & ~st.held;
             }
-            if (hotkeys::SelectTapped(Now())) k |= 1u << KeySelect;
+            if (hotkeys::SelectTapped(Now())) k |= controls::BackBits();
             if (ui::IsOpen()) k = 0;
             if (blockKeys)
             {
@@ -2627,8 +2816,13 @@ int main(int argc, char** argv)
                 }
             }
             glBeginQuery(GL_TIME_ELAPSED, gpuQueries[qi]);
-            // (in a level: the bottom screen's sprites too, for the star coins and stored item)
-            playGL->SetHudPass(overlay && focus == 0 && nsmb::LevelHud());
+            // In a level: its HUD where the player wants it.
+            {
+                const bool on = hudApart && playGL->HudFrame();
+                std::vector<render::HudPiece> pieces;
+                if (on) pieces = nsmb::LayoutHud(hudSettings, playGL->HudDrawn(), nsmb::StoredItem() != 0, playGL->TopWidth(), playGL->HudAway(alpha));
+                playGL->SetHud(on, std::move(pieces), hudSettings.opacity);
+            }
             playGL->Draw(scale, alpha);
             glEndQuery(GL_TIME_ELAPSED);
             gpuQueryUsed[qi] = true;
@@ -2687,10 +2881,11 @@ int main(int argc, char** argv)
                     itemHints++;
                 }
                 itemShown = item;
-                const std::string select = pads.empty() ? "Backspace" : hotkeys::ButtonName(SDL_CONTROLLER_BUTTON_BACK);
+                const auto name = [&](int action) { return pads.empty() ? controls::KeyLabel(action) : controls::PadLabel(action, nullptr); };
+                const std::string select = name(controls::Select);
                 if (map && want) ui::Hint(select + ": close");
                 else if (map && now - mapSince < 6.0) ui::Hint(select + ": the world's overview", (float)std::min(1.0, (6.0 - (now - mapSince)) / 0.5));
-                else if (item != 0 && now < itemHintUntil) ui::Hint(select + ": use the stored item", (float)std::min(1.0, (itemHintUntil - now) / 0.5));
+                else if (item != 0 && now < itemHintUntil) ui::Hint(name(controls::Item) + ": use the stored item", (float)std::min(1.0, (itemHintUntil - now) / 0.5));
                 else ui::Hint("");
             }
             for (int i = 0; i < std::max(1, presentsPerFrame); i++)
@@ -2716,20 +2911,6 @@ int main(int argc, char** argv)
                 if (overlay && shown[0])
                 {
                     overlay->Begin(dw, dh);
-                    // In a level: the collected star coins beside the timer and the stored item at the top
-                    // center, from the bottom screen's sprites (screen/bottom.h).
-                    const unsigned hud = playGL->HudTexture();
-                    if (hud && nsmb::LevelHud())
-                    {
-                        const float tw = playGL->TopWidth(), kx = sw[0] / tw, ky = h / 192.0f;
-                        auto place = [&](const nsmb::Piece& p) {
-                            overlay->Image(hud, 256.0f, 192.0f, {p.sx, p.sy, p.sw, p.sh},
-                                           {sx[0] + p.x * kx, sy[0] + p.y * ky, p.w * kx, p.h * ky});
-                        };
-                        nsmb::Piece coins[3];
-                        for (int c = 0, n = nsmb::StarCoinPieces(tw, coins); c < n; c++) place(coins[c]);
-                        if (nsmb::StoredItem() != 0) place(nsmb::StoredItemPiece(tw));
-                    }
                     // On the world map: its overview (the bottom screen) on a panel that rises from below.
                     if (panelIn > 0.0)
                     {
@@ -2760,13 +2941,14 @@ int main(int argc, char** argv)
                     windowShot = -1;
                 }
                 ui::Render();
-                if (!opt.uiShots.empty() && opt.uiShotAt >= 0 && ui::IsOpen() && i == 0)
+                if (i == 0 && !uiScriptAfter(dw, dh)) quit = true;
+                if (uiPages && opt.uiShotAt >= 0 && ui::IsOpen() && i == 0)
                 {
                     const int page = uiShotPass / 20;
                     if (uiShotPass % 20 == 19) SaveWindowPng(opt.uiShots + "/menu_page" + std::to_string(page) + ".png", dw, dh);
                     uiShotPass++;
                     if (uiShotPass % 20 == 0) ui::ShowPage(uiShotPass / 20);
-                    if (uiShotPass == 20 * 5) quit = true;
+                    if (uiShotPass == 20 * ui::PageCount()) quit = true;
                 }
                 SDL_GL_SwapWindow(window);
             }
@@ -2845,6 +3027,7 @@ int main(int argc, char** argv)
                     (double)(now.reads - before.reads) / std::max(1L, gameFrames),
                     (double)(now.writes - before.writes) / std::max(1L, gameFrames),
                     (double)(now.faults - before.faults) / std::max(1L, gameFrames), sceneNow().c_str());
+            if (playGL && playGL->HdActive()) fprintf(stderr, "textures: %s\n", playGL->Textures().Report().c_str());
             before = now;
             perfStart = end;
             perfWorst = 0;
@@ -2878,7 +3061,7 @@ int main(int argc, char** argv)
                 SleepUntil(next);
             }
         }
-        else if (!opt.headless && !presentsPerFrame)
+        else if (!opt.headless && !presentsPerFrame && opt.textureDump.empty())   // (a dump: as fast as it goes)
         {
             next += 1.0 / kDsFps;
             if (next < Now() - 0.1) next = Now();
@@ -2902,6 +3085,7 @@ int main(int argc, char** argv)
         SDL_GL_MakeCurrent(window, playContext);
         if (gpuQueries[0]) glDeleteQueries(4, gpuQueries);
         overlay.reset();
+        if (playGL->HdActive()) fprintf(stderr, "textures: %s\n", playGL->Textures().Report().c_str());
         playGL.reset();
     }
     if (playContext) SDL_GL_DeleteContext(playContext);

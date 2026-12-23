@@ -1,4 +1,7 @@
 #include "Nitro/SplInternal.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 void SPL_Emit(SPLManager* manager, SPLEmitter* emitter)
 {
@@ -38,6 +41,9 @@ void SPL_Draw(SPLManager* manager, const MtxFx43* viewMatrix)
 {
     G3X_AlphaBlend(true);
     manager->viewMatrix = viewMatrix;
+#ifdef NSMB_PC
+    PC_tagHeld = true;
+#endif
     if (!manager->drawBackwards) {
         for (SPLEmitter* emitter = manager->activeEmitters.first; emitter != NULL; emitter = emitter->next) {
             manager->currentEmitter = emitter;
@@ -51,6 +57,9 @@ void SPL_Draw(SPLManager* manager, const MtxFx43* viewMatrix)
                 SPLi_DrawEmitter(manager);
         }
     }
+#ifdef NSMB_PC
+    PC_tagHeld = false;
+#endif
 }
 
 static inline bool isOver(const SPLEmitter* emitter, const SPLResourceHeader* header)

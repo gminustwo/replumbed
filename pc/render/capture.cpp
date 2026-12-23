@@ -3,6 +3,8 @@
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "capture.h"
 
+#include "PC/Values.hpp"
+
 #include <cstring>
 
 #include "GPU.h"
@@ -38,6 +40,7 @@ Frame3D& Frame3D::operator=(const Frame3D& o)
 {
     if (this == &o) return *this;
     CopyGeometry(o);
+    Sent = o.Sent;
     Texture = o.Texture;
     TexPal = o.TexPal;
     return *this;
@@ -46,6 +49,18 @@ Frame3D& Frame3D::operator=(const Frame3D& o)
 void Frame3D::CopyGeometry(const Frame3D& o)
 {
     if (this == &o) return;
+    CopyState(o);
+    RenderNumPolygons = o.RenderNumPolygons;
+    HiresScale = o.HiresScale;
+    Polys = o.Polys;
+    Verts = o.Verts;
+    Submission = o.Submission;
+    Relink();
+}
+
+void Frame3D::CopyState(const Frame3D& o)
+{
+    ManualSort = o.ManualSort;
     valid = o.valid;
     number = o.number;
     RenderDispCnt = o.RenderDispCnt;
@@ -58,11 +73,6 @@ void Frame3D::CopyGeometry(const Frame3D& o)
     memcpy(RenderFogDensityTable, o.RenderFogDensityTable, sizeof RenderFogDensityTable);
     RenderClearAttr1 = o.RenderClearAttr1;
     RenderClearAttr2 = o.RenderClearAttr2;
-    RenderNumPolygons = o.RenderNumPolygons;
-    Polys = o.Polys;
-    Verts = o.Verts;
-    Submission = o.Submission;
-    Relink();
 }
 
 void Frame3D::Relink()
@@ -111,6 +121,8 @@ void Capture3D::RenderFrame(melonDS::GPU& gpu)
         for (u32 k = 0; k < p->NumVertices && k < 10; k++) f.Verts[i * 10 + k] = *p->Vertices[k];
     }
     f.Relink();
+    f.Sent = g.RenderSentPolygons;
+    f.ManualSort = g.RenderFlushAttributes & 1;
     memcpy(f.Texture.data(), gpu.VRAMFlat_Texture, 512 * 1024);
     memcpy(f.TexPal.data(), gpu.VRAMFlat_TexPal, 96 * 1024);
 }
@@ -281,6 +293,7 @@ void Capture::DrawScanline(u32 line, GPU2D::Unit* unit)
         Building.topShift = TopShift;
         Building.level = Level;
         Building.bottomFocus = BottomFocus;
+        Building.hud = Hud;
         Seen[0] |= Building.features[0];
         Seen[1] |= Building.features[1];
         std::lock_guard<std::mutex> lock(Lock);
@@ -301,6 +314,10 @@ void Capture::DrawSprites(u32 line, GPU2D::Unit* unit)
     if (line != 0) return;
     memcpy(e.objVram.data(), n ? GPU.VRAMFlat_BOBJ : GPU.VRAMFlat_AOBJ, n ? sizeof GPU.VRAMFlat_BOBJ : sizeof GPU.VRAMFlat_AOBJ);
     memcpy(e.oam, &GPU.OAM[n ? 0x400 : 0], 1024);
+    if (const game::SpriteOwner* o = game::SpriteOwners(n)) memcpy(e.owners, o, sizeof e.owners);
+    else memset(e.owners, 0, sizeof e.owners);
+    Building.hudDrawn = game::GetValue(PC_OUT_HUD_DRAWN);
+    Building.hudSlide = (int)game::GetValue(PC_OUT_HUD_SLIDE);
     memcpy(e.palette + 512, &GPU.Palette[n ? 0x600 : 0x200], 512);
 
     // The census of the sprites.

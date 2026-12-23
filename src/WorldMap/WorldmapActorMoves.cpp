@@ -8,6 +8,9 @@
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 #include "WorldMap/WorldmapActor.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 // The states in which the player stands, walks, and goes into stages and out of them.
 
@@ -388,6 +391,9 @@ void WorldmapActor::updateStand()
     if (!WorldMap::playerCanAct)
         return;
     WorldMap::playerIdle = true;
+#ifdef NSMB_PC
+    PC_autosave();
+#endif
     if (startsMusic) {
         startsMusic = false;
         treesWait = false;

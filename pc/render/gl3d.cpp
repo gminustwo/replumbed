@@ -58,7 +58,7 @@ bool GL3D::BuildRenderShader(u32 flags, const std::string& vs, const std::string
     bool ret = OpenGL::CompileVertexFragmentProgram(prog,
         vsbuf, fsbuf,
         shadername,
-        {{"vPosition", 0}, {"vColor", 1}, {"vTexcoord", 2}, {"vPolygonAttr", 3}},
+        {{"vPosition", 0}, {"vColor", 1}, {"vTexcoord", 2}, {"vPolygonAttr", 3}, {"vHd", 4}},
         {{"oColor", 0}, {"oAttr", 1}});
 
     if (!ret) return false;
@@ -72,6 +72,8 @@ bool GL3D::BuildRenderShader(u32 flags, const std::string& vs, const std::string
     glUniform1i(uni_id, 0);
     uni_id = glGetUniformLocation(prog, "TexPalMem");
     glUniform1i(uni_id, 1);
+    const char* hd[] = {"Hd0", "Hd1", "Hd2", "Hd3", "HdXf"};
+    for (int i = 0; i < 5; i++) glUniform1i(glGetUniformLocation(prog, hd[i]), 2 + i);
 
     RenderShader[flags] = prog;
 
@@ -215,13 +217,15 @@ std::unique_ptr<GL3D> GL3D::New() noexcept
     glGenVertexArrays(1, &result->VertexArrayID);
     glBindVertexArray(result->VertexArrayID);
     glEnableVertexAttribArray(0); // position
-    glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, 7*4, (void*)(0));
+    glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, 8*4, (void*)(0));
     glEnableVertexAttribArray(1); // color
-    glVertexAttribIPointer(1, 4, GL_UNSIGNED_BYTE, 7*4, (void*)(2*4));
+    glVertexAttribIPointer(1, 4, GL_UNSIGNED_BYTE, 8*4, (void*)(2*4));
     glEnableVertexAttribArray(2); // texcoords
-    glVertexAttribIPointer(2, 2, GL_SHORT, 7*4, (void*)(3*4));
+    glVertexAttribIPointer(2, 2, GL_SHORT, 8*4, (void*)(3*4));
     glEnableVertexAttribArray(3); // attrib
-    glVertexAttribIPointer(3, 3, GL_UNSIGNED_INT, 7*4, (void*)(4*4));
+    glVertexAttribIPointer(3, 3, GL_UNSIGNED_INT, 8*4, (void*)(4*4));
+    glEnableVertexAttribArray(4); // texture pack
+    glVertexAttribIPointer(4, 1, GL_UNSIGNED_INT, 8*4, (void*)(7*4));
 
     glGenBuffers(1, &result->IndexBufferID);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, result->IndexBufferID);
@@ -373,6 +377,18 @@ void GL3D::SetupPolygon(GL3D::RendererPolygon* rp, Polygon* polygon) const
     }
 }
 
+u32 GL3D::HdTexture(const Polygon* poly) const
+{
+    if (!Hd || !(poly->TexParam >> 26 & 7)) return 0;
+    const uint64_t of = (uint64_t)poly->TexPalette << 32 | poly->TexParam;
+    if (of != HdOf)
+    {
+        HdOf = of;
+        HdIs = Hd->Texture(poly->TexParam, poly->TexPalette);
+    }
+    return HdIs;
+}
+
 u32* GL3D::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, u32* vptr) const
 {
     u32 z = poly->FinalZ[vid];
@@ -389,8 +405,8 @@ u32* GL3D::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxa
     int sx, sy;
     if (ScaleX != 1.0f || ScaleY != 1.0f)
     {
-        sx = (int)std::floor(vtx->HiresPosition[0] * ScaleX / 16.0f);
-        sy = (int)std::floor(vtx->HiresPosition[1] * ScaleY / 16.0f);
+        sx = (int)std::floor(vtx->HiresPosition[0] * ScaleX / HiresScale);
+        sy = (int)std::floor(vtx->HiresPosition[1] * ScaleY / HiresScale);
     }
     else
     {
@@ -414,7 +430,7 @@ u32* GL3D::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxa
             (vtx->FinalPosition[0] == vtop->FinalPosition[0]-1))
         {
             if (ScaleX != 1.0f || ScaleY != 1.0f)
-                x = (u32)std::floor(vtop->HiresPosition[0] * ScaleX / 16.0f);
+                x = (u32)std::floor(vtop->HiresPosition[0] * ScaleX / HiresScale);
             else
                 x = vtop->FinalPosition[0];
         }
@@ -433,6 +449,7 @@ u32* GL3D::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxa
     *vptr++ = vtxattr | (zshift << 16);
     *vptr++ = poly->TexParam;
     *vptr++ = poly->TexPalette;
+    *vptr++ = HdTexture(poly);
 
     return vptr;
 }
@@ -586,8 +603,8 @@ void GL3D::BuildPolygons(GL3D::RendererPolygon* polygons, int npolys)
                 cS *= cW;
                 cT *= cW;
 
-                cX = std::clamp((int)std::floor(cX * ScaleX / 16.0f) + kPosBias, 0, 0xFFFF);
-                cY = std::clamp((int)std::floor(cY * ScaleY / 16.0f) + kPosBias, 0, 0xFFFF);
+                cX = std::clamp((int)std::floor(cX * ScaleX / HiresScale) + kPosBias, 0, 0xFFFF);
+                cY = std::clamp((int)std::floor(cY * ScaleY / HiresScale) + kPosBias, 0, 0xFFFF);
 
                 u32 w = (u32)cW;
 
@@ -609,6 +626,7 @@ void GL3D::BuildPolygons(GL3D::RendererPolygon* polygons, int npolys)
                 *vptr++ = vtxattr | (zshift << 16);
                 *vptr++ = poly->TexParam;
                 *vptr++ = poly->TexPalette;
+                *vptr++ = HdTexture(poly);
 
                 vidx++;
 
@@ -1074,8 +1092,9 @@ void GL3D::RenderSceneChunk(const Frame3D& gpu3d, int y, int h)
 }
 
 
-void GL3D::Render(const Frame3D& f, const Frame3D& tex)
+void GL3D::Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd)
 {
+    HiresScale = (float)f.HiresScale;
     CurShaderID = -1;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
@@ -1150,6 +1169,20 @@ void GL3D::Render(const Frame3D& f, const Frame3D& tex)
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1024, 48, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, tex.TexPal.data());
     TexNumber = tex.number;
 
+    Hd = hd;
+    HdOf = ~0ull;
+    if (hd)
+    {
+        for (int c = 0; c < HdTextures::kClasses; c++)
+        {
+            glActiveTexture(GL_TEXTURE2 + c);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, hd->Textures(c));
+        }
+        glActiveTexture(GL_TEXTURE2 + HdTextures::kClasses);
+        glBindTexture(GL_TEXTURE_BUFFER, hd->Transforms());
+        glActiveTexture(GL_TEXTURE1);
+    }
+
     glDisable(GL_SCISSOR_TEST);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_STENCIL_TEST);
@@ -1218,7 +1251,7 @@ void GL3D::Render(const Frame3D& f, const Frame3D& tex)
 
         BuildPolygons(&PolygonList[0], npolys);
         glBindBuffer(GL_ARRAY_BUFFER, VertexBufferID);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*7*4, VertexBuffer);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*8*4, VertexBuffer);
 
         // bind to access the index buffer
         glBindVertexArray(VertexArrayID);
