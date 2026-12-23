@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/Program.hpp"
 

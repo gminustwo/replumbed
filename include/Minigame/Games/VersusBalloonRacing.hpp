@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/Microphone.hpp"
 #include "Minigame/VersusGame.hpp"
 #include "Minigame/VersusRanking.hpp"

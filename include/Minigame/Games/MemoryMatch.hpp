@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Minigame/CasinoLuigi.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 
 namespace Minigame {

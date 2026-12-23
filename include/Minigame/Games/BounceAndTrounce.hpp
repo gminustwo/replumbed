@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Minigame/FlyGuy.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/JumpingMario.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/StompNumber.hpp"

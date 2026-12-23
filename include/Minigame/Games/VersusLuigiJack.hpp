@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Minigame/CasinoLuigi.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/PlayingCard.hpp"
 #include "Minigame/StarterRoulette.hpp"
 #include "Minigame/VersusGame.hpp"
