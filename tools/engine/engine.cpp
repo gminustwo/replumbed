@@ -134,6 +134,8 @@ static bool guards(u32 a)
     return false;
 }
 
+#define MAX_PAGES 0x10000                       // 256 MB: a run that goes through all of memory doesn't end
+static void stop(u32 status, u32 addr);
 static Page& page(u32 a)
 {
     u32 n = a >> 12;
@@ -143,6 +145,7 @@ static Page& page(u32 a)
     p.data = (u8*)malloc(PAGE);
     p.written = (u8*)calloc(PAGE / 4, 1);
     gTouched.push_back(n);
+    if (gTouched.size() > MAX_PAGES) stop(BUDGET, a);
     u32 base = n << 12;
     for (u32 i = 0; i < PAGE; i += 4) {
         u32 v;
@@ -987,7 +990,7 @@ static Src loaded(u32 a, u32 bits, bool sgn)
         return bits == 32 && f != gStackSrc.end() ? f->second : s;
     }
     if (!valid(at)) return s;
-    if (isIo(at)) { if (at >= 0x04000280 && at < 0x040002C0) return s; s.word = ioRead(at); }
+    if (isIo(at)) { if (at >= 0x04000280 && at < 0x040002C0) return s; u32 n = gIoReads[at]; s.word = ioRead(at); gIoReads[at] = n; }
     else {
         if (inImage(at) && !gWritable.count(at)) return s;
         Page& p = page(at);
@@ -1270,6 +1273,7 @@ __declspec(dllexport) void outputBytes(u32 addr, u32 argument, u32 from, u32 to)
 }
 __declspec(dllexport) void argumentWords(u32 addr, u32 count) { if (addr) gWords[addr] = u8(count); else gWords.clear(); }
 __declspec(dllexport) u32 sawUnset() { return gUnset; }
+__declspec(dllexport) u32 peek(u32 a) { u32 v; memcpy(&v, page(a).data + (a & 0xFFC), 4); return v; }     // after a run
 __declspec(dllexport) u32 sawUnsetResult() { return gUnsetResult; }
 __declspec(dllexport) u32 sawOdd() { return gOdd; }
 __declspec(dllexport) void stubKind(u32 kind) { gStubKind = u8(kind); gStubCalled = false; }

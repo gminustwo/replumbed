@@ -342,9 +342,24 @@ EDGES = [0, 0, 1, 1, -1, 2, 3, 4, 5, 7, 8, 16, 31, 100, 0x800, 0x1000, -0x1000, 
 
 @functools.lru_cache(None)
 def explained():
-    """{function: why it may differ in some worlds}."""
+    """{function: (which differences are meant, in which worlds, why)}."""
     with open(os.path.join(ROOT, 'config', 'explained.tsv'), encoding='utf-8') as f:
-        return dict(line.rstrip('\n').split('\t', 1) for line in f if '\t' in line)
+        rows = [line.rstrip('\n').split('\t') for line in f if '\t' in line]
+    return {name: (re.compile(what), when and compile(when, name, 'eval'), why) for name, what, when, why in rows}
+
+
+def explained_line(name):
+    with open(os.path.join(ROOT, 'config', 'explained.tsv'), encoding='utf-8') as f:
+        return next(line for line in f if line.startswith(name + '\t'))
+
+
+def is_explained(name, diff, e, did, args):
+    """Whether a difference is one of the function's explained ones. did: the game's run."""
+    if name not in explained():
+        return False
+    what, when, _ = explained()[name]
+    return bool(what.match(diff)) and (not when or bool(eval(when, {
+        'this': args[0] if args else 0, 'args': args, 'u32': lambda a: did.writes[a][1] if a in did.writes else e.peek(a) & 0xFFFFFFFF})))
 
 
 # Pointers to anything.
@@ -850,7 +865,8 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
     e.guarded(0, 0, 0)
     for block in guards(f.module, f.addr):
         e.guarded(*block)
-    impossible = []                     # differences in worlds that the types in our source rule out
+    impossible = []                     # differences in worlds that the types in our source rule out, or that are explained
+    rare = 0                            # how many of them are explained
 
     def ruled_out(words, count, seed, mock):
         """Whether ours, with checks for bools, enums and indices built in, finds a value that can't be."""
@@ -925,8 +941,9 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             if inside(diff) and mock and good[0] >= runs // 2:
                 inlined = inlined or diff
                 break
-            if diff and name in explained():
+            if diff and is_explained(name, diff, e, a, args) and (explained()[name][1] or rare < runs // 16):
                 impossible.append(diff)
+                rare += 1
                 continue
             if diff:
                 return 'WRONG', f'{"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
@@ -970,8 +987,9 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             if inside(diff) and mock and good[0] >= runs // 2:
                 inlined = inlined or diff
                 break
-            if diff and name in explained():
+            if diff and is_explained(name, diff, e, a, args) and (explained()[name][1] or rare < runs // 16):
                 impossible.append(diff)
+                rare += 1
                 continue
             if diff:
                 return 'WRONG', f'steered {"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
@@ -984,8 +1002,8 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
     if not sum(good.values()):
         return 'untested', f'the game never finished: {why}' if not impossible else f'all worlds impossible: {impossible[0]}', reached
     if name in explained() and sum(good.values()) < runs // 8:
-        return 'WRONG', f'{len(impossible)} runs differ and only {sum(good.values())} agree, too many for "{explained()[name]}": {impossible[0]}', 0
-    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f' ({explained()[name]})' if name in explained() else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
+        return 'WRONG', f'{len(impossible)} runs differ and only {sum(good.values())} agree, too many for "{explained()[name][2]}": {impossible[0]}', 0
+    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f' ({explained()[name][2]})' if name in explained() else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
     if reached < 0.75 or len(doubt) > sum(good.values()):
         return 'partial', note, reached
     return ('equivalent' if good[0] >= runs // 8 else 'mocked'), note, reached
@@ -1099,6 +1117,7 @@ def kept_result(o, hidden, module, sigs, enums):
         if f:
             h.update(constructors(f.module).encode())
             break
+    h.update(''.join(f'{n} {explained_line(n)}' for n in sorted(x.functions()) if n in explained()).encode())
     return os.path.join(ROOT, 'build', 'kept', h.hexdigest()[:40] + '.json')
 
 

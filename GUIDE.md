@@ -52,7 +52,8 @@ the repo root.
 - `CHECK_SIZEOF` for every struct whose size is known.
 - `untested` and `partial` are honest results. Never bend code or types to turn a grade green.
 - `config/explained.tsv` is for the few functions whose impossible worlds `check.py` can't tell from others. An entry needs a
-  cause that was seen in both runs, not a guess.
+  cause that was seen in both runs, not a guess, and names exactly the difference it causes and, where that can be said, the
+  worlds it needs. Anything wider hides mistakes: run `tools/selftest.py` on the unit after adding one.
 - A difference that only a run with an impossible world shows (overlapping objects, a pointer into the middle of another) is
   still looked into; say in the report why the world is impossible.
 - No game instructions in the repo or in comments; they stay in `build/`. Nothing from `build/auto/` is pasted into `src/`.
