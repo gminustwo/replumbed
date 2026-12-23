@@ -893,9 +893,12 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
         if grade == 'partial' and runs < 4000:          # much of it wasn't reached
             grade, note, reached = test_with(f, entry, sig, enums, obj, runs * 100, name, takes, limit or 30)
             if grade == 'partial' and 'without an end' in note:     # it goes through more than a run is allowed to
-                more = test_with(f, entry, sig, enums, obj, runs, name, takes, 60, 12)
-                if more[0] != 'untested' and (more[0] != 'partial' or more[2] > reached):
-                    grade, note, reached = more
+                for tries, longer in ((runs, 12), (24, 150)):
+                    more = test_with(f, entry, sig, enums, obj, tries, name, takes, 60, longer)
+                    if more[0] != 'untested' and (more[0] != 'partial' or more[2] > reached):
+                        grade, note, reached = more
+                    if grade != 'partial':
+                        break
         if grade != 'WRONG':
             return grade, note + (f', calls through pointers return {what}' if kind else ''), reached
         first = first or (grade, note, reached)
