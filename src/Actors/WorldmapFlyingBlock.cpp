@@ -406,7 +406,8 @@ bool WorldmapFlyingBlock::onPrepareResources()
     void* modelFile = FS::Cache::getFile(FILE_FLYING_BLOCK_MODEL);
     if (!flyingModel.create(modelFile, FS::Cache::getFile(FILE_FLYING_BLOCK_ANIMATION), 0, 0, 0))
         return false;
-    if (!wingsAnimation.create(&flyingModel.renderObj, FS::Cache::getFile(FILE_WINGS_ANIMATION), 0, flyingModel.texture))
+    void* wingsFile = FS::Cache::getFile(FILE_WINGS_ANIMATION);
+    if (!wingsAnimation.create(&flyingModel.renderObj, wingsFile, 0, flyingModel.texture))
         return false;
     if (!hitModel.create(FS::Cache::getFile(FILE_HIT_BLOCK_MODEL), 0, 0))
         return false;

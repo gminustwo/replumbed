@@ -1,0 +1,4 @@
+# Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
+ov040 02142CB0 _ZN14BossController14createLeftWallEmRK4Vec3b  # how many tiles, where, with smoke and a sound: the reference had no arguments
+ov040 02142E28 _ZN14BossController15createRightWallEmb  # the same, at wallPosition
+ov040 02143B4C _ZN14BossController9constructEv  # in the profile

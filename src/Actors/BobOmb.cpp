@@ -619,7 +619,7 @@ bool BobOmb::updateDropped()
 {
     if (tickFuse()) {
         playerID = linkedPlayerID;
-        BobOmb::thrownStop();
+        thrownStop();
         updateStateID = UPDATE_MAIN;
         switchState(&BobOmb::explodeState, NULL);
         return true;
@@ -639,7 +639,7 @@ bool BobOmb::updateCarried()
             return true;
         }
         playerID = linkedPlayerID;
-        BobOmb::released();
+        released();
         updateStateID = UPDATE_MAIN;
         switchState(&BobOmb::explodeState, NULL);
         return true;

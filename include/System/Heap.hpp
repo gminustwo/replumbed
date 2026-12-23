@@ -24,7 +24,7 @@ public:
     virtual ~Heap();
     virtual void vLockMutex();
     virtual void vUnlockMutex();
-    virtual bool vTryLockMutex();
+    virtual BOOL vTryLockMutex();
     virtual void vDestroy() = 0;
     virtual void* vAllocate(u32 size, s32 align) = 0;
     virtual void vDeallocate(void* block) = 0;
@@ -71,7 +71,7 @@ public:
     virtual ~ExpandedHeap();
     virtual void vLockMutex();
     virtual void vUnlockMutex();
-    virtual bool vTryLockMutex();
+    virtual BOOL vTryLockMutex();
     virtual void vDestroy();
     virtual void* vAllocate(u32 size, s32 align);
     virtual void vDeallocate(void* block);

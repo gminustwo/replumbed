@@ -377,7 +377,7 @@ public:
     static const s16 dryJumpTimes[4];
     static const s16 bowserJumpTimes[4];
     static const s16 burstAngles[5];
-    static const u32 jumpHoldFrames[KIND_COUNT];    // the animation stops there until it comes down
+    static const u32 jumpHoldFrames[KIND_COUNT];    // the animation of a jump stops there
     static const u32 jumpLeaveFrames[KIND_COUNT];   // here it leaves the ground
     static const fx32 jumpVelocities[KIND_COUNT];
     static const CollisionMgr::PointSensor bottomSensor;
@@ -450,6 +450,20 @@ private:
         return stateTimer == 0;
     }
 
+    // In the states where it stands: turns, a little after the player got to its other side. True when it does.
+    bool turnToPlayer()
+    {
+        if (turnTimer > 0) {
+            if (mustTurn()) {
+                switchState(&Bowser::turnRightState);
+                return true;
+            }
+        } else if (direction != getHorizontalDirectionToPlayer(position)) {
+            turnTimer = 10;
+        }
+        return false;
+    }
+
     // Each in the unit that uses it.
     void beginModelMatrix();
     void renderModel();
@@ -463,6 +477,8 @@ private:
     void updatePush();
     void beginSquash();
     void movePlayerAlong(fx32 height);
+    void speedUp();
+    void setStandingBoxes();
 };
 CHECK_SIZEOF(Bowser, 0xD0C);
 

@@ -2,8 +2,8 @@
 
 #include "Actors/HitBlock.hpp"
 
-// What the blocks that jump by themselves when they are hit have in common, instead of making a HitBlock: RouletteBlock,
-// SpikedBlock and EventBlock.
+// What the blocks that jump by themselves when they are hit have in common, instead of making a HitBlock:
+// RouletteBlock, SpikedBlock and EventBlock.
 
 #define BLOCK_JUMP_SPEED FX32(2)            // the fastest, too
 #define BLOCK_JUMP_GRAVITY FX32(0.25)

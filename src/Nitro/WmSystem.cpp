@@ -249,7 +249,7 @@ s32 WMi_SendCommandDirect(const void* command, u32 size)
     return send(buffer, size);
 }
 
-s32 WMi_SendCommand(u16 apiid, s32 count, ...)
+s32 WMi_SendCommand(u16 apiid, u16 count, ...)
 {
     WMCommand* buffer = WmGetCommandBuffer4Arm7();
     if (buffer == NULL)

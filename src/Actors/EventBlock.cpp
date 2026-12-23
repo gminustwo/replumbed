@@ -1,9 +1,9 @@
 // ov054
 #include "Actors/EventBlock.hpp"
 #include "Actors/JumpingBlock.hpp"
+#include "Game/Stage.hpp"
 #include "Game/StageItems.hpp"
 #include "Graphics/OAM.hpp"
-#include "Game/Stage.hpp"
 
 #define DOWN_GRAVITY FX32(0.28125)
 #define DOWN_SCALE_STEP FX32(0.0546875)

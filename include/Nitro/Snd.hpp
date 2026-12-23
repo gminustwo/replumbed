@@ -55,6 +55,7 @@ s32 NNS_SndHeapSaveState(NNSSndHeapHandle heap);                // the new level
 void NNS_SndHeapLoadState(NNSSndHeapHandle heap, s32 level);    // frees all that was loaded after it
 
 void NNS_SndArcInit(NNSSndArc* arc, const char* path, NNSSndHeapHandle heap, BOOL loadSymbols);
+BOOL NNS_SndArcInitWithResult(NNSSndArc* arc, const char* path, NNSSndHeapHandle heap, BOOL loadSymbols);
 void NNS_SndArcInitOnMemory(NNSSndArc* arc, void* data);
 NNSSndArc* NNS_SndArcSetCurrent(NNSSndArc* arc);                // returns the one before
 BOOL NNS_SndArcLoadSeq(s32 seqNo, NNSSndHeapHandle heap);
@@ -68,12 +69,16 @@ BOOL NNS_SndPlayerCreateHeap(s32 playerNo, NNSSndHeapHandle heap, u32 size);
 void NNS_SndPlayerSetPlayableSeqCount(s32 playerNo, s32 count);
 void NNS_SndPlayerStopSeq(NNSSndHandle* handle, s32 fadeFrames);
 void NNS_SndPlayerStopSeqBySeqArcIdx(s32 seqArcNo, s32 index, s32 fadeFrames);
+void NNS_SndPlayerStopSeqByPlayerNo(s32 playerNo, s32 fadeFrames);
+s32 NNS_SndPlayerCountPlayingSeqByPlayerNo(s32 playerNo);
 void NNS_SndPlayerPause(NNSSndHandle* handle, BOOL paused);
 void NNS_SndPlayerPauseAll(BOOL paused);
 void NNS_SndPlayerSetVolume(NNSSndHandle* handle, s32 volume);
 void NNS_SndPlayerMoveVolume(NNSSndHandle* handle, s32 volume, s32 frames);
 void NNS_SndPlayerSetTempoRatio(NNSSndHandle* handle, s32 ratio);       // 0x100: as written
 void NNS_SndPlayerSetTrackMute(NNSSndHandle* handle, u32 tracks, BOOL mute);
+void NNS_SndPlayerSetTrackVolume(NNSSndHandle* handle, u32 tracks, s32 volume);
+void NNS_SndPlayerSetTrackPitch(NNSSndHandle* handle, u32 tracks, s32 pitch);
 void NNS_SndPlayerSetTrackPan(NNSSndHandle* handle, u32 tracks, s32 pan);
 BOOL NNS_SndPlayerReadVariable(NNSSndHandle* handle, s32 number, s16* value);
 BOOL NNS_SndPlayerWriteVariable(NNSSndHandle* handle, s32 number, s16 value);
@@ -81,6 +86,7 @@ BOOL NNS_SndPlayerWriteGlobalVariable(s32 number, s16 value);
 
 void NNS_SndCaptureCreateThread(u32 priority);
 BOOL NNS_SndCaptureStartOutputEffect(void* buffer, u32 size, NNSSndCaptureOutputEffectType type);
+void NNS_SndCaptureStopOutputEffect();
 void NNS_SndCaptureChangeOutputEffect(NNSSndCaptureOutputEffectType type);
 }
 

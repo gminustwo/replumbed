@@ -15,12 +15,13 @@ struct FSFileID {
 };
 
 struct FSFile {
-    void* link[2];
+    FSFile* prev;           // in its archive's queue of commands
+    FSFile* next;
     FSArchive* arc;
     u32 stat;
-    s32 command;
+    s32 command;            // FSCommand
     s32 error;              // of the last command: 0 is success
-    void* queue[2];
+    OSThreadQueue queue;
     u32 own_id;
     u32 top;                // where the file is in its archive
     u32 bottom;
@@ -34,7 +35,20 @@ CHECK_SIZEOF(FSFile, 0x48);
 #define FS_FILE_STAT_BUSY 1
 
 enum FSSeek { FS_SEEK_SET, FS_SEEK_CUR, FS_SEEK_END };
-enum FSCommand { FS_COMMAND_READFILE, FS_COMMAND_WRITEFILE };
+enum FSCommand {
+    FS_COMMAND_READFILE,
+    FS_COMMAND_WRITEFILE,
+    FS_COMMAND_SEEKDIR,
+    FS_COMMAND_READDIR,
+    FS_COMMAND_FINDPATH,
+    FS_COMMAND_GETPATH,
+    FS_COMMAND_OPENFILEFAST,
+    FS_COMMAND_OPENFILEDIRECT,
+    FS_COMMAND_CLOSEFILE,
+    FS_COMMAND_ACTIVATE,        // for FSArchiveProc: work begins, and is over
+    FS_COMMAND_IDLE,
+    FS_COMMAND_INVALID = 14
+};
 enum FSResult {
     FS_RESULT_SUCCESS,
     FS_RESULT_FAILURE,

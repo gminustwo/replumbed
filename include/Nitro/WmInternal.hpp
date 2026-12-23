@@ -61,7 +61,7 @@ s32 WMi_InitCore(void* work, u16 dmaChannel, u32 size);
 s32 WMi_CheckInitialized();
 s32 WMi_CheckIdle();
 s32 WMi_CheckStateEx(s32 count, ...);                   // the states that are all right, as words
-s32 WMi_SendCommand(u16 apiid, s32 count, ...);         // parameters, as words
+s32 WMi_SendCommand(u16 apiid, u16 count, ...);         // parameters, as words
 s32 WMi_SendCommandDirect(const void* command, u32 size);
 s32 WMi_StartMP(WMCallbackFunc callback, void* receiveBuffer, u16 receiveSize, void* sendBuffer, u16 sendSize,
                 const WMMPParam* param);

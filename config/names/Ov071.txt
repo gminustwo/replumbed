@@ -1,0 +1,7 @@
+ov071 021799A0 _ZN3Boo20eventInflateFunctionE  # filled at the start
+ov071 021799A8 _ZN3Boo12mainFunctionE
+ov071 021799B0 _ZN3Boo20eventDeflateFunctionE
+ov071 021774C8 _ZN10BalloonBoo9constructEv
+ov071 0217752C _ZN3Boo9constructEv
+ov054 0216FB34 _ZN3Boo8picturesE  # what onRender takes its sprites from: I_teresa256
+ov071 021794AC _ZTV10BalloonBoo  # config/symbols.txt has it 4 bytes later; the constructor sets 021794B4

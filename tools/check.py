@@ -723,7 +723,8 @@ def load_world(module, obj, sigs=None, enums=()):
         e.load(s.base, bytes(s.image), len(s.image))
     these = [a & ~1 for m, a, n in game.symbols if re.search(r'[CD][12]E', n)]
     e.alwaysRun(0, 0)
-    for n in ('__cxa_vec_ctor', '__cxa_vec_dtor', '__cxa_vec_cleanup'):
+    e.endsAt(game.by_name['OS_Terminate'][1])
+    for n in ('__cxa_vec_ctor', '__cxa_vec_dtor', '__cxa_vec_cleanup', '__cxa_vec_new', '__cxa_vec_delete'):
         f = game.at[game.by_name[n]]
         e.alwaysRun(f.addr, f.addr + f.size)
     for f in (game.at.get((m, a & ~1)) for m, a, n in game.symbols if re.search(r'[CD][12]E', n)):

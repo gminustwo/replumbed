@@ -89,7 +89,7 @@ bool Scene::preDestroy()
     if (!Base::preDestroy())
         return false;
     if (Sound::ready)
-        Sound::stopEffects(&Sound::effectPlayer);
+        Sound::effectPlayer.stopAll();
     return true;
 }
 

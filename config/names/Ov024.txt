@@ -1,0 +1,8 @@
+# Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
+ov024 0213C520 _ZN8DryBones16setModelCallbackEPFvP9NNSG3dRS_E  # the library's type
+ov024 0213C548 _ZN8DryBones13modelCallbackEP9NNSG3dRS_
+ov024 0213D7BC _ZN11BigDryBones9constructEv
+ov024 0213D84C _ZN8DryBones9constructEv
+ov024 0213F584 _ZTV11BigDryBones  # 8 before what the constructor puts in the object; the reference has it 4 too far
+ov024 0213E398 _ZN11GiantThwomp9constructEv
+ov024 0213E400 _ZN6Thwomp9constructEv

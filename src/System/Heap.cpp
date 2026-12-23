@@ -348,7 +348,7 @@ void Heap::destroy()
         parent->deallocate(this);
 }
 
-bool ExpandedHeap::vTryLockMutex()
+BOOL ExpandedHeap::vTryLockMutex()
 {
     return OS_TryLockMutex(&mutex);
 }
@@ -363,7 +363,7 @@ void ExpandedHeap::vLockMutex()
     OS_LockMutex(&mutex);
 }
 
-bool Heap::vTryLockMutex()
+BOOL Heap::vTryLockMutex()
 {
     return true;
 }

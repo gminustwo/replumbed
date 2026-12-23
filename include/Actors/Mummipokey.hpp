@@ -9,7 +9,7 @@ class Mummipokey : public StageEntity3DAnm {
 public:
     typedef bool (Mummipokey::*StateFunction)();
 
-    enum Animation {
+    enum AnimationID {
         ANIMATION_WAIT,
         ANIMATION_ATTACK,
         ANIMATION_APPEAR,
@@ -36,10 +36,16 @@ public:
         DAMAGE_MAX = 150                    // that is his end; also a ground pound after a stomp, or the other way round
     };
 
-    enum Trick {                            // what he does before he spits, from his second stage on
-        TRICK_NONE,                         // he comes up at once
-        TRICK_LOOK_HIGHER,                  // he comes up a part of the way and may go down again
-        TRICK_LOOK
+    enum Trick {                            // what he does when he has come up a part of the way and looked around
+        TRICK_NONE,                         // comes up to spit when the player is in front of him, or goes down again
+        TRICK_FEINT,                        // goes down again; he also comes up less
+        TRICK_SPIT_LOW                      // spits from there
+    };
+
+    enum PatternStep {                      // from his second stage on: which one is next
+        PATTERN_APPEAR,                     // he comes up at once
+        PATTERN_SPIT_LOW,
+        PATTERN_FEINT
     };
 
     enum MegaContact {
@@ -58,7 +64,7 @@ public:
 
     enum {
         PART_COUNT = 5,
-        PLACE_COUNT = 10,                   // where he can come up, 16 pixels apart; every second one but the last
+        PLACE_COUNT = 10,                   // where he can come up, 16 pixels apart
         PATTERN_LENGTH = 6
     };
 
@@ -127,7 +133,7 @@ public:
     u8 patternIndex;
     u8 headAxis;                            // HeadAxis
     u8 stompingPlayerID;
-    u8 unk97E;
+    bool inIntro;                           // nothing reads it
     u8 place;
     u8 halfPlace;                           // 0 or 1: 8 pixels further
     u8 hitPlayerID;
@@ -209,8 +215,8 @@ public:
     static const u16 shortLookTimes[3];     // with a trick
     static const u16 restTimes[3];
     static const s32 hitPoints[3];
-    static const u8 tricks[8];              // of the second stage
-    static const u8 lastTricks[8];
+    static const u8 pattern[8];             // of the second stage: PatternStep
+    static const u8 lastPattern[8];
     // By direction.
     static const fx32 bumpVelocities[2];
     static const fx32 playerBumpVelocities[2];
@@ -246,11 +252,16 @@ private:
     void startBlinking(u16 frames);
     void scoreAtHead(u32 points);
     void createSquashParticles();
-    void bumpBack();
+    void bumpPlayer(u8 direction);          // and he goes the other way
+    void keepPlayerOnHead();
+    void keepAbovePound();                  // he doesn't go down far
     bool rise(fx32 end);                    // true when he is there
-    bool sink();
-    void initHitbox(ActiveCollider& collider, FxRect& hitbox);
+    bool sink();                            // true when he is hidden
+    void initHitbox(ActiveCollider& collider, FxRect& hitbox, fx32 halfHeight);
     static void moveHitbox(ActiveCollider& collider, const FxRect& hitbox);
     Vec3 getSandPosition() const;           // where he comes out of it
+    void updateSandParticles();
+    void switchAfterLook();
+    fx32 getPlaceX() const { return spawnPosition.x + FX32(32) + (place << 16); }
 };
 CHECK_SIZEOF(Mummipokey, 0x988);

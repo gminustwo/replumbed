@@ -1,45 +1,51 @@
 #pragma once
 
-#include "Math/Vec.hpp"
+#include "Minigame/TouchSprite.hpp"
 
 namespace Minigame {
 
-// A sprite that slides over the lower screen (ov130).
-class SlidingSprite {
+// A player's plate with the face and the name.
+class PlayerPlate : public SlidingSprite {
 public:
-    s16 x;
-    s16 y;
-    u8 unk8[0x34];
-    s32 motion;                         // 2: on its way
-
-    SlidingSprite();
-    virtual ~SlidingSprite();
-    virtual void update();
-    virtual void draw();
-
-    void slideTo(const Vec2& position, fx32 speed);
-};
-CHECK_SIZEOF(SlidingSprite, 0x40);
-
-// One of the players on the screens where they gather: the picture and the name.
-class PlayerIcon : public SlidingSprite {
-public:
-    u16 unk40;
+    u16 picture;                        // MenuSprite
     u8 player;
-    u8 unk43;
+    u8 screen;                          // Screen, or 2 for both
     bool blinking;
     u8 blinkTimer;
-    u8 unk46[2];
 
-    PlayerIcon();
-    virtual ~PlayerIcon();
-    virtual void update();
+    PlayerPlate();
+    virtual ~PlayerPlate();
     virtual void draw();
 
-    void setup(s32 player);
-    void join();                        // to its place among the players there are, with its name
+    void setup(s32 player, s32 x, s32 y, s32 screen);       // also draws the name into the sprites' tiles
     void markLocalPlayer();             // blinks if that is this console's
 };
+CHECK_SIZEOF(PlayerPlate, 0x48);
+
+// On the lower screen, while the players gather.
+class PlayerIcon : public PlayerPlate {
+public:
+    PlayerIcon();
+    virtual ~PlayerIcon();
+
+    void setup(s32 player);
+    void join();                        // slides to its place among the players there are, with its name
+};
 CHECK_SIZEOF(PlayerIcon, 0x48);
+
+// With the place and the points in the match so far.
+class ScorePlate : public PlayerPlate {
+public:
+    s32 points;
+    bool showScore;
+    u8 place;                           // 0 is the first
+
+    ScorePlate();
+    virtual ~ScorePlate();
+    virtual void draw();
+
+    void setup(s32 player, s32 screen, bool showScore);     // in the order of the places
+};
+CHECK_SIZEOF(ScorePlate, 0x50);
 
 }

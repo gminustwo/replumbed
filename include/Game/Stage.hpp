@@ -143,8 +143,10 @@ enum EndFlag {                      // how far the stage's end has got, bits
     // After a boss: what the boss's scene and the player tell each other. Those with Peach are for the castles.
     END_PLAYER_WALKS = 0x40000,     // on to where the boss came from
     END_PLAYER_POSED = 0x80000,     // its victory pose is over
+    END_BOWSER_JR_IS_GONE = 0x100000,       // off the screen with Peach: the stage can end
     END_PEACH_IS_SEEN = 0x200000,
     END_PLAYER_JUMPS = 0x400000,    // after Peach
+    END_PEACH_IS_TAKEN = 0x800000,  // Bowser Jr. runs off with her
     END_PEACH_COMES = 0x1000000,    // the last time: she floats down to the player
     END_PEACH_HAS_KISSED = 0x2000000,
     END_PLAYER_TURNS = 0x4000000,

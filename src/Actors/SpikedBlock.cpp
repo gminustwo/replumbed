@@ -43,8 +43,8 @@ s32 SpikedBlock::onRender()
     u16 shown = picture;
     if (used)
         shown = PICTURE_USED;
-    OAM::drawSprite(Stage::anmTilesOamTable[pictures[shown]], position.x, position.y, OAM::PRIORITY_2, 0, 0, &spriteScale,
-                    rotation.z, NULL, OAM::SETTINGS_NONE);
+    OAM::drawSprite(Stage::anmTilesOamTable[pictures[shown]], position.x, position.y, OAM::PRIORITY_2, 0, 0,
+                    &spriteScale, rotation.z, NULL, OAM::SETTINGS_NONE);
     return 1;
 }
 
@@ -194,7 +194,8 @@ void SpikedBlock::updateHits()
 {
     if (megaHit) {
         u8 megaDirection = noteMegaHit(*this, playerID);
-        Block::spawnDebris(position.x, position.y, megaDirection, Block::QUESTION, ACTOR_PLAYER, playerID, pieces[used]);
+        Block::spawnDebris(position.x, position.y, megaDirection, Block::QUESTION, ACTOR_PLAYER, playerID,
+                           pieces[used]);
         Game::addMegaDestructionScore(playerID, MEGA_SCORE);
         Base::destroy();
         return;

@@ -98,14 +98,8 @@ bool Bowser::idleState(bool switching)
         updateVerticalVelocity();
         applyMovement();
         stopAtTiles();
-        if (turnTimer > 0) {
-            if (mustTurn()) {
-                switchState(&Bowser::turnRightState);
-                return true;
-            }
-        } else if (direction != getHorizontalDirectionToPlayer(position)) {
-            turnTimer = 10;
-        }
+        if (turnToPlayer())
+            return true;
         lookAtPlayer();
         if (isStateTimeOver())
             switchToOtherSide();
@@ -453,9 +447,8 @@ void Bowser::hurtPlayerNormal(Player& player)
 {
     if (touchTimer != 0 || flashTimer != 0)
         return;
-    if (player.damageCooldown != 0 || player.unk7C1 != 0)
-        return;
-    player.dealDamage(*this, 0, FX32(4), DAMAGE_HIT);
+    if (!player.isUnhurtable())
+        player.dealDamage(*this, 0, FX32(4), DAMAGE_HIT);
 }
 
 // A player that hides in the shell is only bumped away.

@@ -6,8 +6,8 @@
 #include "Graphics/Animation.hpp"
 #include "Physics/Collider.hpp"
 
-// A block with wings that lets something out when it is hit: an item or a switch. The phantom hands may bring it. Object
-// 0x104.
+// A block with wings that lets something out when it is hit: an item or a switch. The phantom hands may bring it.
+// Object 0x104.
 class FlyingBlock : public StageEntity {
 public:
     typedef bool (FlyingBlock::*StateFunction)(s32 hitSettings);

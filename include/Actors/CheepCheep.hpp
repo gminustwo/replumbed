@@ -41,7 +41,7 @@ public:
 
     u32 coinGUIDs[COIN_COUNT];              // 0: taken
     const StateFunction* updateFunction;
-    u32 unk4D4[4];
+    Vec3 unk4D4;
     fx32 spawnY;
     fx32 crawlSpeed;
     fx32 trailX[TRAIL_LENGTH];              // where it was in the last frames
@@ -97,7 +97,7 @@ public:
     void updateAnimationSpeed();
     bool stayBelowSurface();                // true when it was above
 
-    void updateState();
+    bool updateState();
     bool switchState(const StateFunction& function);
     bool swimState();
     bool chaseState();
@@ -128,12 +128,12 @@ public:
     static const fx32 jumpVelocitiesX[2];
     static const fx32 fleeVelocitiesX[2];
     static const fx32 chaseRanges[2];               // how far it sees
-    // Swimming up and down: 0 for down, 1 for up. The speed changes by a step until it is at its limit.
-    static const fx32 swingSteps[2];                // of those with coins
+    // Swimming up and down: [0] is for down, [1] for up. The speed changes in steps until it is at its limit.
+    static const fx32 swingSteps[2];                // of those with coins, and when it flees
     static const fx32 swingLimits[2];
     static const fx32 redSwingSteps[2];
     static const fx32 redSwingLimits[2];
-    static const fx32 slowSwingSteps[2];
+    static const fx32 slowSwingSteps[2];            // of a red one that is slow: there is none
     static const fx32 slowSwingLimits[2];
     static const u16 defaultCoinDelays[COIN_COUNT];
     static const fx32 depths[3];
@@ -146,12 +146,14 @@ public:
 private:
     bool hasCoins() const { return type == TYPE_COINS || type == TYPE_COINS_WAITING; }
     bool isInState(const StateFunction& function) const { return updateFunction == &function; }
-    void setVelocityX(const fx32 (&speeds)[2]);     // it goes ahead, not up or down
-    void swing(const fx32 (&steps)[2], const fx32 (&limits)[2]);
-    s16 getAngleOf(const Vec3& way) const;
-    s16 getVelocityAngle() const;
-    void tiltToVelocity();
-    void defeatToSide(fx32 velocityX);
+    void swimAhead(const fx32* velocities);         // by direction
+    void swing(const fx32* steps, const fx32* limits);      // only changes its direction at the limit itself
+    void swingWide();                               // with swingSteps
+    s16 getTilt(const Vec3& way) const;             // rotation.x for looking there
+    bool tiltToVelocity(s16 step);                  // true when it looks where it goes
+    void tiltSmoothly() { tiltToVelocity(depth == 0 ? 0x100 : 0x40); }
+    fx32 getHighestY() const;                       // it doesn't swim above this
+    void knockOut(u8 side);                         // defeated, it goes on to this side
     void hurt(Player& player);
 };
 CHECK_SIZEOF(CheepCheep, 0xD50);

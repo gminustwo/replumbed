@@ -42,8 +42,8 @@ const ColliderInfo RedCoin::colliderInfo = { FX32(-8), FX32(16), FX32(8), 0, NUL
 s32 RedCoin::onRender()
 {
     if (number != 0) {
-        OAM::drawSprite(Effect::redNumberPictures[number - 1], position.x, position.y + FX32(8), OAM::FLAGS_NONE, palette,
-                        COIN_LAYER, &numberScale, 0, NULL, OAM::SETTINGS_NONE);
+        OAM::drawSprite(Effect::redNumberPictures[number - 1], position.x, position.y + FX32(8), OAM::FLAGS_NONE,
+                        palette, COIN_LAYER, &numberScale, 0, NULL, OAM::SETTINGS_NONE);
     } else if (shown) {
         u8 frame = AnimatedTiles::coinFrame;
         OAM::drawSprite(Stage::anmTilesOamTable[SPRITE_COIN + frame], position.x, position.y + FX32(8),

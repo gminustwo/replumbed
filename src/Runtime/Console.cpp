@@ -33,6 +33,11 @@ __attribute__((naked)) void sys_exit()
         "bx lr");
 }
 
+void _ExitProcess()
+{
+    sys_exit();
+}
+
 s32 __close_console(u32 handle)
 {
     return 0;

@@ -45,11 +45,11 @@ s32 RouletteBlock::onDestroy()
 
 s32 RouletteBlock::onRender()
 {
-    OAM::drawSprite(Stage::anmTilesOamTable[ROULETTE_PICTURE], position.x, position.y + spriteScale.y * 8, OAM::PRIORITY_2,
-                    0, 0, &spriteScale, 0, NULL, OAM::SETTINGS_NONE);
+    OAM::drawSprite(Stage::anmTilesOamTable[ROULETTE_PICTURE], position.x, position.y + spriteScale.y * 8,
+                    OAM::PRIORITY_2, 0, 0, &spriteScale, 0, NULL, OAM::SETTINGS_NONE);
     if (!used) {
-        OAM::drawSprite(Item::pictures[itemPicture], position.x, position.y + FX_Mul(itemScale.y, FX32(8)), OAM::PRIORITY_2,
-                        0, 3, &itemScale, 0, NULL, OAM::SETTINGS_NONE);
+        OAM::drawSprite(Item::pictures[itemPicture], position.x, position.y + FX_Mul(itemScale.y, FX32(8)),
+                        OAM::PRIORITY_2, 0, 3, &itemScale, 0, NULL, OAM::SETTINGS_NONE);
     }
     return 1;
 }
@@ -65,7 +65,8 @@ s32 RouletteBlock::onUpdate()
 
 inline void RouletteBlock::becomeUsed()
 {
-    Stage::stageLayout->changeTile(TILE_PIXEL(position.x - FX32(8)), TILE_PIXEL_UP(position.y + FX32(16)), USED_BLOCK_TILE);
+    Stage::stageLayout->changeTile(TILE_PIXEL(position.x - FX32(8)), TILE_PIXEL_UP(position.y + FX32(16)),
+                                   USED_BLOCK_TILE);
 }
 
 s32 RouletteBlock::onCreate()
@@ -164,8 +165,8 @@ void RouletteBlock::releaseItem()
 {
     Vec3 place(position.x, position.y, position.z);
     s32 item = getItem();
-    u32 itemSettings = item | Block::UPWARDS << Item::SETTING_HIT_DIRECTION_SHIFT | itemDirection << ITEM_DIRECTION_SHIFT
-        | hitDirection << Item::SETTING_OUT_MODE_SHIFT;
+    u32 itemSettings = item | Block::UPWARDS << Item::SETTING_HIT_DIRECTION_SHIFT
+        | itemDirection << ITEM_DIRECTION_SHIFT | hitDirection << Item::SETTING_OUT_MODE_SHIFT;
     Actor::spawnActor(OBJECT_ITEM, itemSettings, &place, NULL, NULL, NULL);
     if (item != ITEM_COIN)
         SND::playSFX(SFX_ITEM_OUT, &position);

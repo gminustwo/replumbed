@@ -5,7 +5,7 @@
 //   - __cxa_vec_ctor and __cxa_vec_new destroy the objects that are already there (__cxa_vec_new also frees the memory), and
 //     pass the exception on;
 //   - __cxa_vec_dtor destroys the rest of the array and passes the exception on, or ends the program if there is a second one;
-//   - __cxa_vec_cleanup and DestroyArrayRange end the program, because they already run for an exception.
+//   - __cxa_vec_cleanup and DestroyArrayRange end the program.
 
 void __cxa_vec_delete(void* array, u32 elementSize, u32 headerSize, ElementFunc destructor)
 {

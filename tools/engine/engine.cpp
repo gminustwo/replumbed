@@ -63,6 +63,8 @@ struct Guard { u32 lo, hi, word; };
 static std::vector<Guard> gGuards;              // code that fills a function's own static table at the first call, and the word that tells
 static bool gQuiet;                             // it is running: what it writes isn't recorded with the other writes
 static std::vector<Write> gQuietWrites;
+static u32 gEnd;                                // a function that never returns: a run is over when it gets there
+static bool gEnded;                             // it got there
 static u32 gSkipped;                            // a function that does nothing when it is called
 struct Back { u32 lr, sp; };
 static std::vector<Back> gBools;                // running functions that return a bool
@@ -437,6 +439,7 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
     if ((a & ~1u) == STOP) { C.r[15] = STOP; return; }
     u32 at = a & ~1u;
     if (call && gSkipped && at == gSkipped) { C.r[15] = C.r[14] & ~1u; C.t = C.r[14] & 1; return; }
+    if (at == gEnd && at) { answer(at, STOP); C.r[0] = 0x5AFE0004; gEnded = true; return; }
     bool inside = gQuiet || isOpen(at) || isHelper(at) || isHelper(C.r[15]) || (at >= gLo && at < gHi) || (at >= gSelfLo && at < gSelfHi);
     if (at >= STUBS && at < STUBS + STUBS_SIZE) { answer(at, C.r[14]); return; }
     bool lost = reg >= 0 && reg < 14 && gLearning && C.from[reg] < JUNK;      // a made-up pointer
@@ -1099,6 +1102,7 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
     }
     C.t = entry & 1;
     C.r[15] = entry & ~1u;
+    gEnded = false;
     while (C.r[15] != STOP) {
         if (!budget--) { stop(BUDGET, C.r[15]); break; }
         u32 pc = C.r[15], sp = C.r[13];
@@ -1138,8 +1142,8 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
         }
     }
     if (!gStatus) {
-        for (int i = 4; i < 12; i++) if (C.r[i] != 0x5AFE0000u + i) stop(BAD_CALL, i);
-        if (C.r[13] != SP0) stop(BAD_CALL, 13);
+        for (int i = 4; i < 12; i++) if (!gEnded && C.r[i] != 0x5AFE0000u + i) stop(BAD_CALL, i);
+        if (!gEnded && C.r[13] != SP0) stop(BAD_CALL, 13);
     }
     for (auto* list : { &gWrites, &gQuietWrites })
         for (auto& w : *list) memcpy(&w.value, page(w.addr).data + (w.addr & 0xFFF), 4);
@@ -1270,6 +1274,7 @@ __declspec(dllexport) const OnStack* onStack() { return gOnStack.data(); }
 __declspec(dllexport) const Write* writes() { return gWrites.data(); }
 __declspec(dllexport) const Write* quietWrites() { return gQuietWrites.data(); }
 __declspec(dllexport) u32 quietCount() { return u32(gQuietWrites.size()); }
+__declspec(dllexport) void endsAt(u32 addr) { gEnd = addr; }
 __declspec(dllexport) void skip(u32 addr) { gSkipped = addr; }
 __declspec(dllexport) void guarded(u32 lo, u32 hi, u32 word) { if (lo) gGuards.push_back({ lo, hi, word & ~3u }); else gGuards.clear(); }
 }

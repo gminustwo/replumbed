@@ -52,6 +52,8 @@ void __cxa_vec_ctor(void* array, u32 count, u32 elementSize, ElementFunc constru
 void* __cxa_vec_new(u32 count, u32 elementSize, u32 headerSize, ElementFunc constructor, ElementFunc destructor);
 void DestroyArrayRange(void* begin, void* end, u32 elementSize, ElementFunc destructor);
 
-void __throw(const char* type, void* object, DestructorFunc destructor);   // passes on the one that is being caught if type is NULL
+// Without a type: passes on the exception that is being caught.
+void __throw(const char* type, void* object, DestructorFunc destructor);
 void __end__catch(CatchInfo* info);
+BOOL __throw_catch_compare(const char* thrownType, const char* caughtType, s32* baseOffset);
 }

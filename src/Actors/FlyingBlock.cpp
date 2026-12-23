@@ -257,7 +257,8 @@ bool FlyingBlock::releaseItem(s32 hitSettings)
         if (Stage::eventData[1] != 0)
             Stage::spawningEvents |= 1ULL << (Stage::eventData[1] - 1);
         u32 switchSettings = (settings >> SETTING_SWITCH_SHIFT & 0xF) << 16 | NEW_SWITCH_SETTINGS;
-        StageEntity* entity = Stage::spawnStageObject(switchObjectIDs[item - ITEM_FIRST_SWITCH], switchSettings, &place);
+        u16 switchID = switchObjectIDs[item - ITEM_FIRST_SWITCH];
+        StageEntity* entity = Stage::spawnStageObject(switchID, switchSettings, &place);
         if (entity == NULL)
             return false;
         Particle::Handler::createBigSmokePuff(effectPlace);

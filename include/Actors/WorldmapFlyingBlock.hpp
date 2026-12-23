@@ -6,8 +6,8 @@
 #include "Graphics/Model.hpp"
 #include "Physics/Collider.hpp"
 
-// The flying block that walks about on the world map, in a stage: with an item by chance. When it was hit it is gone from
-// the map. Object 0x105.
+// The flying block that walks about on the world map, in a stage: with an item by chance. When it was hit it is gone
+// from the map. Object 0x105.
 class WorldmapFlyingBlock : public StageEntity {
 public:
     typedef bool (WorldmapFlyingBlock::*StateFunction)(s32 hitSettings);
@@ -103,7 +103,7 @@ public:
     static const CollisionMgr::PointSensor bottomSensor;
     static const CollisionMgr::PointSensor topSensor;
     static const CollisionMgr::PointSensor sideSensor;
-    static const CollisionMgr::PointSensor wallSensor;
+    static const CollisionMgr::PointSensor wallSensor;  // the second time a tile closer
     static const s32 turnTimes[3];
     static const u8 itemChances[2][CHANCES];            // BlockItem
     static const ActorProfile profile;
