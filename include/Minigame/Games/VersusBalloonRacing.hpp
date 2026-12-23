@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/Microphone.hpp"
 #include "Minigame/VersusGame.hpp"
 #include "Minigame/VersusRanking.hpp"
@@ -316,5 +317,7 @@ private:
     void setAnimation(Yoshi& yoshi, s32 animation);
 };
 CHECK_SIZEOF(VersusBalloonRacing, 0x998);
+
+extern GameProfile versusBalloonRacingProfile;
 
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Minigame/CasinoLuigi.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 
 namespace Minigame {
@@ -225,5 +226,7 @@ private:
     bool areAllCardsThere() const;
 };
 CHECK_SIZEOF(MemoryMatch, 0x33B8);
+
+extern GameProfile memoryMatchProfile;
 
 }

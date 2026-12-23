@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/Slingshot.hpp"
 
@@ -332,5 +333,7 @@ private:
     fx32 getSwaySpeed() const { return level * FX32(0.03125) + FX32(0.375); }
 };
 CHECK_SIZEOF(BobombSquad, 0x3AF8);
+
+extern GameProfile bobombSquadProfile;
 
 }

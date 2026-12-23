@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/Sound.hpp"
 #include "Minigame/VersusGame.hpp"
 #include "Minigame/VersusScoreboard.hpp"
@@ -398,5 +399,7 @@ inline void VersusLakituDuel::playStarSound(s32 index)
                                          Sound::SET_PAN, 0, 0, Sound::getPan(lakitu.x), 0);
     }
 }
+
+extern GameProfile versusLakituDuelProfile;
 
 }

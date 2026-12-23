@@ -16,6 +16,8 @@
 
 namespace Minigame {
 
+bool BootScene::loaded;
+
 s32 onLidOpened()
 {
     return playLidSFX(LID_OPENED_SFX, 120);

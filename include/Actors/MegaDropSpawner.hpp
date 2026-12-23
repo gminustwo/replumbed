@@ -24,7 +24,7 @@ public:
     const StateFunction* updateFunction;
     Player* players[Game::PLAYER_MAX];
     u8 kind;                                // Kind
-    bool once;
+    u8 once;                                // not 0: only once, see above
     u8 dropsLeft[Game::PLAYER_MAX];         // one falls in each frame
     u8 unk428;
     u8 zoneID;

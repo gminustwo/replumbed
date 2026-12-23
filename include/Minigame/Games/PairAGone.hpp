@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Minigame/CasinoLuigi.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 
 namespace Minigame {
@@ -117,5 +118,7 @@ public:
     static Object* create();
 };
 CHECK_SIZEOF(PairAGone, 0x4414);
+
+extern GameProfile pairAGoneProfile;
 
 }

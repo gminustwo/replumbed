@@ -51,6 +51,11 @@ the repo root.
 - The game's compiler tests only the first word of a pointer to a member function against NULL: use `isSet`.
 - `CHECK_SIZEOF` for every struct whose size is known.
 - `untested` and `partial` are honest results. Never bend code or types to turn a grade green.
+- `config/explained.tsv` is for the few functions whose impossible worlds `check.py` can't tell from others. An entry needs a
+  cause that was seen in both runs, not a guess, and names exactly the difference it causes and, where that can be said, the
+  worlds it needs. Anything wider hides mistakes: run `tools/selftest.py` on the unit after adding one.
+- A type decides which worlds are possible. A `bool` for what the game treats as a number, or an index into a table that is
+  declared too short, can hide a difference: when a note says that many worlds are impossible, look at the types first.
 - A difference that only a run with an impossible world shows (overlapping objects, a pointer into the middle of another) is
   still looked into; say in the report why the world is impossible.
 - No game instructions in the repo or in comments; they stay in `build/`. Nothing from `build/auto/` is pasted into `src/`.
@@ -72,7 +77,9 @@ the repo root.
 | `Physics` | `Collider ActiveCollider CollisionMgr Platform PlatformMgr LineController` |
 | `Player` | `PlayerBase Player PlayerModel` |
 | `Actors` | one for each enemy, item and object |
-| `World`, `Title`, `Vs`, `Ending` | the world map, the title screen and file select, Mario vs. Luigi, the ending |
+| `WorldMap`, `Title`, `VS`, `Ending` | the world map, the title screen and file select, Mario vs. Luigi, the ending |
+| `Minigame` | the minigames' program: scenes, menus, sound, what the games share; `Minigame/Games` has the games |
+| `Runtime` | the compiler's own library: division, memory, exceptions, static objects |
 
 A class derived from another keeps its own header; small helpers of one class stay in that class's header. When two people
 work at the same time, each owns the units of an area: add a missing declaration to another's header, but don't reorder or

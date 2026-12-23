@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Minigame/CasinoLuigi.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/PlayingCard.hpp"
 #include "Minigame/StarterRoulette.hpp"
 #include "Minigame/VersusGame.hpp"
@@ -172,5 +173,7 @@ private:
 CHECK_SIZEOF(VersusLuigiJack, 0x8350);
 
 inline bool isSet(const VersusLuigiJack::StateFunction& function) { return *(const u32*)&function != 0; }
+
+extern GameProfile versusLuigiJackProfile;
 
 }

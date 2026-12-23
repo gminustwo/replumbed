@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/Slingshot.hpp"
 
@@ -276,5 +277,7 @@ public:
     static const s32 crossingPlaces[2];
 };
 CHECK_SIZEOF(LakituLaunch, 0x353C);
+
+extern GameProfile lakituLaunchProfile;
 
 }

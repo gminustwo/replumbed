@@ -16,6 +16,8 @@ Each function gets one grade:
   data        a table or constant with the game's bytes
   no address  a function of ours that no name in config/names has an address for: not compared at all
   WRONG       a run differed: ours is not what the game does
+Worlds with values that the types in our source rule out (a bool of 7, an index behind the table) are changed until they
+are possible, and count then; "impossible worlds" in the note are those where that failed.
 These are strong evidence, not proof.
 """
 import argparse
@@ -42,6 +44,8 @@ FLAGS = ('--target=armv5te-none-eabi -mcpu=arm946e-s -marm -mfloat-abi=soft -O2 
          '-fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections '
          '-finline-hint-functions -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new -fno-threadsafe-statics -fno-use-cxa-atexit -mllvm -no-stack-coloring -Wall -Wextra -Wno-unused-parameter '
          '-Wno-long-long -Wno-c++11-long-long').split()
+# The game's compiler passes a 64-bit number in any two registers, clang only from an even one on, unless told so.
+UNIT_FLAGS = {'Math/Curve.cpp': ['-mabi=apcs-gnu']}
 SRC = os.path.join(ROOT, 'src')
 OBJ = os.path.join(ROOT, 'build', 'obj')
 OURS, OURS_SIZE = 0x02600000, 0x100000
@@ -229,12 +233,14 @@ def signatures(path):
     """{mangled name: (return type, [parameter types], has this)} of every function defined or declared."""
     r = subprocess.run([CLANG, *FLAGS, '-w', '-I', os.path.join(ROOT, 'include'), '-fsyntax-only', '-Xclang', '-ast-dump=json', path],
                        capture_output=True, text=True, encoding='utf-8')
-    out, enums, typedefs, records = {}, {}, {}, {}
+    out, enums, typedefs, records = {}, {('related',): set()}, {}, {}
 
     def walk(n, scope=''):
         k = n.get('kind', '')
         if k == 'CXXRecordDecl' and n.get('completeDefinition') and n.get('name'):
             records[scope + n['name']] = n.get('definitionData', {}).get('canPassInRegisters', False)
+            for b in n.get('bases', []):
+                enums[('related',)] |= {n['name'], b['type']['qualType'].split('::')[-1]}
         if k in ('CXXRecordDecl', 'NamespaceDecl') and n.get('name'):
             scope += n['name'] + '::'
         if k == 'TypedefDecl':
@@ -274,6 +280,9 @@ def signatures(path):
 
     def passed(t):                                              # what has a destructor of its own is passed by its address
         t = real(t)
+        if plain(t) not in records:                             # a class inside another, without its scope
+            full = [r for r in records if r.endswith('::' + plain(t))]
+            t = full[0] if len(full) == 1 else t
         if plain(t).endswith('__va_list'):
             return ByValue(plain(t), 1)
         if plain(t) not in records:
@@ -333,36 +342,75 @@ EDGES = [0, 0, 1, 1, -1, 2, 3, 4, 5, 7, 8, 16, 31, 100, 0x800, 0x1000, -0x1000, 
          0x100000, -0x100000, 0x7FFFFFFF, -0x80000000]
 
 
-def arguments(sig, enums, seed):
+@functools.lru_cache(None)
+def explained():
+    """{function: (which differences are meant, in which worlds, why)}."""
+    with open(os.path.join(ROOT, 'config', 'explained.tsv'), encoding='utf-8') as f:
+        rows = [line.rstrip('\n').split('\t') for line in f if '\t' in line]
+    return {name: (re.compile(what), when and compile(when, name, 'eval'), why) for name, what, when, why in rows}
+
+
+def explained_line(name):
+    with open(os.path.join(ROOT, 'config', 'explained.tsv'), encoding='utf-8') as f:
+        return next(line for line in f if line.startswith(name + '\t'))
+
+
+def is_explained(name, diff, e, did, args):
+    """Whether a difference is one of the function's explained ones. did: the game's run."""
+    if name not in explained():
+        return False
+    what, when, _ = explained()[name]
+    return bool(what.match(diff)) and (not when or bool(eval(when, {
+        'this': args[0] if args else 0, 'args': args, 'u32': lambda a: did.writes[a][1] if a in did.writes else e.peek(a) & 0xFFFFFFFF})))
+
+
+# Pointers to anything.
+RAW = {'void', 'char', 'signed char', 'unsigned char', 'u8', 's8'}
+
+
+def pointee(t):
+    """What a pointer or reference leads to, without the scopes."""
+    return plain(re.sub(r'\bconst\b', '', t).strip(' *&')).split('::')[-1]
+
+
+def arguments(sig, enums, seed, name=''):
     """Argument words for one run."""
     ret, params, this = sig
     out, pointers = [], []
+    owner = re.match(r'_ZNK?((?:\d+\w+?)+?)(?=\d*[CD][0-3]E|E)', name) if this else None
+    if owner:
+        rest, parts = name[len('_ZNK' if name.startswith('_ZNK') else '_ZN'):], []
+        while m := re.match(r'\d+', rest):
+            parts.append(rest[len(m[0]):len(m[0]) + int(m[0])])
+            rest = rest[len(m[0]) + int(m[0]):]
+        owner = parts[-1] if re.match(r'[CD]\d', rest) else parts[-2] if len(parts) > 1 else None
 
-    def pointer(i, null):
+    def pointer(i, null, kind):
         h = mix(i, seed)
         if null and h % 12 == 0:
             return 0
-        if pointers and h % 12 == 1:
-            return pointers[h >> 8 & 0xFF if (h >> 8 & 0xFF) < len(pointers) else 0]
+        same = [p for p, k in pointers if k == kind or {k, kind} & RAW or {k, kind} <= enums.get(('related',), set())]
+        if same and h % 12 == 1:                        # two names for one object
+            return same[h >> 8 & 0xFF if (h >> 8 & 0xFF) < len(same) else 0]
         p = HEAP + (mix(i + 50, seed) & 0x00FFFFF0)
-        pointers.append(p)
+        pointers.append((p, kind))
         return p
-    if by_memory(ret, enums):
-        out.append(pointer(99, False))
+    if by_memory(ret, enums):                           # on the caller's stack: nothing else knows it
+        out.append(HEAP + (mix(149, seed) & 0x00FFFFF0) + 8)
     if this:
-        out.append(pointer(0, False))
+        out.append(pointer(0, False, owner))
     for i, t in enumerate(params, 1):
         if isinstance(t, ByValue):
             out += [mix(i + 400 + k, seed) >> (mix(i + 500 + k, seed) & 31) for k in range(t.words)]
             continue
         t = plain(t)
         if t.endswith('&'):
-            out.append(pointer(i, False))
+            out.append(pointer(i, False, pointee(t)))
         elif '::*)' in t:                               # a member function: a virtual one or not
             h = mix(i + 100, seed)
             out += [h % 20 * 4 + 4, 1] if h & 0x100 else [STUBS + (h >> 12 << 2 & 0xFFC), 0]
         elif t.endswith('*') or '(*)' in t:
-            out.append(pointer(i, True))
+            out.append(pointer(i, True, pointee(t)))
         elif t in SCALAR or t in enums or t.split('::')[-1] in enums:
             size, signed = SCALAR.get(t, (4, 0))
             h, v = mix(i + 100, seed), mix(i + 200, seed)
@@ -630,6 +678,22 @@ def behind(sig, enums, written=False):
     return out
 
 
+def only_read(name, sig, enums):
+    """The arguments that point to something that the function doesn't change."""
+    ret, params, this = sig
+    n = by_memory(ret, enums)
+    out = [n] if this and name.startswith('_ZNK') else []
+    n += this
+    for t in params:
+        if not isinstance(t, ByValue) and re.fullmatch(r'const [^*&]*? ?[*&]', t):
+            out.append(n)
+        words = argument_words(('void', [t], False), enums)
+        if words is None:
+            break
+        n += words
+    return [j for j in out if j < 8]
+
+
 KINDS = {'long long': 6, 'unsigned long long': 6, 'bool': 1, 'unsigned char': 2, 'signed char': 3, 'char': 3, 'unsigned short': 4, 'short': 5}
 
 
@@ -707,6 +771,8 @@ def compare(game, module, ret, a, b, name='', takes={}, lo=0, hi=0, obj=None, fi
     if k < max(len(a.io), len(b.io)):
         return f'hardware write {k}: {[tuple(map(hex, x)) for x in a.io[k:k + 1]]} in the game, {[tuple(map(hex, x)) for x in b.io[k:k + 1]]} in ours'
     for addr in sorted(set(a.writes) | set(b.writes)):
+        if addr == game.by_name['__global_destructor_chain'][1]:
+            continue                # atexit does nothing in ours
         if addr not in a.writes and (a.quiet.get(addr) == b.writes[addr][0] or OURS <= addr < OURS + OURS_SIZE):
             continue                # ours fills a table at the first call too
         x = a.writes.get(addr) or (b.writes[addr][1],) * 2
@@ -741,6 +807,8 @@ def load_world(module, obj, sigs=None, enums=()):
     starts = [f.addr for m in game.modules_for(module) for f in game.functions if f.module == m]
     e.functionStarts((ctypes.c_uint32 * len(starts))(*starts), len(starts))
     changed = [a for m in game.modules_for(module) for a in game.changed().get(m, ())]
+    if 'main' in game.modules_for(module):
+        changed.append(game.by_name['_ZN3App6regionE'][1])         # other versions of the game have another one
     e.writable((ctypes.c_uint32 * len(changed))(*changed), len(changed))
     e.variables(1)
     e.divisions(game.by_name['_s32_div_f'][1], game.by_name['_u32_div_f'][1])
@@ -759,6 +827,8 @@ def load_world(module, obj, sigs=None, enums=()):
                 takes[('behind', f.addr)] = {j: range(which.start, min(which.stop, which.start + 8)) for j, which in takes[('behind', f.addr)].items()}
             for j, which in behind(sig, enums, True).items():
                 e.outputBytes(f.addr, j, which.start, which.stop)
+            for j in only_read(name, sig, enums):
+                e.outputBytes(f.addr, j, 255, 0)
             if takes[f.addr] is not None:
                 e.argumentWords(f.addr, takes[f.addr])
             if plain(sig[0]) in KINDS:
@@ -784,14 +854,51 @@ def load_world(module, obj, sigs=None, enums=()):
     return takes
 
 
+def test_at_power_on(f, entry, obj, name, mock):
+    """The program's first functions, with the program as it is when the console starts it. The list of the parts that go
+    elsewhere lies where one of them goes, so made-up memory never has one. mock: calls are only logged."""
+    e, rom = engine(), the_game().rom
+    e.load(rom.arm9_ram, bytes(rom.main), len(rom.main))
+    cover, r, did = (ctypes.c_uint8 * (f.size // 2 + 1))(), Result(), []
+    for start in (f.addr, entry):
+        e.run(start, (ctypes.c_uint32 * 1)(), 0, 1, mock, 0, f.addr, f.addr + f.size, OURS, obj.veneers, 100000000, cover, ctypes.byref(r))
+        # The game's INITi_DoAutoload doesn't keep r4 to r7; _start would go back to the BIOS.
+        ends = {(4, 4): start == f.addr and name == 'INITi_DoAutoload', (2, 0xFFFF0000): name == '_start'}
+        if r.status and not ends.get((r.status, r.badAddr)):
+            return ('untested' if start == f.addr else 'WRONG'), f'{STATUS[r.status]} {r.badAddr:#x} at {r.badPc:#x}', 0
+        did.append(Did(e, r))
+        did[-1].status = 0
+        for a in [a for a in did[-1].writes if name == '_start' and 0x027E3940 <= a < 0x027E3980]:
+            del did[-1].writes[a]                       # the stack that it has just set up
+    diff = compare(the_game(), f.module, 'void', *did, name, {})
+    if diff:
+        return 'WRONG', diff, 0
+    return 'equivalent', f'with the program as it starts: {len(did[0].writes) * 4} bytes written, {len(did[0].io)} hardware writes, {len(did[0].calls)} calls', 1
+
+
 def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
     """(grade, note, coverage) of one function."""
+    if name in ('_start', 'INITi_DoAutoload'):
+        return test_at_power_on(f, entry, obj, name, name == '_start')
     # What a call through a pointer returns is made up. When the code reads it as a bool or another narrow type,
     # only values of that type tell anything: those are tried when full words don't give the same result.
     first = None
     for kind, what in enumerate(('', 'bool', 'u8', 's8', 'u16', 's16')):
         engine().stubKind(kind)
         grade, note, reached = test_with(f, entry, sig, enums, obj, runs, name, takes, limit)
+        if grade == 'untested' and runs < 4000:         # few worlds are possible, or it takes long
+            grade, note, reached = test_with(f, entry, sig, enums, obj, 4000, name, takes, limit)
+            if grade == 'untested':
+                grade, note, reached = test_with(f, entry, sig, enums, obj, runs // 4, name, takes, limit, 100)
+        if grade == 'partial' and runs < 4000:          # much of it wasn't reached
+            grade, note, reached = test_with(f, entry, sig, enums, obj, runs * 100, name, takes, limit or 30)
+            if grade == 'partial' and 'without an end' in note:     # it goes through more than a run is allowed to
+                for tries, longer in ((runs, 12), (24, 150)):
+                    more = test_with(f, entry, sig, enums, obj, tries, name, takes, 60, longer)
+                    if more[0] != 'untested' and (more[0] != 'partial' or more[2] > reached):
+                        grade, note, reached = more
+                    if grade != 'partial':
+                        break
         if grade != 'WRONG':
             return grade, note + (f', calls through pointers return {what}' if kind else ''), reached
         first = first or (grade, note, reached)
@@ -801,7 +908,34 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
     return first
 
 
-def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
+@functools.lru_cache(None)
+def strides(module, addr):
+    """How far apart the items of the lists may be that a function goes through."""
+    f = the_game().at[(module, addr)]
+    if f.thumb:
+        return []
+    s = the_game().sections[module]
+    found, code, multiplies = {}, struct.unpack_from(f'<{f.size // 4}I', s.image, addr - s.base), False
+    for w in code:
+        multiplies |= w & 0x0FC000F0 == 0x00000090
+    for w in code:
+        what, value = w >> 21 & 0x7F, w & 0xFF
+        value = (value >> (w >> 7 & 30) | value << 32 - (w >> 7 & 30)) & 0xFFFFFFFF
+        if w >> 28 == 15:
+            continue
+        if what == 0x14 and w >> 16 & 15 == w >> 12 & 15 and w >> 16 & 15 != 13 or what == 0x1D and multiplies:
+            size = value                                # add r, r, #n; mov r, #n
+        elif w & 0x0E000070 in (0, 0x06000000) and w >> 7 & 31:
+            size = 1 << (w >> 7 & 31)                   # an index that is shifted
+        else:
+            continue
+        if 0 < size <= 0x800:
+            size = max(size, 4)
+            found[size] = found.get(size, 0) + 1
+    return sorted(found, key=lambda n: (n % 4 != 0, -n))[:8]
+
+
+def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
     e, game = engine(), the_game()
     start = f.addr | f.thumb
     for t in called(f.module, f.addr):
@@ -813,7 +947,8 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
     e.guarded(0, 0, 0)
     for block in guards(f.module, f.addr):
         e.guarded(*block)
-    impossible = []                     # differences in worlds that the types in our source rule out
+    impossible = []                     # differences in worlds that the types in our source rule out, or that are explained
+    rare = 0                            # how many of them are explained
 
     def ruled_out(words, count, seed, mock):
         """Whether ours, with checks for bools, enums and indices built in, finds a value that can't be."""
@@ -822,12 +957,32 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
         if not at:
             return False
         r = Result()
-        e.run(at[0], words, count, seed, mock, 0, f.addr, f.addr + f.size, SANE, sane.veneers, 80000, None, ctypes.byref(r))
-        return r.status == 3
+        e.run(at[0], words, count, seed, mock, 0, f.addr, f.addr + f.size, SANE, sane.veneers, 80000 * longer, None, ctypes.byref(r))
+        return r.status == 3 and r.badAddr & 0xFFF000F0 == 0xE7F000F0      # what a check that fails runs into
+
+    def repaired(words, count, seed, mock):
+        """What such a world shows when the values that can't be are changed to possible ones: (Did, difference, doubtful),
+        or None if that doesn't work."""
+        sane, r = obj.sane(), Result()
+        at = sane.functions()[name][0]
+        for salt in range(60):
+            how = e.repair(at, words, count, seed, mock, SANE, sane.veneers, 80000 * longer, salt)
+            if not how:
+                return None
+            e.run(start, words, count, seed, mock, 2, f.addr, f.addr + f.size, OURS, end, 20000 * longer, None, ctypes.byref(r))
+            if r.status:
+                return None
+            if how == 2:
+                a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
+                e.run(entry, words, count, seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000 * longer, None, ctypes.byref(r))
+                diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, words[0] if count else 0)
+                return a, diff, bool(diff) and bool(unset_read or odd or unset_result and isinstance(diff, Returned))
+        return None
 
     def inside(diff):
         """Whether calls differ because one of the two has a function inside that the other calls."""
         return isinstance(diff, Calls) and (diff.theirs in theirs - ours or diff.ours in ours - theirs)
+    changed = 0                         # worlds that were made possible
     doubt = []                          # differences in worlds that the game never has: they prove nothing
     cover = (ctypes.c_uint8 * (f.size // 2 + 1))()
     good = {0: 0, 1: 0}
@@ -836,6 +991,22 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
     end = obj.veneers
     e.function(f.addr, f.addr + f.size)
     code = [a for a in range(0, f.size, 2 if f.thumb else 4) if not is_pool(f, f.addr + a)]
+    first = int(sig[2]) + by_memory(sig[0], enums)
+    objects = (1 << first) - 1
+    at = first
+    for i in range(16):
+        e.argumentKind(i, 0)
+    for t in sig[1]:
+        n = argument_words(('void', [t], False), enums)
+        if n is None or at + n > 16:
+            break
+        if plain(t).endswith('&'):
+            objects |= 1 << at
+        elif plain(t) in KINDS:
+            e.argumentKind(at, KINDS[plain(t)])
+        elif '::*)' in t:
+            objects |= 3 << 16 + at                     # half of a member function's address would make no sense
+        at += n
     for mock in (0, 1):
         if mock:
             reached_real = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
@@ -848,16 +1019,17 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
             if limit and time.monotonic() > until:
                 break                               # fewer runs: the note says how many
             seed = n * 2 + mock + 1
-            args = arguments(sig, enums, seed)
+            args = arguments(sig, enums, seed, name)
             words = (ctypes.c_uint32 * max(len(args), 1))(*args)
             r = Result()
-            e.run(start, words, len(args), seed, mock, 1, f.addr, f.addr + f.size, OURS, end, 20000, cover, ctypes.byref(r))
-            if r.status == 1 and mock:              # it may be meant to go on forever: what it calls tells
+            e.run(start, words, len(args), seed, mock, 1, f.addr, f.addr + f.size, OURS, end, 20000 * longer, cover, ctypes.byref(r))
+            # It may be meant to go on forever: what it calls tells. (One that gets a pointer each time runs out of corrections.)
+            if mock and (r.status == 1 or r.status == 2 and r.calls >= 64):
                 a = Did(e, r)
-                e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 20000, None, ctypes.byref(r))
+                e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 20000 * longer, None, ctypes.byref(r))
                 b = Did(e, r)
                 n = min(len(a.calls), len(b.calls))
-                if b.status == 1 and n >= 8:
+                if b.status == a.status and n >= 8:
                     m = min(len(a.io), len(b.io))
                     a.calls, b.calls, a.io, b.io, a.writes, b.writes, b.status = a.calls[:n], b.calls[:n], a.io[:m], b.io[:m], {}, {}, 0
                     diff = compare(game, f.module, 'void', a, b, name, takes, obj=obj)
@@ -877,62 +1049,80 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
                     break                   # it never gets anywhere in this mode
                 continue
             a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
-            e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000, None, ctypes.byref(r))
+            e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000 * longer, None, ctypes.byref(r))
             diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, args[0] if args else 0)
-            if diff and (unset_read or unset_result and isinstance(diff, Returned) or isinstance(diff, Odd)):
+            if diff and (unset_read or unset_result and isinstance(diff, Returned)):
                 doubt.append(diff)
                 continue
             if diff and (odd or ruled_out(words, len(args), seed, mock)):
-                impossible.append(diff)
-                continue
+                better = None if odd or changed >= 4 * runs else repaired(words, len(args), seed, mock)
+                if better is None or better[2]:
+                    impossible.append(diff)
+                    continue
+                a, diff, _ = better
+                changed += 1
             if inside(diff) and mock and good[0] >= runs // 2:
                 inlined = inlined or diff
                 break
+            if diff and is_explained(name, diff, e, a, args) and (explained()[name][1] or rare < runs // 16):
+                impossible.append(diff)
+                rare += 1
+                continue
             if diff:
                 return 'WRONG', f'{"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
             good[mock] += 1
     until = time.monotonic() + (limit or 4 * max(1, min(runs / 160, 10)))
-    first = int(sig[2]) + by_memory(sig[0], enums)
-    objects = (1 << first) - 1
-    at = first
-    for t in sig[1]:
-        n = argument_words(('void', [t], False), enums)
-        if n is None or at + n > 16:
-            break
-        if plain(t).endswith('&'):
-            objects |= 1 << at
-        elif '::*)' in t:
-            objects |= 3 << 16 + at                     # half of a member function's address would make no sense
-        at += n
     left = ctypes.c_uint32(3000 * max(1, runs // 160))
-    for k in range(0 if f.thumb else 16):               # worlds made for the branches that chance didn't reach
+    # Worlds made for the branches that chance didn't reach, some of them with lists whose items are all alike.
+    stop = 0
+    ways = [(k, None) for k in range(16)] + [(k, n) for n in strides(f.module, f.addr) + [0] for k in range(4)]
+    for turn, (k, n) in enumerate(ways if not f.thumb else ()):
+        wide = n is not None
+        if wide:
+            if sum(1 for a in code if cover[a // 2]) >= 0.9 * len(code):
+                break
+            now = time.monotonic()
+            stop = stop or now + (25 if runs > RUNS else 8)
+            if now > stop:
+                break
+            left, until = ctypes.c_uint32(3000 * max(1, runs // 1600)), min(now + 3, stop)
+        e.stride(n or 0, wide)
         mock, n = 1 - k % 2, k // 2
         if inlined and mock:
             continue
-        if not good[mock] or mock and re.search(r'D[012]Ev$', name):
+        if not good[mock] and longer == 1 or mock and re.search(r'D[012]Ev$', name):
             continue
         seed = n * 2 + mock + 1
-        args = arguments(sig, enums, seed)
+        args = arguments(sig, enums, seed, name)
         words = (ctypes.c_uint32 * max(len(args), 1))(*args)
-        e.steerBegin(k == bool(inlined), objects)
+        e.steerBegin(turn == bool(inlined) or wide and k == 0, objects)
         r = Result()
-        while time.monotonic() < until and e.steer(start, words, len(args), seed, mock, f.addr, f.addr + f.size, OURS, end, 20000, cover,
+        while time.monotonic() < until and e.steer(start, words, len(args), seed, mock, f.addr, f.addr + f.size, OURS, end, 20000 * longer, cover,
                                                    ctypes.byref(left), ctypes.byref(r)):
             a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
-            e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000, None, ctypes.byref(r))
+            e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000 * longer, None, ctypes.byref(r))
             diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, args[0] if args else 0)
-            if diff and (unset_read or unset_result and isinstance(diff, Returned) or isinstance(diff, Odd)):
+            if diff and (unset_read or unset_result and isinstance(diff, Returned)):
                 doubt.append(diff)
                 continue
             if diff and (odd or ruled_out(words, len(args), seed, mock)):
-                impossible.append(diff)
-                continue
+                better = None if odd or changed >= 4 * runs else repaired(words, len(args), seed, mock)
+                if better is None or better[2]:
+                    impossible.append(diff)
+                    continue
+                a, diff, _ = better
+                changed += 1
             if inside(diff) and mock and good[0] >= runs // 2:
                 inlined = inlined or diff
                 break
+            if diff and is_explained(name, diff, e, a, args) and (explained()[name][1] or rare < runs // 16):
+                impossible.append(diff)
+                rare += 1
+                continue
             if diff:
                 return 'WRONG', f'steered {"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
             good[mock] += 1
+    e.stride(0, 0)
     reached = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
     if inlined:                                         # what only the runs with logged calls reached doesn't count
         good[1], reached = 0, reached_real
@@ -940,10 +1130,12 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
         return 'WRONG', f'{len(doubt)} runs, all in worlds that the game never has: {doubt[0]}', 0
     if not sum(good.values()):
         return 'untested', f'the game never finished: {why}' if not impossible else f'all worlds impossible: {impossible[0]}', reached
-    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
+    if name in explained() and sum(good.values()) < runs // 8:
+        return 'WRONG', f'{len(impossible)} runs differ and only {sum(good.values())} agree, too many for "{explained()[name][2]}": {impossible[0]}', 0
+    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {changed} worlds made possible' if changed else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f' ({explained()[name][2]})' if name in explained() else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
     if reached < 0.75 or len(doubt) > sum(good.values()):
         return 'partial', note, reached
-    return ('equivalent' if good[0] >= runs // 8 else 'mocked'), note, reached
+    return ('equivalent' if good[0] >= min(runs, RUNS) // 8 else 'mocked'), note, reached
 
 
 @functools.lru_cache(None)
@@ -967,9 +1159,10 @@ SANITIZE = ['-fsanitize=bool,enum,bounds', '-fsanitize-trap=bool,enum,bounds']
 def compile_unit(path, opaque=False, sane=False):
     """Compiles a unit. opaque: as if every function and table with an address of its own were in another file. The game's
     compiler doesn't look into them either; clang drops arguments and calls that it can see don't matter."""
-    obj = os.path.join(OBJ, os.path.relpath(path, SRC))[:-4] + ('.opaque.o' if opaque else '.sane.o' if sane else '.o')
+    obj = os.path.join(OBJ, os.path.relpath(path, SRC))[:-4] + ('.sane' if sane else '') + ('.opaque.o' if opaque else '.o')
     os.makedirs(os.path.dirname(obj), exist_ok=True)
-    args = [CLANG, *FLAGS, *(SANITIZE if sane else []), '-I', os.path.join(ROOT, 'include'), path]
+    extra = UNIT_FLAGS.get(os.path.relpath(path, SRC).replace('\\', '/'), [])
+    args = [CLANG, *FLAGS, *extra, *(SANITIZE if sane else []), '-I', os.path.join(ROOT, 'include'), path]
     if not opaque:
         r = subprocess.run([*args, '-c', '-o', obj], capture_output=True, text=True, encoding='utf-8')
         return obj, r.returncode, r.stderr
@@ -986,17 +1179,17 @@ def compile_unit(path, opaque=False, sane=False):
     kept = [n for n in re.findall(r'^define linkonce_odr [^@\n]*@([\w$.]+)\(', text, flags=re.M) if find_name(n)]
     if kept and '@llvm.used' not in text:
         text += f'\n@llvm.used = appending global [{len(kept)} x ptr] [{", ".join(f"ptr @{n}" for n in kept)}], section "llvm.metadata"\n'
-    r = subprocess.run([CLANG, *FLAGS, '-w', '-x', 'ir', '-', '-c', '-o', obj], input=text, capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([CLANG, *FLAGS, *extra, '-w', '-x', 'ir', '-', '-c', '-o', obj], input=text, capture_output=True, text=True, encoding='utf-8')
     return obj, r.returncode, r.stderr
 
 
-def sane_version(path, module):
+def sane_version(path, module, opaque=True):
     """Gives the version of a unit with checks, made and loaded when it is asked for."""
     made = []
 
     def get():
         if not made:
-            obj, code, _ = compile_unit(path, sane=True)
+            obj, code, _ = compile_unit(path, opaque, True)
             made.append(None if code else Obj(obj, module, SANE))
         o = made[0]
         if o and World.count != getattr(o, 'world', None):
@@ -1030,7 +1223,7 @@ FRESH = '--fresh' in sys.argv
 
 
 # A new value makes every kept result old: change it when this file or the engine judges differently.
-RULES = bytes.fromhex('f54704764a3dd5165190b47b83219f3e2c4e5de4dfb308cda3dbc20303f1eb98')
+RULES = bytes.fromhex('8743d7d9c14406d684b18fbb276f9e5f85266168b53a9ba458cb5617236ced8a')
 
 
 @functools.lru_cache(None)
@@ -1040,6 +1233,17 @@ def constructors(module):
                 + [f.addr for m in game.modules_for(module or 'main') for f in game.functions if f.module == m])
 
 
+def in_order(x):
+    """Like repr, but a dictionary or a set always gives the same words."""
+    if isinstance(x, dict):
+        return '{' + ', '.join(sorted(f'{in_order(k)}: {in_order(v)}' for k, v in x.items())) + '}'
+    if isinstance(x, (set, frozenset)):
+        return '{' + ', '.join(sorted(map(in_order, x))) + '}'
+    if isinstance(x, (list, tuple)):
+        return '(' + ', '.join(map(in_order, x)) + ')'
+    return repr(x)
+
+
 def kept_result(o, hidden, module, sigs, enums):
     """The file for a unit's result: named after everything that the result comes from, so what didn't change isn't run again."""
     h = hashlib.sha256(RULES + (b'' if RUNS == 160 else str(RUNS).encode()))
@@ -1047,12 +1251,13 @@ def kept_result(o, hidden, module, sigs, enums):
         h.update(bytes(x.image[:x.veneers - OURS]))
         h.update(repr([(s, x.game_address(s[0]) if s[1] >> 4 else None) for s in x.sym]).encode())
         h.update(repr([(n, f and (f.module, f.addr, f.size)) for n in x.functions() for f in [target_of(n, module)]]).encode())
-    h.update(repr((module, sorted(sigs.items(), key=str), sorted(enums.items(), key=str) if isinstance(enums, dict) else enums)).encode())
+    h.update(in_order((module, sigs, enums)).encode())
     for n in x.functions():
         f = target_of(n, module)
         if f:
             h.update(constructors(f.module).encode())
             break
+    h.update(''.join(f'{n} {explained_line(n)}' for n in sorted(x.functions()) if n in explained()).encode())
     return os.path.join(ROOT, 'build', 'kept', h.hexdigest()[:40] + '.json')
 
 
@@ -1081,7 +1286,6 @@ def unit(path, only=None, diff=None):
         if code:
             return out + [(os.path.basename(path), None, 'WRONG', 'the opaque version does not compile:\n' + err)]
         best = {}
-        sane = sane_version(path, module)
         hidden = Obj(hidden, module)
         kept = None if only or diff else kept_result(o, hidden, module, sigs, enums)
         if kept and os.path.exists(kept) and not FRESH:
@@ -1089,7 +1293,7 @@ def unit(path, only=None, diff=None):
                 return out + [(n, the_game().at.get((m, a)), grade, note) for n, m, a, grade, note in json.load(file)]
         before = len(out)
         for o2 in (hidden, o):
-            o2.sane = sane
+            o2.sane = sane_version(path, module, o2 is hidden)
             loaded = None
             for name, (entry, size) in o2.functions().items():
                 f = target_of(name, module)

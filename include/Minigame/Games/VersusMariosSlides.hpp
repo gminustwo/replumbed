@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/PlayerCursors.hpp"
 #include "Minigame/VersusGame.hpp"
 
@@ -149,5 +150,8 @@ private:
     bool isShownAbove(s32 side) const;
 };
 CHECK_SIZEOF(VersusMariosSlides, 0x3AC);
+
+extern GameProfile versusMariosSlidesProfile;
+extern GameProfile versusMariosSlides2Profile;
 
 }

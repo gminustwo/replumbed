@@ -63,6 +63,8 @@ const PlayerCount playerCounts[PLAYER_COUNT] = {
 u8 unk02139630;                         // only ever cleared
 s8 targetSecondVolume;
 bool muted;
+u8 ready;
+u32 outputEffect;
 u8 loadedGroup;
 s32 currentMusic;                       // -1: none
 s32 unk02139644;                        // only ever cleared

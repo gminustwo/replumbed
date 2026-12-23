@@ -170,7 +170,11 @@ public:
     virtual bool commitFrame();
     virtual bool onVBlank();
 
-    u16& getBlock(s32 x, s32 row) { return (blocksAfterFirst - 1)[x * COURSE_LENGTH + row]; }
+    u16& getBlock(s32 x, s32 row)
+    {
+        u16* second = blocksAfterFirst;
+        return second[x * COURSE_LENGTH + row - 1];
+    }
 
     void reset();
     void buildCourse();

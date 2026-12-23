@@ -18,9 +18,6 @@
 #include "System/SoftReset.hpp"
 #include "System/Touch.hpp"
 
-void fn_ov126_02098E60();               // these two are empty
-void fn_ov126_02099484();
-
 namespace Minigame {
 
 #define FILE_MESSAGE_SCREEN 0xD809
@@ -209,7 +206,7 @@ void SinglePlayerMenuScene::saveScores()
 
 }
 
-void fn_ov126_02098E60()
+void Minigame::SinglePlayerMenuScene::unusedLeave()
 {
 }
 
@@ -346,7 +343,7 @@ void SinglePlayerMenuScene::loadTabPalettes()
 
 }
 
-void fn_ov126_02099484()
+void Minigame::SinglePlayerMenuScene::unusedUpdate()
 {
 }
 
@@ -567,7 +564,7 @@ s32 SinglePlayerMenuScene::onUpdate()
         Sound::playSFX(Sound::SFX_SYS_BUZZER);
     random.update();
     Net::getRandom();
-    fn_ov126_02099484();
+    unusedUpdate();
     updateTabs();
     updateGames();
     updateBackButton();
@@ -777,7 +774,7 @@ s32 SinglePlayerMenuScene::onDestroy()
     singlePlayerMenuHook.unloadMenuPalette();
     frameHook = NULL;
     if (singleGameIndex >= 0)
-        fn_ov126_02098E60();
+        unusedLeave();
     Sound::clearUnused();
     if (!isActionObject(nextSceneID)) {
         FS::Archive::unmount(FS::Archive::ARCHIVE_MG_COMMON);

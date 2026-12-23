@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/Program.hpp"
 
@@ -234,5 +235,7 @@ public:
     static const fx32 bounceSpeeds[KIND_COUNT];
 };
 CHECK_SIZEOF(Wanted, 0x3318);
+
+extern GameProfile wantedProfile;
 
 }

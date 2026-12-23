@@ -258,6 +258,7 @@ u8 detectBlow()
     bool isBlowing = false;
     s32 limitedFrequency = 0;
     if (frequency >= MIN_FREQUENCY) {
+        getSampleLoudness(*last);       // the game doesn't use it either
         limitedFrequency = frequency > TOP_FREQUENCY ? TOP_FREQUENCY : frequency;
         isBlowing = isWind(frequency, loudest, longest, clippedCount);
         if (strictness == LOOSE)

@@ -473,12 +473,15 @@ bool Lakitu::riddenState()
     accelH = RIDE_ACCELERATION;
     targetVelocity.x = 0;
     if (player.keysHeld != 0) {
-        if (player.isMega() || (!player.getUpKeyHeld() && player.getDownKeyHeld())) {
+        if (player.isMega()) {
             accelV = -RIDE_KEY_ACCELERATION;
             targetVelV = RIDE_DOWN_SPEED;
         } else if (player.getUpKeyHeld()) {
             accelV = -RIDE_KEY_ACCELERATION;
             targetVelV = RIDE_UP_SPEED;
+        } else if (player.getDownKeyHeld()) {
+            accelV = -RIDE_KEY_ACCELERATION;
+            targetVelV = RIDE_DOWN_SPEED;
         }
         if (player.getLeftKeyHeld()) {
             direction = LEFT;

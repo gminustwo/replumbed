@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Minigame/FlyGuy.hpp"
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/JumpingMario.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/StompNumber.hpp"
@@ -56,5 +57,7 @@ public:
     static GXOamAttr* leftPicture;      // Mario's head, for each one that is left
 };
 CHECK_SIZEOF(BounceAndTrounce, 0x3CF0);
+
+extern GameProfile bounceAndTrounceProfile;
 
 }

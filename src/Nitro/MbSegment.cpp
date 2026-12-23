@@ -319,9 +319,9 @@ void MBi_ReadSegmentHeader(const MBiCopy* copy, u32 from, u32 to, BOOL clear)
         MI_CpuCopy8(copy->from + from, copy->to + from, to - from);
 }
 
-static inline void readAt(FSFile* file, u32 offset, void* to, u32 size)
+static inline void readAt(FSFile* file, u32 top, u32 offset, void* to, u32 size)
 {
-    FS_SeekFile(file, offset - file->top, FS_SEEK_SET);
+    FS_SeekFile(file, offset - top, FS_SEEK_SET);
     FS_ReadFile(file, to, size);
 }
 
@@ -396,20 +396,22 @@ BOOL MB_ReadSegment(FSFile* file, void* memory, u32 size)
     }
 
     if (rest >= header->arm9.size + header->arm7.size) {
-        readAt(file, offsets[1], to, header->arm9.size);
+        u32 top = file->top;
+        readAt(file, top, offsets[1], to, header->arm9.size);
         MBi_AttachCacheBuffer(cache, offsets[1], header->arm9.size, to, MB_CACHE_LOCKED);
         to += header->arm9.size;
-        readAt(file, offsets[2], to, header->arm7.size);
+        readAt(file, top, offsets[2], to, header->arm7.size);
         MBi_AttachCacheBuffer(cache, offsets[2], header->arm7.size, to, MB_CACHE_LOCKED);
         isRead = true;
     } else if (rest >= CACHE_PART_SIZE * CACHE_PART_COUNT) {
         // The secure area stays. MBi_ReloadCache gets the rest while it is sent.
+        u32 top = file->top;
         u32 offset = offsets[1];
-        readAt(file, offset, to, CACHE_PART_SIZE);
+        readAt(file, top, offset, to, CACHE_PART_SIZE);
         MBi_AttachCacheBuffer(cache, offset, CACHE_PART_SIZE, to, MB_CACHE_LOCKED);
-        readAt(file, offset + CACHE_PART_SIZE, to + CACHE_PART_SIZE, CACHE_PART_SIZE);
+        readAt(file, top, offset + CACHE_PART_SIZE, to + CACHE_PART_SIZE, CACHE_PART_SIZE);
         MBi_AttachCacheBuffer(cache, offset + CACHE_PART_SIZE, CACHE_PART_SIZE, to + CACHE_PART_SIZE, MB_CACHE_READY);
-        readAt(file, offset + 2 * CACHE_PART_SIZE, to + 2 * CACHE_PART_SIZE, CACHE_PART_SIZE);
+        readAt(file, top, offset + 2 * CACHE_PART_SIZE, to + 2 * CACHE_PART_SIZE, CACHE_PART_SIZE);
         MBi_AttachCacheBuffer(cache, offset + 2 * CACHE_PART_SIZE, CACHE_PART_SIZE, to + 2 * CACHE_PART_SIZE, MB_CACHE_READY);
         isRead = true;
     }

@@ -36,7 +36,7 @@ s32 loadedAreaID;
 bool levelStarting;
 u8 status;
 u8 challengeMode;
-bool challengeModeEnabled;
+u8 challengeModeEnabled;
 u8 starCoins;
 u8 checkpointStarCoins;
 u8 newStarCoins;

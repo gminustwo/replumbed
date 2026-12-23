@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/Slingshot.hpp"
 #include "Minigame/VersusGame.hpp"
 #include "Minigame/VersusScoreboard.hpp"
@@ -295,5 +296,7 @@ public:
     static const Function shotFunctions[SHOT_STATE_COUNT];
 };
 CHECK_SIZEOF(VersusLakituLaunch, 0x16E8);
+
+extern GameProfile versusLakituLaunchProfile;
 
 }

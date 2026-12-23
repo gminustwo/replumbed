@@ -31,8 +31,8 @@ namespace Minigame {
 
 namespace VersusJumpers {
 
-u32 ambientLower = GX_RGB(23, 23, 23);
-u32 ambientUpper = GX_RGB(21, 21, 21);
+u16 ambientLower = GX_RGB(23, 23, 23);
+u16 ambientUpper = GX_RGB(21, 21, 21);
 
 const VecFx32 modelScale = { FX32(2), FX32(2), FX32(2) };
 
@@ -44,7 +44,7 @@ static fx32 gravity = 0xE0;
 static fx32 sideFactor = FX32(0.125);       // for each pixel between the stylus and the middle
 
 fx32 startSideSpeed = FX32(0.09375);         // nothing reads it
-static fx32 startHeight = FX32(256);        // where they wait, above the upper screen
+fx32 startHeight = FX32(256);        // where they wait, above the upper screen
 
 u8 ending;
 u8 arrowsVisible;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/PuzzleWiggler.hpp"
 
@@ -107,5 +108,7 @@ private:
     void drawWigglersOnLower();
 };
 CHECK_SIZEOF(WhichWiggler, 0x2F54);
+
+extern GameProfile whichWigglerProfile;
 
 }

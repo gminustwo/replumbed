@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 
 namespace Minigame {
@@ -301,5 +302,7 @@ public:
     static const IndexFunction bagFunctions[BAG_STATE_COUNT];
 };
 CHECK_SIZEOF(Coincentration, 0x3164);
+
+extern GameProfile coincentrationProfile;
 
 }

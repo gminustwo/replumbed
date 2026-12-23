@@ -37,6 +37,8 @@ struct OSRomHeader {
 };
 CHECK_SIZEOF(OSRomHeader, 0x160);
 
+#define HARDWARE 0x04000000
+
 // These places in main memory are the same for all programs.
 #define OS_ROM_HEADER ((OSRomHeader*)0x027FFE00)
 #define OS_PROGRAM_ROM_OFFSET (*(u32*)0x027FFC2C)           // not 0 when another program started this one
@@ -71,7 +73,7 @@ u16 OSi_IsResetInitialized;
 // The other processor has loaded its part and waits. The jump leaves nothing in the registers.
 void OSi_DoBoot()
 {
-    REG_IME = 0;
+    *(volatile u32*)&REG_IME = HARDWARE;            // the lowest bit counts: no interrupts
     OS_IRQ_HANDLER = 0;
     while (PXI_SYNC_RECEIVED(REG_PXI_SYNC) != 1) {
     }

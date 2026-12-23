@@ -83,6 +83,28 @@ class Game:
                 return m
         return None
 
+    def stored_by_thumb(self, f):
+        """The addresses that a Thumb function stores to."""
+        s, held = self.sections[f.module], {}
+        code = struct.unpack_from(f'<{f.size // 2}H', s.image, f.addr - s.base)
+        for i, w in enumerate(code):
+            if w >> 11 == 9:                                            # ldr rd, [pc, #n]
+                j = ((f.addr + 2 * i + 4 & ~3) - f.addr) // 2 + (w & 0xFF) * 2
+                held[w >> 8 & 7] = code[j] | code[j + 1] << 16 if j + 1 < len(code) else None
+            elif w >> 13 == 3 or w >> 12 == 8:                          # with a constant offset
+                size = 2 if w >> 12 == 8 else 1 if w >> 12 & 1 else 4
+                if w >> 11 & 1:
+                    held.pop(w & 7, None)
+                elif held.get(w >> 3 & 7):
+                    yield held[w >> 3 & 7] + (w >> 6 & 31) * size
+            elif w >> 13 == 1:
+                held.pop(w >> 8 & 7, None)
+            elif w >> 13 in (0, 2):
+                held.pop(w & 7, None)
+            elif w >> 11 in (0x1D, 0x1F):
+                for r in range(4):
+                    held.pop(r, None)
+
     def changed(self):
         """The words of each module's data that code stores to by their address: variables, not constants."""
         path = os.path.join(BUILD, 'variables.json')
@@ -91,6 +113,9 @@ class Game:
         found = {}
         for f in self.functions:
             if f.thumb:
+                for a in self.stored_by_thumb(f):
+                    if self.owner(a, f.module):
+                        found.setdefault(self.owner(a, f.module), set()).add(a & ~3)
                 continue
             s, held = self.sections[f.module], {}
             code = struct.unpack_from(f'<{f.size // 4}I', s.image, f.addr - s.base)

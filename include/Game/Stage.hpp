@@ -79,7 +79,7 @@ extern bool levelStarting;          // from loadLevel() until the first area run
 extern u8 status;                   // Status
 
 extern u8 challengeMode;            // ChallengeMode
-extern bool challengeModeEnabled;
+extern u8 challengeModeEnabled;     // 0 or 1; the stage select screen also sets 2
 
 extern u8 starCoins;                // the ones found in this run, bits
 extern u8 checkpointStarCoins;      // the ones that count when it starts from the checkpoint

@@ -95,6 +95,7 @@ public:
     void markIcon(s32 game);            // the chosen one: its second colors
     void showTab();
     void updateMapPosition();
+    static void unusedUpdate();                 // empty
 };
 CHECK_SIZEOF(FreePlayScene, 0x944);
 

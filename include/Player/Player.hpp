@@ -749,7 +749,7 @@ public:
     // Touching the other player. overlap: how far this one has to go to get out of it. The bool ones are false when the
     // two only push each other.
     static BumpOffender findBumpOffender(const Player& mario, const Player& luigi);
-    void stompPlayer(Player& other, s32 side, fx32 height);         // side: 1 throws the other right, -1 left
+    void stompPlayer(Player& other, s32 side, fx32 height, const Player& luigi);         // side: 1 throws the other right, -1 left
     static void pushPlayers(Player& left, Player& right);
     bool touchPlayer(Player& other, const fx32& overlap);           // by powerup, one of the next three
     bool touchPlayerNormal(Player& other, const fx32& overlap);
