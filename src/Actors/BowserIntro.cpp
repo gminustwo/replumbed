@@ -1,5 +1,6 @@
 // ov013
 #include "Actors/Bowser.hpp"
+#include "Actors/CauldronJunior.hpp"
 #include "Entity/Process.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
@@ -33,18 +34,6 @@ enum {
 #define DRY_ROAR_FRAME FX32(54)
 #define ROAR_FRAME FX32(28)
 #define ROAR_LAST_FRAME FX32(95)
-
-// Object 0x74, Bowser Jr. with his cauldron in the last castle (ov043): only what the giant Bowser tells him.
-class CauldronJunior : public StageEntity {
-public:
-    enum ObjectID { CAULDRON_JUNIOR_ID = 0x74 };
-
-    u32 unk3F4[0x1B6];
-    u8 unkACC;
-    bool fightIsOn;
-    u8 unkACE[2];
-};
-CHECK_SIZEOF(CauldronJunior, 0xAD0);
 
 bool Bowser::giantRoarState(bool switching)
 {

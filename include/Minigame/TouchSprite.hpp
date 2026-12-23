@@ -34,6 +34,12 @@ public:
     void press();                       // for good; one that already is pressed looks free for pressFrames
     void togglePressed();               // for pressFrames: it can't be touched so long
 
+    void enable()                       // again, if it ever could be touched
+    {
+        if (trigger >= ON_TOUCH)
+            enabled = true;
+    }
+
     // Through the table, as the scenes do it even with members.
     void advance() { update(); }
     void show() { draw(); }

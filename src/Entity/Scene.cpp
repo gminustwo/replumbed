@@ -11,6 +11,7 @@
 #include "System/Cache.hpp"
 #include "System/Input.hpp"
 #include "System/Save.hpp"
+#include "VS/VSStage.hpp"
 
 bool Scene::isSceneActive = true;
 u16 Scene::previousSceneID = SCENE_NONE;
@@ -20,13 +21,6 @@ bool Scene::softResetArmed;
 bool Scene::softResetEnabled;
 bool Scene::softResetting;
 u32 Scene::nextSceneSettings;
-
-extern fx32 lbl_020894F4;
-extern fx32 lbl_020894F8;
-extern u8 lbl_02089504[2];
-extern u8 lbl_0208950A;
-extern s32 lbl_0208AE58;            // the files of the MvsL menus are loaded
-void fn_02152BF0();                 // ov052: unloads the files of the MvsL menus
 
 #define FADE_FRAMES 32
 #define SOFT_RESET_MUSIC_FRAMES 30
@@ -95,8 +89,7 @@ void Scene::prepareFirstScene()
     } else {
         App::initBoot();
         TileText::initialize();
-        lbl_020894F4 = FX32(1);
-        lbl_020894F8 = FX32(1);
+        Game::fader.setDark();
         Save::ReturnCode result = Save::readOptionSave(&Save::optionSave);
         if (result == Save::SUCCESS) {
             nextSceneID = SCENE_TITLE;
@@ -188,7 +181,7 @@ bool Scene::preDestroy()
 {
     if (!Base::preDestroy())
         return false;
-    lbl_0208950A = 0;
+    Game::fader.fadingType = Fader::FADE_ONLY;
     return true;
 }
 
@@ -220,14 +213,13 @@ Scene::~Scene()
             Net::stopConnection();
         }
         FS::Cache::clear();
-        if (Game::vsMode != 0 && lbl_0208AE58 != 0) {
-            fn_02152BF0();
-            lbl_0208AE58 = 0;
+        if (Game::vsMode != 0 && VSStage::filesLoaded) {
+            VSStage::unloadFiles();
+            VSStage::filesLoaded = false;
         }
-        lbl_02089504[0] |= 2;
-        lbl_02089504[1] |= 2;
-        lbl_020894F4 = FX32(1);
-        lbl_020894F8 = FX32(1);
+        Game::fader.fadingTarget[0] |= Fader::SUB_SCREEN;
+        Game::fader.fadingTarget[1] |= Fader::SUB_SCREEN;
+        Game::fader.setDark();
     }
 }
 
@@ -238,4 +230,8 @@ Scene::Scene()
     Stage::actorFreezeFlag = 0;
     Stage::actorHideFlag = 0;
     softResetting = false;
+}
+
+void Scene::onGameInit()
+{
 }

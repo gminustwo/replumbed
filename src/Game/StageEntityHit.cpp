@@ -407,9 +407,9 @@ void StageEntity::updateAnimation()
 {
 }
 
-extern "C" void fn_ov000_0209DA00()
+void Stage::clearBattleStarPoints()
 {
-    Stage::resetBattleStarPoints();
+    resetBattleStarPoints();
 }
 
 void Stage::resetBattleStarPoints()

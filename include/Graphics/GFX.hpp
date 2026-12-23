@@ -10,6 +10,8 @@ class WindowCtrl;
 namespace GFX {
 
 void init();
+void onInit();                      // empty, as the next one
+void onBeginFrame();
 void init3D();
 bool beginFrame();                  // of drawing; always true
 void resetOAM();

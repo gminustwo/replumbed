@@ -322,6 +322,9 @@ void WideningMushroom::updatePlatforms()
 // PlatformMgr::distance counts from a platform's left end.
 void WideningMushroom::moveRiders()
 {
+    RotatingPlatform& top = platforms.platforms[MushroomPlatforms::TOP];
+    RotatingPlatform& right = platforms.platforms[MushroomPlatforms::RIGHT];
+    RotatingPlatform& left = platforms.platforms[MushroomPlatforms::LEFT];
     PlatformMgr* manager;
     if (updateFunction == &WideningMushroom::shrinkState) {
         // Places are from the middle, so everybody comes nearer to it, also those on the slopes, whose width stays.
@@ -331,7 +334,7 @@ void WideningMushroom::moveRiders()
         else
             scale = FX_DivFx64c(width, lastWidth);
 
-        for (manager = platforms.platforms[MushroomPlatforms::LEFT].managers; manager != NULL; manager = manager->next) {
+        for (manager = left.managers; manager != NULL; manager = manager->next) {
             if (isRollingShell(*manager)) {
                 manager->flags |= PlatformMgr::NOT_CARRIED_SIDEWAYS;
             } else {
@@ -340,7 +343,7 @@ void WideningMushroom::moveRiders()
                 manager->distance = MATH_MAX(distance, 0);
             }
         }
-        for (manager = platforms.platforms[MushroomPlatforms::TOP].managers; manager != NULL; manager = manager->next) {
+        for (manager = top.managers; manager != NULL; manager = manager->next) {
             if (isRollingShell(*manager)) {
                 manager->flags |= PlatformMgr::NOT_CARRIED_SIDEWAYS;
             } else {
@@ -348,7 +351,7 @@ void WideningMushroom::moveRiders()
                 manager->distance = FX_MulFx64c(x, scale) + width / 2 + EDGE_WIDTH;
             }
         }
-        for (manager = platforms.platforms[MushroomPlatforms::RIGHT].managers; manager != NULL; manager = manager->next) {
+        for (manager = right.managers; manager != NULL; manager = manager->next) {
             if (isRollingShell(*manager)) {
                 manager->flags |= PlatformMgr::NOT_CARRIED_SIDEWAYS;
             } else {
@@ -362,7 +365,7 @@ void WideningMushroom::moveRiders()
         const fx32 ends = 2 * (SLOPE_WIDTH + EDGE_WIDTH);
         fx64c scale = FX_DivFx64c(width + ends, lastWidth + ends);
 
-        for (manager = platforms.platforms[MushroomPlatforms::LEFT].managers; manager != NULL; manager = manager->next) {
+        for (manager = left.managers; manager != NULL; manager = manager->next) {
             if (isRollingShell(*manager)) {
                 manager->flags |= PlatformMgr::NOT_CARRIED_SIDEWAYS;
             } else {
@@ -370,13 +373,13 @@ void WideningMushroom::moveRiders()
                 manager->distance = MATH_MAX(distance, 0);
             }
         }
-        for (manager = platforms.platforms[MushroomPlatforms::TOP].managers; manager != NULL; manager = manager->next) {
+        for (manager = top.managers; manager != NULL; manager = manager->next) {
             if (isRollingShell(*manager))
                 manager->flags |= PlatformMgr::NOT_CARRIED_SIDEWAYS;
             else
                 manager->distance = FX_MulFx64c(manager->distance + SLOPE_WIDTH, scale) - SLOPE_WIDTH;
         }
-        for (manager = platforms.platforms[MushroomPlatforms::RIGHT].managers; manager != NULL; manager = manager->next) {
+        for (manager = right.managers; manager != NULL; manager = manager->next) {
             if (isRollingShell(*manager)) {
                 manager->flags |= PlatformMgr::NOT_CARRIED_SIDEWAYS;
             } else {

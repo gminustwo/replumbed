@@ -26,7 +26,9 @@ static inline fx16 toPoint(fx32 value) { return value >> 8; }
 #define MAX_ANGLE 0x3000
 #define ANGLE_UNSET (-0x7FFF)
 
-const ActorProfile BendingMushroom::profile = { BendingMushroom::construct, 0x69, 0xA5, BendingMushroom::loadResources };
+const ActorProfile BendingMushroom::profile = {
+    BendingMushroom::construct, 0x69, 0xA5, BendingMushroom::loadResources
+};
 
 // Both sides of an edge, that many segments below the stem's end.
 #define EDGE(segments) (segments) * 200 << 16, 24 << 4 | (segments) * 200 << 16

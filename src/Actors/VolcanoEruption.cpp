@@ -36,8 +36,6 @@ enum { SPRITE_FILES = 20 };                 // what loadFilesToVRAM() has for th
 #define REST_FRAMES 32
 #define FALL_SPEED FX32(-0.5)               // for the collision manager
 
-extern u8 lbl_ov000_020CA294;               // there is an eruption already
-
 const CollisionMgr::PointSensor VolcanoEruption::bottomSensorSmall(
     CollisionMgr::SENSOR_ONLY_LOOK | CollisionMgr::SENSOR_BREAK_SOUND | CollisionMgr::SENSOR_STOMP_BLOCKS, 0, FX32(-8));
 const fx32 VolcanoEruption::fallVelocitiesY[3] = { FX32(-0.8125), FX32(-1.1875), FX32(-1.5625) };
@@ -428,16 +426,16 @@ void VolcanoEruption::spawnFallingRock(s32 rockID)
 bool VolcanoEruption::waitState()
 {
     if (updateStep == 0) {
-        if (lbl_ov000_020CA294 != 0) {
+        if (Stage::exclusiveFlag != 0) {
             destroy(true);
             return true;
         }
-        lbl_ov000_020CA294++;
+        Stage::exclusiveFlag++;
         cooldownA = REST_FRAMES;
         updateStep++;
     }
     else if (updateStep == -1) {
-        lbl_ov000_020CA294--;
+        Stage::exclusiveFlag--;
     }
     else if (cooldownA == 0) {
         switchState(&VolcanoEruption::rocksFallingState);

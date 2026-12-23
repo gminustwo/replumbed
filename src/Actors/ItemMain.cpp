@@ -47,8 +47,6 @@ enum { MEGA_HEAP_SIZE = 0x80, VINE_HEAP_SIZE = 0x40 };
 
 #define WRAP_WIDTH FX32(256)            // of a level that wraps around: a sprite near an edge is drawn twice
 
-extern u8 lbl_02085A08;                 // a mega mushroom was made: in Mario vs. Luigi there is only one at a time
-
 Actor* Item::spawnEntranceVine(const Vec3& position)
 {
     return Actor::spawnActor(OBJECT_ITEM, ITEM_ENTRANCE_VINE, &position, NULL, NULL, NULL);
@@ -69,7 +67,7 @@ Actor* Item::spawnOneUp(const Vec3& position, const Vec2& velocity)
 s32 Item::onDestroy()
 {
     if (spawnItem == ITEM_MEGA_MUSHROOM)
-        lbl_02085A08 = false;
+        Game::megaMushroomExists = false;
     return 1;
 }
 
@@ -240,7 +238,7 @@ inline bool Item::createMegaMushroom()
     if (!prepareResourcesSafe(MEGA_HEAP_SIZE, Memory::gameHeapPtr))
         return false;
     prepareBlockModel();
-    lbl_02085A08 = true;
+    Game::megaMushroomExists = true;
     centerOffset.x = 0;
     centerOffset.y = FX32(12);
     centerOffset.z = 0;

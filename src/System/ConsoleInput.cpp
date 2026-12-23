@@ -1,4 +1,5 @@
 #include "Nitro/Pad.hpp"
+#include "Graphics/GFX.hpp"
 #include "System/Input.hpp"
 
 #define TOUCH_SAMPLES 9             // the other processor fills them again and again, four in a frame
@@ -69,6 +70,6 @@ u16 readKeys()
 
 }
 
-void fn_020446B0()
+void GFX::onInit()
 {
 }

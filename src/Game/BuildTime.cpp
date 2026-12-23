@@ -1,16 +1,16 @@
-#include "Types.hpp"
+#include "Game/BuildTime.hpp"
 #include "System/FS.hpp"
 
-extern char lbl_02088BB4[32];       // when the game was built, for the error screen
+char BuildTime::text[32];
 
 extern const char buildTimePath[];
 const char buildTimePath[] = "/BUILDTIME";
 
-void fn_02012744()
+void BuildTime::load()
 {
-    FS::loadFile(buildTimePath, lbl_02088BB4, sizeof(lbl_02088BB4));
+    FS::loadFile(buildTimePath, text, sizeof(text));
 }
 
-void fn_02012764()
+void BuildTime::onStartup()
 {
 }

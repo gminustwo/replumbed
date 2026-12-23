@@ -2,6 +2,7 @@
 #include "Entity/Scene.hpp"
 #include "Game/Entrance.hpp"
 #include "Game/Stage.hpp"
+#include "Game/SceneOverlay.hpp"
 #include "Game/StageScene.hpp"
 #include "Game/VBlank.hpp"
 #include "Graphics/Fader.hpp"
@@ -21,25 +22,6 @@ Fader Game::fader;
 MtxFx43 Game::modelMatrix;
 
 #define RANDOM_SEED 1
-
-extern "C" {
-void fn_0200E50C();                     // empty
-
-extern u8 lbl_02085A08;
-extern u8 lbl_02085A24;
-extern u8 lbl_02085A40;
-extern u8 lbl_02085A44;
-extern u8 lbl_02085A48;
-extern u8 lbl_02085A58;
-extern u8 lbl_02085A64;
-extern u32 lbl_02085AAC;
-extern u8 lbl_02085AC9;
-extern u8 lbl_02085ACA;
-extern u8 lbl_02085ACB;
-extern u8 lbl_02085ADC[8];
-}
-
-void fn_02006918();
 
 namespace Game {
 
@@ -199,20 +181,16 @@ s32 collectStarCoin(s32 index)
 void setExit(u32 goalSettings)
 {
     secretExit = goalSettings >> 28 & 1;
-    lbl_02085AC9 = 0;
-    lbl_02085ACA = 0;
-    lbl_02085ACB = 0;
+    clearedBySetExit1 = 0;
+    clearedBySetExit2 = 0;
+    clearedBySetExit3 = 0;
 }
 
-}
-
-void fn_02006918()
+void clearStageArray()
 {
     for (s32 i = 0; i < 8; i++)
-        lbl_02085ADC[i] = 0;
+        clearedWithStageArray[i] = 0;
 }
-
-namespace Game {
 
 u32 getRandom()
 {
@@ -269,9 +247,9 @@ void loadLevel(u16 scene, u32 vs, u8 group, u8 stage, u8 act, u8 playerID, u8 pl
 void resetStageState()
 {
     Stage::levelStarting = true;
-    lbl_02085A64 = 0;
+    clearedWithStage = 0;
     Stage::resetEvents();
-    fn_02006918();
+    clearStageArray();
     for (s32 i = 0; i < PLAYER_MAX; i++) {
         setPlayerDeaths(i, 0);
         setPlayerBattleStars(i, 0);
@@ -285,7 +263,7 @@ void resetStageState()
     Stage::loadedAreaID = -1;
     new (&random) Random(RANDOM_SEED);
     randomCallCount = 0;
-    lbl_02085A08 = 0;
+    megaMushroomExists = false;
 }
 
 void resetMapFlags()
@@ -324,23 +302,23 @@ void initialize()
     Stage::stageID = 0;
     Stage::loadedArea = 0;
     Stage::actID = 0;
-    lbl_02085A40 = 0;
-    lbl_02085A44 = 0;
-    lbl_02085A48 = 0;
+    clearedAtStart2 = 0;
+    clearedAtStart3 = 0;
+    clearedAtStart4 = 0;
     Stage::status = 0;
-    lbl_02085A58 = 0;
-    lbl_02085A24 = 0;
+    clearedByVSMenu = 0;
+    clearedAtStart1 = 0;
     wrapX = -1;
     Fader::activeFadeMasks = 0;
     scrollingWrapX = -1;
     SND::Internal::musicOverride = -1;
     flags = FLAG_SINGLE_PLAYER;
     holdKeyMode = HOLD_BY_RUN_KEYS;
-    lbl_02085AAC = 0;
+    clearedAtStart5 = 0;
     randomCallCount = 0;
     GFX::sortMode = 0;
     GFX::bufferMode = 0;
-    fn_0200E50C();
+    SceneOverlay::onInitialize();
     Fader::alphaBlendingPlane1 = GX_PLANE_BG0;
     Fader::alphaBlendingPlane2 = (GX_PLANE_ALL | GX_PLANE_BACKDROP) & ~GX_PLANE_BG0;
     Fader::alphaBlendingEVA = 16;

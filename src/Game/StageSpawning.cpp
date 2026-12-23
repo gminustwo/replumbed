@@ -24,10 +24,6 @@ bool Stage::fenceFreezeFlag;
 u8 Stage::bulletBillCount;
 fx32 Stage::flagpoleX;
 
-u8 lbl_ov000_020CA294;                      // set by an actor of ov035 and by VolcanoEruption, of which there is only one
-u16 lbl_ov000_020CA2A8;                     // never read
-s32 lbl_ov000_020CA2B0;                     // of an actor of ov010; never set
-u16 lbl_ov000_020CA2FC[24];                 // never read
 
 StageEntity* Stage::spawnStageObject(u32 objectID, u32 settings, const Vec3* position)
 {
@@ -75,12 +71,12 @@ void Stage::setupObjects()
     for (u8 i = 0; i < Block::MULTI_COIN_BLOCKS; i++)
         Block::multiCoinBlocks[i].timerGUID = 0;
     for (u8 i = 0; i < 24; i++)
-        lbl_ov000_020CA2FC[i] = 0;
+        clearedWithObjectsArray[i] = 0;
     for (u8 i = 0; i < 8; i++)
         redCoinCounts[i] = 0;
-    lbl_ov000_020CA294 = 0;
+    exclusiveFlag = 0;
     flagpoleX = 0;
-    lbl_ov000_020CA2A8 = 0;
+    clearedWithObjects = 0;
     currentBooStackIndex = 0;
     StageEntity::rowsInUse = 0;
     stageClearerID = -1;
@@ -92,7 +88,7 @@ void Stage::setupObjects()
     }
     bulletBillCount = 0;
     StageEntity::stompGraceTimer = 0;
-    lbl_ov000_020CA2B0 = 0;
+    muteGroundPound = false;
     spawningDisabled = false;
     fenceFreezeFlag = false;
 

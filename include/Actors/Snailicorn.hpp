@@ -10,8 +10,8 @@ public:
 
     enum ModelAnimation {
         ANIMATION_WALK,
-        ANIMATION_COME_OUT,                 // of its shell
-        ANIMATION_STOMPED
+        ANIMATION_TURN,
+        ANIMATION_HIT
     };
 
     enum StompReaction {

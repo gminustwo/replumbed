@@ -7,6 +7,7 @@
 #include "Math/Matrix.hpp"
 #include "Sound/SND.hpp"
 #include "System/Save.hpp"
+#include "WorldMap/WorldMapPictures.hpp"
 #include "WorldMap/WorldmapActor.hpp"
 
 // What moves on the map in every state, and how it is drawn.
@@ -14,9 +15,6 @@
 enum { PARTICLE_TOWER_CRASH = 2, PARTICLE_TOWER_DUST = 0x18 };
 enum { SFX_TOWER_FALLS = 0x1D, SFX_TOWER_CRASH = 0x23 };
 enum { PLACE_LEFT_ARROW = 8, PLACE_RIGHT_ARROW = 9 };
-
-extern const GXOamAttr lbl_ov054_0216E73C[];
-extern const GXOamAttr lbl_ov054_0216E75C[];
 
 #define BRIDGE_WORLD 7
 #define BRIDGE_NODE 6                   // the castle in front of the bridge
@@ -335,9 +333,9 @@ s32 WorldmapActor::onRender()
     }
 
     if (arrows & ARROW_LEFT)
-        UI::draw(PLACE_LEFT_ARROW, lbl_ov054_0216E73C, 0, arrowOffset.x, 0);
+        UI::draw(PLACE_LEFT_ARROW, WorldMapPictures::leftArrow, 0, arrowOffset.x, 0);
     if (arrows & ARROW_RIGHT)
-        UI::draw(PLACE_RIGHT_ARROW, lbl_ov054_0216E75C, 0, -arrowOffset.x, 0);
+        UI::draw(PLACE_RIGHT_ARROW, WorldMapPictures::rightArrow, 0, -arrowOffset.x, 0);
 
     MTX::setTranslation(Game::modelMatrix, position.x, position.y, position.z);
     map.drawAt(Game::modelMatrix, &scale);

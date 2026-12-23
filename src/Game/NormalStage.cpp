@@ -59,13 +59,6 @@ u8 NormalStage::entrances[2];
 #define FIRST_AREA_WITHOUT_CLOCK 0xB0
 #define LAST_AREA_WITHOUT_CLOCK 0xB3
 
-void fn_ov000_020A2EEC();
-void fn_ov000_020A76E8();
-
-extern u8 lbl_ov000_020CA878;           // nobody looks at these
-extern u8 lbl_ov000_020CA87C;
-extern u8 lbl_ov000_020CA888;
-
 namespace {
 
 enum OamFiles {                         // entries of OAM::fileEntries
@@ -88,7 +81,7 @@ struct AreaSettings {                   // what a scene was told, as Stage::make
 
 void NormalStage::closeArea()
 {
-    fn_ov000_020A2EEC();
+    StageScene::onCloseArea();
     Game::stageObjectBankOverlayProc(Stage::stageBlocks.objectBanks, false);
     FS::Cache::Internal::clear(FS::Cache::fileCache1, CACHE_SIZE);
     if (Stage::status & Stage::STATUS_LEAVING)
@@ -165,12 +158,12 @@ void NormalStage::openArea(StageScene* scene)
     if (areaID >= FIRST_AREA_WITHOUT_CLOCK && areaID <= LAST_AREA_WITHOUT_CLOCK)
         Stage::clockStops |= Stage::CLOCK_NOT_USED;
     Stage::endFlags = 0;
-    lbl_ov000_020CA87C = 0;
+    Stage::clearedAtAreaOpen1 = 0;
     StageScene::menuLine = 0;
     Stage::paused = false;
     Stage::busyFlags = Stage::BUSY_OPENING;
-    lbl_ov000_020CA888 = 0;
-    lbl_ov000_020CA878 = 0;
+    Stage::clearedAtAreaOpen2 = 0;
+    Stage::openedWithAllObjects = false;
     scene->dropsKeys[0] = false;
     scene->dropsKeys[1] = false;
     scene->menuScale = 0;
@@ -180,7 +173,7 @@ void NormalStage::openArea(StageScene* scene)
     scene->starCoinAngle = STAR_COIN_START_ANGLE;
     StageScene::starCoinSwings = false;
     if (Game::flags & Game::FLAG_ALL_OBJECTS)
-        lbl_ov000_020CA878 = 1;
+        Stage::openedWithAllObjects = true;
 
     if (Entrance::spawnEntrance[Game::localPlayerID]->flags & ENTRANCE_SUB_SCREEN) {
         GX_SetDispSelect(false);
@@ -265,7 +258,7 @@ void NormalStage::openArea(StageScene* scene)
     }
     GFX::camera = (StageCamera*)Object::spawnObject(OBJECT_STAGE_CAMERA, scene, 0, OBJECT_OTHER);
     Stage::setupObjects();
-    fn_ov000_020A76E8();
+    CollisionMgr::onOpenArea();
 
     Game::fader.setupSceneFading(Fader::FADE_MASK, false, false);
     if (Entrance::transitionFlags[0] & TRANSITION_FROM_MAIN_SCREEN) {

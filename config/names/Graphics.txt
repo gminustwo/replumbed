@@ -110,3 +110,5 @@ main 02019C88 _ZN12RopePendulumD2Ev
 - 0208AE6C _ZZN18PendulumController5climbElE9functions
 - 0208AE7C _ZZN18PendulumController7tryGrabEP8PendulumE9functions
 main 02019B78 _ZN3G3D8shutdownEv                          # symbols.txt has the wrong length in the name
+main 0200761C _ZN3GFX12onBeginFrameEv                        # empty: beginFrame calls it
+arm9b 020446B0 _ZN3GFX6onInitEv                             # empty: the first thing GFX::init and the minigames' setup call

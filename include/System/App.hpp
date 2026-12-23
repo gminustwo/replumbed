@@ -66,6 +66,7 @@ extern bool terminated;
 extern void* exceptionContext;      // the registers
 
 void terminate(void* context);      // after a fatal error; never returns
+void terminateWithContext();        // saves the registers for it (assembly)
 void halt();                        // the same without an error
 void sendCardCommand(u32 command, u32 wait);        // to the other processor
 void onException(void* context);

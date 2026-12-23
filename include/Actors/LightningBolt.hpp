@@ -5,6 +5,8 @@
 
 class Lakithunder;
 
+enum { SFX_THUNDER = 0x5D };
+
 // The lightning that Lakithunder makes: it grows down from his cloud. Object 0x61.
 class LightningBolt : public StageEntity {
 public:

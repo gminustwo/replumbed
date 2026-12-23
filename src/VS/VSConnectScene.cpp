@@ -54,7 +54,6 @@ const GXOamAttr opaqueBoxOAM[] = {
     SPRITE(-112, 24, SPRITE_32X32 | SPRITE_FLIP_V, 5, 0),
     LAST_SPRITE(-112, -56, SPRITE_32X32, 5, 0)
 };          // what the text on the upper screen is in
-extern s32 lbl_0208AE58;                        // the files of the VS menus are loaded
 
 #define SFX_CURSOR 0xE5
 #define SFX_ACCEPT 0xE9
@@ -1037,7 +1036,7 @@ s32 VSConnectScene::onCreate()
 void VSConnectScene::loadMvsLFilesThread(void*)
 {
     VSStage::loadFiles();
-    lbl_0208AE58 = true;
+    VSStage::filesLoaded = true;
 }
 
 void VSConnectScene::syncInputSchemeWrapper(u16 aid, void* scene)

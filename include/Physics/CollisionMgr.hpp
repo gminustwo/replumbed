@@ -575,6 +575,7 @@ public:
     Result updateColliderSideUnused(const Collider* collider, u8 direction, fx32 wrapOffset);
     Result updateColliderSideWrapUnused(const Collider* collider, u8 direction, fx32 wrapOffset);
     static void setupColliderInterworking(Game::WrapType wrapType);
+    static void onOpenArea();                           // empty
 
     // For players. The place to walk to comes back in position. The doors return a DoorType, pipes an
     // EntranceUseResult; 0 when there is nothing to enter.

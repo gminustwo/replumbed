@@ -127,9 +127,24 @@ extern u32 currentWorldNode;        // the node of the world map that the player
 extern u16 currentNodeSettings;     // what the map's file says of it
 extern u32 worldMapSettings;        // what the map's scene got last; the world in the lowest four bits
 
+// Nobody looks at these.
+extern u8 clearedAtStart1;          // by initialize()
+extern u8 clearedAtStart2;
+extern u8 clearedAtStart3;
+extern u8 clearedAtStart4;
+extern u32 clearedAtStart5;
+extern u8 clearedByVSMenu;          // and by initialize()
+extern u8 clearedWithStage;         // by resetStageState()
+extern u8 clearedWithStageArray[8];
+extern u8 clearedBySetExit1;
+extern u8 clearedBySetExit2;
+extern u8 clearedBySetExit3;
+void clearStageArray();
+
 // The players, by number: Mario has 0 and Luigi 1 in Mario vs. Luigi, a single player always 0.
 extern Player* players[PLAYER_MAX];
 extern s32 playerCount;
+extern bool megaMushroomExists;     // in Mario vs. Luigi there is only one at a time
 extern u32 playerSpawnMask;
 extern u8 playerCharacter[PLAYER_MAX];          // Character
 extern const u16 playerObjectIDs[2];            // by Character

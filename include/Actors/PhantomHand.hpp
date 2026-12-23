@@ -37,7 +37,8 @@ CHECK_SIZEOF(PhantomHand, 0x4D4);
 
 inline bool isSet(const PhantomHand::StateFunction& function) { return *(const u32*)&function != 0; }
 
-// Something invisible that floats to and fro for the hands to follow: object 0x99. When it hits a player it stops and shows.
+// Something invisible that floats to and fro for the hands to follow: object 0x99. When it hits a player it stops and
+// shows.
 class PhantomHandsTarget : public StageEntity {
 public:
     typedef bool (PhantomHandsTarget::*StateFunction)(void* arg);

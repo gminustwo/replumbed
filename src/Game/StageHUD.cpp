@@ -69,8 +69,6 @@
 #define NEXT_GAME_DELAY 30
 #define MATCH_OVER_FRAMES 300
 
-extern u8 lbl_02085A08;                 // a mega mushroom was made in Mario vs. Luigi
-
 enum TouchBox { BOX_ITEM, BOX_BUTTON };
 
 enum {
@@ -213,7 +211,7 @@ void StageHUD::giveCoinReward(s32 playerID)
         if (number < chances[reward])
             break;
     }
-    if (reward == REWARD_MEGA_MUSHROOM && (lbl_02085A08 || VSMenuScene::getCourse() == VS_LEVEL_FORT))
+    if (reward == REWARD_MEGA_MUSHROOM && (Game::megaMushroomExists || VSMenuScene::getCourse() == VS_LEVEL_FORT))
         reward = REWARD_STAR;
     u32 settings = rewardSettings[reward] | (playerID & 1) << ITEM_PLAYER_SHIFT;
     Actor::spawnActor(rewardObjectIDs[reward], settings, &position, NULL, NULL, NULL);

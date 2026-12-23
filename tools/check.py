@@ -75,7 +75,7 @@ class Result(ctypes.Structure):
 @functools.lru_cache(None)
 def engine():
     e = ctypes.CDLL(os.path.join(ROOT, 'build', 'engine.dll'))
-    for n in ('calls', 'ios', 'writes', 'quietWrites', 'onStack'):
+    for n in ('calls', 'ios', 'writes', 'quietWrites', 'onStack', 'behindArguments'):
         getattr(e, n).restype = ctypes.POINTER(ctypes.c_uint32)
     return e
 
@@ -279,7 +279,7 @@ def signatures(path):
         if plain(t) not in records:
             return t
         if not records[plain(t)]:
-            return t + ' &'
+            return 'const ' + t + ' &'
         values[plain(t)] = 0
         return ByValue(plain(t))
     out = {n: (real(ret), [passed(p) for p in ps], this) for n, (ret, ps, this) in out.items()}
@@ -565,6 +565,8 @@ class Did:
         self.calls = [tuple(c[k * 6 + j] for j in range(6)) for k in range(r.calls)]
         s = e.onStack() if r.calls else None
         self.stack = [s[k * 8:k * 8 + 8] for k in range(r.calls)]
+        b = e.behindArguments() if r.calls else None
+        self.behind = [b[k * 40:k * 40 + 40] for k in range(r.calls)]
         self.io = [tuple(i[k * 3 + j] for j in range(3)) for k in range(r.io)]
         self.writes = {w[k * 3]: (w[k * 3 + 1], w[k * 3 + 2]) for k in range(r.writes)}
         n = e.quietCount()
@@ -599,6 +601,26 @@ def small_on_stack(sig, enums):
     for t in params:
         if n >= 0 and not isinstance(t, ByValue) and SCALAR.get(plain(t), (4,))[0] < 4:
             out[n] = (1 << 8 * SCALAR[plain(t)][0]) - 1
+        words = argument_words(('void', [t], False), enums)
+        if words is None:
+            break
+        n += words
+    return out
+
+
+# What counts of a small object: the vectors start with their table of virtual functions.
+BEHIND = {'Vec2': range(4, 12), 'Vec3': range(4, 16), 'Vec3s': range(4, 10), 'VecFx32': 12, 'VecFx16': 6, 'fx32': 4, 's32': 4, 'u32': 4, 'fx16': 2, 's16': 2, 'u16': 2, 's8': 1, 'u8': 1}
+
+
+def read_behind(sig, enums):
+    """{argument: which bytes} of the parameters that are pointers or references to something small that the function only reads."""
+    ret, params, this = sig
+    n, out = this + by_memory(ret, enums), {}
+    for t in params:
+        m = None if isinstance(t, ByValue) else re.fullmatch(r'const (.*?) ?[*&]', t)
+        size = m and (BEHIND.get(plain(m[1])) or SCALAR.get(plain(m[1]), (0,))[0])
+        if size and n < 8:
+            out[n] = range(size) if isinstance(size, int) else size
         words = argument_words(('void', [t], False), enums)
         if words is None:
             break
@@ -663,6 +685,15 @@ def compare(game, module, ret, a, b, name='', takes={}, lo=0, hi=0, obj=None, fi
         for j, (v, w) in enumerate(zip(a.stack[k], b.stack[k])):
             if word(v) != word(w) and (v ^ w) & small.get(j, 0xFFFFFFFF) and not unset(v) and not same_text(game, module, v, w, obj):
                 return f'call {k} ({game.name_of(x[0] & ~1, module) or hex(x[0])}): argument {4 + j} is {v:#x} in the game, {w:#x} in ours'
+        for j, size in takes.get(('behind', x[0] & ~1), {}).items():
+            v, w = (x[1 + j], y[1 + j]) if j < 4 else (a.stack[k][j - 4], b.stack[k][j - 4])
+            if word(v) == word(w) == 'stack':               # what it points to: each has its own copy
+                p, q = a.behind[k][j * 5:j * 5 + 5], b.behind[k][j * 5:j * 5 + 5]
+                p, both, q = struct.pack('<4I', *p[:4]), p[4] & q[4], struct.pack('<4I', *q[:4])
+                d = next((i for i in size if both >> i & 1 and p[i] != q[i]), None)
+                if d is not None and not unset(int.from_bytes(p[d & ~3:][:4], 'little')):
+                    d &= ~3
+                    return f'call {k} ({game.name_of(x[0] & ~1, module) or hex(x[0])}): argument {j} points to {p[d:d + 4].hex()} at +{d:#x} in the game, {q[d:d + 4].hex()} in ours'
     if len(a.calls) != len(b.calls):
         n = min(len(a.calls), len(b.calls))
         return Calls(f'the game makes {len(a.calls)} calls, ours {len(b.calls)}').of(*(c[n][0] if len(c) > n else None for c in (a.calls, b.calls)))
@@ -714,6 +745,7 @@ def load_world(module, obj, sigs=None, enums=()):
         if f and (f.module == there or there is None and f.module not in game.modules_for(module)):
             takes[f.addr] = argument_words(sig, enums)
             takes[('stack', f.addr)] = small_on_stack(sig, enums)
+            takes[('behind', f.addr)] = read_behind(sig, enums)
             if takes[f.addr] is not None:
                 e.argumentWords(f.addr, takes[f.addr])
             if plain(sig[0]) in KINDS:
@@ -976,7 +1008,7 @@ FRESH = '--fresh' in sys.argv
 
 
 # A new value makes every kept result old: change it when this file or the engine judges differently.
-RULES = bytes.fromhex('d75f177fe54286034c1617c6eff8c3aa2a721bf940c243398e3270747b8e76fb')
+RULES = bytes.fromhex('e27966de5ea096d43cb13552dd2a69d6ce6cd28bfb259fc6563b240d08d71c0c')
 
 
 @functools.lru_cache(None)

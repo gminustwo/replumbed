@@ -9,8 +9,6 @@
 
 enum { OBJECT_LIGHTNING_BOLT = 0x61 };
 
-enum { SFX_THUNDER = 0x5D };
-
 enum {                                      // in the boss's file
     PARTICLE_BOLT = 0x11,                   // three each
     PARTICLE_GROUND = 0x14

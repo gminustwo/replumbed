@@ -134,7 +134,8 @@ public:
 };
 CHECK_SIZEOF(WanderingMushroom, 0x798);
 
-inline void MushroomPlatforms::init(StageActor* owner, fx32 y, fx32 height, fx32 halfWidth, fx32 slopeWidth, s16 slopeAngle)
+inline void MushroomPlatforms::init(StageActor* owner, fx32 y, fx32 height, fx32 halfWidth, fx32 slopeWidth,
+                                    s16 slopeAngle)
 {
     platforms[TOP].init(owner, 0, y, height, halfWidth, -halfWidth, 0, 0, NULL);
     platforms[TOP].flags = Platform::LEDGE_RIGHT | Platform::LEDGE_LEFT;

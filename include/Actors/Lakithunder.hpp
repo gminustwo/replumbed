@@ -177,7 +177,7 @@ public:
     virtual void postRender3D();
 
     bool defeatedState();
-    void removeWall();                      // so that the player can leave
+    void removeWalls();                     // so that the player can leave
     bool rollState();                       // after a ground pound, up to where he was
     bool squashedState();                   // by a mega player
     bool hurtState();                       // he spins around

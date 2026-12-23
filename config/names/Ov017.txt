@@ -6,7 +6,7 @@ ov017 0212F9B8 _ZN11Lakithunder10updateMainEv
 ov017 0212FB30 _ZN11Lakithunder8onCreateEv
 ov017 0212FCBC _ZN11Lakithunder18onPrepareResourcesEv
 ov017 0212FD14 _ZN11Lakithunder13defeatedStateEv
-ov017 021301F8 _ZN11Lakithunder10removeWallEv
+ov017 021301F8 _ZN11Lakithunder11removeWallsEv
 ov017 0213027C _ZN11Lakithunder9rollStateEv
 ov017 0213040C _ZN11Lakithunder13squashedStateEv
 ov017 021306B4 _ZN11Lakithunder9hurtStateEv

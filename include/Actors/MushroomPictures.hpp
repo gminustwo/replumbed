@@ -5,8 +5,8 @@
 #include "Graphics/Texture.hpp"
 #include "Graphics/TileGrid.hpp"
 
-// The mushrooms to stand on: a cap each and, but for those that grow, a stem that bends. Points of a cap are in units of
-// 64 pixels, from its mushroom's middle.
+// The mushrooms to stand on: a cap each and, but for those that stretch, a stem that bends. Points of a cap are in units
+// of 64 pixels, from its mushroom's middle.
 
 // A cap of 32 pixels wide pieces: an end on each side and any number of middle ones.
 class MushroomCap {

@@ -19,6 +19,7 @@
 #include "System/Save.hpp"
 #include "System/Touch.hpp"
 #include "WorldMap/Display.hpp"
+#include "WorldMap/WorldMapPictures.hpp"
 #include "WorldMap/WorldOverview.hpp"
 #include "WorldMap/WorldmapActor.hpp"
 #include "WorldMap/WorldmapBowserJr.hpp"
@@ -56,43 +57,6 @@ TextBox WorldMapScene::textBox;
 #define PLACE_CHALLENGE_MODE 11
 #define PLACE_NO_STAR_COINS 12
 
-extern GXOamAttr lbl_ov054_0216E72C[];
-extern GXOamAttr lbl_ov054_0216E734[];
-extern GXOamAttr lbl_ov054_0216E744[];
-extern GXOamAttr lbl_ov054_0216E74C[];
-extern GXOamAttr lbl_ov054_0216E754[];
-extern GXOamAttr lbl_ov054_0216E764[];
-extern GXOamAttr lbl_ov054_0216E76C[];
-extern GXOamAttr lbl_ov054_0216E774[];
-extern GXOamAttr lbl_ov054_0216E77C[];
-extern GXOamAttr lbl_ov054_0216E784[];
-extern GXOamAttr lbl_ov054_0216E78C[];
-extern GXOamAttr lbl_ov054_0216E794[];
-extern GXOamAttr lbl_ov054_0216E7A4[];
-extern GXOamAttr lbl_ov054_0216E7B4[];
-extern GXOamAttr lbl_ov054_0216E7C4[];
-extern GXOamAttr lbl_ov054_0216E7F4[];
-extern GXOamAttr lbl_ov054_0216E824[];
-extern GXOamAttr lbl_ov054_0216E834[];
-extern GXOamAttr lbl_ov054_0216E864[];
-extern GXOamAttr lbl_ov054_0216E884[];
-extern GXOamAttr lbl_ov054_0216E894[];
-extern GXOamAttr lbl_ov054_0216E8A4[];
-extern GXOamAttr lbl_ov054_0216E8B4[];
-extern GXOamAttr lbl_ov054_0216E8C4[];
-extern GXOamAttr lbl_ov054_0216E8D4[];
-extern GXOamAttr lbl_ov054_0216E8E4[];
-extern GXOamAttr lbl_ov054_0216E8F4[];
-extern GXOamAttr lbl_ov054_0216E904[];
-extern GXOamAttr lbl_ov054_0216E914[];
-extern GXOamAttr lbl_ov054_0216E954[];
-extern GXOamAttr lbl_ov054_0216E974[];
-extern GXOamAttr lbl_ov054_0216E994[];
-extern GXOamAttr lbl_ov054_0216E9C4[];
-extern GXOamAttr lbl_ov054_0216E9FC[];
-extern GXOamAttr lbl_ov054_0216EA34[];
-extern GXOamAttr* lbl_ov054_0216EA74[];         // digits
-
 const ObjectProfile WorldMapScene::profile = { WorldMapScene::construct, 9, 0x126 };
 
 const u8 WorldMapScene::lastMenuLines[2] = { LINE_COUNT - 2, LINE_COUNT - 1 };
@@ -121,17 +85,17 @@ const u8 WorldMapScene::fogTable[32] = {
 const u32 WorldMapScene::starCoinObjects[3] = { 3, 4, 5 };
 
 const GXOamAttr* const WorldMapScene::nodePictures[24] = {
-    lbl_ov054_0216E78C, lbl_ov054_0216E884, lbl_ov054_0216E894, lbl_ov054_0216E8E4,
-    lbl_ov054_0216E8A4, lbl_ov054_0216E8B4, lbl_ov054_0216E8C4, lbl_ov054_0216E8D4,
-    lbl_ov054_0216E8F4, lbl_ov054_0216E904, lbl_ov054_0216E914, lbl_ov054_0216E864,
-    lbl_ov054_0216E7B4, lbl_ov054_0216E7C4, lbl_ov054_0216E7F4, lbl_ov054_0216E794,
-    lbl_ov054_0216E824, lbl_ov054_0216E7A4, lbl_ov054_0216E7A4, lbl_ov054_0216E7A4,
-    lbl_ov054_0216E774, lbl_ov054_0216E954, lbl_ov054_0216E834, lbl_ov054_0216E7A4
+    WorldMapPictures::arrow, WorldMapPictures::one, WorldMapPictures::two, WorldMapPictures::three,
+    WorldMapPictures::four, WorldMapPictures::five, WorldMapPictures::six, WorldMapPictures::seven,
+    WorldMapPictures::eight, WorldMapPictures::letterA, WorldMapPictures::letterB, WorldMapPictures::letterC,
+    WorldMapPictures::ghostHouse, WorldMapPictures::tower, WorldMapPictures::castle, WorldMapPictures::pipe,
+    WorldMapPictures::cannon, WorldMapPictures::toadHouse, WorldMapPictures::toadHouse, WorldMapPictures::toadHouse,
+    WorldMapPictures::fork, WorldMapPictures::tower2, WorldMapPictures::finalCastle, WorldMapPictures::toadHouse
 };
 
 const GXOamAttr* const WorldMapScene::inventoryPictures[6] = {
-    NULL, lbl_ov054_0216E764, lbl_ov054_0216E72C, lbl_ov054_0216E76C,
-    lbl_ov054_0216E784, lbl_ov054_0216E77C
+    NULL, WorldMapPictures::superMushroom, WorldMapPictures::fireFlower, WorldMapPictures::blueShell,
+    WorldMapPictures::miniMushroom, WorldMapPictures::megaMushroom
 };
 
 WorldMapScene::Function WorldMapScene::updateFunctions[5] = {
@@ -273,9 +237,9 @@ s32 WorldMapScene::onUpdate()
             }
         }
         if (shownStarCoins < 100)
-            OAM::updateCounter(lbl_ov054_0216E994, lbl_ov054_0216EA74, shownStarCoins, 2, COUNTER_FLAGS);
+            OAM::updateCounter(WorldMapPictures::starCoins2, WorldMapPictures::digits, shownStarCoins, 2, COUNTER_FLAGS);
         else
-            OAM::updateCounter(lbl_ov054_0216EA34, lbl_ov054_0216EA74, shownStarCoins, 3, COUNTER_FLAGS);
+            OAM::updateCounter(WorldMapPictures::starCoins3, WorldMapPictures::digits, shownStarCoins, 3, COUNTER_FLAGS);
     }
     return 1;
 }
@@ -326,7 +290,7 @@ s32 WorldMapScene::onRender()
 
     draw(PLACE_WORLD, nodePictures[Save::mainSave.currentWorld + 1]);
     draw(PLACE_NODE, nodePictures[Game::currentWorldNode]);
-    draw(PLACE_FRAME, lbl_ov054_0216E9C4);
+    draw(PLACE_FRAME, WorldMapPictures::world);
 
     if (WorldMap::nodes[Save::mainSave.currentWorldmapNode].flags & WorldmapNode::NODE_HAS_STAR_COINS) {
         u8 found = Save::getLevelStarCoins(currentWorld, node);
@@ -342,10 +306,10 @@ s32 WorldMapScene::onRender()
                 if (atCheckpoint & bit && Math::frameCounter & 8)
                     visible = false;
                 if (visible)
-                    draw(starCoinObjects[i], lbl_ov054_0216E734);
+                    draw(starCoinObjects[i], WorldMapPictures::starCoinFound);
             }
             else {
-                draw(starCoinObjects[i], lbl_ov054_0216E74C);
+                draw(starCoinObjects[i], WorldMapPictures::starCoinMissing);
             }
             bit <<= 1;
         }
@@ -356,14 +320,14 @@ s32 WorldMapScene::onRender()
         s32 place;
         if (Save::mainSave.completion & MainSave::ALL_STAR_COINS_SPENT) {
             place = PLACE_NO_STAR_COINS;
-            counter = lbl_ov054_0216E9FC;
+            counter = WorldMapPictures::starCoinsSpent;
         }
         else if (shownStarCoins < 100) {
-            counter = lbl_ov054_0216E994;
+            counter = WorldMapPictures::starCoins2;
             place = PLACE_STAR_COIN_COUNTER;
         }
         else {
-            counter = lbl_ov054_0216EA34;
+            counter = WorldMapPictures::starCoins3;
             place = PLACE_STAR_COIN_COUNTER;
         }
         fx32 scale = WorldMap::starCoinCounter == WorldMap::COUNTER_SCALED ? WorldMap::starCoinCounterScale : FX32(1);
@@ -384,7 +348,7 @@ s32 WorldMapScene::onRender()
             scale = FX_Mul(FX_Sin(starCoinAngle), FX32(0.1484375)) + FX32(1.09375);
             starCoinScale.x = scale;
             starCoinScale.y = scale;
-            UI::draw(PLACE_STAR_COIN, lbl_ov054_0216E744, OAM::FLAGS_NONE, 0, 0, &starCoinScale, 0, NULL,
+            UI::draw(PLACE_STAR_COIN, WorldMapPictures::starCoin, OAM::FLAGS_NONE, 0, 0, &starCoinScale, 0, NULL,
                      OAM::SETTINGS_NONE, 0, 0);
         }
     }
@@ -392,14 +356,14 @@ s32 WorldMapScene::onRender()
     const GXOamAttr* item = inventoryPictures[Game::getPlayerInventoryPowerup(playerID)];
     if (item != NULL)
         draw(PLACE_INVENTORY, item);
-    draw(PLACE_INVENTORY, lbl_ov054_0216E974);
+    draw(PLACE_INVENTORY, WorldMapPictures::itemFrame);
 
     if (Stage::challengeModeEnabled) {
         u8 palette = 8;
         if (Stage::hasChallengeMark(WorldMap::nodes[Save::mainSave.currentWorldmapNode].stage)
             && (Save::mainSave.nodeFlags[currentWorld][node] & MainSave::NODE_COMPLETED))
             palette = 0;
-        UI::draw(PLACE_CHALLENGE_MODE, lbl_ov054_0216E754, palette, 0, 0);
+        UI::draw(PLACE_CHALLENGE_MODE, WorldMapPictures::challengeMode, palette, 0, 0);
     }
     renderLowerScreen();
     return 1;

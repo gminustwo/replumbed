@@ -133,30 +133,6 @@ s32 Stage::waterAlpha;
 
 // The two modes' own parts of the scene (ov052, ov054).
 
-extern s32 lbl_0208AE58;                        // the files of the VS menus are loaded
-
-extern GXOamAttr lbl_ov052_0215C178[];          // the coin counter
-extern GXOamAttr* lbl_ov052_0215C238[];         // its digits
-
-extern GXOamAttr lbl_ov054_0216ECD8[];          // coins
-extern GXOamAttr lbl_ov054_0216ECF8[];          // time
-extern GXOamAttr lbl_ov054_0216ECA0[];          // star coins: two digits
-extern GXOamAttr lbl_ov054_0216ED38[];          // three
-extern GXOamAttr lbl_ov054_0216ECB8[];          // instead of a number when all are spent
-extern GXOamAttr lbl_ov054_0216EC70[];          // the star coin next to them
-extern GXOamAttr* lbl_ov054_0216ED80[];         // the first two counters' digits
-extern GXOamAttr lbl_ov054_0216EB50[];
-extern GXOamAttr lbl_ov054_0216EB60[];
-extern GXOamAttr lbl_ov054_0216EB70[];
-extern GXOamAttr lbl_ov054_0216EB78[];
-extern GXOamAttr lbl_ov054_0216EB80[];
-extern GXOamAttr lbl_ov054_0216EB88[];
-extern GXOamAttr lbl_ov054_0216EB90[];
-extern GXOamAttr lbl_ov054_0216EBA0[];
-extern GXOamAttr lbl_ov054_0216EBB0[];
-extern GXOamAttr lbl_ov054_0216EC80[];
-
-void fn_ov000_020A2EEC();
 
 namespace Stage {
 
@@ -254,16 +230,16 @@ const StageScene::PictureOffer StageScene::pictureOffers[4] = {
 };
 
 GXOamAttr* const StageScene::digits[10] = {
-    lbl_ov054_0216EB80,
-    lbl_ov054_0216EB78,
-    lbl_ov054_0216EB70,
-    lbl_ov054_0216EC80,
-    lbl_ov054_0216EBB0,
-    lbl_ov054_0216EBA0,
-    lbl_ov054_0216EB90,
-    lbl_ov054_0216EB88,
-    lbl_ov054_0216EB50,
-    lbl_ov054_0216EB60
+    CounterPictures::zero,
+    CounterPictures::one,
+    CounterPictures::two,
+    CounterPictures::three,
+    CounterPictures::four,
+    CounterPictures::five,
+    CounterPictures::six,
+    CounterPictures::seven,
+    CounterPictures::eight,
+    CounterPictures::nine
 };
 
 const StageScene::EndingView StageScene::endingViews[4] = {
@@ -999,7 +975,7 @@ void StageScene::onCleanupResources()
 {
 }
 
-void fn_ov000_020A2EEC()
+void StageScene::onCloseArea()
 {
 }
 
@@ -1039,7 +1015,7 @@ s32 StageScene::onDestroy()
         if (clearsFiles) {
             FS::Cache::clear();
             VSStage::unloadFiles();
-            lbl_0208AE58 = 0;
+            VSStage::filesLoaded = false;
         }
     }
     else {
@@ -1153,13 +1129,13 @@ void StageScene::updateCounters()
 {
     s32 coins = Game::getPlayerCoins(Game::localPlayerID);
     if (Game::isVS()) {
-        OAM::updateCounter(lbl_ov052_0215C178, lbl_ov052_0215C238, coins, 1, OAM::COUNTER_NONE);
+        OAM::updateCounter(BattleCounterPictures::coins, BattleCounterPictures::digits, coins, 1, OAM::COUNTER_NONE);
         return;
     }
     if (!(Game::mapFlags & Game::MAP_TOAD_HOUSE)) {
         s32 seconds = Stage::getSecondsLeft();
-        OAM::updateCounter(lbl_ov054_0216ECD8, lbl_ov054_0216ED80, coins, 2, OAM::COUNTER_NONE);
-        OAM::updateCounter(lbl_ov054_0216ECF8, lbl_ov054_0216ED80, seconds, 3, OAM::COUNTER_NONE);
+        OAM::updateCounter(CounterPictures::coins, CounterPictures::digits, coins, 2, OAM::COUNTER_NONE);
+        OAM::updateCounter(CounterPictures::time, CounterPictures::digits, seconds, 3, OAM::COUNTER_NONE);
         return;
     }
     if (Game::currentWorldNode != NODE_PICTURE_SHOP || (Save::mainSave.completion & MainSave::ALL_STAR_COINS_SPENT))
@@ -1176,9 +1152,9 @@ void StageScene::updateCounters()
         }
     }
     if (shownStarCoins < 100)
-        OAM::updateCounter(lbl_ov054_0216ECA0, (GXOamAttr**)digits, shownStarCoins, 2, OAM::NO_LEADING_ZEROS);
+        OAM::updateCounter(CounterPictures::starCoins2, (GXOamAttr**)digits, shownStarCoins, 2, OAM::NO_LEADING_ZEROS);
     else
-        OAM::updateCounter(lbl_ov054_0216ED38, (GXOamAttr**)digits, shownStarCoins, 3, OAM::NO_LEADING_ZEROS);
+        OAM::updateCounter(CounterPictures::starCoins3, (GXOamAttr**)digits, shownStarCoins, 3, OAM::NO_LEADING_ZEROS);
 }
 
 static inline void drawCounter(u16 place, const GXOamAttr* oamAttrs, s32 yOffset)
@@ -1191,7 +1167,7 @@ void StageScene::renderCounters()
     if (Scene::softResetting)
         return;
     if (Game::isVS()) {
-        drawCounter(10, lbl_ov052_0215C178, 0);
+        drawCounter(10, BattleCounterPictures::coins, 0);
         return;
     }
     if (!(Game::mapFlags & Game::MAP_TOAD_HOUSE)) {
@@ -1202,8 +1178,8 @@ void StageScene::renderCounters()
         else if (counterY < 0) {
             counterY += COUNTER_SPEED;
         }
-        drawCounter(0, lbl_ov054_0216ECD8, counterY);
-        drawCounter(1, lbl_ov054_0216ECF8, counterY);
+        drawCounter(0, CounterPictures::coins, counterY);
+        drawCounter(1, CounterPictures::time, counterY);
         return;
     }
     if (Game::currentWorldNode != NODE_PICTURE_SHOP)
@@ -1213,14 +1189,14 @@ void StageScene::renderCounters()
     u16 place;
     if (Save::mainSave.completion & MainSave::ALL_STAR_COINS_SPENT) {
         place = 6;
-        counter = lbl_ov054_0216ECB8;
+        counter = CounterPictures::starCoinsSpent;
     }
     else if (shownStarCoins < 100) {
-        counter = lbl_ov054_0216ECA0;
+        counter = CounterPictures::starCoins2;
         place = 2;
     }
     else {
-        counter = lbl_ov054_0216ED38;
+        counter = CounterPictures::starCoins3;
         place = 2;
     }
     drawCounter(place, counter, 0);
@@ -1238,7 +1214,7 @@ void StageScene::renderCounters()
     fx32 scale = FX_Mul(FX_Sin(starCoinAngle), FX32(0.1484375)) + FX32(1.09375);
     starCoinScale.x = scale;
     starCoinScale.y = scale;
-    UI::draw(5, lbl_ov054_0216EC70, OAM::Flags(0), 0, 0, &starCoinScale, 0, NULL, OAM::Settings(0), 0, 0);
+    UI::draw(5, CounterPictures::starCoin, OAM::Flags(0), 0, 0, &starCoinScale, 0, NULL, OAM::Settings(0), 0, 0);
 }
 
 Object* StageScene::construct()

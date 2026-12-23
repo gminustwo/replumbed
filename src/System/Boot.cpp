@@ -1,11 +1,10 @@
 #include "System/App.hpp"
+#include "Game/BuildTime.hpp"
 #include "Net/Wifi.hpp"
 #include "Nitro/Card.hpp"
 #include "Sound/SND.hpp"
 #include "System/FS.hpp"
 #include "System/Heap.hpp"
-
-void fn_02012764();
 
 namespace App {
 
@@ -29,7 +28,7 @@ void commonStartup()
     CARD_SetPulledOutCallback(onCardPulledOut);
     Memory::defaultHeapAllocatorFlags = 1;
     Memory::initRootHeap();
-    fn_02012764();
+    BuildTime::onStartup();
 }
 
 void gameMain()

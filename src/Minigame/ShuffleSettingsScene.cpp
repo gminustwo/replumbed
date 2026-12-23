@@ -59,7 +59,7 @@ void ShuffleSettingsMenu::showTopMessage(u16 messageID)
     visiblePlanes |= GX_PLANE_BG1 | GX_PLANE_BG2;
 }
 
-bool ShuffleSettingsMenu::onClose()
+bool ShuffleSettingsMenu::onClose(s32 page)
 {
     setBG3Offset(0, 0);
     setSubBG3Offset(0, 0);
@@ -191,19 +191,19 @@ s32 ShuffleSettingsScene::onRender()
     if (menu.draw() != OptionsMenu::CLOSED)
         return 1;
     for (s32 i = Net::connectedConsoleCount - 1; i >= 0; i--)
-        plates[i].draw();
+        plates[i].show();
     drawBottomPicture(menuSprites[MENU_LARGE_YELLOW_DIGITS + roundCount], 192 + ROUNDS_SCROLL - subBG2X, 100);
     if (Wifi::isParent()) {
         if (roundCount < MAX_ROUNDS)
-            moreArrow.draw();
+            moreArrow.show();
         if (roundCount > 1)
-            lessArrow.draw();
+            lessArrow.show();
     }
     for (s32 i = 0; i < 5; i++)
-        genreButtons[i].draw();
+        genreButtons[i].show();
     if (Wifi::isParent())
-        startOptions.draw();
-    backButton.draw();
+        startOptions.show();
+    backButton.show();
     return 1;
 }
 
@@ -213,11 +213,11 @@ s32 ShuffleSettingsScene::onUpdate()
     if (menu.update() != OptionsMenu::CLOSED)
         return 1;
     for (s32 i = 0; i < 5; i++)
-        genreButtons[i].update();
-    moreArrow.update();
-    lessArrow.update();
-    backButton.update();
-    startOptions.update();
+        genreButtons[i].advance();
+    moreArrow.advance();
+    lessArrow.advance();
+    backButton.advance();
+    startOptions.advance();
 
     switch (step) {
     case FADE_IN:

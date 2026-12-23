@@ -12,6 +12,8 @@
 // Which overlay the code of a scene is in, and what else the scene needs.
 namespace SceneOverlay {
 
+void onGameInit();                  // empty, as the next one
+void onInitialize();
 void setup();                       // gives Base the functions of the program that runs: the game or the minigames
 
 u32 load(u16 sceneID);              // OVERLAY_LOAD_FAILED when the connection is lost
@@ -35,6 +37,10 @@ struct BossBankOverlay {
     s32 overlayID;
     void (*init)();
 };
+
+// What the common bosses' overlay (ov055) is for: it has room for files that FS::Cache takes.
+void setupBossFileDest();
+extern u8 bossFileDest[0x19000];
 
 extern const u8 objectBankOrder[16];            // the slots in the order in which they are filled
 extern const BossBankOverlay bossBankOverlays[10];      // of the last slot

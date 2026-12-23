@@ -1,5 +1,6 @@
 #include "Game/ErrorScreen.hpp"
 #include "Entity/Process.hpp"
+#include "Game/BuildTime.hpp"
 #include "Nitro/Card.hpp"
 #include "Nitro/Gx.hpp"
 #include "Nitro/Mi.hpp"
@@ -15,8 +16,6 @@
 #define SPACE_TILE 0x7F
 #define FONT_OFFSET 0x400                   // to the first character, the space
 #define COLOR_BLUE GX_RGB(0, 0, 31)
-
-extern char lbl_02088BB4[];                 // when the game was built
 
 namespace ErrorScreen {
 
@@ -164,7 +163,7 @@ void printState()
 {
     u16* screen = mainScreen;
     TextStyle style = { PALETTE_A << 12, PALETTE_A << 12 };
-    print(&style, screen, lbl_02088BB4);
+    print(&style, screen, BuildTime::text);
     if (CARD_IsPulledOut()) {
         print(&style, at(screen, 4, 10), "GAME CARD is pulled out");
         return;

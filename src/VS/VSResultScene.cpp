@@ -20,7 +20,6 @@
 #include "VS/VSMenuScene.hpp"
 #include "VS/VSStage.hpp"
 
-extern s32 lbl_0208AE58;                // the files of the VS menus are loaded
 
 #define SFX_CURSOR 0xE5
 #define SFX_ACCEPT 0xE9
@@ -391,9 +390,9 @@ s32 VSResultScene::onDestroy()
     Net::clearMarker(MARKER_FANFARE_OVER);
     if (button != BUTTON_CONTINUE) {
         FS::Cache::clear();
-        if (lbl_0208AE58) {
+        if (VSStage::filesLoaded) {
             VSStage::unloadFiles();
-            lbl_0208AE58 = false;
+            VSStage::filesLoaded = false;
         }
     }
     G2_SetBG0Offset(0, 0);

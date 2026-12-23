@@ -74,6 +74,13 @@ public:
     // The player's screens change or are dark.
     bool isFading(s32 playerID) const { return (fadingState[playerID] & (FADING_IN | FADING_OUT | FADED_OUT)) != 0; }
 
+    // Both screens stay dark until something fades them in.
+    void setDark()
+    {
+        brightnessFactor[0] = FX32(1);
+        brightnessFactor[1] = FX32(1);
+    }
+
     static void hBlankIrqHandler();
     static void restoreAlphaBlending()
     {

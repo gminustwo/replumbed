@@ -13,9 +13,6 @@
 s32 GFX::sortMode;
 s32 GFX::bufferMode;
 
-extern "C" void fn_020446B0();                                  // empty
-void fn_0200761C();
-
 #define VRAM_SIZE 0xA4000
 #define PLTT_SIZE 0x400
 #define OAM_SIZE 0x400
@@ -78,7 +75,7 @@ void GFX::resetOAM()
 bool GFX::beginFrame()
 {
     reset3D();
-    fn_0200761C();
+    onBeginFrame();
     callFrameHook();
     updateFader();
     updateWindows();
@@ -91,7 +88,7 @@ bool GFX::beginFrame()
 
 void GFX::init()
 {
-    fn_020446B0();
+    onInit();
     GX_SetPower(GX_POWER_ALL_2D3D);
     REG_DISPSTAT = 8;                           // only the vertical blank's interrupt
 
@@ -196,7 +193,7 @@ void GFX::updateBackgrounds()
     }
 }
 
-void fn_0200761C()
+void GFX::onBeginFrame()
 {
 }
 

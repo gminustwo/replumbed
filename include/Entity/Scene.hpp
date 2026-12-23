@@ -38,6 +38,7 @@ public:
     virtual void postRender(BaseReturnState state);
     virtual ~Scene();
 
+    static void onGameInit();               // empty
     static void prepareFirstScene();
     static void disableVRAMBanks();
     static void switchScene(u16 sceneID, u32 settings);

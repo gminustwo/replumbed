@@ -365,7 +365,8 @@ private:
     void hide();
     void makePlayerLook() const;
     bool isOutOfPicture() const;
-    void leaveGuardOfShell();
+    void dropShell();
+    fx32 getRunVelocity() const;
     s32 takeAction(s32 currentPhase, const u16* actions1, const u16* actions2, const u16* actions3, const u16* counts);
     bool isDown() const;
 };

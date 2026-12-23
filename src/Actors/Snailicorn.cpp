@@ -186,7 +186,7 @@ bool Snailicorn::stoppedState()
                 stateTimer--;
             } else if (direction != getHorizontalDirectionToPlayer(position) || stompedFunction == &sTurn) {
                 switchState(sTurn);
-                model.init(ANIMATION_COME_OUT, FrameCtrl::ONCE, ANIMATION_SPEED, 0);
+                model.init(ANIMATION_TURN, FrameCtrl::ONCE, ANIMATION_SPEED, 0);
             } else if (checkPlayersInRange(senseRangeX, SENSE_RANGE_Y)) {
                 model.init(ANIMATION_WALK, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
                 switchState(sHop);
@@ -206,7 +206,7 @@ bool Snailicorn::stompedState()
         targetVelocity.x = 0;
         targetVelocity.y = FALL_VELOCITY;
         targetVelocity.z = 0;
-        model.init(ANIMATION_STOMPED, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
+        model.init(ANIMATION_HIT, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
     } else if (updateStep != -1) {
         if (stompReaction == SLIDES_AT_ONCE && slipperyFlag) {
             slideAccel -= 0x80;

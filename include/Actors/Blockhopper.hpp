@@ -19,10 +19,11 @@ public:
 
     enum Drop {                             // what comes out of it
         DROP_NOTHING,
-        DROP_1,
         DROP_COIN,
-        DROP_3,
-        DROP_4
+        DROP_MUSHROOM_FLOWER,
+        DROP_ONE_UP,
+        DROP_COIN_2,
+        DROP_COUNT
     };
 
     enum Animation {
@@ -36,12 +37,12 @@ public:
 
     enum { NODE_NECK = 5 };
 
-    enum HitFromBelow {
+    enum SideHit {                          // the blocks break
         HIT_BY_MEGA = 1,
         HIT_BY_SHELL
     };
 
-    enum { STOMP_COOLDOWN = 1, GROUND_POUND_COOLDOWN = 16 };
+    enum { BLOCKS_MAX = 4 };
 
     Model blockModel;
     AnimationCtrl bodyPattern;
@@ -59,7 +60,7 @@ public:
     u32 drop;                               // Drop
     u32 unk6E4;
     u16 touched;                            // these three: in this frame
-    u16 hitFromBelow;                       // HitFromBelow
+    u16 sideHit;                            // SideHit
     u16 blockHit;                           // from above: the cooldown it causes
     u16 hitCooldown;
     u16 lookTimer;                          // until it stops to look
@@ -71,7 +72,7 @@ public:
     u16 unk6FC;
     u16 stoodOn;                            // for some frames after a player was on it
     u16 hopped;                             // bool: to the music; there is a puff when it comes down
-    u16 standsUp;                           // bool: it stood there already and only gets ready to jump
+    u16 jumpsAtOnce;                        // bool: with nobody on it
     s8 updateStep;                          // -1: the state ends
 
     Blockhopper() {}
@@ -118,7 +119,7 @@ public:
     void updateStomps();                    // on the body alone
     void updateHits();                      // on the blocks
 
-    void dropItem();
+    void leaveItem();
     void breakBlocks();
 
     static void sideCallback(StageActor& self, StageActor& other);
@@ -131,9 +132,9 @@ public:
     static const fx32 walkVelocities[2];
     static const fx32 pushDistances[2];     // for the smallest players, and all others
     static const CollisionMgr::PointSensor bottomSensor;
-    static const s32 drops[5];              // by Drop: for StageEntity::dropItem()
-    static const fx32 platformHeights[5];   // above the neck, by the number of blocks
-    static const fx32 sleepingPlatformHeights[5];
+    static const s32 drops[DROP_COUNT];     // for StageEntity::dropItem()
+    static const fx32 platformHeights[BLOCKS_MAX + 1];   // above the neck, by the number of blocks
+    static const fx32 sleepingPlatformHeights[BLOCKS_MAX + 1];
     static const AcConfig acConfig;
     static const RotatingPlatformInfo platformInfo;
     static const StateFunction sJump;
@@ -151,9 +152,13 @@ public:
 
 private:
     bool isOnGround() const { return (collisionMgr.collisionResult & CollisionMgr::GROUND_ANY) != 0; }
-    fx32 getBlocksHeight() const { return FX_Mul(FX32(blockCount), FX32(16)); }
+    static fx32 getHeight(u16 blocks) { return FX_Mul(FX32(blocks), FX32(16)); }
+    fx32 getBottom() const { return blockOffset + (neckPosition.y - position.y); }     // of the blocks
     void setHitbox(fx32 height);
     void unlinkSolid();
     void linkPlatform();
+    void setCatchDeep(bool deep);
+    void burst();
+    void playAnimation(u32 id, FrameCtrl::Type type) { model.init(id, type, FX32(0.5), 0); }
 };
 CHECK_SIZEOF(Blockhopper, 0x708);

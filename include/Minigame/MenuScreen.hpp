@@ -2,6 +2,7 @@
 
 #include "Minigame/Files.hpp"
 #include "Nitro/Gx.hpp"
+#include "Nitro/Mi.hpp"
 #include "System/FS.hpp"
 
 // What the scenes of the menus do to set up their screens.
@@ -52,5 +53,26 @@ inline void loadSubMenuSprites()
 }
 
 #define SCREEN_ENTRY(x, y) ((y) * 32 + (x))         // in a background's map
+
+// For both screens' BG3.
+inline void loadMenuTilesOnBoth()
+{
+    void* file = FS::loadExtFile(FILE_MINIGAME_MENU_TILES);
+    u32 size = MI_GetUncompressedSize(file);
+    MI_UncompressLZ16(file, G2_GetBG3CharPtr());
+    void* subTiles = G2S_GetBG3CharPtr();
+    MIi_CpuCopyFast(G2_GetBG3CharPtr(), subTiles, size);
+    FS::unloadFile(file);
+}
+
+inline void loadMenuPatternOnBoth()
+{
+    void* file = FS::loadExtFile(FILE_MENU_PATTERN);
+    u32 size = MI_GetUncompressedSize(file);
+    MI_UncompressLZ16(file, G2_GetBG3ScrPtr());
+    void* subScreen = G2S_GetBG3ScrPtr();
+    MIi_CpuCopyFast(G2_GetBG3ScrPtr(), subScreen, size);
+    FS::unloadFile(file);
+}
 
 }

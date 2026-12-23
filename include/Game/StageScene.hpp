@@ -39,6 +39,9 @@ enum ClockStop {
 extern u8 clockStops;               // ClockStop
 
 extern bool inventoryLocked;        // the item on the bottom screen doesn't come
+extern u8 openedWithAllObjects;     // FLAG_ALL_OBJECTS, when the area opened; nobody looks at these three
+extern u8 clearedAtAreaOpen1;
+extern u8 clearedAtAreaOpen2;
 extern u8 closingPictures;          // a bit for each player whose picture closes
 extern u32 megaGroundPoundRequestViews[2];      // what goes to megaGroundPoundViews
 extern u32 megaInteractionRequestViews;
@@ -155,6 +158,8 @@ public:
     virtual bool onPrepareResources();
     virtual ~StageScene();
 
+    static void onCloseArea();      // empty
+
     void updateStarting();
     void updatePlaying();
     void updatePaused();
@@ -200,3 +205,36 @@ public:
     static GXOamAttr* const digits[10];         // of the star coin counter
 };
 CHECK_SIZEOF(StageScene, 0x6430);
+
+// The main screen's counters for a single player (ov054)...
+namespace CounterPictures {
+
+// These change with the numbers.
+extern GXOamAttr coins[];
+extern GXOamAttr time[];
+extern GXOamAttr starCoins2[];          // where the pictures for the lower screen are sold: two digits
+extern GXOamAttr starCoins3[];          // three
+extern GXOamAttr* digits[10];           // of the first two
+
+extern GXOamAttr zero[];                // of the star coins
+extern GXOamAttr one[];
+extern GXOamAttr two[];
+extern GXOamAttr three[];
+extern GXOamAttr four[];
+extern GXOamAttr five[];
+extern GXOamAttr six[];
+extern GXOamAttr seven[];
+extern GXOamAttr eight[];
+extern GXOamAttr nine[];
+extern GXOamAttr starCoin[];            // next to the counter: it swings
+extern GXOamAttr starCoinsSpent[];      // instead of the counter
+
+}
+
+// ...and in Mario vs. Luigi (ov052).
+namespace BattleCounterPictures {
+
+extern GXOamAttr coins[];
+extern GXOamAttr* digits[10];
+
+}

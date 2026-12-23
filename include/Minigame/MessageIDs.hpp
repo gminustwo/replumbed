@@ -8,7 +8,10 @@ enum MessageID {
     MESSAGE_CHOOSE_MODE = 0x70,                 // the first of 5 about Shuffle and Free Play
     MESSAGE_CHOOSING_MODE = 0x75,               // "... is choosing which game mode to play."
 
-    MESSAGE_CHOOSE_GENRE = 0x76,                // the first of 4, about Action, Puzzle and Table
+    MESSAGE_CHOOSE_GENRE = 0x76,                // the first of 4
+    MESSAGE_ABOUT_ACTION = 0x77,
+    MESSAGE_ABOUT_PUZZLE = 0x78,
+    MESSAGE_ABOUT_TABLE = 0x79,
     MESSAGE_ABOUT_ONE_ON_ONE = 0x7A,
     MESSAGE_ONE_ON_ONE_NEEDS_TWO = 0x7B,        // "1-on-1 games require two players."
     MESSAGE_ABOUT_VARIETY = 0x7C,

@@ -11,7 +11,7 @@ public:
     enum { SETTING_ZONE_SHIFT = 8 };
     enum { TIME_COUNT = 8, PLACE_COUNT = 4 };
 
-    u32 unk3F4[4];
+    Vec3 unk3F4;
     const StateFunction* updateFunction;
     u16 timer;                              // until the next two
     u16 secondTimer;                        // the other player's, with separateTimers

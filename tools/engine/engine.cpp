@@ -371,6 +371,20 @@ static u32 shift(u32 type, u32 v, u32 n, bool imm, bool& co)
 }
 
 // Go to an address: inside code, back to the caller, or a call that is only logged.
+struct Behind { u32 word[4], set; };            // what an argument that points to the stack points to, and which bytes the code set
+static std::vector<Behind> gBehind;             // eight for each call: r0 to r3 and the first four on the stack
+
+static Behind behind(u32 at)
+{
+    Behind b = {};
+    if (!isStack(at) || !isStack(at + 15)) return b;
+    for (u32 i = 0; i < 16; i++) {
+        ((u8*)b.word)[i] = page(at + i).data[at + i & 0xFFF];
+        b.set |= u32(gStackSet[at + i - STACK] == 1) << i;
+    }
+    return b;
+}
+
 static void answer(u32 target, u32 lr)
 {
     u32 k = u32(gCalls.size());
@@ -385,6 +399,8 @@ static void answer(u32 target, u32 lr)
         more.word[i] = there ? *(u32*)(page(a).data + (a & 0xFFF)) : 0x5AFE0004;
     }
     gOnStack.push_back(more);
+    for (int i = 0; i < 4; i++) gBehind.push_back(behind(C.r[i]));
+    for (int i = 0; i < 4; i++) gBehind.push_back(behind(more.word[i]));
     for (int i = 0; i < 4; i++)
         if (isStack(C.r[i]) && C.from[i] != JUNK && (words == gWords.end() || i < words->second)) {
             // What an earlier call had put there may be something else now.
@@ -1063,7 +1079,7 @@ static bool settled(u32 pc)
 static void reset()
 {
     for (u32 n : gTouched) { free(gPage[n].data); free(gPage[n].written); gPage[n] = {}; }
-    gTouched.clear(); gCalls.clear(); gIo.clear(); gWrites.clear(); gPassed.clear(); gQuietWrites.clear(); gOnStack.clear();
+    gTouched.clear(); gCalls.clear(); gIo.clear(); gWrites.clear(); gPassed.clear(); gQuietWrites.clear(); gOnStack.clear(); gBehind.clear();
     gQuiet = false;
     memset(gStackSet + (gStackLow - STACK), 0, STACK + STACK_SIZE - gStackLow);
     memset((u8*)gStackFrom + (gStackLow - STACK), 0xFF, STACK + STACK_SIZE - gStackLow);
@@ -1271,6 +1287,7 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
 __declspec(dllexport) const Call* calls() { return gCalls.data(); }
 __declspec(dllexport) const Io* ios() { return gIo.data(); }
 __declspec(dllexport) const OnStack* onStack() { return gOnStack.data(); }
+__declspec(dllexport) const Behind* behindArguments() { return gBehind.data(); }
 __declspec(dllexport) const Write* writes() { return gWrites.data(); }
 __declspec(dllexport) const Write* quietWrites() { return gQuietWrites.data(); }
 __declspec(dllexport) u32 quietCount() { return u32(gQuietWrites.size()); }

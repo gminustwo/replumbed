@@ -50,19 +50,6 @@
 #define HURRY_UP_SECONDS 100
 #define FIRST_FREE_TILE 0xE00
 
-// The heap for the archives with the pictures and the enemies.
-Heap* fn_ov053_0215CC60();              // it
-void fn_ov053_0215CC70();               // destroys it
-void fn_ov053_0215CC9C();               // makes it
-
-extern "C" void fn_ov000_0209DA00();    // forgets where the battle stars can be
-void fn_ov000_020A2EEC();
-void fn_ov000_020A76E8();
-
-extern u8 lbl_ov000_020CA878;           // nobody looks at these
-extern u8 lbl_ov000_020CA87C;
-extern u8 lbl_ov000_020CA888;
-
 namespace {
 
 // The overlays with objects that stages of this mode have.
@@ -101,7 +88,7 @@ void VSStage::unloadFiles()
     if (particles != NULL)
         FS::unloadFile(particles);
     FS::Archive::unmount(FS::Archive::ARCHIVE_MENU_TITLE);
-    fn_ov053_0215CC70();
+    destroyArchiveHeap();
     FS::Overlay::untrack(OVERLAY_PIPE_ENEMIES);
     FS::Overlay::untrack(OVERLAY_PIRANHA_PLANTS);
     FS::Overlay::untrack(OVERLAY_BULLETS);
@@ -112,7 +99,7 @@ void VSStage::unloadFiles()
 
 void VSStage::closeArea()
 {
-    fn_ov000_020A2EEC();
+    StageScene::onCloseArea();
     Game::stageObjectBankOverlayProc(Stage::stageBlocks.objectBanks, false);
     FS::Cache::Internal::clear(FS::Cache::fileCache1, CACHE_SIZE);
     SND::setTempoRatio(TEMPO_NORMAL);
@@ -123,7 +110,7 @@ void VSStage::openArea(StageScene* scene)
     FS::Cache::activeFileCache = 1;
     AreaSettings settings = *(AreaSettings*)&scene->settings;
     s32 areaID = settings.areaID;
-    fn_ov000_0209DA00();
+    Stage::clearBattleStarPoints();
     StageLayout::setupDisplay();
     if (Stage::levelStarting)
         areaID = Stage::prepareStage(areaID);
@@ -180,17 +167,17 @@ void VSStage::openArea(StageScene* scene)
     if (Game::isVS())
         Stage::clockStops |= Stage::CLOCK_VS;
     StageScene::menuLine = 0;
-    lbl_ov000_020CA87C = 0;
+    Stage::clearedAtAreaOpen1 = 0;
     Stage::paused = false;
     Stage::busyFlags = Stage::BUSY_OPENING;
-    lbl_ov000_020CA888 = 0;
+    Stage::clearedAtAreaOpen2 = 0;
     Stage::endFlags = 0;
-    lbl_ov000_020CA878 = 0;
+    Stage::openedWithAllObjects = false;
     scene->dropsKeys[0] = false;
     scene->dropsKeys[1] = false;
     scene->menuScale = 0;
     if (Game::flags & Game::FLAG_ALL_OBJECTS)
-        lbl_ov000_020CA878 = 1;
+        Stage::openedWithAllObjects = true;
 
     if (Entrance::spawnEntrance[localID]->flags & ENTRANCE_SUB_SCREEN) {
         GX_SetDispSelect(false);
@@ -272,7 +259,7 @@ void VSStage::openArea(StageScene* scene)
     }
     GFX::camera = (StageCamera*)Object::spawnObject(OBJECT_STAGE_CAMERA, scene, 0, OBJECT_OTHER);
     Stage::setupObjects();
-    fn_ov000_020A76E8();
+    CollisionMgr::onOpenArea();
 
     Game::fader.setupSceneFading(Fader::FADE_MASK, false, false);
     Game::fader.fadeMaskShape[0] = FadeMask::getCharacterFadeMaskID(Game::getPlayerCharacter(0));
@@ -318,9 +305,9 @@ void VSStage::loadFiles()
     FS::Overlay::load(OVERLAY_STAGE_HEAP);
 
     FS::Archive::mountBack(FS::Archive::ARCHIVE_MENU_TITLE, NULL);
-    fn_ov053_0215CC9C();
-    FS::Archive::mountBack(FS::Archive::ARCHIVE_2D, fn_ov053_0215CC60());
-    FS::Archive::mountBack(FS::Archive::ARCHIVE_ENEMY, fn_ov053_0215CC60());
+    createArchiveHeap();
+    FS::Archive::mountBack(FS::Archive::ARCHIVE_2D, getArchiveHeap());
+    FS::Archive::mountBack(FS::Archive::ARCHIVE_ENEMY, getArchiveHeap());
     for (s32 i = 0; i < 4; i++)
         FS::Cache::loadFile(Stage::backgroundPalettes[i], true);
     for (s32 i = 0; i < 4; i++)

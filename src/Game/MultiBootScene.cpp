@@ -14,7 +14,6 @@
 #define TOTAL_TIMEOUT (90 * 60)
 #define TASK_TIMEOUT 90                     // seconds
 
-extern s32 lbl_0208AE58;                    // the files of the VS menus are loaded
 
 
 u8 vsCharacters[2];
@@ -124,8 +123,7 @@ s32 MultiBootScene::onCreate()
     step = CONNECTING;
     Game::setFrameLength(1);
     timer = 0;
-    Game::fader.brightnessFactor[0] = FX32(1);
-    Game::fader.brightnessFactor[1] = FX32(1);
+    Game::fader.setDark();
     Game::vsMode = Game::VS_ONE_CARD;
     optionsBuffer.create(sizeof(Options), onOptionsReceived, this);
     receivedMask = 0;
@@ -181,7 +179,7 @@ void MultiBootScene::load(void*)
 {
     App::initBoot();
     loadFiles();
-    lbl_0208AE58 = 1;
+    VSStage::filesLoaded = true;
 }
 
 void MultiBootScene::loadFiles()

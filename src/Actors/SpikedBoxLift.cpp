@@ -277,12 +277,12 @@ s32 SpikedBoxLift::onCreate()
     }
     if (isHorizontal) {
         collider.initEx(this, offset + corners[CORNER_TOP_LEFT].x, corners[CORNER_TOP_LEFT].y,
-                        offset + corners[CORNER_BOTTOM_RIGHT].x, corners[CORNER_BOTTOM_RIGHT].y, topCallback, bottomCallback,
-                        sideCallback, 0, LAYER_ANY, NULL);
+                        offset + corners[CORNER_BOTTOM_RIGHT].x, corners[CORNER_BOTTOM_RIGHT].y, topCallback,
+                        bottomCallback, sideCallback, 0, LAYER_ANY, NULL);
     } else {
         collider.initEx(this, corners[CORNER_TOP_LEFT].x, offset + corners[CORNER_TOP_LEFT].y,
-                        corners[CORNER_BOTTOM_RIGHT].x, offset + corners[CORNER_BOTTOM_RIGHT].y, topCallback, bottomCallback,
-                        sideCallback, 0, LAYER_ANY, NULL);
+                        corners[CORNER_BOTTOM_RIGHT].x, offset + corners[CORNER_BOTTOM_RIGHT].y, topCallback,
+                        bottomCallback, sideCallback, 0, LAYER_ANY, NULL);
     }
     u32 solid = (bits & SETTING_SOLID) >> 29;
     collider.optionFlag = Collider::MOVE_WITH_SIZE;

@@ -79,3 +79,33 @@ ov118 0218FEEC _ZN9Turntable7profileE
 ov118 0218FEF8 _ZTV9Turntable
 ov118 0219019C _ZN9Turntable15updateFunctionsE  # the start function fills these two
 ov118 021901BC _ZN9Turntable14startFunctionsE
+ov118 0218ED5C _ZN17SoftGroundPicture6renderERK4Vec3PK4Vec2S5_PS3_  # object 0xC7: ground that gives way under a ground pound; it has no files that would name it
+ov118 0218EEEC _ZN17SoftGroundPicture9setBottomEl
+ov118 0218EEF8 _ZN10SoftGroundD1Ev
+ov118 0218EFC4 _ZN10SoftGroundD0Ev
+ov118 0218F098 _ZN16SoftGroundColumnD1Ev
+ov118 0218F0AC _ZN14SoftGroundHoleD1Ev
+ov118 0218F0BC _ZN10SoftGround9onDestroyEv
+ov118 0218F0E4 _ZN10SoftGround8onRenderEv
+ov118 0218F134 _ZN10SoftGround10updateMainEv
+ov118 0218F188 _ZN10SoftGround8onCreateEv
+ov118 0218F220 _ZN10SoftGround9setPointsEv
+ov118 0218F258 _ZN10SoftGround10applyHolesEv
+ov118 0218F3B8 _ZN10SoftGround11updateHolesEv
+ov118 0218F404 _ZN10SoftGround9initHolesEv
+ov118 0218F438 _ZN10SoftGround10initPointsEv
+ov118 0218F498 _ZN10SoftGround13updatePlayersEv
+ov118 0218F57C _ZN10SoftGround11riseColumnsEv
+ov118 0218F6A8 _ZN10SoftGround13unlinkColumnsEv
+ov118 0218F6D8 _ZN10SoftGround13updateColumnsEv
+ov118 0218F708 _ZN10SoftGround11initColumnsEl
+ov118 0218F7A0 _ZN10SoftGround9constructEv
+ov118 0218F870 _ZN14SoftGroundHoleC1Ev
+ov118 0218F880 _ZN16SoftGroundColumnC1Ev
+ov118 0218F894 _ZNK14SoftGroundHole8getPlaceER4Vec2
+ov118 0218F8F4 _ZN14SoftGroundHole5startERK4Vec2ml
+ov118 0218F9D4 _ZN14SoftGroundHole4initEl
+ov118 0218FA0C _ZN14SoftGroundHole8digStateEv
+ov118 0218FA6C _ZN14SoftGroundHole9idleStateEv
+ov118 02190034 _ZN10SoftGround7profileE
+ov118 02190040 _ZTV10SoftGround

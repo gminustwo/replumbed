@@ -219,7 +219,7 @@ void Lakitu::onStarmanHit()
 {
     s8 combo = Game::getPlayer(linkedPlayerID)->cycleStarmanScoreCombo();
     getScorePointsEnhanced(combo, 0, FX32(24), linkedPlayerID);
-    playHitSFX(combo);
+    SND::playSFX((u32)combo < 8 ? SFX_HIT + combo : SFX_HIT_LAST, &position);
     detachLakitu();
     initializeCloud();
 }
@@ -670,7 +670,7 @@ bool Lakitu::mainState()
         if (commonCooldown != 0) {
             commonCooldown--;
         } else {
-            if (getActorCount(Spiny::SPINY) < SPINY_MAX) {
+            if ((s32)getActorCount(Spiny::SPINY) < SPINY_MAX) {
                 switchState(&Lakitu::throwState);
                 return true;
             }
@@ -682,7 +682,7 @@ bool Lakitu::mainState()
 }
 
 // Always towards the middle of the screen, and beyond it: to the side where the player isn't when they are near an edge.
-void Lakitu::updateTargetVelocity(u32 playerID)
+void Lakitu::updateTargetVelocity(s8 playerID)
 {
     fx32 playerX = Game::getPlayer(playerID)->position.x;
     fx32 middle = Stage::getCameraCenterX(playerID);

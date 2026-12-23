@@ -285,14 +285,14 @@ void OptionsMenu::setPageAfter(s32 page, s32 frames)
     timer = frames;
 }
 
-bool OptionsMenu::onClose()
+bool OptionsMenu::onClose(s32 page)
 {
     return true;
 }
 
 void OptionsMenu::close()
 {
-    if (page != CLOSED && onClose()) {
+    if (page != CLOSED && onClose(page)) {
         shownCount = 0;
         wait = WAIT_NONE;
         page = CLOSED;

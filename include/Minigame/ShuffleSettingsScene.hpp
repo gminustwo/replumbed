@@ -15,7 +15,7 @@ public:
     ShuffleSettingsMenu();
     virtual ~ShuffleSettingsMenu();
     virtual void onOpen(s32 page);
-    virtual bool onClose();
+    virtual bool onClose(s32 page);
     virtual void showTopMessage(u16 messageID);
     virtual void showBottomMessage(u16 messageID);
     virtual void hideTopMessage();

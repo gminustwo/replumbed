@@ -107,7 +107,8 @@ void ScuttlebugSpawner::updateTimer(Player& player, bool second)
 
 void ScuttlebugSpawner::spawnScuttlebugs(Player& player)
 {
-    if (getActorCount(OBJECT_SCUTTLEBUG) >= SCUTTLEBUG_MAX)
+    s32 count = getActorCount(OBJECT_SCUTTLEBUG);
+    if (count >= SCUTTLEBUG_MAX)
         return;
     fx32 top = -Stage::cameraY[player.linkedPlayerID];
     fx32 leftX = player.position.y < LOW_PLACE ? player.position.x : player.position.x - LEFT_DISTANCE;

@@ -12,7 +12,9 @@
 
 const fx32 SwayingMushroom::lengths[2] = { FX32(52), FX32(84) };
 
-const ActorProfile SwayingMushroom::profile = { SwayingMushroom::construct, 0xBD, 0xEB, SwayingMushroom::loadResources };
+const ActorProfile SwayingMushroom::profile = {
+    SwayingMushroom::construct, 0xBD, 0xEB, SwayingMushroom::loadResources
+};
 
 const CollisionMgr::PointSensor WanderingMushroom::sideSensor(0, FX32(16), FX32(16));
 

@@ -67,3 +67,5 @@ main 02001834 _ZN8Minigame9BootScene8onUpdateEv
 main 020018EC _ZN8Minigame9BootScene8onCreateEv
 - 020CEBC4 _ZN8Minigame9BootScene6loadedE                     # what runTask and taskCleanup return
 ov001 020CD060 _ZN8Minigame12InstantFader9isFadedInEv
+ov001 020CCEB4 _ZN2FS12setupFileIDsEv                       # how many files there are, and where each set begins
+main 02004598 _ZN3App20terminateWithContextEv               # assembly: OS_Terminate goes there

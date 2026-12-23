@@ -117,7 +117,8 @@ public:
     fx32 getLeft();
     fx32 getMiddle() const
     {
-        return position.x + ((corners[CORNER_TOP_LEFT].x + corners[CORNER_BOTTOM_RIGHT].x) >> 1) + (horizontal ? offset : 0);
+        fx32 middle = (corners[CORNER_TOP_LEFT].x + corners[CORNER_BOTTOM_RIGHT].x) >> 1;
+        return position.x + middle + (horizontal ? offset : 0);
     }
 
     void startCycle();

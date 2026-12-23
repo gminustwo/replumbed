@@ -89,7 +89,7 @@ public:
     OptionsMenu();
     virtual ~OptionsMenu();
     virtual void onOpen(s32 page);
-    virtual bool onClose();             // false: not yet
+    virtual bool onClose(s32 page);     // the one it was on. false: not yet
     virtual void showTopMessage(u16 messageID);
     virtual void showBottomMessage(u16 messageID);
     virtual void hideTopMessage();

@@ -70,7 +70,7 @@ public:
     bool updateDestroyCooldown();           // true when the cloud's time is over
     void detachLakitu();
     void throwSpiny(StageEntity* spiny);
-    void updateTargetVelocity(u32 playerID);
+    void updateTargetVelocity(s8 playerID);
 
     void updateState();
     bool switchState(StateFunction function);

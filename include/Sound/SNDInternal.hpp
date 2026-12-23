@@ -18,9 +18,11 @@ enum Music {
     BGM_KAZAN_SOTO = 0x0C,          // volcano
     BGM_SAMPLE = 0x0D,
     BGM_SANBASHI = 0x0E,            // pier
+    BGM_KUPPAJR = 0x0F,             // Bowser Jr.
     BGM_SWITCH = 0x12,              // the seconds after a ! or P switch
     BGM_FINAL_CLEAR = 0x13,
     BGM_GAMEOVER = 0x14,
+    BGM_FINAL_KUPPA = 0x15,         // the giant Bowser
     BGM_BOSS_CLEAR = 0x16,
     BGM_ATHLETIC = 0x18,
     BGM_CHIJOU_CONT = 0x1A,         // overworld

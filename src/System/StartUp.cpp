@@ -10,7 +10,6 @@
 
 extern "C" {
 void SVC_WaitByLoop(u32 count);
-void fn_02004598();                 // saves the registers and goes on to App::terminate
 void NitroStartUp();
 }
 
@@ -18,7 +17,7 @@ const MtxFx22 App::identityMatrix = { { { FX32(1), 0 }, { 0, FX32(1) } } };
 
 void OS_Terminate()
 {
-    fn_02004598();
+    App::terminateWithContext();
 }
 
 void App::terminate(void* context)

@@ -18,7 +18,6 @@
 #include "System/Input.hpp"
 #include "System/Touch.hpp"
 
-extern u8 lbl_02085A58;                 // only ever set to 0
 
 #define SFX_CURSOR 0xE5
 #define SFX_ACCEPT 0xE9
@@ -441,7 +440,7 @@ void VSMenuScene::updateStartingStage()
                     vsCharacters[1], 0, 0xFF, Game::LOAD_WITH_OBJECTS, 1, 0xFF, 0, 0, 0xFFFFFFFF);
     Game::fader.enableMainScreenFading();
     Game::fader.enableSubScreenFading();
-    lbl_02085A58 = 0;
+    Game::clearedByVSMenu = 0;
     SND::stopBGM(MUSIC_FADE_FRAMES);
 }
 

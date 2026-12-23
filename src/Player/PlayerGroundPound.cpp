@@ -6,8 +6,6 @@
 #include "Math/Math.hpp"
 #include "Player/PlayerAnimations.hpp"
 
-extern s32 lbl_ov000_020CA2B0;                      // not 0: ground pounds make no sound; nothing sets it
-
 enum GroundPoundStep {
     POUND_ROLL = 1,                                 // it turns over once
     POUND_HANG,
@@ -91,12 +89,12 @@ bool Player::groundPoundState(void* arg)
                     if (currentPowerup == POWERUP_MEGA) {
                         ViewShaker::start(ViewShaker::MEGA_GROUND_POUND, viewID, linkedPlayerID);
                         Stage::spawnMegaDrop();
-                        if (lbl_ov000_020CA2B0 == 0)
+                        if (!Stage::muteGroundPound)
                             playSFXUnique(SFX_GROUND_POUND_MEGA, &position);
                     } else if (currentPowerup == POWERUP_MINI) {
-                        if (lbl_ov000_020CA2B0 == 0)
+                        if (!Stage::muteGroundPound)
                             playSFXUnique(SFX_GROUND_POUND_MINI, &position);
-                    } else if (lbl_ov000_020CA2B0 == 0) {
+                    } else if (!Stage::muteGroundPound) {
                         playSFXUnique(SFX_GROUND_POUND, &position);
                     }
                 }

@@ -12,21 +12,19 @@
 #define OVERLAY_LOADED 2
 #define COMMON_BOSS_SLOT 15
 
-extern "C" void fn_ov055_021726C0();
-
 const u8 Game::objectBankOrder[OBJECT_BANK_SLOTS] = { 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
 
 const Game::BossBankOverlay Game::bossBankOverlays[OBJECT_BANK_CHOICES] = {
     { false, NO_OVERLAY, NULL },
-    { true, OVERLAY_COMMON_BOSS, fn_ov055_021726C0 },
+    { true, OVERLAY_COMMON_BOSS, setupBossFileDest },
     { true, NO_OVERLAY, NULL },
-    { true, OVERLAY_COMMON_BOSS, fn_ov055_021726C0 },
-    { true, OVERLAY_COMMON_BOSS, fn_ov055_021726C0 },
+    { true, OVERLAY_COMMON_BOSS, setupBossFileDest },
+    { true, OVERLAY_COMMON_BOSS, setupBossFileDest },
     { true, NO_OVERLAY, NULL },
     { true, NO_OVERLAY, NULL },
     { true, NO_OVERLAY, NULL },
     { false, NO_OVERLAY, NULL },
-    { true, OVERLAY_COMMON_BOSS, fn_ov055_021726C0 }
+    { true, OVERLAY_COMMON_BOSS, setupBossFileDest }
 };
 
 #define NONE NO_OVERLAY
@@ -229,10 +227,10 @@ s32 getMinigames(u16 objectID)
 
 }
 
-void fn_0200E508()
+void SceneOverlay::onGameInit()
 {
 }
 
-void fn_0200E50C()
+void SceneOverlay::onInitialize()
 {
 }

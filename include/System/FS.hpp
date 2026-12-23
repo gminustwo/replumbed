@@ -27,6 +27,7 @@ extern char romArchiveName[];
 void init();
 bool setFileCount(u16 count);
 void setFileIDOffset(int set, u16 firstFileID);
+void setupFileIDs();                // both, for the files on this card (ov001)
 void setReadMode(ReadMode mode);
 void setReadModeSafe();
 void setReadModeFast();
@@ -131,6 +132,7 @@ enum ArchiveID {
     ARCHIVE_MESSAGE_COMMON,
     ARCHIVE_ARC0,
     ARCHIVE_MG_LUIGI_MODEL = 18,
+    ARCHIVE_MG_ENTRY = 21,
     ARCHIVE_MG_MENU_COMMON = 24,
     ARCHIVE_MGVS_COMMON = 27,
     ARCHIVE_END = 47,               // also at the end of a list

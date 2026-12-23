@@ -395,7 +395,7 @@ bool SnowyBranch::waitState(void*)
     } else if (updateStep != -1) {
         Vec2 distance;
         getClosestPlayer(&distance.x, &distance.y);
-        if (Math::abs(distance.x) < NEAR_X)
+        if (MATH_ABS(distance.x) < NEAR_X)
             switchState(&SnowyBranch::shakeState, NULL);
     }
     return true;

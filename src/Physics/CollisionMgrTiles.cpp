@@ -254,7 +254,6 @@ TileType CollisionMgr::getSolidTileType(fx32 x, fx32 y)
     return getFilteredTileType(x, y, TILE_ANY_SOLID);
 }
 
-// Two battle stages' setup calls it.
-void fn_ov000_020A76E8()
+void CollisionMgr::onOpenArea()
 {
 }

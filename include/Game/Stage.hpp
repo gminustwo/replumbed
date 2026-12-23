@@ -119,6 +119,7 @@ extern u8 actorHideFlag;
 extern Actor* anonymousActor;       // the owner of colliders and platforms that only have a position
 extern bool freezeFlag;             // every entity stands still
 extern bool fenceFreezeFlag;        // while a player turns with a fence
+extern u8 exclusiveFlag;            // set while something runs that there is only one of: an eruption, a Skeeter's attack
 extern bool paused;
 extern u8 spawningDisabled;         // no more objects of the area's file appear
 
@@ -176,6 +177,7 @@ struct BattleStarPoint {            // where a star can be in Mario vs. Luigi
     u16 number;                     // from the object's settings; 0 when there is none
 };
 extern BattleStarPoint battleStarPoints[32];
+void clearBattleStarPoints();        // the same, when an area opens
 void resetBattleStarPoints();
 
 extern u8 redCoinCounts[8];         // how many of each ring's red coins were taken
@@ -183,6 +185,10 @@ extern u8 redCoinCounts[8];         // how many of each ring's red coins were ta
 extern u8 bulletBillCount;          // that fly now
 extern fx32 flagpoleX;              // of the stage's goal, a little to its right; 0 without one
 extern const u8 fogTable[32];
+
+extern BOOL muteGroundPound;        // no sound when the player lands; nothing sets it
+extern u16 clearedWithObjects;      // by setupObjects(); nobody looks at these two
+extern u16 clearedWithObjectsArray[24];
 
 // Where phantom hands reach for.
 extern bool phantomHandsTargetEnabled;

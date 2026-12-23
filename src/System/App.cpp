@@ -1,6 +1,7 @@
 #include "System/App.hpp"
 #include "Entity/Process.hpp"
 #include "Entity/Scene.hpp"
+#include "Game/BuildTime.hpp"
 #include "Game/Game.hpp"
 #include "Game/SceneOverlay.hpp"
 #include "Game/VBlank.hpp"
@@ -34,11 +35,6 @@ u32 App::bootTarget;
 u32 App::bootScene;
 void* App::exceptionContext;
 
-void fn_02012744();                 // reads /BUILDTIME
-void fn_02013164();
-void fn_0200E508();
-void fn_020CCEB4();                 // ov001: the number of files and where the first is
-
 #define GAME_HEAP_SIZE 0x38000
 #define STOP_DELAY 180   // frames with the picture on after the card was pulled out
 #define WAKE_UP_DELAY 30
@@ -61,7 +57,7 @@ BootFunction mainTable[BOOT_TARGET_COUNT] = { gameMain, Minigame::run };
 void initFileCount(bool)
 {
     FS::Overlay::load(1);
-    fn_020CCEB4();
+    FS::setupFileIDs();
     FS::Overlay::untrack(1);
 }
 
@@ -110,14 +106,14 @@ void gameInit()
     if (multiBoot)
         OS_DisableIrqMask(OS_IE_CARD_IREQ);
     if (!multiBoot)
-        fn_02012744();
+        BuildTime::load();
     Touch::initialize();
     Net::initialize(2);
     Clock::init();
     Memory::setupGameHeap(GAME_HEAP_SIZE, NULL);
     Input::initPlayerMapping();
     Game::initialize();
-    fn_0200E508();
+    SceneOverlay::onGameInit();
     GFX::init();
     if (multiBoot)
         SND::initializeMB();
@@ -137,7 +133,7 @@ void gameInit()
     SceneOverlay::setup();
     GX_SetDispSelect(true);
     Font::initMainFonts();
-    fn_02013164();
+    Scene::onGameInit();
     onInitialize();
 }
 

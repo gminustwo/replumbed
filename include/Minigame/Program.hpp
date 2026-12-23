@@ -71,6 +71,7 @@ u32 allocateTexture(u32 size, bool is4x4);
 u32 allocatePalette(u32 size, bool is4Pltt);
 
 // ov127: how the video memory for textures is given away.
+void initTextureMemory();               // for the banks that are textures now
 u32 allocatePaletteMemory(u32 size, bool fromStart);
 void allocateTextureMemory(u32* address, u32 size);
 

@@ -156,7 +156,7 @@ s32 ShuffleScene::onDestroy()
 s32 ShuffleScene::onRender()
 {
     for (s32 i = Net::connectedConsoleCount - 1; i >= 0; i--)
-        plates[playersByPlace[(u8)i]].draw();
+        plates[playersByPlace[(u8)i]].show();
     drawGenre();
     drawCursor();
     drawStarPoints();
