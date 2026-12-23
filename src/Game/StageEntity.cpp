@@ -5,6 +5,8 @@
 #include "Math/Math.hpp"
 #include "Player/Player.hpp"
 
+const fx16 StageEntity::groundPoundedSpeed[2] = { FX16(4), FX16(-4) };
+
 const fx16 StageEntity::throwSpeed[2] = { FX32(2.5), FX32(-2.5) };
 const fx32 StageEntity::stoppedSpeed[2] = { FX32(0.375), FX32(-0.375) };
 const fx32 StageEntity::releaseSpeed[3] = { 0, FX32(0.0625), FX32(2) };

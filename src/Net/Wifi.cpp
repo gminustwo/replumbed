@@ -2,6 +2,29 @@
 #include "Nitro/Mi.hpp"
 #include "System/Heap.hpp"
 
+u16 Wifi::sessionTgid;
+u16 Wifi::parentsBssDescCount;
+u16 Wifi::disconnectReason;
+BOOL Wifi::pictoChatParentFlag;
+BOOL Wifi::MB::fakeChildFlag;
+volatile BOOL Wifi::wmEnabled;
+BOOL Wifi::parentFlag;
+u32 Wifi::sessionGgid;
+BOOL Wifi::sessionReady;
+u32 Wifi::unused7E4;
+u32 Wifi::beaconCount;
+volatile BOOL Wifi::fastTransfer;
+Heap* Wifi::heap;
+BOOL Wifi::multiBooting;
+MBGameRegistry* Wifi::MB::gameInfo;
+BOOL Wifi::communicating;
+OSTick Wifi::connectionTimeout;
+BOOL Wifi::communicatingConsoles[4];
+Wifi::SharedData Wifi::sendData;
+Wifi::SharedData Wifi::recvData[4];
+WMBssDesc Wifi::parentsBssDesc[4];
+MBGameInfo Wifi::MB::fakeChildParentGameInfo[4];
+
 #define WM_DMA_CHANNEL 1
 #define WFS_PORT 1
 #define WFS_PACKET_SIZE 252
@@ -11,14 +34,14 @@
 namespace Wifi {
 
 extern u8 wmWork[];
-extern BOOL multiBootEnded;
+BOOL multiBootEnded;
 
 u8 maxChildren = 3;
 u16 optimalChannel = WIFI_NO_CHANNEL;
 u16 communicatingConsoleCount = 1;
 
 namespace MB {
-extern void* fakeWork;
+void* fakeWork;
 extern void* parentWork;            // the parent's library's memory, and what it sends
 extern void* parentSegment;
 

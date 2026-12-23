@@ -14,9 +14,7 @@ enum {
     SFX_BUMP = 0x151,
     SFX_BOSS_DAMAGE = 0x1AE,
     SFX_BOSS_STOMPED = 0x1AF,
-    SFX_BOSS_GROUND_POUND = 0x1B2,
-    SFX_RUSH = 0x1BA,
-    SFX_DRIVE = 0x1BE
+    SFX_BOSS_GROUND_POUND = 0x1B2
 };
 
 enum {
@@ -271,8 +269,7 @@ void MontyTank::defeatByMega()
     Player& player = *Game::getPlayer(0);
     fx32 distance = position.x - player.position.x;
     camera.stop();
-    SND::stopSFX(SFX_RUSH);
-    SND::stopSFX(SFX_DRIVE);
+    stopDriveSFX();
     beaten = true;
     beatenByMega = true;
     cooldownA = 0;
@@ -301,7 +298,8 @@ void MontyTank::onGroundPound()
         Particle::Handler::createParticle(PARTICLE_GROUND_POUND, position);
     else
         Particle::Handler::createParticle(PARTICLE_GROUND_POUND_BIG, position);
-    Vec3 place((collisionSelfPos.x + collisionActorPos.x) >> 1, (collisionSelfPos.y + collisionActorPos.y) >> 1, FRONT_Z);
+    Vec3 place((collisionSelfPos.x + collisionActorPos.x) >> 1, (collisionSelfPos.y + collisionActorPos.y) >> 1,
+               FRONT_Z);
     for (s32 i = 0; i < 3; i++)
         Particle::Handler::createParticle(PARTICLE_HIT + i, place);
 }

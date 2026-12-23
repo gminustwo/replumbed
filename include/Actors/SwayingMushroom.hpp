@@ -12,7 +12,8 @@ public:
     RotatingPlatform platforms[COUNT];
 
     // height: of the top above the middle. The slopes are placed later.
-    void init(StageActor* owner, fx32 y, fx32 height, fx32 halfWidth, fx32 slopeWidth, s16 slopeAngle, u8 modifier);
+    void init(StageActor* owner, fx32 y, fx32 height, fx32 halfWidth, fx32 slopeWidth, s16 slopeAngle);
+    void setModifier(u8 modifier);
     void link();
     void unlink();
     void follow();
@@ -47,7 +48,7 @@ public:
     s16 swaySpeed;
     u16 swayAngle;                          // where it is in the movement
     u16 reach;
-    s16 angle;
+    u16 angle;
     s8 updateStep;
     u8 type;                                // MushroomCap::Type
 
@@ -63,20 +64,19 @@ public:
     bool swayState(void* arg);
     bool waitState(void* arg);
     bool isPlayerOn();
-    void placePlatforms(const Vec2& center, s16 angle);
+    void placePlatforms(const Vec2& center, u16 angle);
     bool updateState(void* arg);
     bool switchState(StateFunction function, void* arg);
 
     static bool loadResources();
     static Object* construct();
 
-    static const s32 capFiles[];
     static const fx32 lengths[2];
     static const ActorProfile profile;
 
 private:
-    void setLength(fx32 length);
-    void updateLength();
+    fx32 getLength() const;                 // the longest where it leans the most, twice in a movement
+    void setLength(fx32 length);            // but for the picture's
     void updateAngle();
 };
 CHECK_SIZEOF(SwayingMushroom, 0x700);
@@ -127,29 +127,33 @@ public:
 
     static Object* construct();
 
+    static const CollisionMgr::PointSensor sideSensor;
     static const WanderFunction waitFunction;
     static const WanderFunction wanderFunction;
     static const ActorProfile profile;
 };
 CHECK_SIZEOF(WanderingMushroom, 0x798);
 
-inline void MushroomPlatforms::init(StageActor* owner, fx32 y, fx32 height, fx32 halfWidth, fx32 slopeWidth, s16 slopeAngle,
-                                    u8 modifier)
+inline void MushroomPlatforms::init(StageActor* owner, fx32 y, fx32 height, fx32 halfWidth, fx32 slopeWidth, s16 slopeAngle)
 {
     platforms[TOP].init(owner, 0, y, height, halfWidth, -halfWidth, 0, 0, NULL);
-    platforms[TOP].modifier = modifier;
     platforms[TOP].flags = Platform::LEDGE_RIGHT | Platform::LEDGE_LEFT;
     platforms[TOP].flags |= Platform::EXACT_RIGHT | Platform::EXACT_LEFT;
 
     platforms[RIGHT].init(owner, 0, 0, 0, slopeWidth, 0, -slopeAngle, 0, NULL);
-    platforms[RIGHT].modifier = modifier;
     platforms[RIGHT].flags = Platform::LEDGE_LEFT;
     platforms[RIGHT].flags |= Platform::EXACT_LEFT;
 
     platforms[LEFT].init(owner, 0, 0, 0, 0, -slopeWidth, slopeAngle, 0, NULL);
-    platforms[LEFT].modifier = modifier;
     platforms[LEFT].flags = Platform::LEDGE_RIGHT;
     platforms[LEFT].flags |= Platform::EXACT_RIGHT;
+}
+
+inline void MushroomPlatforms::setModifier(u8 modifier)
+{
+    platforms[TOP].modifier = modifier;
+    platforms[RIGHT].modifier = modifier;
+    platforms[LEFT].modifier = modifier;
 }
 
 inline void MushroomPlatforms::link()

@@ -48,7 +48,7 @@ OURS, OURS_SIZE = 0x02600000, 0x100000
 SANE = OURS + OURS_SIZE                 # where the version with checks goes
 HEAP, STUBS, STACK, STACK_SIZE = 0x10000000, 0x0C000000, 0x0E000000, 0x40000
 STATUS = ['ok', 'too long', 'bad address', 'bad instruction', 'bad call', 'unset stack', 'too deep']
-RUNS = 160
+RUNS = int(sys.argv[sys.argv.index('--runs') + 1]) if '--runs' in sys.argv[:-1] else 160
 # What clang calls its helpers, and the game's functions that do the same.
 HELPERS = {'__aeabi_idiv': '_s32_div_f', '__aeabi_idivmod': '_s32_div_f', '__aeabi_uidiv': '_u32_div_f',
            '__aeabi_uidivmod': '_u32_div_f', '__aeabi_ldivmod': None, '__aeabi_uldivmod': None}
@@ -843,7 +843,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
             if diff:
                 return 'WRONG', f'{"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
             good[mock] += 1
-    until = time.monotonic() + (limit or 4)
+    until = time.monotonic() + (limit or 4 * max(1, min(runs / 160, 10)))
     first = int(sig[2]) + by_memory(sig[0], enums)
     objects = (1 << first) - 1
     at = first
@@ -856,7 +856,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
         elif '::*)' in t:
             objects |= 3 << 16 + at                     # half of a member function's address would make no sense
         at += n
-    left = ctypes.c_uint32(3000)
+    left = ctypes.c_uint32(3000 * max(1, runs // 160))
     for k in range(0 if f.thumb else 16):               # worlds made for the branches that chance didn't reach
         mock, n = 1 - k % 2, k // 2
         if inlined and mock:
@@ -988,7 +988,7 @@ def constructors(module):
 
 def kept_result(o, hidden, module, sigs, enums):
     """The file for a unit's result: named after everything that the result comes from, so what didn't change isn't run again."""
-    h = hashlib.sha256(RULES)
+    h = hashlib.sha256(RULES + (b'' if RUNS == 160 else str(RUNS).encode()))
     for x in (o, hidden):
         h.update(bytes(x.image[:x.veneers - OURS]))
         h.update(repr([(s, x.game_address(s[0]) if s[1] >> 4 else None) for s in x.sym]).encode())
@@ -1215,6 +1215,7 @@ def main():
     p.add_argument('--diff')
     p.add_argument('--jobs', type=int, default=8)
     p.add_argument('--quiet', action='store_true', help='only what is wrong, and the totals')
+    p.add_argument('--runs', type=int, default=160, help='runs of each function: more find rarer mistakes, and take longer')
     p.add_argument('--fresh', action='store_true', help='run everything, also what is the same as at an earlier check')
     a = p.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')

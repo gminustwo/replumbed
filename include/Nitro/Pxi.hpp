@@ -12,6 +12,7 @@ enum PXIFifoTag {
     PXI_FIFO_TAG_MIC = 9,
     PXI_FIFO_TAG_WM = 10,
     PXI_FIFO_TAG_FS = 11,           // the card library
+    PXI_FIFO_TAG_OS = 12,
     PXI_FIFO_TAG_CTRDG = 13,        // the Game Boy Advance slot
     PXI_FIFO_TAG_CARD = 14,         // whether it is still there
     PXI_FIFO_TAG_WVR = 15           // gives it video memory for the wireless

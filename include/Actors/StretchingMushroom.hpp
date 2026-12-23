@@ -47,7 +47,7 @@ public:
     bool waitState(void* arg);
     bool hiddenState(void* arg);
     void makeSmoke();
-    s32 isPlayerOn();                       // 0, or 1 or 2 by whether a wall or a ceiling stops them
+    s32 isPlayerOn();                       // 0, else 1 or 2: 1 when it is on ground for its CollisionMgr too
     void playSound();
     void stretchTo(fx32 height);
     void placePlatforms(const Vec2& center, fx32 height);

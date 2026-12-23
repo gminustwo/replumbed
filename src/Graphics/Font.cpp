@@ -1,6 +1,8 @@
 #include "Graphics/Font.hpp"
 #include "System/FS.hpp"
 
+Font::System Font::system;
+
 namespace Font {
 
 #define MAIN_FONT_FILE 0xCA03

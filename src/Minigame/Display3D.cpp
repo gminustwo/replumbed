@@ -2,7 +2,7 @@
 #include "Minigame/Display.hpp"
 #include "Nitro/G3d.hpp"
 
-extern const MtxFx43 kIdentity43;
+const MtxFx43 kIdentity43 = { { { FX32(1), 0 }, { 0, FX32(1), 0 }, { 0, 0, FX32(1) }, { 0 } } };
 
 namespace Minigame {
 

@@ -12,6 +12,15 @@
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 
+bool Scene::isSceneActive = true;
+u16 Scene::previousSceneID = SCENE_NONE;
+u16 Scene::nextSceneID = SCENE_NONE;
+u16 Scene::currentSceneID = SCENE_NONE;
+bool Scene::softResetArmed;
+bool Scene::softResetEnabled;
+bool Scene::softResetting;
+u32 Scene::nextSceneSettings;
+
 extern fx32 lbl_020894F4;
 extern fx32 lbl_020894F8;
 extern u8 lbl_02089504[2];

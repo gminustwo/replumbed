@@ -1,0 +1,15 @@
+# Pictures, palettes, sounds and large tables that stay in the ROM: module, address, size, name.
+arm9b 02080304 16384 FX_SinCosTable_
+arm9b 020848E4 2050 _ZN4Math10atan2TableE
+main 02039838 96 _ZN11ErrorScreen8palettesE
+main 0203BD9C 64 _ZN3Net21signalStrength1BottomE
+main 0203BDDC 64 _ZN3Net21signalStrength2BottomE
+main 0203BE1C 64 _ZN3Net21signalStrength0BottomE
+main 0203BE5C 64 _ZN3Net18signalStrength2TopE
+main 0203BE9C 64 _ZN3Net18signalStrength3TopE
+main 0203BEDC 64 _ZN3Net18signalStrength1TopE
+main 0203BF1C 64 _ZN3Net18signalStrength0TopE
+main 0203BF5C 64 _ZN3Net21signalStrength3BottomE
+main 0203BF9C 32 _ZN3Net21signalStrengthPaletteE
+main 0204293C 2620 FSi_OverlayDigests
+ov008 020EA478 512 _ZN3End9SubScreen13subOBJPaletteE

@@ -178,7 +178,7 @@ void stopAllSFXEmitters(s32 frames);
 SFXEmitter* findFreeSFXEmitter(bool recycleLast);
 SFXEmitter* findActiveSFXEmitter(s32 seqArcNo, s32 seqArcIndex);
 void setPlayerVoiceCount(u32 playerCount);
-void setLuigiSounds(bool enabled);
+void setLuigiSounds(BOOL enabled);
 
 s32 wrap(s32 value, s32 min, s32 max);          // to min <= value < max, once
 s32 clamp(s32 value, s32 min, s32 max);

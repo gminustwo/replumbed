@@ -99,7 +99,7 @@ public:
 
 private:
     void prepareRoom();
-    void clearGoombas();
+    void clearMegaGoomba();                 // and the mushrooms of its room
     void updateScene();
 };
 CHECK_SIZEOF(BossKey, 0x538);

@@ -1,6 +1,9 @@
 #include "System/SharedFile.hpp"
 #include "System/Heap.hpp"
 
+SharedFile::LoadFunction SharedFile::loadFunction;
+u32 SharedFile::lastFileID;
+
 #define MAX_REFERENCES 255
 
 void SharedFile::release()

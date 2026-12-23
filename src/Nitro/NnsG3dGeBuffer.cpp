@@ -1,6 +1,14 @@
 #include "Nitro/G3dInternal.hpp"
 #include "Nitro/GxInternal.hpp"
 
+NNSG3dRS* NNS_G3dRS;
+NNSG3dMatAnmResult NNSi_G3dMatCache[64];
+NNSiG3dScaleCache NNSi_G3dScaleCache[64];
+NNSiG3dEvpCache NNSi_G3dEvpCache[64];
+NNSG3dGeBuffer_* NNS_G3dGeBuffer;
+volatile BOOL NNS_G3dFlagGXDmaAsync;
+BOOL NNSi_G3dFastDma;
+
 // Commands for the geometry engine. While the DMA sends a display list, others can't go to the FIFO: they wait in the
 // buffer, when there is one.
 

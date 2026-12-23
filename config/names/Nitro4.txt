@@ -49,3 +49,43 @@ arm9b 020713BC WmDataSharingReceiveData
 arm9b 020714C0 WmDataSharingReceiveCallback_Child
 arm9b 02071600 WmDataSharingReceiveCallback_Parent
 arm9b 0207176C WmDataSharingSetDataCallback
+
+# Blocks over local wireless (WBT)
+arm9b 02072FC4 WBTi_OnAnswer
+arm9b 020730A8 WBTi_CallSystemCallback
+arm9b 020731E4 WBTi_StorePacket
+arm9b 0207327C WBTi_GetMissingPacket
+arm9b 02073314 WBTi_MarkPacket
+arm9b 02073344 WBTi_HasPacket
+arm9b 02073368 WBTi_BeginReceive
+arm9b 020733F4 WBTi_GetPacketData
+arm9b 0207348C WBTi_ChoosePacket
+arm9b 02073F74 WBTi_MakeChildPacket                   # WBT_MpChildSendHook
+arm9b 02074098 WBTi_ReadParentPacket                  # WBT_MpChildRecvHook
+arm9b 020740C8 WBTi_ReadChildPacket                   # WBT_MpParentRecvHook
+arm9b 02074100 WBTi_MakeParentPacket                  # WBT_MpParentSendHook
+- 02085734 WBTi_LastPacket                            # WBTi_ChoosePacket sent it
+- 02085738 WBTi_LastBlockId
+- 0208573C WBTi_PacketBeforeLast
+- 02085740 WBTi_LastAnsweredAid                       # WBTi_MakeParentPacket
+- 02085744 WBTi_OwnAid
+- 02097660 WBTi_IsInitialized
+- 02097664 WBTi_CommandCounter
+- 02097668 WBTi_PeerPacketSize
+- 0209766C WBTi_OwnPacketSize
+- 02097670 WBTi_Blocks
+- 02097674 WBTi_Work                                  # to 02097EC7
+
+# Download play (MB), what sdk5 didn't name
+arm9b 02075DFC MBi_IsAbleToLoad                       # MBi_MakeBlockInfoTable asks for the place where a segment stays
+- 020848B0 MBi_SegmentKinds                           # MBi_SetSegmentInfo's, in the order of MBiFileInfo's segments
+- 020848BC MBi_KeptRegions                            # {offset, size} until size 0: the parts of the program that MB_ReadSegment copies from memory
+- 02085748 MBi_LastFileInfoGame
+- 0208574C MBi_KeptRegionList                         # points to MBi_KeptRegions
+- 02085750 MBi_RomArchiveName                         # "rom"
+- 02097EC8 MBi_AskedGames
+- 02097ECC MBi_NextFixedSequence
+- 02097ED8 MBi_ReceivedBeacon                         # in MBi_ReceivedDesc
+- 02097EE0 MBi_BeaconCallbackTime                     # 0: before a beacon is made, 1: after it
+- 02097F00 MBi_SentBeacon
+- 02097F80 MBi_ReceivedDesc

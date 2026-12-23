@@ -1,5 +1,6 @@
 // ov042
 #include "Actors/BobOmb.hpp"
+#include "Actors/MontyTank.hpp"
 #include "Actors/Timer.hpp"
 #include "Game/Effect.hpp"
 #include "Game/Game.hpp"
@@ -308,17 +309,13 @@ void BobOmb::onBlockHit()
     switchState(&BobOmb::tickingState, NULL);
 }
 
-// Where Monty Tank (ov019) holds it.
-static inline const Vec3& getHeldPosition(const Base& tank) { return *(const Vec3*)((const u8*)&tank + 0x83C); }
-static inline const Vec3s& getHeldRotation(const Base& tank) { return *(const Vec3s*)((const u8*)&tank + 0x84C); }
-
 s32 BobOmb::onRender()
 {
     if (attachToMontyTank) {
-        Base* tank = ProcessManager::getObjectByID(montyTankGUID);
+        const MontyTank* tank = static_cast<MontyTank*>(ProcessManager::getObjectByID(montyTankGUID));
         if (tank != NULL) {
-            position = getHeldPosition(*tank);
-            rotation = getHeldRotation(*tank);
+            position = tank->moleHeadPosition;
+            rotation = tank->moleRotation;
         }
     }
     Vec3 place(position);

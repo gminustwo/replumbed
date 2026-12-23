@@ -6,6 +6,20 @@
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
 
+bool Particle::Handler::bParticlesEnabled = true;
+u16 Particle::Handler::nMaxSPLParticles;
+u16 Particle::Handler::nMaxSPLParticlesBoss;
+u16 Particle::Handler::nMaxSPLEmitters;
+u16 Particle::Handler::nMaxSPLEmittersBoss;
+u16 Particle::Handler::nMaxSystemEmitters;
+void* Particle::Handler::pParticleHeapBeg;
+void* Particle::Handler::pParticleHeapCur;
+void* Particle::Handler::pParticleHeapEnd;
+SPLArcHdr* Particle::Handler::pMiniGamesSPA;
+SPLManager* Particle::Handler::pCurSPLManager;
+Particle::Handler* Particle::Handler::pHandler;
+SPLArcHdr* Particle::Handler::pMainGameSPA;
+
 namespace Particle {
 
 #define HEAP_SIZE 0x8C00

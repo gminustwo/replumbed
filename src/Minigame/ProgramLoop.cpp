@@ -24,7 +24,7 @@ namespace Minigame {
 
 #define GAME_HEAP_SIZE 0x3B000
 
-extern char backupSignature[];
+char backupSignature[] = { 'M', 'a', 'r', 'i', 'o', '2', 'd', 0 };
 
 static inline void logKeys()
 {

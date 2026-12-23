@@ -36,9 +36,11 @@ s32 getRound();                         // how many have been played, the one th
 void setRound(s32 round);
 s32 getShuffleCursor();                 // where it stopped the last time
 void setShuffleCursor(s32 position);
+#define SHUFFLE_SIZE 8
+extern bool shuffledGames[SHUFFLE_SIZE];          // of the genre: drawn already
 
 // Star points: each round has a stake, and the players get their share by their places.
-extern s32 starStake;                   // 0 to 9: how many tens the winner gets, less 1
+extern u8 starStake;                    // 0 to 9: how many tens the winner gets, less 1
 s32 getStarStake();
 s32 getStarPoints(s32 place);           // of the stake
 

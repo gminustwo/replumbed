@@ -145,7 +145,7 @@ CHECK_SIZEOF(Boo, 0x5B0);
 // A Boo that fills itself with air, a model: object 0x2A.
 class BalloonBoo : public Boo {
 public:
-    virtual ~BalloonBoo() {}
+    virtual ~BalloonBoo();
 
     static bool loadResources();
     static Object* construct();

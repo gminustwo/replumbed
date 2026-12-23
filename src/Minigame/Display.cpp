@@ -1,6 +1,38 @@
 #include "Minigame/Display.hpp"
 #include "Nitro/G3d.hpp"
 
+bool Minigame::enabled3D = true;
+bool Minigame::swapPending;
+u8 Minigame::visiblePlanesSub;
+u8 Minigame::visiblePlanes;
+s16 Minigame::subBG0Y;
+s16 Minigame::subBG1X;
+s16 Minigame::subBG1Y;
+s16 Minigame::subBG2X;
+s16 Minigame::bg1Y;
+s16 Minigame::subBG2Y;
+s16 Minigame::subBG3X;
+s16 Minigame::subBG0X;
+s16 Minigame::bg3X;
+s16 Minigame::bg3Y;
+s16 Minigame::bg2Y;
+s16 Minigame::bg2X;
+s16 Minigame::subBG3Y;
+s16 Minigame::bg1X;
+s16 Minigame::bg0Y;
+s16 Minigame::bg0X;
+Minigame::FaderBase* Minigame::sceneFader;
+Minigame::FaderBase* Minigame::extraFader;
+Minigame::FaderBase* Minigame::resetFader;
+Minigame::FrameHook* Minigame::frameHook;
+bool Minigame::mainSpritesOnly;
+s32 Minigame::topMatrixCount;
+s32 Minigame::bottomSpriteCount;
+GXOamAttr* Minigame::bottomSprites;
+GXOamAttr* Minigame::topSprites;
+s32 Minigame::bottomMatrixCount;
+s32 Minigame::topSpriteCount;
+
 namespace Minigame {
 
 #define DISPCNT_BG0_3D 8

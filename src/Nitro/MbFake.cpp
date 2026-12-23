@@ -7,9 +7,9 @@
 #define MESSAGE_SIZE 8
 
 extern "C" {
-extern u16 MBFi_IsInitialized;
-extern MBFiWork* MBFi_Work;
-extern const u8 MBi_BroadcastBssid[WM_SIZE_BSSID];
+u16 MBFi_IsInitialized;
+MBFiWork* MBFi_Work;
+const u8 MBi_BroadcastBssid[WM_SIZE_BSSID] = { 255, 255, 255, 255, 255, 255 };
 
 void MBFi_CommChangeChildState(u16 state, void* arg);
 void MBFi_EndComplete();

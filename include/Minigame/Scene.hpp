@@ -10,10 +10,12 @@ enum SceneID {
     SCENE_BOOT = 0x146,
     SCENE_MULTIBOOT_CHILD = 0x147,
     SCENE_FIRST = 0x148,                // Vs. Battle or 1 Player
+    SCENE_DEBUG_MENU = 0x149,           // SCENE_FIRST for the developers
     SCENE_MULTIPLAYER_MENU = 0x14A,     // Shuffle or Free Play
     SCENE_SHUFFLE_SETTINGS = 0x14B,     // the genre and the number of rounds
     SCENE_SHUFFLE = 0x14C,              // picks the next game
-    SCENE_LOBBY = 0x14D,                // where the players gather
+    SCENE_GROUP_MENU = 0x14D,           // Create Group or Join Group
+    SCENE_LOBBY = 0x14E,                // where the players gather
     SCENE_RESULTS = 0x14F,              // after each game against each other
     SCENE_FREE_PLAY = 0x150,            // the choice of a game
     SCENE_GAME_INTRO = 0x151,           // what a game is about, before it starts

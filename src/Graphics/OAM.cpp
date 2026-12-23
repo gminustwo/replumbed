@@ -6,6 +6,8 @@
 #include "System/Cache.hpp"
 #include "System/FS.hpp"
 
+Vec2 OAM::zoomSets[4];
+
 namespace OAM {
 
 #define OBJ_VRAM_SIZE 0x20000

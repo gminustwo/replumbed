@@ -39,8 +39,8 @@ public:
     bool doubleSize;                    // when it is scaled or turned: the sprites' boxes are twice as large
     s32 screen;
 
-    SpriteAnimation() {}
-    virtual ~SpriteAnimation() {}
+    SpriteAnimation();
+    virtual ~SpriteAnimation();
 
     bool start(const Data* data, s32 screen, u8 loops, bool playing, bool visible);
     void update();

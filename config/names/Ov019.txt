@@ -111,7 +111,7 @@ ov019 021370F0 _ZN9MontyTank23blownOffBodyVelocitiesYE
 ov019 021370FC _ZN9MontyTank19megaBodyVelocitiesXE
 ov019 02137108 _ZN9MontyTank19megaBodyVelocitiesYE
 ov019 02137114 _ZN9MontyTank14blownOffSpinsXE
-ov019 02137120 _ZN9MontyTank14blownOffSpinsYE
+ov019 02137120 _ZN9MontyTank14blownOffSpinsZE
 ov019 0213712C _ZN9MontyTank13cannonOffsetsE
 ov019 02137138 _ZN9MontyTank11bodyHeightsE
 ov019 02137144 _ZN9MontyTank14moleHeadOffsetE

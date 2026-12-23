@@ -9,7 +9,7 @@
 #define RECEIVE_BUFFER_SIZE(packetSize) (MB_ROUND_UP((packetSize) + 54) * 2)
 
 extern "C" {
-extern MBFiWm* MBFi_Wm;
+MBFiWm* MBFi_Wm;
 
 BOOL MBi_WMIsSendEnabled();
 void MBi_WMStateInDisconnect();

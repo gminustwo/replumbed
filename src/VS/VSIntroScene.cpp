@@ -5,10 +5,31 @@
 #include "Game/LoadingAnimation.hpp"
 #include "Game/VSLevelArchive.hpp"
 #include "Graphics/Fader.hpp"
+#include "Graphics/SpriteList.hpp"
 #include "Graphics/UI.hpp"
 #include "Net/Net.hpp"
 #include "System/Cache.hpp"
 #include "System/FS.hpp"
+
+GXOamAttr VSIntroScene::readyPicture[] = {
+    SPRITE(-48, -8, SPRITE_32X16, 8, 0),
+    SPRITE(-16, -8, SPRITE_32X16, 10, 0),
+    LAST_SPRITE(16, -8, SPRITE_32X16, 12, 0)
+};
+
+GXOamAttr VSIntroScene::marioPicture[] = {
+    SPRITE(-16, -16, SPRITE_16X16, 0, 1),
+    SPRITE(0, -16, SPRITE_8X16, 1, 1),
+    SPRITE(-16, 0, SPRITE_16X8, 2, 1),
+    LAST_SPRITE(0, 0, SPRITE_8X8, 3, 1)
+};
+
+GXOamAttr VSIntroScene::luigiPicture[] = {
+    SPRITE(-16, -16, SPRITE_16X16, 4, 1),
+    SPRITE(0, -16, SPRITE_8X16, 5, 1),
+    SPRITE(-16, 0, SPRITE_16X8, 6, 1),
+    LAST_SPRITE(0, 0, SPRITE_8X8, 7, 1)
+};
 
 #define FILE_TILES 0xC009078D
 #define FILE_LAYOUT 0xC00A078E

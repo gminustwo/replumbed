@@ -430,7 +430,7 @@ bool CheepCheep::jumpState()
             s32 dx;
             s32 dy;
             getClosestPlayer(&dx, &dy);
-            if (MATH_ABS(dx) + 64 < 128)
+            if (MATH_ABS(dx) < 64)
                 velocity.y = HIGH_JUMP_VELOCITY;
             else
                 velocity.y = JUMP_VELOCITY;

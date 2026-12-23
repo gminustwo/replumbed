@@ -16,5 +16,7 @@ struct DGTHash2Context {            // SHA-1
 extern "C" {
 void DGT_Hash2Reset(DGTHash2Context* context);
 void DGT_Hash2SetSource(DGTHash2Context* context, const void* data, u32 size);
-void DGT_Hash2GetDigest(DGTHash2Context* context, void* digest);
+void DGT_Hash2GetDigest(DGTHash2Context* context, void* digest);        // of all that came since the reset
+void DGT_Hash2CalcHmac(void* digest, const void* data, u32 size, const void* key, s32 keySize);
+BOOL DGT_SetOverlayTableMode(BOOL on);          // for tables of overlays, without their file numbers; gives what it was
 }

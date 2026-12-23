@@ -47,6 +47,7 @@ enum WBTCommandType {
 enum WBTEvent {
     WBT_EVENT_USER_DATA = 10,
     WBT_EVENT_REQUEST_DATA = 13,
+    WBT_EVENT_ERROR = 15,
     WBT_EVENT_CANCELED = 16
 };
 
@@ -61,6 +62,16 @@ struct WBTDataRequest {                 // the callback fills in the data, NULL:
     const void* data;
     s16 packetSize;
 };
+struct WBTGetBlock {                    // or its WBTBlockInfo
+    u32 id;
+    s32 size;
+    WBTBuffers to;
+    WBTPacketBitmaps bitmaps;           // not for an info
+};
+struct WBTUserData {
+    u8 bytes[WBT_USER_DATA_SIZE];
+    u8 size;
+};
 
 // What the callbacks get.
 struct WBTCommand {
@@ -68,13 +79,16 @@ struct WBTCommand {
     s32 event;                          // WBTEvent
     u16 targets;                        // the consoles that haven't answered yet
     u16 peers;                          // who answered or asked
-    u16 counters[2];
+    u8 counter;                         // of the commands, never 0
+    u8 answeredCounter;
+    u16 error;
     void (*callback)(void* command);
     union {
         WBTSync sync;
         WBTDataRequest request;
+        WBTGetBlock block;
+        WBTUserData user;
         u8 userData[WBT_USER_DATA_SIZE];
-        u8 unk14[0x88];
     } data;
 };
 CHECK_SIZEOF(WBTCommand, 0x9C);
@@ -82,8 +96,8 @@ CHECK_SIZEOF(WBTCommand, 0x9C);
 typedef void (*WBTCallback)(void* command);
 
 extern "C" {
-BOOL WBT_InitParent(s32 parentPacketSize, s32 childPacketSize, WBTCallback callback);
-BOOL WBT_InitChild(WBTCallback callback);
+void WBT_InitParent(s32 parentPacketSize, s32 childPacketSize, WBTCallback callback);
+void WBT_InitChild(WBTCallback callback);
 void WBT_End();
 BOOL WBT_SetPacketSize(s32 parentPacketSize, s32 childPacketSize);      // false while blocks are on their way
 BOOL WBT_RegisterBlock(WBTBlock* block, u32 id, const void* userInfo, const void* data, u32 size, u16 permission);
@@ -101,7 +115,7 @@ void WBT_SetOwnAid(s32 aid);
 
 // For what comes and goes through WM's port: the size of what is to be sent.
 u16 WBT_MpParentSendHook(void* to, u16 size);
-u16 WBT_MpChildSendHook(void* to, u16 size);
+s32 WBT_MpChildSendHook(void* to, u16 size);
 void WBT_MpParentRecvHook(const void* data, u16 size, u16 aid);
 void WBT_MpChildRecvHook(const void* data, u16 size);
 }

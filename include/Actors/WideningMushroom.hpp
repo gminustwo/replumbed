@@ -36,7 +36,7 @@ public:
     virtual ~WideningMushroom() {}
     virtual bool updateMain();
 
-    void startCycle();                      // where Game::actorTimer says
+    void startCycle();                      // where Game::actorTimer says it is by now
     bool narrowState(void* arg);            // the states follow each other in this order
     bool narrowShakeState(void* arg);
     bool narrowPauseState(void* arg);
@@ -47,7 +47,7 @@ public:
     bool shrinkState(void* arg);
     void updatePlatforms();
     void moveRiders();                      // along with the width
-    static bool isRollingShell(const PlatformMgr& manager);
+    bool isRollingShell(const PlatformMgr& manager);
     void placePlatforms();
     fx32 getWidth(u16 angle);               // also sets the picture's thickness
     bool updateState(void* arg);

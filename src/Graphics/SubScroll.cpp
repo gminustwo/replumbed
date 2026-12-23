@@ -2,6 +2,8 @@
 #include "Game/Game.hpp"
 #include "Nitro/Mi.hpp"
 
+SubScroll::State SubScroll::state;
+
 void SubScroll::set(s32 bg, s32 x, s32 y)
 {
     state.x[bg] = x;

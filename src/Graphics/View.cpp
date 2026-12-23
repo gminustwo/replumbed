@@ -3,6 +3,8 @@
 #include "Graphics/GFX.hpp"
 #include "Nitro/G3d.hpp"
 
+Vec3 GFX::lightVectors[4];
+
 const GFX::Lighting GFX::lightingTable[LIGHTING_COUNT] = {
     { 0, FX32(-1), FX32(-1), GX_COLOR_WHITE, GX_COLOR_WHITE, GX_RGB(6, 6, 6), GX_RGB(10, 9, 8) },
     { FX32(-0.1875), FX32(0.625), FX32(-1), GX_RGB(27, 31, 31), GX_COLOR_WHITE, GX_RGB(6, 6, 6), GX_RGB(10, 9, 8) },

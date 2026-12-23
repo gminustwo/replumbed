@@ -3,10 +3,12 @@
 #include "Actors/BossCamera.hpp"
 #include "Actors/BossFlash.hpp"
 #include "Entity/Process.hpp"
+#include "Game/Stage.hpp"
 #include "Game/StageEntity.hpp"
 #include "Graphics/Animation.hpp"
 #include "Graphics/Model.hpp"
 #include "Physics/Collider.hpp"
+#include "Sound/SND.hpp"
 
 class BobOmb;
 class BulletBill;
@@ -19,6 +21,11 @@ public:
     typedef void (MontyTank::*BodyFunction)(s32 body);
 
     enum { BODY_COUNT = 3 };                // each has its cannon
+
+    enum {
+        SFX_RUSH = 0x1BA,
+        SFX_DRIVE = 0x1BE
+    };
 
     enum BodyState {                        // the index in bodyFunctions
         BODY_IDLE,
@@ -234,7 +241,7 @@ public:
     static BodyFunction bodyFunctions[BODY_STATE_COUNT];
     // By how many bodies there are besides the first.
     static const u8 allIdle[BODY_COUNT];
-    static const fx32 moleHeights[BODY_COUNT];              // above the highest body's middle
+    static const fx32 moleHeights[BODY_COUNT];              // above the lowest body's middle
     static const fx32 moleJumpVelocities[BODY_COUNT];
     // By direction.
     static const s16 moleHiddenRotations[2];
@@ -259,7 +266,7 @@ public:
     static const fx32 megaBodyVelocitiesX[BODY_COUNT];
     static const fx32 megaBodyVelocitiesY[BODY_COUNT];
     static const s32 blownOffSpinsX[BODY_COUNT];
-    static const s32 blownOffSpinsY[BODY_COUNT];
+    static const s32 blownOffSpinsZ[BODY_COUNT];
     static const fx32 cannonOffsets[BODY_COUNT];
     static const fx32 bodyHeights[BODY_COUNT];
     static const VecFx32 moleHeadOffset;                    // from its node
@@ -267,7 +274,7 @@ public:
     static const fx32 newCannonSizes[BODY_COUNT - 1][2];
     static const CollisionMgr::LineSensorH bottomSensor;
     static const s32 hitPoints[4];
-    static const s16 turnSpeeds[5][2];                      // by how far it is from the first when all bodies are there
+    static const s16 turnSpeeds[5][2];                      // by the body's index plus that of the highest one
     static const AcConfig acConfig;
     static const VecFx32 wheelStartOffsets[BODY_COUNT];
     static const ColliderCallback bodySideCallbacks[BODY_COUNT];
@@ -280,7 +287,11 @@ private:
     void scoreDamage(fx32 oldDamage, s32 playerID);
     void takeHit(fx32 amount, s32 playerID);
     void bounceOff(Player& player);
-    void stopDriveSFX();
+    void stopDriveSFX()
+    {
+        SND::stopSFX(SFX_RUSH);
+        SND::stopSFX(SFX_DRIVE);
+    }
     inline void setBox(ColliderInfo& info, fx32 x, fx32 y, const Vec2& size);
     void drawPart(Model& model, const Vec3& place, const Vec3s& angles, const Vec3& size, bool white);
     void drawExploded();
@@ -294,26 +305,34 @@ private:
     void shootAll();
     void turnSome();
     void fadeToWhite();
-    void playMoleAnimation(u16 animation, FrameCtrl::Type type, fx32 speed);
-    void placeMole(fx32 height);            // at once, above the highest body's middle
-    void moveMole(fx32 height);             // up and down on its own, and no lower than that
-    bool isMoleAt(fx32 height);
-    fx32 getMoleFloor(fx32 height) const;
+    void playMoleAnimation(u32 animation, fx32 speed);
+    void placeMole(fx32 height);            // at once; from the lowest body's middle
+    void moveMole();                        // up and down on its own
+    bool landMole(fx32 height);             // true when it is there
+    void turnMole(const s16* angles);
     void flyMole();
-    void playBodyAnimation(s32 body, s32 animation);
+    void playBodyAnimation(s32 body, u32 animation);
     Vec3 getMuzzlePosition(s32 body) const;
-    BulletBill* shoot(s32 body, fx32 x, u32 settings);
+    Vec3 getShotPosition(s32 body, u8 side) const;
+    void shootSpinning(s32 body, u8 side, fx32 speed);
+    bool isAt(s32 body, s16 angle) const;   // about
+    void stopSpin(s32 body);
     void setWhiteFog() { BossFlash::setDensity(fogTable, fogDensity); }
 };
 CHECK_SIZEOF(MontyTank, 0xDC8);
 
-// Of a collider with the size halved.
+// The box around a point; size is half of its width and height.
 inline void MontyTank::setBox(ColliderInfo& info, fx32 x, fx32 y, const Vec2& size)
 {
     info.left = x - size.x;
     info.top = y + size.y;
     info.right = x + size.x;
     info.bottom = y - size.y;
+}
+
+inline fx32 MontyTank::getLowestY() const
+{
+    return FX32(-64) - (Stage::cameraY[0] + Stage::cameraHeight[0]);
 }
 
 inline bool isSet(const MontyTank::StateFunction& function) { return *(const u32*)&function != 0; }

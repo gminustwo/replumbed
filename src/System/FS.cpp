@@ -4,6 +4,13 @@
 #include "Nitro/Gx.hpp"
 #include "System/SharedFile.hpp"
 
+const char* FS::Internal::assertSource;
+u8 FS::readMode;
+u16 FS::fileCount;
+u16 FS::fileIDOffset;
+FSArchive* FS::romArchive;
+FS::Overlay::Entry FS::Overlay::loadedOverlays[16];
+
 extern "C" s32 strncmp(const char* a, const char* b, u32 count);
 
 #define FS_DMA_CHANNEL 2

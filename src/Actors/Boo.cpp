@@ -20,13 +20,13 @@ enum { PICTURE_FILES = 22 };                // of OAM::fileEntries
 
 enum ModelAnimation {
     ANIMATION_WAIT,
-    ANIMATION_DEFLATE,
-    ANIMATION_INFLATE
+    ANIMATION_MOVE,
+    ANIMATION_EXPAND
 };
 
 enum FaceAnimation {
-    FACE_NORMAL,
-    FACE_INFLATE
+    FACE_WAIT,
+    FACE_EXPAND
 };
 
 enum {                                      // of the model
@@ -322,7 +322,7 @@ bool Boo::mainState()
         updateStep++;
         if (isBalloon) {
             model.init(ANIMATION_WAIT, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
-            faceAnimation.init(FACE_NORMAL, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
+            faceAnimation.init(FACE_WAIT, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
         } else {
             booAnimation = BOO_CHASES;
             turning = false;
@@ -411,14 +411,14 @@ void Boo::updateAnimations(BalloonAnimation change)
         if (type == TYPE_BALLOON) {
             u32 animation = ANIMATION_WAIT;
             if (change == BALLOON_DEFLATES) {
-                animation = ANIMATION_DEFLATE;
+                animation = ANIMATION_MOVE;
                 balloonScale -= 0x40;
                 if (balloonScale <= BALLOON_EMPTY) {
                     animation = ANIMATION_WAIT;
                     balloonScale = BALLOON_EMPTY;
                 }
             } else if (change == BALLOON_INFLATES) {
-                animation = ANIMATION_INFLATE;
+                animation = ANIMATION_EXPAND;
                 balloonScale += 0x10;
                 if (balloonScale >= BALLOON_FULL) {
                     animation = ANIMATION_WAIT;
@@ -428,25 +428,25 @@ void Boo::updateAnimations(BalloonAnimation change)
             setScale(balloonScale);
             setHitboxSize(BALLOON_HITBOX);
             hitbox.y = rootPosition.y;
-            if (animation == ANIMATION_DEFLATE) {
+            if (animation == ANIMATION_MOVE) {
                 SND::playSFXContinuous(SFX_DEFLATE, &position);
-                if (model.animID != ANIMATION_DEFLATE) {
-                    model.init(ANIMATION_DEFLATE, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
-                    faceAnimation.init(FACE_NORMAL, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
+                if (model.animID != ANIMATION_MOVE) {
+                    model.init(ANIMATION_MOVE, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
+                    faceAnimation.init(FACE_WAIT, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
                 }
                 updateChaseSound();
                 updateDeflateParticles();
-            } else if (animation == ANIMATION_INFLATE) {
+            } else if (animation == ANIMATION_EXPAND) {
                 updateInflateSound();
-                if (model.animID != ANIMATION_INFLATE) {
-                    model.init(ANIMATION_INFLATE, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
-                    faceAnimation.init(FACE_INFLATE, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
+                if (model.animID != ANIMATION_EXPAND) {
+                    model.init(ANIMATION_EXPAND, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
+                    faceAnimation.init(FACE_EXPAND, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
                 }
                 updateInflateParticles();
             } else {
                 if (model.animID != ANIMATION_WAIT) {
                     model.init(ANIMATION_WAIT, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
-                    faceAnimation.init(FACE_NORMAL, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
+                    faceAnimation.init(FACE_WAIT, FrameCtrl::LOOPING, ANIMATION_SPEED, 0);
                 }
                 if (balloonAnimation != BALLOON_WAITS && balloonScale == BALLOON_EMPTY)
                     updateChaseSound();
@@ -663,7 +663,7 @@ void Boo::updateSpriteAnimation()
 void Boo::damagePlayer(ActiveCollider& self, Player& player)
 {
     Boo* boo = (Boo*)self.owner;
-    if (player.isUnhurtable() || player.getShellState() == 1)
+    if (player.isUnhurtable() || player.getShellState() == SHELL_IDLE)
         return;
     if (!player.dealDamage(*this, 0, FX32(4), DAMAGE_HIT))
         return;
@@ -704,6 +704,10 @@ bool BalloonBoo::loadResources()
     FS::Cache::loadFile(FILE_ANIMATION, false);
     FS::Cache::loadFile(FILE_FACE, false);
     return true;
+}
+
+BalloonBoo::~BalloonBoo()
+{
 }
 
 Object* BalloonBoo::construct()

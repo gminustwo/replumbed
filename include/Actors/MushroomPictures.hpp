@@ -14,7 +14,8 @@ public:
     enum Type {
         TYPE_ORANGE,
         TYPE_GREEN,
-        TYPE_PURPLE
+        TYPE_PURPLE,
+        TYPE_COUNT
     };
 
     Texture texture;
@@ -24,15 +25,17 @@ public:
     fx16 left;
     fx16 rightEnd;                          // where the last piece begins
 
-    void render(const Vec3& position, s16 angle);
+    void render(const Vec3& position, u16 angle);
     void setup(fx32 y, s32 middles);
     void setY(fx32 y);                      // of its middle
     bool load(s32 type);
     static void loadFile(s32 type);
+
+    static const s32 fileIDs[TYPE_COUNT];
 };
 CHECK_SIZEOF(MushroomCap, 0x18);
 
-// Leaves the cap at a right angle and goes straight down at its foot. The position is its upper end.
+// Leaves the cap at a right angle and goes straight down at its foot. The position is its middle, where it bends.
 class MushroomStem {
 public:
     enum { CORNER_COUNT = 3 };
@@ -41,7 +44,7 @@ public:
     CurvePoint points[CurveStrip::PIECE_POINTS + 1];
     Vec2 corners[CORNER_COUNT];
     fx32 lengths[CORNER_COUNT - 1];
-    fx32 length;                            // of each half of the curve's corners
+    fx32 length;
 
     void render(const Vec3& position, u16 angle);
     void setup(fx32 length, s8 halfWidth, fx32 textureWidth, u16 angle);
@@ -56,10 +59,11 @@ public:
     MushroomCap cap;
     MushroomStem stem;
 
-    virtual ~SwayingMushroomPicture() {}
+    SwayingMushroomPicture() {}
+    virtual ~SwayingMushroomPicture();
 
     void setLength(fx32 length);
-    void render(const Vec3& position, s16 angle);
+    void render(const Vec3& position, u16 angle);
     void setup(fx32 length, s32 middles);
     bool load(s32 type);
     static void loadFiles(s32 type);
@@ -158,7 +162,7 @@ public:
     SeesawMushroomCap cap;
     SeesawMushroomStem stem;
 
-    void render(const Vec3& position, s16 angle);
+    void render(const Vec3& position, u16 angle);
     void setup(s32 middles);
     bool load();
     static void loadFiles();
@@ -170,7 +174,8 @@ class StretchingMushroomCap {
 public:
     enum Type {
         TYPE_ORANGE,
-        TYPE_YELLOW
+        TYPE_YELLOW,
+        TYPE_COUNT
     };
 
     Texture texture;
@@ -185,6 +190,8 @@ public:
     void setY(fx32 y);
     bool load(s32 type);
     static void loadFiles();
+
+    static const s32 fileIDs[TYPE_COUNT];
 };
 CHECK_SIZEOF(StretchingMushroomCap, 0x18);
 

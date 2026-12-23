@@ -1,5 +1,6 @@
 // ov010
 #include "Player/Player.hpp"
+#include "Actors/Liquid.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Graphics/Particle.hpp"
@@ -9,7 +10,6 @@
 #define STROKE_VELOCITY FX32(1.25)          // added by each
 #define SWIM_MAX_VELOCITY_V FX32(2)
 
-extern "C" void fn_ov054_021646E0(fx32 x, s32 level);       // makes a wave on the liquid's surface
 
 enum SwimStep { SWIM_WAITS = 1, SWIM_PADDLES, SWIM_GOES, SWIM_STOPS, SWIM_CARRIES };
 
@@ -238,7 +238,7 @@ void Player::beginPaddle(bool doBlend)
             && Stage::liquidType[linkedPlayerID] == LIQUID_WATER) {
         const MtxFx43& face = model.nodeTransforms.face;
         Vec3 place(face.m[3][0], face.m[3][1], face.m[3][2]);
-        fn_ov054_021646E0(place.x, 3);
+        Liquid::addRipple(place.x, 3);
     }
 }
 

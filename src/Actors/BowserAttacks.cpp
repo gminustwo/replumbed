@@ -235,8 +235,10 @@ bool Bowser::burstState(bool switching)
             Vec3 way(FX_Mul(FX_Cos(angle), FX32(10)), FX_Mul(FX_Sin(angle), FX32(10)), 0);
             way.normalizeSafe();
             VecFx16 axis = { way.x, way.y, way.z };
-            emitterIDs[0] = Particle::Handler::runEmitterBoss(emitterIDs[0], PARTICLE_BURST1, mouth, &axis, NULL, NULL, NULL);
-            emitterIDs[1] = Particle::Handler::runEmitterBoss(emitterIDs[1], PARTICLE_BURST2, mouth, &axis, NULL, NULL, NULL);
+            emitterIDs[0] = Particle::Handler::runEmitterBoss(emitterIDs[0], PARTICLE_BURST1, mouth, &axis,
+                                                              NULL, NULL, NULL);
+            emitterIDs[1] = Particle::Handler::runEmitterBoss(emitterIDs[1], PARTICLE_BURST2, mouth, &axis,
+                                                              NULL, NULL, NULL);
         }
         if (frame >= (u32)(number * BURST_FLAME_FRAMES + BURST_FLAME_FRAME) && frame <= BURST_FLAME_LAST_FRAME) {
             if (burstCount == 0) {

@@ -19,6 +19,21 @@
 #include "System/Save.hpp"
 #include "System/Touch.hpp"
 
+const char App::region = 'U';
+bool App::terminated;
+u8 App::sleepPhase;
+bool App::backlightOff;
+u8 App::sleepControl;
+bool App::sleeping;
+s16 App::sleepPhaseTimer;
+u16 App::sleepWakeUpTimer;
+PMBackLightSwitch App::backlightTop;
+PMBackLightSwitch App::backlightBottom;
+u32 App::bootParam;
+u32 App::bootTarget;
+u32 App::bootScene;
+void* App::exceptionContext;
+
 void fn_02012744();                 // reads /BUILDTIME
 void fn_02013164();
 void fn_0200E508();

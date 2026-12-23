@@ -3,6 +3,12 @@
 #include "System/FS.hpp"
 #include "System/Heap.hpp"
 
+u32 FS::Cache::activeFileCache;
+u8* FS::Cache::overlayFileDest;
+u32 FS::Cache::overlayFileSize;
+FS::Cache::CacheEntry FS::Cache::fileCache1[128];
+FS::Cache::CacheEntry FS::Cache::fileCache0[128];
+
 #define MAGIC_MODEL 0x30444D42      // "BMD0"
 #define MAGIC_TEXTURE 0x30585442    // "BTX0"
 

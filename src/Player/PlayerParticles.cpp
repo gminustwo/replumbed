@@ -1,5 +1,6 @@
 // ov010
 #include "Player/Player.hpp"
+#include "Actors/Liquid.hpp"
 #include "Game/Effect.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
@@ -17,7 +18,6 @@ using Particle::Handler;
 
 #define IN_FRONT FX32(64)                   // z: before everything the player stands at
 
-extern "C" void fn_ov054_021646E0(fx32 x, s32 level);       // makes a wave on the liquid's surface
 
 const u32 Player::fireworkParticleIDs[3][5] = {
     { 0x47, 0x48, 0x49, 0x4A, 0x4B },
@@ -231,7 +231,7 @@ void Player::updateWalkParticles()
                     Handler::createParticle(0x113, place);
                     Actor::spawnActor(OBJECT_WATER_SPLASH, 0, &place, NULL, &size, NULL);
                     if (Stage::liquidType[linkedPlayerID] == LIQUID_WATER)
-                        fn_ov054_021646E0(position.x, 2);
+                        Liquid::addRipple(position.x, 2);
                 }
             }
             return;
@@ -395,7 +395,7 @@ void Player::updateLiquidParticles()
 
     if (Stage::liquidType[linkedPlayerID] == LIQUID_WATER
         && (collisionFlag & TOUCHES_LIQUID) != (lastCollisionFlag & TOUCHES_LIQUID)) {
-        fn_ov054_021646E0(position.x, liquidWaveLevels[currentPowerup]);
+        Liquid::addRipple(position.x, liquidWaveLevels[currentPowerup]);
     }
 }
 

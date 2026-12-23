@@ -6,6 +6,13 @@
 #include "System/Heap.hpp"
 #include "System/Save.hpp"
 
+bool Minigame::loaded;
+u8 Minigame::keyLogEnd;
+u32 Minigame::heldKeys;
+u32 Minigame::loopStep;
+u16 Minigame::keyLog[32];
+Random Minigame::random(1);
+
 namespace Minigame {
 
 #define COMMON_OVERLAY 130

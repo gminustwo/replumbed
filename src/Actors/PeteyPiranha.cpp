@@ -1,5 +1,6 @@
 // ov015
 #include "Actors/PeteyPiranha.hpp"
+#include "Actors/BossKey.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Graphics/Particle.hpp"
@@ -18,7 +19,6 @@ enum {
 #define TOP_PLATFORM_WIDTH FX32(14)
 #define PLATFORM_ANGLE 0x2000               // outward
 
-extern "C" bool fn_ov040_021462C8();        // loads the key's files
 
 const s16 PeteyPiranha::hopTurnAngles[2] = { -0x3000, 0x3000 };
 const s16 PeteyPiranha::flyTurnAngles[2] = { -0x3000, 0x3000 };
@@ -279,7 +279,7 @@ bool PeteyPiranha::loadResources()
 {
     FS::Cache::loadFileToOverlay(FILE_MODEL, false);
     FS::Cache::loadFile(FILE_ANIMATION, false);
-    fn_ov040_021462C8();
+    BossKey::loadResources();
     return true;
 }
 

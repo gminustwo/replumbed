@@ -49,10 +49,10 @@ public:
     fx32 lastLiquidPosition;
     u16 carriedTimer;                       // before timer goes on: who picks it up has more time
     u16 unk61A;
-    u32 timer;                              // until it comes out of its shell; the angle left while it opens or curls up
+    u32 timer;                              // until it comes out of its shell; or the angle left to turn
     u8 dives;                               // how often it goes below the surface before it floats
     bool eggRolls;
-    bool turning;                           // on the ceiling: it is still there after the state
+    bool staysOnCeiling;                    // it only turns around there
     u8 inLiquid;                            // LiquidType
     u8 wasInLiquid;
     u8 playerSide;                          // the Direction to the player when it landed
@@ -97,7 +97,7 @@ public:
 
     static Spiny* spawn(const Vec3& position, u32 settings);
     bool hurtPlayer(Player& player);        // and goes towards it; false when the player isn't hurt
-    void comeOut();                         // of its egg or shell
+    void comeOut();                         // of its egg
     bool updateShellTimer();                // true when it is time to come out
 
     bool updateState();
@@ -117,7 +117,7 @@ public:
 
     // By direction.
     static const s16 shellExitRotationsX[2];                // it shakes between these
-    static const s16 ceilingRotationsY[2];
+    static const s16 ceilingRotationsY[2];                  // the game has another one for turning
     static const fx16 rollVelocitiesX[2];
     static const fx16 eggVelocitiesX[2];
     static const s16 turnRotationSpeeds[2][2];              // by SETTING_FAST, then direction
@@ -142,19 +142,19 @@ private:
     void setWalkingSensors();
     void setEggSensors();
     void initSensors();
-    void initCollider();
+    void linkCollider();
     void updateSensors();
-    void turnAround();
+    void setTileInteraction(u32 sideFlags, u32 bottomFlags);        // for the coins and blocks a shell hits
+    void clearTileInteraction(u32 sideFlags, u32 bottomFlags);
+    bool touchesLiquid() const;
+    void floatOnLiquid(fx32 drag, fx32 fallSpeed);
+    void reverse();
     void bounceOffWalls();
-    void enableTileInteraction(u32 sideFlags, u32 bottomFlags);
-    void disableTileInteraction(u32 sideFlags, u32 bottomFlags);
-    void layShell();                        // the way it lies: on its back or its belly
-    bool isBelowSurface() const;
-    void sinkToSurface();
+    void layShell();                        // on its back or its belly
+    void walkToPlayer();
     bool isShakenOff() const;               // by a mega player's ground pound
-    void setModelMatrix(const Vec3& place, const Vec3s& angle);
+    void releaseFromHands();
     void drawBody(const Vec3& place, const Vec3s& angle);
-    void standUp();                         // on its feet, towards the player
 };
 CHECK_SIZEOF(Spiny, 0x630);
 

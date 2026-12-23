@@ -48,7 +48,9 @@ const fx32 BulletBillBlaster::shardVelocitiesX[SHARD_VELOCITY_COUNT][2] = {
 const BulletBillBlaster::StateFunction BulletBillBlaster::sDestroyed = &BulletBillBlaster::updateDefeated;
 const BulletBillBlaster::StateFunction BulletBillBlaster::sMain = &BulletBillBlaster::mainState;
 
-const ActorProfile BanzaiBillBlaster::profile = { BanzaiBillBlaster::construct, 0xF9, 0x25, BanzaiBillBlaster::loadResources };
+const ActorProfile BanzaiBillBlaster::profile = {
+    BanzaiBillBlaster::construct, 0xF9, 0x25, BanzaiBillBlaster::loadResources
+};
 const ActorProfile BulletBillBlaster::profile = { construct, 0xF8, 0x24, loadResources };
 
 inline void BulletBillBlaster::drawPiece(Model& model, const Vec3& position, const Vec3s& rotation, const Vec3& scale)

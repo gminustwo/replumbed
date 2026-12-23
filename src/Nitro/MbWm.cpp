@@ -4,6 +4,23 @@
 
 #include <stddef.h>
 
+u16 MBi_LifetimeFrame = 65535;
+u16 MBi_LifetimeCam = 40;
+u16 MBi_LifetimeMP = 40;
+u16 MBi_LifetimeTable = 65535;
+BOOL MBi_ParentPowerSave = true;
+MBiScanUnlockCallback MBi_ScanUnlockCallback;
+MBiScanLockCallback MBi_ScanLockCallback;
+MBiBeaconReceiver* MBi_BeaconReceiver;
+void (*MBi_BeaconSendCallback)(u32);
+MBiBeaconSender MBi_BeaconSender;
+u16 MBi_DmaChannel;
+void* MBi_WmBuffer;
+MBiWork* MBi_Work;
+MBiParentWork* MBi_ParentWork;
+WMScanParam MBi_ScanParam;
+MBiTaskThread* MBi_TaskThreadWork;
+
 #define SCAN_TIME 200                       // ms
 #define SEND_TIMEOUT 1000                   // when there is one exchange each frame
 #define BEACON_PERIOD 200                   // ms, and up to 19 more

@@ -263,8 +263,9 @@ bool RotatingCannon::shootState(s32 level)
                 Vec3 place(position.x, position.y + level * TILE_SIZE + HALF_TILE, 0);
                 if (place.y < -(Stage::cameraY[0] - FX32(8))
                     && place.y > -(Stage::cameraY[0] + Stage::cameraHeight[0] + FX32(8))) {
-                    BulletBill::spawnBulletBill(place,
-                        getBit(direction, level) << BulletBill::SETTING_DIRECTION_SHIFT | BulletBill::FIXED, MAX_BULLET_BILLS);
+                    u32 bulletSettings = BulletBill::FIXED
+                        | getBit(direction, level) << BulletBill::SETTING_DIRECTION_SHIFT;
+                    BulletBill::spawnBulletBill(place, bulletSettings, MAX_BULLET_BILLS);
                 }
             }
         } else if (pauseTimers[level] != 0) {

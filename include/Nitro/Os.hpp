@@ -193,7 +193,7 @@ extern u32 OSi_SchedulerLocks;                  // OS_DisableScheduler: until it
 extern OSSwitchThreadCallback OSi_SystemSwitchCallback;     // goes before OSi_ThreadInfo's
 extern u32 OSi_IrqStackWarningOffset;           // 0: not checked
 extern volatile OSTick OSi_TickCounter;         // how often the timer ran over
-extern volatile BOOL OSi_IsResetRequested;      // by the other processor
+extern volatile u16 OSi_IsResetRequested;      // by the other processor
 extern OSIrqFunction OS_IrqTable[OS_IRQ_COUNT];
 extern OSIrqCallbackInfo OSi_IrqCallbackInfo[OSi_IRQ_CALLBACK_COUNT];
 extern OSThreadQueue OSi_IrqThreadQueue;        // those that sleep until an interrupt

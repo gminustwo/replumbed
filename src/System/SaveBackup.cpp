@@ -7,7 +7,7 @@
 
 namespace Save {
 
-extern char backupSignature[SIGNATURE_SIZE];        // tells this game's saves from other data
+char backupSignature[SIGNATURE_SIZE];        // tells this game's saves from other data
 
 struct BackupHeader {
     u8 checksum[2];

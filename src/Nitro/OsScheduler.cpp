@@ -1,5 +1,7 @@
 #include "Nitro/Os.hpp"
 
+OSSwitchThreadCallback OSi_SystemSwitchCallback;
+
 // OS_SaveContext and OS_LoadContext are only assembly: they store and load all the registers of a thread and those of the
 // hardware that divides (CP_SaveContext, CP_RestoreContext). A thread that is loaded again comes out of its OS_SaveContext
 // a second time, with true.

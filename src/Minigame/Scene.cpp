@@ -5,6 +5,15 @@
 #include "Minigame/Sound.hpp"
 #include "Net/Net.hpp"
 
+bool Minigame::Scene::isSceneActive = true;
+u16 Minigame::Scene::nextSceneID = SCENE_NONE;
+Minigame::FaderBase* Minigame::Scene::currentFader;
+u32 Minigame::Scene::nextSceneSettings;
+Minigame::Scene* Minigame::Scene::currentScene;
+Minigame::SoftResetListener Minigame::softResetListener;
+Minigame::BlackFader Minigame::Scene::softResetFader;
+Minigame::ColorFader Minigame::Scene::defaultFader;
+
 namespace Minigame {
 
 #define FADE_FRAMES 30

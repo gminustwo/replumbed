@@ -21,7 +21,7 @@ namespace Sound {
 
 s8 savedSecondVolume = -1;              // the music's targets while it is dimmed
 s8 savedVolume = -1;                    // -1: it isn't
-bool loadGroupArgument = true;          // nobody reads this one,
+s8 loadGroupArgument = -1;              // nobody reads this one,
 s8 targetVolume = FULL_VOLUME;
 s32 unk021385A0 = -1;                   // nor this,
 s32 secondMusic = -1;                   // -1: none
@@ -73,7 +73,7 @@ fx32 secondVolume;
 NNSSndHandle musicHandle;
 NNSSndHandle sfxHandle;
 s32 staticLevel;                        // of the heap, with GROUP_STATIC
-bool musicLowered;                      // nobody reads it
+s32 musicLowered;                       // nobody reads it
 NNSSndHandle secondHandle;
 s32 groupLevel;                         // with the group for a game; nobody reads it
 NNSSndArc soundArc;
@@ -143,12 +143,12 @@ void mute()
         NNS_SndPlayerSetPlayableSeqCount(playerCounts[i].player, 0);
 }
 
-bool startSequence(NNSSndHandle* handle, s32 musicID)
+BOOL startSequence(NNSSndHandle* handle, s32 musicID)
 {
     return NNS_SndArcPlayerStartSeq(handle, musicID);
 }
 
-bool startSeqArc(NNSSndHandle* handle, s32 archive, s32 index)
+BOOL startSeqArc(NNSSndHandle* handle, s32 archive, s32 index)
 {
     if (!ready)
         return true;
@@ -412,7 +412,7 @@ void setup(bool multiBoot)
     init();
 }
 
-bool loadGroupInto(s32 group, NNSSndHeapHandle heap)
+BOOL loadGroupInto(s32 group, NNSSndHeapHandle heap)
 {
     return NNS_SndArcLoadGroup(group, heap);
 }

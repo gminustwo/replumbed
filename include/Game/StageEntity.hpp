@@ -283,7 +283,7 @@ public:
     void assignView(const Vec3& position);
     bool isPlayerInZone(const Player& player, u8 zoneID) const;
     // Turns an event on or off, for a time in units of 10 frames; 0 is forever. atEnd: enable is meant for then instead.
-    void setTimedEvent(u8 eventID, s32 time, bool enable, bool atEnd, bool playSFX);
+    void setTimedEvent(u8 eventID, s32 time, BOOL enable, u8 atEnd, BOOL playSFX);
     static bool isOutOfView(const Vec3& position, const FxRect& boundingBox, u8 viewID);
     static u16 getActorID(u16 objectID);
     static u32 getRandom();
@@ -381,6 +381,7 @@ public:
     // By direction.
     static const s8 unitDirection[2];
     static const s16 directionalRotationY[2];
+    static const s16 rollingRotationYVelocity[2];           // of a shell that is a model
     static const s16 directionalRotationYVelocity[2];
     static const fx16 directionalDefeatedHVelocity[2];
     // By backLayer.

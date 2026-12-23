@@ -1,5 +1,10 @@
 #include "Game/Task.hpp"
 
+bool Game::taskRunning;
+Heap* Game::taskHeap;
+void* Game::taskStack;
+OSThread Game::taskThread;
+
 #define STACK_WARNING_OFFSET 0x400
 
 bool Game::taskCleanup()

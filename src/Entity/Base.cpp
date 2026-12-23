@@ -1,6 +1,15 @@
 #include "Entity/Process.hpp"
 #include "Nitro/Mi.hpp"
 
+u8 Base::debugProfileStep;
+u8 Base::spawnObjectType;
+u16 Base::debugObjectID;
+u16 Base::spawnObjectID;
+SceneNode* Base::spawnParentNode;
+OverlayLoadFunction Base::loadOverlay;
+OverlayUnloadFunction Base::unloadOverlay;
+u32 Base::spawnSettings;
+
 Base* Base::spawnParent(u16 objectID, u32 settings, ObjectType type)
 {
     return spawn(objectID, NULL, settings, type);

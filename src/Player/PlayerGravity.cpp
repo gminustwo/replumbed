@@ -3,6 +3,20 @@
 #include "Game/Game.hpp"
 #include "Math/Math.hpp"
 
+const u32 Player::spinJumpSFXs[2] = { 199, 384 };
+const fx32 Player::quicksandVelocitiesX[2] = { FX32(0.25), FX32(-0.25) };
+const u32 Player::throwSFXs[2][2] = { { 206, 207 }, { 391, 392 } };
+
+const Player::JumpCurveLimitTable Player::jumpCurveLimitTables[2] = {
+    { FX32(-4), FX32(-2), FX32(-2.5), FX32(-6), FX32(-8) },
+    { FX32(-1), FX32(-0.5), FX32(-0.75), FX32(-1.5), FX32(-2) }
+};
+
+const Player::JumpCurveAccelTable Player::jumpCurveAccelTables[2] = {
+    { FX32(-0.3438), FX32(-0.0625), FX32(-0.25), FX32(-0.25), FX32(-0.043), -112, FX32(-0.0938), FX32(-0.125), FX32(-0.0625), FX32(-0.5), FX32(-0.125), -592, FX32(-0.3438), FX32(-0.25), FX32(-0.3438), FX32(-0.3438), FX32(-0.1875) },
+    { FX32(-0.0938), FX32(-0.043), FX32(-0.0625), FX32(-0.0625), FX32(-0.043), -112, FX32(-0.0938), FX32(-0.125), FX32(-0.0625), FX32(-0.5), FX32(-0.125), -592, FX32(-0.3438), FX32(-0.25), FX32(-0.3438), FX32(-0.3438), FX32(-0.1875) }
+};
+
 // How fast the player falls. What pulls it down changes with the velocity: a jump goes higher while its key is held.
 
 s32 Player::smoothRotationY(s16 target, s16 divisor)

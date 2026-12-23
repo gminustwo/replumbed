@@ -3,6 +3,10 @@
 #include "Game/Game.hpp"
 #include "Nitro/Mi.hpp"
 
+MainSave Save::mainSave;
+MinigameSave Save::minigameSave;
+OptionSave Save::optionSave;
+
 #define SCENE_ID_WORLDMAP 9
 
 #define SLOT_MINIGAMES 0

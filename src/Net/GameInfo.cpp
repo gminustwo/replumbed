@@ -1,6 +1,7 @@
 #include "Game/VBlank.hpp"
 #include "Graphics/MenuText.hpp"
 #include "Graphics/OAM.hpp"
+#include "Graphics/SpriteList.hpp"
 #include "Net/Net.hpp"
 #include "Sound/SND.hpp"
 #include "System/App.hpp"
@@ -11,15 +12,38 @@
 
 namespace Net {
 
-extern GXOamAttr signalStrengthSprite[1];
+GXOamAttr signalStrengthSprite[1] = {
+    LAST_SPRITE(0, 0, SPRITE_16X16, 0, 0)
+};
 extern char iconPalettePath[];
 extern char iconCharPath[];
-extern u16 gameNameJP[];
-extern u16 gameNameEU[];
-extern u16 gameNameUS[];
-extern u16 gameIntroductionJP[];
-extern u16 gameIntroductionEU[];
-extern u16 gameIntroductionUS[];
+u16 gameNameJP[] = {
+    'N', 'e', 'w', 0x30B9, 0x30FC, 0x30D1, 0x30FC, 0x30DE, 0x30EA, 0x30AA, 0x30D6, 0x30E9, 0x30B6, 0x30FC, 0x30BA,
+    0
+};
+u16 gameNameEU[] = {
+    'N', 'e', 'w', ' ', 'S', 'U', 'P', 'E', 'R', ' ', 'M', 'A', 'R', 'I', 'O', ' ', 'B', 'R', 'O', 'S', '.', 0
+};
+u16 gameNameUS[] = {
+    'N', 'e', 'w', ' ', 'S', 'u', 'p', 'e', 'r', ' ', 'M', 'a', 'r', 'i', 'o', ' ', 'B', 'r', 'o', 's', '.', 0
+};
+u16 gameIntroductionJP[] = {
+    0x3064, 0x304E, 0x3064, 0x304E, 0x3068, 0x3000, 0x3042, 0x3089, 0x308F, 0x308C, 0x308B, 0x3000, 0x30B9,
+    0x30BF, 0x30FC, 0x30B3, 0x30A4, 0x30F3, '\n', 0x3042, 0x3064, 0x3081, 0x3066, 0x3000, 0x3046, 0x3070, 0x3063,
+    0x3066, 0x3000, 0x3057, 0x3087, 0x3046, 0x308A, 0x3092, 0x3081, 0x3056, 0x305B, 0xFF01, 0xFF01, 0
+};
+u16 gameIntroductionEU[] = {
+    0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7,
+    0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7,
+    0x00D7, 0x00D7, 0x00D7, 0x00D7, '\n', 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7,
+    0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7,
+    0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0x00D7, 0
+};
+u16 gameIntroductionUS[] = {
+    'G', 'r', 'a', 'b', ' ', 'a', 'n', 'd', ' ', 's', 't', 'e', 'a', 'l', ' ', 'a', 's', ' ', 'm', 'a', 'n', 'y',
+    ' ', 'B', 'i', 'g', ' ', 'S', 't', 'a', 'r', 's', ' ', 'a', 's', ' ', 'y', 'o', 'u', '\n', 'c', 'a', 'n', ' ',
+    'f', 'r', 'o', 'm', ' ', 'y', 'o', 'u', 'r', ' ', 'b', 'r', 'o', ' ', 't', 'o', ' ', 'w', 'i', 'n', '!', 0
+};
 
 char iconPalettePath[] = "/ipl/d_2d_new_mario_ncl.bin";
 char iconCharPath[] = "/ipl/d_2d_new_mario_ncg.bin";

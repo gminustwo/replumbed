@@ -199,8 +199,10 @@ void Bowser::spawnCrumbs(const Vec3& place)
 void Bowser::runLavaBubbles()
 {
     Vec3 place(position.x, Stage::liquidPosition[Game::localPlayerID], LAVA_EFFECT_Z);
-    emitterIDs[0] = Particle::Handler::runEmitterBoss(emitterIDs[0], PARTICLE_LAVA_BUBBLES1, place, NULL, NULL, NULL, NULL);
-    emitterIDs[1] = Particle::Handler::runEmitterBoss(emitterIDs[1], PARTICLE_LAVA_BUBBLES2, place, NULL, NULL, NULL, NULL);
+    emitterIDs[0] = Particle::Handler::runEmitterBoss(emitterIDs[0], PARTICLE_LAVA_BUBBLES1, place, NULL,
+                                                      NULL, NULL, NULL);
+    emitterIDs[1] = Particle::Handler::runEmitterBoss(emitterIDs[1], PARTICLE_LAVA_BUBBLES2, place, NULL,
+                                                      NULL, NULL, NULL);
 }
 
 void Bowser::spawnLavaSplash()

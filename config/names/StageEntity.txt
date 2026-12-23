@@ -35,7 +35,7 @@ ov000 020CA2DC _ZN5Stage14lastSpawnEdgeYE
 ov000 020CA2AC _ZN5Stage13spawningFlagsE  # set by spawnObject() before the constructor runs
 ov000 020CA2CC _ZN5Stage14spawningEventsE  # the same
 ov000 02098908 _ZNK11StageEntity14isPlayerInZoneERK6Playerh  # goes to StageZone::get() as it is, and callers pass bytes
-ov000 020995A4 _ZN11StageEntity13setTimedEventEhlbbb  # callers cut the event's number to a byte
+ov000 020995A4 _ZN11StageEntity13setTimedEventEhlihi  # callers cut the event's number to a byte
 ov000 020C1F84 _ZN11StageEntity20regularPointsEffectsE  # read by getScorePointsRegular() only
 ov000 020C2078 _ZN11StageEntity13regularPointsE
 ov000 020C1F90 _ZN11StageEntity21enhancedPointsEffectsE  # read by getScorePointsEnhanced() only

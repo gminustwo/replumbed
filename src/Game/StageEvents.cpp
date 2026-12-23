@@ -1,6 +1,10 @@
 #include "Game/Stage.hpp"
 #include "Sound/SND.hpp"
 
+u64 Stage::events;
+u8 Stage::eventTimerFlags[64];
+s32 Stage::eventTimers[64];
+
 namespace Stage {
 
 #define EVENT_COUNT 64

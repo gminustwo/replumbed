@@ -5,6 +5,62 @@
 #include "System/Heap.hpp"
 #include "System/Input.hpp"
 
+u8 Net::currentLanguage;
+bool Net::taskManagerActive;
+u8 Net::localAid;
+bool Net::packetOrderStability;
+u8 Net::packetTransType;
+u8 Net::connectionState;
+u8 Net::packetTransIntegrity;
+u8 Net::connectedConsoleCount;
+bool Net::taskManagerBusy;
+u8 Net::expectedConsoleCount;
+bool Net::multiBootSession;
+u8 Net::sessionState;
+u8 Net::moduleState;
+u8 Net::maxSessionChildren;
+u8 Net::unused820;
+u8 Net::unused824;
+u8 Net::unused828;
+u8 Net::maxConsoleCount;
+u8 Net::packetFastTrans;
+u8 Net::unused834;
+u8 Net::unused838;
+u16 Net::errorState;
+u16 Net::packetTick;
+u16 Net::timeoutTimer;
+u16 Net::unused848;
+Net::MultiBootUserParam Net::multiBootDownloadParam;
+Net::ConsoleInfo* Net::consoleGameInfos;
+u8* Net::consoleStates;
+u32 Net::ggid;
+u32 Net::randomBranchAddress;
+Net::OnPacketPolling Net::onPacketPolling;
+Net::OnConnectionError Net::onConnectionError;
+Net::OnRenderSignalStrength Net::onRenderSignalStrength;
+Heap* Net::taskManagerHeap;
+u8* Net::taskManagerStack;
+s32 Net::syncCount;
+OSMessage Net::taskManagerMsgPool[5];
+OSMutex Net::taskManagerMutex;
+OSMessageQueue Net::taskManagerMsgQueue;
+Net::Packet Net::sendPacket;
+Net::TaskManager Net::taskManager;
+OSThread Net::taskManagerThread;
+u8 Net::randomCallCount;
+u8 Net::marker;
+u8 Net::randomShareStep;
+u8 Net::packetSequencerSteps[4];
+u8 Net::packetSequencerIDs[4];
+u8 Net::packetSequencerBufCursors[4];
+u32 Net::packetFreeBytesSendBitmap;
+u8 Net::packetSequencerBufLengths[4];
+Random Net::random(1);
+u32 Net::packetFreeBytesRecvBitmap[4];
+u8 Net::packetFreeBytes[32];
+Net::PacketSequenceBuilder Net::packetSequenceBuilder;
+Net::PacketSequencer Net::packetSequencers[4];
+
 #define WIFI_TIMEOUT OS_SecondsToTicks(4)
 #define CONNECT_TIMEOUT 420             // frames
 #define FIND_PARENT_TIMEOUT 180

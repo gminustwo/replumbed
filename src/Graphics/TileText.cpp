@@ -3,6 +3,28 @@
 #include "Nitro/Gx.hpp"
 #include "Nitro/Mi.hpp"
 
+const u16 TileText::nicknameSpriteTiles[4] = { 0, 0x0014, '%', '6' };
+u16 TileText::messageID = 65535;
+u8 TileText::darker;
+u8 TileText::nicknameAid;
+u8 TileText::areaWidth;
+u8 TileText::areaHeight;
+u8 TileText::pixelX;
+u16 TileText::firstTile;
+u16 TileText::blankTile;
+u16 TileText::paletteBits;
+u16 TileText::usedTiles;
+s32 TileText::lineRow;
+const u8* TileText::characterWidths;
+u32* TileText::lowerTiles;
+u16* TileText::screenEntries;
+u16* TileText::areaEntries;
+const u16* TileText::nextCharacter;
+u8* TileText::tiles;
+u8* TileText::messageFile;
+u8* TileText::fontTiles;
+u32* TileText::upperTiles;
+
 namespace TileText {
 
 #define TILE_SIZE 0x20

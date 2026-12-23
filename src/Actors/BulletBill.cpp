@@ -52,7 +52,7 @@ const BulletBill::StateFunction BulletBill::sMain = &BulletBill::mainState;
 const ActorProfile BulletBill::profile = { construct, 0x1B, 0x26, loadResources };
 const ActorProfile BanzaiBill::profile = { BanzaiBill::construct, 0xEE, 0x27, BanzaiBill::loadResources };
 
-// It is out of its blaster and rolls on, the other way.
+// To the next value of the sequence.
 inline void BulletBill::rollOn()
 {
     position.z = FLIGHT_Z;

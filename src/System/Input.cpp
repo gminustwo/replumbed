@@ -3,6 +3,33 @@
 #include "Game/Game.hpp"
 #include "Net/Net.hpp"
 
+const u16 Input::unusedDirectionalFlags[16] = {
+    0x0, 0x4000, 0xc000, 0x4000, 0x8000, 0x6000, 0xa000, 0x6000, 0x0, 0x2000, 0xe000, 0x2000, 0x8000, 0x6000,
+    0xa000, 0x6000
+};
+
+bool Input::softResetHeld;
+u8 Input::localConsoleID;
+u16 Input::consoleKeysTimer[4];
+u16 Input::consoleKeysUp[4];
+u16 Input::consoleKeysRepeated[4];
+Input::KeyState Input::consoleKeys[4];
+u16 Input::playerKeysHeld[2];
+u16 Input::playerKeysPressed[2];
+s32 Input::virtualPlayerInputTimer;
+const u8* Input::virtualPlayerInputPatternSource;
+s32 Input::virtualPlayerInputEnabled;
+s32 Input::playerKeyStackID;
+u32 Input::virtualPlayerInputLength;
+u16 Input::playerDirectionalFlags[2];
+u16 Input::playerRepeatRate[2];
+u16 Input::playerRepeatDelay[2];
+u16 Input::playerRepeatTimer[2];
+u16 Input::playerKeysRepeated[2];
+u16 Input::playerKeysPressedStack[2][4];
+u16 Input::playerKeysHeldStack[2][4];
+Input::Mapping Input::playerMapping[2];
+
 
 #define SOFT_RESET_KEYS (PAD_BUTTON_L | PAD_BUTTON_R | PAD_BUTTON_START | PAD_BUTTON_SELECT)
 #define VIRTUAL_RUN 1

@@ -17,7 +17,7 @@ public:
     virtual ~PlayerPlate();
     virtual void draw();
 
-    void setup(s32 player, s32 x, s32 y, s32 screen);       // also draws the name into the sprites' tiles
+    void setup(s32 player, s16 x, s16 y, s32 screen);       // also draws the name into the sprites' tiles
     void markLocalPlayer();             // blinks if that is this console's
 };
 CHECK_SIZEOF(PlayerPlate, 0x48);
@@ -37,14 +37,14 @@ CHECK_SIZEOF(PlayerIcon, 0x48);
 class ScorePlate : public PlayerPlate {
 public:
     s32 points;
-    bool showScore;
+    u8 showScore;                       // 0 or not
     u8 place;                           // 0 is the first
 
     ScorePlate();
     virtual ~ScorePlate();
     virtual void draw();
 
-    void setup(s32 player, s32 screen, bool showScore);     // in the order of the places
+    void setup(s32 player, s32 screen, u8 showScore);       // in the order of the places
 };
 CHECK_SIZEOF(ScorePlate, 0x50);
 

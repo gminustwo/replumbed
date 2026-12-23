@@ -4,13 +4,16 @@
 #include "Minigame/Display.hpp"
 #include "Minigame/Files.hpp"
 #include "Minigame/Message.hpp"
+#include "Minigame/Multiplayer.hpp"
 #include "Minigame/Program.hpp"
 #include "Net/Net.hpp"
 #include "Nitro/Mi.hpp"
 #include "System/FS.hpp"
 
+u16 Minigame::archiveScene = 385;
+u16 Minigame::mountedArchiveScene = 385;
+
 void fn_ov130_0212B9B0();
-void fn_ov130_02137518(s32 value);
 
 namespace Minigame {
 
@@ -237,7 +240,7 @@ s32 MultiBootScene::onCreate()
 void loadMultiBoot(void*)
 {
     load(NULL);
-    fn_ov130_02137518(2);
+    Minigame::setPlayMode(2);
     loadMultiBootOverlays(NULL);
 }
 

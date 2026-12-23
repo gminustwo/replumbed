@@ -1,5 +1,7 @@
 #include "Minigame/Display.hpp"
+#include "Minigame/GameList.hpp"
 #include "Minigame/Scene.hpp"
+#include "Minigame/ShapeFader.hpp"
 #include "Minigame/SoftResetListener.hpp"
 #include "Minigame/Sound.hpp"
 #include "Minigame/Program.hpp"
@@ -9,15 +11,13 @@
 #include "System/App.hpp"
 #include "System/Save.hpp"
 
-extern u8 lbl_ov130_021395E0;
-void fn_ov130_021352D4();
 
 namespace Minigame {
 
 void SoftResetListener::onReset()
 {
-    lbl_ov130_021395E0 = 0;
-    fn_ov130_021352D4();
+    Minigame::scoresChanged = 0;
+    Minigame::ShapeFader::resetInstance();
     if (Sound::ready)
         Sound::unmute();
     setSoundMode((u8)Save::optionSave.soundMode);

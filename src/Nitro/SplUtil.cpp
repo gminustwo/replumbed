@@ -1,5 +1,7 @@
 #include "Nitro/SplInternal.hpp"
 
+u32 SPLi_RandomSeed;
+
 SPLNode* SPLi_Remove(SPLList* list, SPLNode* node)
 {
     if (node->next == NULL) {

@@ -10,6 +10,8 @@
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
 
+u16 ScreenEffect::count;
+
 enum ScreenEffectFile {
     FILE_CLOUD = 0x6E7,
     FILE_HAZE = 0x6E8,

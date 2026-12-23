@@ -2,6 +2,9 @@
 #include "Graphics/Font.hpp"
 #include "Graphics/TextBox.hpp"
 
+MenuText* StopScreen::text;
+NicknameCache otherPlayerName;
+
 #define TILE_BYTES 32
 #define TEXT_COLOR 11               // FontString::paletteIndices
 #define HIGHLIGHT_COLOR 13

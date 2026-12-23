@@ -1,5 +1,7 @@
+#include "Nitro/Card.hpp"
 #include "Nitro/Mi.hpp"
 #include "Nitro/Os.hpp"
+#include "Nitro/Pxi.hpp"
 
 #define REG_PXI_SYNC (*(volatile u16*)0x04000180)
 #define PXI_SYNC_RECEIVED(value) ((value) & 0xF)
@@ -52,8 +54,19 @@ void DC_InvalidateAll();
 void DC_WaitWriteBufferEmpty();
 void IC_InvalidateAll();
 
-volatile BOOL OSi_IsResetRequested;
+void OSi_SendToPxi(u16 command);
+void OSi_CommonCallback(s32 tag, u32 data, BOOL error);
+void OS_InitReset();
+
+volatile u16 OSi_IsResetRequested;
+u16 OSi_IsResetInitialized;
 }
+
+#define OS_RESET_PARAMETER (*(volatile u32*)0x027FFC20)
+#define OS_PXI_COMMAND(command) ((command) << 8)
+#define OS_PXI_COMMAND_OF(data) (((data) & 0x7F00) >> 8)
+#define OS_PXI_COMMAND_RESET 0x10
+#define OS_IE_FIFO_RECEIVE 0x40000
 
 // The other processor has loaded its part and waits. The jump leaves nothing in the registers.
 void OSi_DoBoot()
@@ -151,4 +164,46 @@ void OSi_DoResetSystem()
     REG_IME = 0;
     OSi_ReloadRomData();
     OSi_DoBoot();
+}
+
+// Starts the program from the beginning, which gets the parameter.
+void OS_ResetSystem(u32 parameter)
+{
+    if (OS_GetBootType() == OS_BOOT_TYPE_MULTIBOOT)
+        OS_Terminate();                 // there is no card to load it from
+    CARD_LockRom(OS_GetLockID());
+    MI_StopDma(0);
+    MI_StopDma(1);
+    MI_StopDma(2);
+    MI_StopDma(3);
+    OS_SetIrqMask(OS_IE_FIFO_RECEIVE);
+    OS_ResetRequestIrqMask(0xFFFFFFFF);
+    OS_RESET_PARAMETER = parameter;
+    OSi_SendToPxi(OS_PXI_COMMAND_RESET);
+    OSi_DoResetSystem();
+}
+
+void OSi_SendToPxi(u16 command)
+{
+    while (PXI_SendWordByFifo(PXI_FIFO_TAG_OS, OS_PXI_COMMAND(command), false) != PXI_FIFO_SUCCESS) {
+    }
+}
+
+void OSi_CommonCallback(s32, u32 data, BOOL)
+{
+    if (OS_PXI_COMMAND_OF(data) == OS_PXI_COMMAND_RESET)
+        OSi_IsResetRequested = true;
+    else
+        OS_Terminate();
+}
+
+void OS_InitReset()
+{
+    if (OSi_IsResetInitialized)
+        return;
+    OSi_IsResetInitialized = true;
+    PXI_Init();
+    while (!PXI_IsCallbackReady(PXI_FIFO_TAG_OS, MI_PROCESSOR_ARM7)) {
+    }
+    PXI_SetFifoRecvCallback(PXI_FIFO_TAG_OS, OSi_CommonCallback);
 }

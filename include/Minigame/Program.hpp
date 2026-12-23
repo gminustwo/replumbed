@@ -36,6 +36,12 @@ void init();
 void mainLoop();
 void load(void* unused);                // the rest of the program: the common overlay and the sound
 void unload();                          // ov130: the archives and the sound, before the other program starts
+bool leaveMultiplayer();                // ov130: back to the first menu; false when the program came from another console
+u32 isStartPressed(s32 console);        // ov130
+s32 scheduleArchiveMount();             // ov130: mountArchives as a task; its number
+void mountArchives(void* unused);       // ov130: those of archiveScene, a game's
+void loadMusicGroup(s32 musicID);       // ov130: for a console without a game card
+extern bool menuMusicPlaying;           // ov130: the menus after the first one go on with it
 bool isLoaded();
 void loadMultiBoot(void* unused);       // the same and the files, as a task for the network's thread
 void loadMultiBootOverlays(void* unused);

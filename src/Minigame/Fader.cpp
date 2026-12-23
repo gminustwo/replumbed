@@ -3,6 +3,8 @@
 #include "Math/Math.hpp"
 #include "Nitro/Gx.hpp"
 
+const u16 Minigame::blackBackdrop = 0;
+
 namespace Minigame {
 
 #define FX32_SHIFT 12

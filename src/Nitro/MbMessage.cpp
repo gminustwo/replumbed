@@ -8,9 +8,9 @@ struct MBiPieces {                          // how a request is cut up
 };
 
 extern "C" {
-extern u8 MBi_LastSentPiece;
-extern MBiPieceBuffer* MBi_ParentPieces;
-extern MBiPieces MBi_RequestPieces;
+u8 MBi_LastSentPiece;
+MBiPieceBuffer* MBi_ParentPieces;
+MBiPieces MBi_RequestPieces;
 }
 
 static inline u16 readU16(const u8* from)

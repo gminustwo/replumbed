@@ -32,6 +32,10 @@
 #include "System/FS.hpp"
 #include "System/Save.hpp"
 
+fx32 NormalStage::openingZoom;
+fx32 NormalStage::entranceZoom;
+u8 NormalStage::entrances[2];
+
 #define OBJECT_MEGA_METER 0xA0
 #define OBJECT_STAGE_LAYOUT 0x12F
 #define OBJECT_STAGE_CAMERA 0x13C

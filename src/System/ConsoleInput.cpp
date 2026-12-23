@@ -6,8 +6,8 @@
 
 namespace Input {
 
-extern TPData touchSamples[TOUCH_SAMPLES];
-extern TPData lastTouch;
+TPData touchSamples[TOUCH_SAMPLES];
+TPData lastTouch;
 
 static const TPData untouched = { 0xFF, 0xFF, 0, TP_VALIDITY_VALID };
 

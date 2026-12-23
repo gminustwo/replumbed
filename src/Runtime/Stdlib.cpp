@@ -2,6 +2,16 @@
 #include "Runtime/Exception.hpp"
 #include "Runtime/Stdio.hpp"
 
+ExitFunc __console_exit;
+ExitFunc __stdio_exit;
+s32 atexit_curr_func;
+BOOL __aborting;
+ExitFunc atexit_funcs[64];
+u32 __cs_id[9];
+s32 __cs_ref[9];
+OSMutex __cs[9];
+SignalHandler signal_funcs[7];
+
 void __exit(int code)
 {
     beginCriticalRegion(CRITICAL_REGION_ATEXIT);

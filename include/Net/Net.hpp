@@ -355,7 +355,7 @@ inline void signalTimeout()
     errorState |= ERROR_TIMEOUT;
 }
 
-inline ConsoleInfo* getConsoleGameInfo(u16 aid)
+inline ConsoleInfo* getConsoleGameInfo(s32 aid)
 {
     ConsoleInfo* info = &consoleGameInfos[aid];
     return info->valid ? info : NULL;

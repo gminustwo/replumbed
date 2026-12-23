@@ -19,6 +19,7 @@ public:
     ModelFile(u32 extFileID);
     ~ModelFile();
     void* load();
+    bool onSetupDone();                 // always true
 };
 CHECK_SIZEOF(ModelFile, 8);
 

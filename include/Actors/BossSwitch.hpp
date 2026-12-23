@@ -13,12 +13,7 @@ public:
         SETTING_ON_FLOOR = 1            // the bridge is as high as the switch, not a tile below it
     };
 
-    enum Boss {                         // of the settings of the BossController that is there
-        BOSS_BOWSER = 6,
-        BOSS_DRY_BOWSER = 7,
-        BOSS_LAST_CASTLE = 8,
-        BOSS_UNKNOWN = 0x3FFFF          // not looked up yet
-    };
+    enum { BOSS_UNKNOWN = 0x3FFFF };    // the BossController isn't there yet
 
     enum Phase {                        // of bridgeState()
         PHASE_BRIDGE = 0,
@@ -30,10 +25,10 @@ public:
         PHASE_PLAYER_WALKS = 6,
         PHASE_PEACH_IS_NEAR = 7,
         PHASE_CAMERA_ARRIVES = 8,
-        PHASE_WAITS_FOR_WALK = 10,
+        PHASE_WAITS_FOR_BOWSER_JR = 10,
         PHASE_DONE = 20,
         PHASE_COUNTS_TIME = 30,         // Bowser Jr.'s scene was seen before
-        PHASE_LEAVES = 31,
+        PHASE_FADES = 31,
         PHASE_WALL_IS_OPEN = 40,
         PHASE_FREES_PEACH = 50,
         PHASE_TELLS_PEACH = 51,
@@ -42,14 +37,14 @@ public:
 
     enum { PICTURE_COUNT = 3 };
 
-    typedef bool (BossSwitch::*StateFunction)(void* arg);
+    typedef bool (BossSwitch::*StateFunction)(s32 arg);
 
     Collider collider;
     Vec3 bridgePosition;                // of the next piece that goes
     Vec3 wallPosition;                  // of the wall that opens
-    s32 controllerSettings;             // BossController's
-    u8 controllerArg;
-    s32 boss;                           // Boss
+    s32 controllerSettings;             // the BossController's
+    u32 zone;                           // from these; nothing reads it
+    s32 boss;                           // BossController::Boss, too
     fx32 cameraGoalX;
     s32 phaseTimer;
     fx32 unk494;
@@ -73,10 +68,10 @@ public:
     static Object* construct();
 
     bool updateState();
-    bool switchState(StateFunction next, void* arg);
-    bool bridgeState(void* arg);
-    bool pressedState(void* arg);
-    bool waitState(void* arg);
+    bool switchState(StateFunction next, s32 arg);
+    bool bridgeState(s32 arg);
+    bool pressedState(s32 arg);
+    bool waitState(s32 arg);
     void breakCage();                   // four tiles at wallPosition
     bool breakWallTile(s32 tiles);      // true when that many are gone
 
@@ -84,16 +79,13 @@ public:
     static void onTouchBottom(StageActor& self, StageActor& other);
     static void onTouchTop(StageActor& self, StageActor& other);
 
-    static const u16 pictures[PICTURE_COUNT];   // indices of blockPictures
-    static const StateFunction bridgeFunction;
-    static const StateFunction waitFunction;
-    static const StateFunction bridgeStartFunction;
-    static const StateFunction pressedFunction;
+    static const u16 pictures[PICTURE_COUNT];   // of Switch::pictures
     static const ActorProfile profile;
 
 private:
+    void prepareScene();
     void updateBridge();
-    void updateWall();
+    void openWall();
 };
 CHECK_SIZEOF(BossSwitch, 0x4B4);
 

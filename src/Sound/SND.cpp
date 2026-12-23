@@ -6,6 +6,29 @@
 #include "Nitro/Gx.hpp"
 #include "System/Heap.hpp"
 
+u16 SND::currentTempoRatio;
+u16 SND::pendingSeqCount;
+u32 SND::stopFlags;
+u32 SND::unused0;
+BOOL SND::useBossMusic;
+s32 SND::currentSfxGroupID;
+s32 SND::loadedSeqID;
+s32 SND::requestedSeq;
+s32 SND::seqHeapState;
+s32 SND::bgmSeqID;
+BOOL SND::bgmInactive;
+BOOL SND::bgmResumeFlag;
+s32 SND::bgmResumeTimer;
+s32 SND::currentSeqID;
+u32 SND::unused1;
+s32 SND::lastReqSeqID;
+BOOL SND::requestsPaused[2];
+s32 SND::bgmVariables[4];
+s32 SND::screenBoundsLeft;
+s32 SND::screenBoundsRight;
+s32 SND::screenBoundsTop;
+s32 SND::screenBoundsBottom;
+
 namespace SND {
 
 #define SOUND_HEAP_SIZE 0xC0000

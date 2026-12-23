@@ -1,6 +1,7 @@
 // ov019
 #include "Actors/MontyTank.hpp"
 #include "Actors/BobOmb.hpp"
+#include "Actors/BossKey.hpp"
 #include "Actors/BulletBill.hpp"
 #include "Entity/Process.hpp"
 #include "Game/Game.hpp"
@@ -23,11 +24,6 @@ enum {
     FILE_WHEEL_MODEL = 0x5E6
 };
 
-enum {
-    SFX_RUSH = 0x1BA,
-    SFX_DRIVE = 0x1BE
-};
-
 enum BossParticle {
     PARTICLE_DUST_LEFT = 8,                 // so many
     PARTICLE_DUST_RIGHT = 0xC,
@@ -45,7 +41,6 @@ enum {                                      // of the models
 #define GRAVITY FX32(-0.3125)
 #define MOLE_GRAVITY FX32(-0.1875)
 
-extern "C" bool fn_ov040_021462C8();        // loads the key's files
 
 const s16 MontyTank::bodyAngles[2] = { 0x4000, -0x4000 };
 const fx32 MontyTank::cannonOffsets[BODY_COUNT] = { FX32(24), FX32(20), FX32(18) };
@@ -199,17 +194,6 @@ bool MontyTank::updateMain()
     return true;
 }
 
-inline fx32 MontyTank::getLowestY() const
-{
-    return FX32(-64) - (Stage::cameraY[0] + Stage::cameraHeight[0]);
-}
-
-inline void MontyTank::stopDriveSFX()
-{
-    SND::stopSFX(SFX_RUSH);
-    SND::stopSFX(SFX_DRIVE);
-}
-
 void MontyTank::updateWheels()
 {
     if (beaten) {
@@ -249,7 +233,8 @@ void MontyTank::updateWheels()
     u32 particle = velocity.x > 0 ? PARTICLE_DUST_RIGHT : PARTICLE_DUST_LEFT;
     for (s32 i = 0; i < PARTICLE_DUST_COUNT; i++) {
         const fx32* floor = i == PARTICLE_DUST_COUNT - 1 ? &groundY : NULL;     // the last ones are stones
-        emitterIDs[i] = Particle::Handler::runEmitterBoss(emitterIDs[i], particle + i, position, NULL, floor, NULL, NULL);
+        emitterIDs[i] = Particle::Handler::runEmitterBoss(emitterIDs[i], particle + i, position, NULL, floor, NULL,
+                                                             NULL);
     }
 }
 
@@ -374,7 +359,7 @@ bool MontyTank::loadResources()
     FS::Cache::loadFile(FILE_BODY_ANIMATION, false);
     FS::Cache::loadFile(FILE_MOLE_MODEL, false);
     FS::Cache::loadFile(FILE_MOLE_ANIMATION, false);
-    fn_ov040_021462C8();
+    BossKey::loadResources();
     BulletBill::loadResources();
     BobOmb::loadResources();
     return true;

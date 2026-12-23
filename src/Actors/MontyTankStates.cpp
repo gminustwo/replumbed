@@ -19,9 +19,7 @@ enum { OBJECT_KEY = 0x5D };
 enum {
     SFX_BUMP = 0x151,
     SFX_BOSS_DEATH = 0x1B3,
-    SFX_EXPLOSION = 0x1B8,
-    SFX_RUSH = 0x1BA,
-    SFX_DRIVE = 0x1BE
+    SFX_EXPLOSION = 0x1B8
 };
 
 enum BossParticle {
@@ -51,12 +49,6 @@ enum { WAIT_FRAMES = 28 };                  // before it comes in, when Bowser J
 const u8 MontyTank::allIdle[BODY_COUNT] = { 1, 3, 7 };
 const fx32 MontyTank::cameraOffsets[2] = { FX32(-96), FX32(-160) };
 const fx32 MontyTank::rushVelocities[2] = { FX32(1.5), FX32(-1.5) };
-
-inline void MontyTank::stopDriveSFX()
-{
-    SND::stopSFX(SFX_RUSH);
-    SND::stopSFX(SFX_DRIVE);
-}
 
 inline void MontyTank::updateColliders()
 {
@@ -281,7 +273,7 @@ inline void MontyTank::shootAll()
     }
 }
 
-// The middle one always does, unless the player was just hurt.
+// The middle one always does, unless the player was on top a moment ago.
 inline void MontyTank::turnSome()
 {
     for (s32 i = 0; i <= topBody; i++) {
@@ -401,7 +393,8 @@ void MontyTank::introState()
             targetVelocity.x = FX32(0.25);
             velocity.y = FX32(3.5);
             SND::playSFX(SFX_BUMP, &position);
-            Vec3 place(position.x + cannonPositions[0].x + cannonSizes[0].x, position.y + cannonPositions[0].y, FRONT_Z);
+            Vec3 place(position.x + cannonPositions[0].x + cannonSizes[0].x, position.y + cannonPositions[0].y,
+                       FRONT_Z);
             for (s32 i = 0; i < 3; i++)
                 Particle::Handler::createParticleBoss(PARTICLE_BUMP + i, place);
             ViewShaker::start(player->isMega() ? SHAKE_BIG : SHAKE_BUMP, viewID);
@@ -413,7 +406,7 @@ void MontyTank::introState()
         bodyRotations[0].x = rotation.x;
         return;
     }
-    // It brakes.
+    // It tilts just before it hits the player.
     fx32 distance = player->position.x - position.x;
     if (MATH_ABS(distance) < (player->isMega() ? FX32(88) : FX32(72))) {
         Math::stepFx<s16>(rotation.x, 0x1000, 0x100);

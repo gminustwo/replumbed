@@ -339,7 +339,7 @@ u16 StageEntity::getActorID(u16 objectID)
     return Stage::objectIDTable[objectID];
 }
 
-void StageEntity::setTimedEvent(u8 eventID, s32 time, bool enable, bool atEnd, bool playSFX)
+void StageEntity::setTimedEvent(u8 eventID, s32 time, BOOL enable, u8 atEnd, BOOL playSFX)
 {
     if (time == 0) {
         if (enable)
@@ -349,7 +349,7 @@ void StageEntity::setTimedEvent(u8 eventID, s32 time, bool enable, bool atEnd, b
         return;
     }
     Stage::eventTimers[eventID] = time * 10;
-    if (enable != atEnd) {
+    if (enable ? !atEnd : atEnd) {
         Stage::events |= 1ULL << eventID;
         Stage::eventTimerFlags[eventID] &= ~Stage::EVENT_TURNS_ON;
     } else {

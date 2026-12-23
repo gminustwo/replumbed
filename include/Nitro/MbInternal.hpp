@@ -164,8 +164,8 @@ CHECK_SIZEOF(MBiCache, 0x70);
 // ---- The programs that a parent offers
 
 struct MBiSegmentInfo {
-    u32 to;                                 // in the child's memory, where it stays and where it is received
-    u32 receiveTo;
+    u32 receiveTo;                          // in the child's memory, where it is received and where it stays
+    u32 to;
     u32 size;
     u32 isForArm7 : 1;
 };
@@ -182,6 +182,14 @@ struct MBiFileInfo {                        // what the child gets first
     u8 userParam[32];
 };
 CHECK_SIZEOF(MBiFileInfo, 0xE4);
+
+// Where a block comes from and goes to.
+struct MBiBlockInfo {
+    u32 receiveTo;
+    u32 size;
+    u32 offset;                             // in what is sent
+    u8 segment;
+};
 
 struct MBiBlockTable {
     u32 offsets[MB_SEGMENT_COUNT];          // of the segments in what is sent
@@ -303,7 +311,45 @@ struct MBiBeaconSender {
     u8 beaconNo;
 };
 CHECK_SIZEOF(MBiBeaconSender, 0x14);
-#define MB_BEACON_SEND_READY 1              // the next program comes
+enum MBiBeaconSendState {
+    MB_BEACON_SEND_READY = 1,               // the next program comes
+    MB_BEACON_SEND_INIT_FIXED = 2,
+    MB_BEACON_SEND_FIXED = 3,
+    MB_BEACON_SEND_INIT_VOLATILE = 4,
+    MB_BEACON_SEND_VOLATILE = 5
+};
+
+// What a beacon has as its game's information. The program's description comes in parts, what changes as a whole.
+#define MB_BEACON_FRAGMENT_SIZE 0x62
+#define MB_BEACON_MEMBER_COUNT 4            // the ones that are new
+struct MBiBeacon {
+    u32 ggid;
+    u8 kind : 2;                            // MBiGameInfoKind
+    u8 fileNo : 6;
+    u8 fixedSequence;
+    u8 volatileSequence;
+    u8 beaconNo;
+    u16 checksum;                           // of all from here on
+    union {
+        struct {
+            u8 fragmentNo;
+            u8 fragmentCount;
+            u8 size;
+            u8 reserved;
+            u8 data[MB_BEACON_FRAGMENT_SIZE];
+        } fixed;
+        struct {
+            u8 playerCount;
+            u8 reserved;
+            u16 playerBits;
+            u16 changedPlayerBits;
+            MBUserInfo members[MB_BEACON_MEMBER_COUNT];
+            u8 userData[8];
+        } changing;
+    } u;
+};
+CHECK_SIZEOF(MBiBeacon, WM_SIZE_USER_GAMEINFO);
+#define MB_BEACON_CHECKED_SIZE (sizeof(MBiBeacon) - 8)
 
 struct MBiReceivedGame {
     MBGameInfo info;
@@ -426,6 +472,7 @@ extern BOOL MBi_ParentPowerSave;
 
 void MBi_CommParentCallback(s32 event, void* arg);          // MBiEventCallback
 void MBi_CommChangeParentState(u16 aid, s32 state, void* arg);
+void MBi_CommChangeParentStateCallbackOnly(u16 aid, s32 state, void* arg);
 BOOL MBi_IsChild(u16 aid);                                  // 1 to 15
 
 void MBi_ClearSendStatus();
@@ -448,6 +495,8 @@ u8 MBi_GetAttribute();
 u16 MBi_GetTgid();
 u32 MBi_GetGgid();
 s32 MBi_BlockHeaderEnd(s32 size, u16 receivers, void* message);
+u16 MBi_calc_cksum(const void* data, s32 size);
+BOOL MBi_get_blockinfo(MBiBlockInfo* to, const MBiBlockTable* table, u32 block, const MBiFileInfo* fileInfo);   // false: no such one
 s32 MBi_SendMP(const void* data, s32 size, s32 receivers);      // these give a WMErrCode
 s32 MBi_SetMPData(WMCallbackFunc callback, const void* data, u16 size, u16 timeout, u16 receivers);
 void MBi_SetMaxScanTime(u16 time);

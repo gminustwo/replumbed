@@ -10,6 +10,9 @@
 #include "System/FS.hpp"
 #include "System/Touch.hpp"
 
+const u16 End::SubScreen::subBGPalette[1] = { 0xFFFF };
+const u16 End::SubScreen::mainBGPalette[1] = { 0 };
+
 enum {
     FILE_CREDITS_TILES = 0x4A3,
     FILE_CREDITS_PALETTE = 0x4A4,

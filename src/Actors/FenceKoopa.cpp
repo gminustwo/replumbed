@@ -303,7 +303,7 @@ bool FenceKoopa::verticalClimbState()
             velocity.y = -velocity.y;
         } else if (checkAdjacentTile(bottomSensor) == TILE_EMPTY) {
             position.y = lastPosition.y;
-            if (direction != 0) {
+            if (direction != RIGHT) {               // it was going down
                 direction ^= 1;
                 velocity.y = -velocity.y;
             }

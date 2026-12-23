@@ -48,11 +48,11 @@ struct CTRDGRomCycle {
 };
 
 extern "C" {
-extern volatile CTRDGWork CTRDGi_Work;
-extern BOOL CTRDGi_IsModuleInfoRequested;
-extern BOOL CTRDGi_IsInitialized;
-extern CTRDGPulledOutCallback CTRDGi_UserPulledOutCallback;
-extern CTRDGHeader CTRDGi_Header;
+volatile CTRDGWork CTRDGi_Work;
+BOOL CTRDGi_IsModuleInfoRequested;
+BOOL CTRDGi_IsInitialized;
+CTRDGPulledOutCallback CTRDGi_UserPulledOutCallback;
+CTRDGHeader CTRDGi_Header;
 
 void CTRDGi_SendtoPxi(u32 data)
 {

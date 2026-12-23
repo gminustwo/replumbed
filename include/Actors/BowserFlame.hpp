@@ -95,16 +95,17 @@ public:
     static const u32 animationFiles[TYPE_COUNT];
     static const ParticlePair straightParticles[3];     // by Bowser::Kind
     static const AcConfig acConfig;
-    static const StateFunction states[TYPE_COUNT];
     static const ActorProfile profile;
     static s8 lastPolygonNumber;
 
 private:
     void setVelocity(fx32 length);
     void vanish();
-    void turnToTarget(fx32 length);
-    void chasePlayer();
     void aimAt(const Vec2& place);
+    void turnToTarget(fx32 length);
+    void aimAtPlayer();
+    bool isAimTime();
+    bool isLifeOver();
 };
 CHECK_SIZEOF(BowserFlame, 0x4F4);
 

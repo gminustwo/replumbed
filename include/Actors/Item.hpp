@@ -277,7 +277,7 @@ public:
     // By frame, one of typeFrames or vineFrames.
     static GXOamAttr* const pictures[];
     static GXOamAttr* const cardPictures[4];
-    static GXOamAttr* const prizePictures[5];
+    static GXOamAttr* const prizePictures[];        // five, then those of the blocks in Toad Houses
 };
 CHECK_SIZEOF(Item, 0x5D0);
 

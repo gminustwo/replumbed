@@ -14,7 +14,7 @@ public:
     fx32 halfWidth;                         // of the top platform
     s16 turnSpeed;
     s16 angle;
-    u8 stopTimer;                           // frames it doesn't turn: at its steepest, or when a player pushes a wall
+    u8 stopTimer;                           // frames it doesn't turn after a player on it touched a wall
 
     SeesawMushroom() {}
     virtual s32 onCreate();
@@ -26,7 +26,7 @@ public:
 
     s32 getTorque();                        // of the players on it
     s32 getReturnTorque() const;            // back to level
-    void placePlatforms(s16 angle);
+    void placePlatforms(u16 angle);
 
     static bool loadResources();
     static Object* construct();

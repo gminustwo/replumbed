@@ -17,8 +17,8 @@ public:
     u32 paletteParams;
 
     void render(const Vec3& position);
-    // The curve, and top: where it ends, from its foot.
-    void bend(Vec3& top, s16 angle);
+    // Turns every segment but the first by a seventh of angle. end: where the last one begins, from the middle.
+    void bend(Vec3& end, s16 angle);
     void setup();
 };
 CHECK_SIZEOF(BendingMushroomStem, 0x58);
@@ -30,16 +30,16 @@ public:
 
     enum Side { SIDE_NONE, SIDE_LEFT, SIDE_RIGHT };
 
-    Vec3 offset;                            // from the foot
+    Vec3 offset;                            // of where the stem's last segment begins, from the stem's middle
     u8 middles;                             // the cap's pieces
     SegmentPlatform platforms[PLATFORM_COUNT];
     Vec2 points[POINT_COUNT];
     MushroomCap cap;
 
     BendingMushroomCap() {}
-    ~BendingMushroomCap();
+    ~BendingMushroomCap();                  // takes the platforms away
 
-    void render(const Vec3& foot, s16 angle);
+    void render(const Vec3& stemPlace, u16 angle);
     s32 getPlayerSide(fx32 x);              // of a point, by 12 pixels at least
     void rotatePoints(Vec2* turned, s16 angle);
     void updatePlatforms(BendingMushroom* owner);
@@ -47,6 +47,12 @@ public:
     void setup();
 };
 CHECK_SIZEOF(BendingMushroomCap, 0x1AC);
+
+inline BendingMushroomCap::~BendingMushroomCap()
+{
+    for (s32 i = 0; i < PLATFORM_COUNT; i++)
+        platforms[i].unlink();
+}
 
 // A mushroom that bends to the side where a player stands. Object 0x69.
 class BendingMushroom : public StageEntity {
@@ -64,7 +70,7 @@ public:
     s16 lastAngle;
     s8 side;                                // BendingMushroomCap::Side
     Vec3 unk404;
-    Vec3 foot;
+    Vec3 pictureOrigin;                     // the stem's middle while it is straight. The position is its top
     s16 bendSpeed;
     s16 bendAccel;
     BendingMushroomStem stem;

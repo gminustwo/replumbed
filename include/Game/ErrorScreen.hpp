@@ -40,6 +40,7 @@ void print(u16* screen, u16 tileFlags, const char* text);
 void printChar(u16* screen, u16 tileFlags, char character);
 
 extern const u8 font[];             // compressed
+extern const u16 fontColors[3];     // for the minigames' ListMenuScene
 extern const u16 palettes[3][16];
 extern const char registerNames[];  // three characters for each
 

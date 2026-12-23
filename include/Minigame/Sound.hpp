@@ -34,7 +34,7 @@ s32 getPan(fx32 x);
 void playSound(s32 archive, s32 index);
 void playSound(s32 archive, s32 index, u32 parameters, s32 volume, s32 pitch, s32 pan);
 void playSound(s32 archive, s32 index, u32 tracks, s32 pan);
-bool startSeqArc(NNSSndHandle* handle, s32 archive, s32 index);
+BOOL startSeqArc(NNSSndHandle* handle, s32 archive, s32 index);
 void setParameters(NNSSndHandle* handle, u32 parameters, s32 volume, s32 pitch, s32 pan);
 
 // Sounds that go on for as long as they are run every frame: soundID = runSFX(soundID, ...), at first with 0.
@@ -44,6 +44,7 @@ u32 runSound(u32 soundID, s32 archive, s32 index, u32 parameters, s32 volume, s3
 
 // ---------------------------------------------------------------- music
 
+extern s32 currentMusic;                // MusicID; -1: none
 void playMusic(s32 musicID);            // < 0: none
 void stopMusic(s32 fadeFrames);
 void resetMusic();                      // its volume, and stops the second music
@@ -59,7 +60,7 @@ void lowerMusic();
 void lowerMusicSlowly();
 s32 countSecondMusic();                 // 0: it has come to its end
 void updateMusicVolume();
-bool startSequence(NNSSndHandle* handle, s32 musicID);
+BOOL startSequence(NNSSndHandle* handle, s32 musicID);
 void setVolume(NNSSndHandle* handle, s32 volume, s32 frames);       // 0 while all is muted
 
 // ---------------------------------------------------------------- everything
@@ -74,7 +75,7 @@ void stopGameSounds(s32 fadeFrames);    // and the music
 void mute();
 void unmute();
 void restartOutputEffect();
-bool loadGroupInto(s32 group, NNSSndHeapHandle heap);
+BOOL loadGroupInto(s32 group, NNSSndHeapHandle heap);
 void clearUnused();
 
 // ---------------------------------------------------------------- what plays longer than a moment

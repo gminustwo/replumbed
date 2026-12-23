@@ -3,8 +3,8 @@
 
 // What the two kinds of heaps have in common. Every heap is in a list: that of the heap whose memory it is in, or this one.
 extern "C" {
-extern NNSFndList NNSi_FndRootHeaps;
-extern BOOL NNSi_FndRootHeapsReady;
+NNSFndList NNSi_FndRootHeaps;
+BOOL NNSi_FndRootHeapsReady;
 
 void NNSi_FndRemoveHeapHead(NNSFndHeapHead* heap)
 {

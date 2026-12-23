@@ -277,10 +277,20 @@ inline bool EventController::isPlayerInState() const
     Player* players[2];
     s32 count = findPlayers(players);
     for (s32 i = 0; i < count; i++) {
-        bool grounded = (players[i]->collisionMgr.collisionResult & CollisionMgr::GROUND_ANY) != 0;
-        if ((conditions.playerState == PLAYER_ON_GROUND && grounded)
-            || (conditions.playerState == PLAYER_IN_AIR && !grounded)
-            || (conditions.playerState == PLAYER_CLIMBS && players[i]->actionFlag & Player::ACTION_CLIMBING))
+        const Player& player = *players[i];
+        bool met = false;
+        switch (conditions.playerState) {
+        case PLAYER_ON_GROUND:
+            met = (player.collisionMgr.collisionResult & CollisionMgr::GROUND_ANY) != 0;
+            break;
+        case PLAYER_IN_AIR:
+            met = (player.collisionMgr.collisionResult & CollisionMgr::GROUND_ANY) == 0;
+            break;
+        case PLAYER_CLIMBS:
+            met = (player.actionFlag & Player::ACTION_CLIMBING) != 0;
+            break;
+        }
+        if (met)
             return true;
     }
     return false;
@@ -358,7 +368,7 @@ bool EventController::delayState()
     else if (updateStep != -1) {
         u32 mode = (u32)options >> SETTING_MODE_SHIFT & 0xF;
         EventMask current = events & Stage::events;
-        bool atEnd = delay.changesAtOnce ^ 1;
+        u8 atEnd = delay.changesAtOnce ^ 1;
         bool on = isEventOn(delay.eventID);
         if (delay.waitsForOff == 0 ? on : !on) {
             if (lastEvents != current) {

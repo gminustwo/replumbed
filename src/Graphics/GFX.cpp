@@ -10,6 +10,9 @@
 #include "Nitro/Mi.hpp"
 #include "System/App.hpp"
 
+s32 GFX::sortMode;
+s32 GFX::bufferMode;
+
 extern "C" void fn_020446B0();                                  // empty
 void fn_0200761C();
 

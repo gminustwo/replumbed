@@ -116,6 +116,13 @@ inline FSDirState& FSi_GetDir(FSFile* file)
     return *(FSDirState*)&file->own_id;
 }
 
+// A table of overlays in memory, which is used instead of the card's.
+struct FSOverlayTable {
+    const u8* entries;
+    u32 size;
+};
+#define FS_NO_OVERLAY_TABLE ((const u8*)-1)     // and none on a card either
+
 struct FSTableReader {
     FSArchive* arc;
     u32 pos;
@@ -139,9 +146,20 @@ BOOL FS_ResumeArchive(FSArchive* archive);
 extern FSArchive* FSi_ArchiveList;
 extern FSDirPos FSi_CurrentDir;
 
+extern u32 FSi_RomDmaChannel;
+extern FSOverlayTable FSi_OverlayTableARM9;
+extern FSOverlayTable FSi_OverlayTableARM7;
+
 BOOL FS_WaitAsync(FSFile* file);
 BOOL FS_OpenFileDirect(FSFile* file, FSArchive* archive, u32 top, u32 bottom, u32 index);
 void FSi_InitRom(u32 dmaChannel);
 
-extern FSArchive FSi_RomArchive;
+extern FSArchive FSi_RomArchive;            // the card
+
+// What FS_LoadOverlay does in two steps, and FS_UnloadOverlay in one.
+BOOL FS_LoadOverlayImage(FSOverlayInfo* info);
+void FS_StartOverlay(FSOverlayInfo* info);
+BOOL FS_UnloadOverlayImage(FSOverlayInfo* info);
+void FS_EndOverlay(FSOverlayInfo* info);
+void FS_ClearOverlayImage(FSOverlayInfo* info);
 }

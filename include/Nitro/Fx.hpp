@@ -133,3 +133,7 @@ inline fx16 FX_Cos(s16 angle)
 {
     return FX_SinCosTable_[((u16)angle >> 4) * 2 + 1];
 }
+
+// The same without a cast: the angle has to be 0 to 0xFFFF.
+inline fx16 FX_SinIdx(s32 angle) { return FX_SinCosTable_[(angle >> 4) * 2]; }
+inline fx16 FX_CosIdx(s32 angle) { return FX_SinCosTable_[(angle >> 4) * 2 + 1]; }

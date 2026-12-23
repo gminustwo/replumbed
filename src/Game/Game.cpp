@@ -11,6 +11,15 @@
 #include "System/App.hpp"
 #include "System/Input.hpp"
 
+u8 Game::holdKeyMode;
+u16 Game::currentNodeSettings;
+u32 Game::visiblePlaneSub;
+u32 Game::worldMapSettings;
+u32 Game::sceneTimer;
+u32 Game::actorTimer;
+Fader Game::fader;
+MtxFx43 Game::modelMatrix;
+
 #define RANDOM_SEED 1
 
 extern "C" {

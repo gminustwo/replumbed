@@ -217,8 +217,8 @@ bool PeteyPiranha::defeatedState(s32 arg)
             SND::playSFX(SFX_BOSS_DEATH, &position);
         burnEmitterIDs[0] = Particle::Handler::runEmitterBoss(burnEmitterIDs[0], PARTICLE_BURN, place, NULL, NULL, NULL,
                                                               Particle::ControllerManual::getHandlerController());
-        burnEmitterIDs[1] = Particle::Handler::runEmitterBoss(burnEmitterIDs[1], PARTICLE_BURN_2, place, NULL, NULL, NULL,
-                                                              Particle::ControllerManual::getHandlerController());
+        burnEmitterIDs[1] = Particle::Handler::runEmitterBoss(burnEmitterIDs[1], PARTICLE_BURN_2, place, NULL, NULL,
+                                                              NULL, Particle::ControllerManual::getHandlerController());
     }
     return true;
 }
@@ -549,7 +549,8 @@ bool PeteyPiranha::dizzyState(s32 arg)
     if (dizzy) {
         Vec3 place = headPosition;
         place.y -= FX32(8);
-        dizzyEmitterID = Particle::Handler::runEmitterBoss(dizzyEmitterID, PARTICLE_DIZZY, place, NULL, NULL, NULL, NULL);
+        dizzyEmitterID = Particle::Handler::runEmitterBoss(dizzyEmitterID, PARTICLE_DIZZY, place, NULL, NULL, NULL,
+                                                           NULL);
         SND::playSFXContinuous(SFX_DIZZY, &position);
     }
     return true;

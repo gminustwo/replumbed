@@ -1,5 +1,6 @@
 // ov000
 #include "Game/Game.hpp"
+#include "Actors/Liquid.hpp"
 #include "Game/Stage.hpp"
 #include "Game/StageEntity.hpp"
 #include "Graphics/Particle.hpp"
@@ -7,12 +8,12 @@
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
 
-extern "C" void fn_ov054_021646E0(fx32 x, s32 level);       // makes a wave on the liquid's surface
 
 const fx32 StageEntity::megaKickSpeed[2] = { FX32(5), FX32(-5) };
 const u8 StageEntity::layerFlag[2] = { 0, 1 };
 const s8 StageEntity::unitDirection[2] = { 1, -1 };
 const s16 StageEntity::directionalRotationY[2] = { 0x2000, -0x2000 };
+const s16 StageEntity::rollingRotationYVelocity[2] = { 0xC00, -0xC00 };
 const s16 StageEntity::directionalRotationYVelocity[2] = { 0x400, -0x400 };
 const fx16 StageEntity::directionalDefeatedHVelocity[2] = { FX32(1), FX32(-1) };
 const fx32 StageEntity::layerPosition[2] = { FX32(128), FX32(-256) };
@@ -62,7 +63,7 @@ u32 StageEntity::checkLiquidCollision(const Vec3& position, const Vec3& lastPosi
     if (!cameOut && !wentIn)
         return LIQUID_NONE;
 
-    fn_ov054_021646E0(position.x, waveLevel);
+    Liquid::addRipple(position.x, waveLevel);
     Vec3 place(position.x, surface, position.z);
     if (Stage::liquidType[Game::localPlayerID] == LIQUID_POISON) {
         place.y += FX32(8);

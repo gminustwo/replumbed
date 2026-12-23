@@ -1,6 +1,7 @@
 # Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
 ov034 02142138 _ZNK10FenceKoopa17checkAdjacentTileERKN12CollisionMgr11PointSensorE
 ov034 02143038 _ZN10FenceKoopa9constructEv
+ov034 0214520C _ZTV10FenceKoopa  # the reference's has a wrong length
 ov034 0214467C _ZNK5Whomp11noTileBelowERKN12CollisionMgr11PointSensorE
 ov034 02144F1C _ZN5Whomp9constructEv
 ov034 021454C4 _ZN5Whomp16walkTurnFunctionE  # these are filled at the start; the reference has sWalkTurn and so on

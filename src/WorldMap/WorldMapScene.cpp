@@ -25,6 +25,8 @@
 #include "WorldMap/WorldmapEntityModel.hpp"
 #include "WorldMap/WorldmapPlayerModel.hpp"
 
+TextBox WorldMapScene::textBox;
+
 #define SFX_COUNT_DOWN 0xED
 
 #define SCENE_STAGE_INTRO 0xD

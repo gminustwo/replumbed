@@ -93,7 +93,7 @@ NNSiGfdTexRegion NNSi_GfdTexRegions[TEX_REGION_COUNT] = {
     TEX_REGION(TEX_REGION_SLOT_2, false, 0x40000),
     TEX_REGION(TEX_REGION_SLOT_3, false, 0x60000)
 };
-extern u16 NNSi_GfdTexSlots;
+u16 NNSi_GfdTexSlots;
 
 void NNSi_GfdSetTextNrmSearchArray(s32 first, s32 second, s32 third, s32 fourth, s32 fifth);
 }
@@ -233,8 +233,8 @@ struct NNSiGfdPlttVramState {
 #define PLTT4_END 0x10000               // palettes of 4 colors can't lie behind this
 
 extern "C" {
-extern NNSiGfdPlttVramState NNSi_GfdPlttFree;
-extern u32 NNSi_GfdPlttSize;
+NNSiGfdPlttVramState NNSi_GfdPlttFree;
+u32 NNSi_GfdPlttSize;
 }
 
 // What is missing to the next place where a palette may start.

@@ -10,7 +10,7 @@ public:
     enum Setting {
         SETTING_HEIGHT = 7,                 // in 16 pixels, less 1 1/4
         SETTING_PLACE = 0x30,               // 1 or 2: half a tile to the left or right
-        SETTING_LEDGE_RIGHT = 0x100,        // walkers turn around at this end
+        SETTING_LEDGE_RIGHT = 0x100,        // Platform::LEDGE_RIGHT, and 4 pixels shorter there
         SETTING_LEDGE_LEFT = 0x1000
     };
 

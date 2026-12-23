@@ -5,7 +5,19 @@
 #include "Game/Stage.hpp"
 #include "Game/StageLayout.hpp"
 #include "Graphics/OAM.hpp"
+#include "Graphics/SpriteList.hpp"
 #include "Physics/CollisionMgr.hpp"
+
+GXOamAttr DonutLift::sprite[] = {
+    LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_256_COLORS, 0, 0)
+};
+
+static GXOamAttr pictureSprites[] = {
+    LAST_SPRITE(-16, 0, SPRITE_32X16 | SPRITE_256_COLORS, 0, 3)
+};
+
+GXOamAttr* WideDonutLift::picture = pictureSprites;
+GXOamAttr* DonutLift::picture = DonutLift::sprite;
 
 #define REPLACE_WITH_DONUT 9                // StageLayout::Replacement
 

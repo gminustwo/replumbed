@@ -1,6 +1,38 @@
 #include "Sound/SNDInternal.hpp"
 #include "Nitro/Mi.hpp"
 
+s32 SND::Internal::musicOverride;
+s32 SND::Internal::currentSfxGroupID;
+BOOL SND::Internal::ignoreSeq;
+BOOL SND::Internal::heapCreated;
+BOOL SND::Internal::initializedMB;
+s32 SND::Internal::lastContinuousPan;
+NNSSndArc* SND::Internal::lastSoundArchive;
+s32 SND::Internal::unused0;
+NNSSndHeapHandle SND::Internal::soundHeap;
+BOOL SND::Internal::initialized;
+BOOL SND::Internal::world8AllTracks;
+BOOL SND::Internal::useLuigiSounds;
+NNSSndCaptureOutputEffectType SND::Internal::outputEffect;
+s32 SND::Internal::scheduledSeqTimer;
+s32 SND::Internal::currentHeapState;
+s32 SND::Internal::initialHeapState;
+s32 SND::Internal::currentSeqID;
+s32 SND::Internal::sfxVolume;
+BOOL SND::Internal::sleepEnded;
+BOOL SND::Internal::sleepStarted;
+BOOL SND::Internal::sleepFade;
+BOOL SND::Internal::hurryUpFade;
+BOOL SND::Internal::hurryUpTempo;
+s32 SND::Internal::seqVolume;
+s32 SND::Internal::currentSeqPlayerID;
+s32 SND::Internal::currentSfxEmitterID;
+s16 SND::Internal::seqPlayerVariables[4];
+SND::Internal::SeqPlayer SND::Internal::seqPlayerPool[2];
+NNSSndArc SND::Internal::soundArchive;
+NNSSndArc SND::Internal::mbSoundArchive;
+SND::Internal::SFXEmitter SND::Internal::sfxEmitterPool[16];
+
 namespace SND {
 namespace Internal {
 
@@ -110,7 +142,7 @@ void switchArchive(u32 id)
     }
 }
 
-void setLuigiSounds(bool enabled)
+void setLuigiSounds(BOOL enabled)
 {
     useLuigiSounds = enabled;
 }

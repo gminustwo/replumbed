@@ -31,8 +31,12 @@ public:
 
     void setup(s32 trigger, s16 x, s16 y, s16 halfWidth, s16 halfHeight);
     bool isTouched(s32 console);        // the trigger, by one of the consoles; < 0: this one
-    void press();
-    void togglePressed();               // and back after pressFrames
+    void press();                       // for good; one that already is pressed looks free for pressFrames
+    void togglePressed();               // for pressFrames: it can't be touched so long
+
+    // Through the table, as the scenes do it even with members.
+    void advance() { update(); }
+    void show() { draw(); }
 };
 CHECK_SIZEOF(TouchSprite, 0x20);
 
@@ -53,7 +57,9 @@ public:
     void setup(s32 trigger, s16 x, s16 y, s16 halfWidth, s16 halfHeight);
     bool isTouched(s32 console);        // never while it slides
     void slideTo(const Vec2& target, fx32 speed);
-    void slideLinearlyTo(const Vec2& target, fx32 speed);
+    void slideLinearlyTo(Vec2 target, fx32 speed);
+
+    bool isSliding() const { return motion != STILL; }
 };
 CHECK_SIZEOF(SlidingSprite, 0x40);
 

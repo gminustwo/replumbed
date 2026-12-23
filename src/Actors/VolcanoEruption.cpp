@@ -5,10 +5,15 @@
 #include "Game/Stage.hpp"
 #include "Graphics/OAM.hpp"
 #include "Graphics/Particle.hpp"
+#include "Graphics/SpriteList.hpp"
 #include "Net/Net.hpp"
 #include "Player/Player.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+
+GXOamAttr VolcanoEruption::rockPicture[] = {
+    LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 0, 3)
+};
 
 #define OBJECT_GOAL_FLAG 0x24
 #define OBJECT_VOLCANO_ERUPTION 0x79

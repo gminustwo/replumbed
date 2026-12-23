@@ -132,3 +132,18 @@ arm9b 02067C54 SNDi_InitPXI                          # its callback for the soun
 - 020960E8 FSi_ArchiveList                            # FS_RegisterArchiveName
 - 020960EC FSi_CurrentDir                             # FS_ChangeDir
 - 020960F8 FSi_IsInitialized
+- 020960FC FSi_CardLockID                             # FSi_RomArchiveProc
+- 02096100 FSi_RomDmaChannel                          # FSi_ReadRomCallback
+- 02096104 FSi_OverlayTableARM9                       # FS_AttachOverlayTable
+- 0209610C FSi_OverlayTableARM7
+- 02096114 FSi_RomArchive                             # to 0209616F
+- 02042928 FSi_OverlayTableDigest                     # FS_AttachOverlayTable
+- 0204293C FSi_OverlayDigests                         # FS_StartOverlay
+- 02085724 FSi_DigestKey                              # FSi_CompareDigest gives both to DGT_Hash2CalcHmac
+- 02085728 FSi_DigestKeySize
+
+# Digests
+arm9b 0206B80C DGTi_Hash2ProcessBlocks                # SHA-1 of whole blocks
+- 0208572C DGTi_ProcessFunction                       # DGT_SetOverlayTableMode
+- 02096170 DGTi_OverlayTableMode
+- 020945D4 OSi_IsResetInitialized

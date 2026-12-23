@@ -1,5 +1,10 @@
 #include "Graphics/UI.hpp"
 
+BNBL* UI::bnbl;
+BNCL* UI::bncl;
+BNCL* UI::bnclSub;
+BNCD* UI::bncdSub;
+
 namespace UI {
 
 bool drawSub(s32 bnclObjectID, const GXOamAttr* oamAttrs, OAM::Flags flags, u8 palette, u8 layer, const Vec2* scale, s16 angle,

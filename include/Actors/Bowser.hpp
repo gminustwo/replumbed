@@ -414,7 +414,6 @@ private:
 
     // The side of its body that is to the right.
     fx32 getRightX() { return rotation.y > 0 ? getFrontX() : getBackX(); }
-    fx32 getLeftX() { return rotation.y > 0 ? getBackX() : getFrontX(); }
 
     void stop()
     {

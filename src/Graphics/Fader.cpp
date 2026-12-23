@@ -2,6 +2,8 @@
 #include "Game/Game.hpp"
 #include "Nitro/Os.hpp"
 
+u8 Fader::activeFadeMasks;
+
 u32 Fader::alphaBlendingPlane1;
 u32 Fader::fadeFrames;
 u32 Fader::alphaBlendingEVB;

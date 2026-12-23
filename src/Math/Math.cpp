@@ -1,5 +1,8 @@
 #include "Math/Math.hpp"
 
+u32 Math::frameCounter;
+u32 Math::unusedCounter;
+
 namespace Math {
 
 s16 atan2(fx32 y, fx32 x)
