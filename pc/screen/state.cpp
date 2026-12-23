@@ -1,0 +1,75 @@
+// Where the game is (state.h).
+//
+// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+#include "state.h"
+
+#include "PC/Values.hpp"
+#include "game_host.h"
+
+namespace nsmb
+{
+GameState ReadState()
+{
+    GameState s;
+    if (!game::Loaded()) return s;
+    static const uint32_t currentScene = game::Symbol("_ZN5Scene14currentSceneIDE");
+    static const uint32_t actorFreezeFlag = game::Symbol("_ZN5Stage15actorFreezeFlagE");
+    static const uint32_t subSlotsLeft = game::Symbol("_ZN3OAM15objSlotsLeftSubE");
+    static const uint32_t optionsStep = game::Symbol("_ZN11OptionsMenu4stepE");     // of the world map's options
+    s.scene = game::At<uint16_t>(currentScene);
+    const uint32_t left = game::At<uint16_t>(subSlotsLeft);
+    s.subSprites = left <= 128 ? 128 - (int)left : 0;
+    const Scene scene = (Scene)s.scene;
+    const bool menuScene = scene == Scene::TitleScreen || scene == Scene::VSMenu || scene == Scene::VSConnect ||
+                           scene == Scene::Save || scene == Scene::VSResults || scene == Scene::CorruptedSave ||
+                           scene == Scene::SoundTest ||
+                           (s.scene >= (uint16_t)Scene::MinigameMenu && s.scene < (uint16_t)Scene::Invalid);
+    // (the title scene also plays the intro, on the top screen, with nothing on the bottom one)
+    s.bottomMenu = menuScene && s.subSprites > 0;
+    if (scene == Scene::TitleScreen)
+    {
+        if (const uint32_t v = game::GetValue(PC_OUT_TITLE_MENU))
+        {
+            s.titleMenu = (int8_t)(v & 0xFF);
+            s.titleMenuPhase = (uint8_t)(v >> 8);
+        }
+    }
+    // The world map's options (from its pause menu) are on the bottom screen only.
+    if (scene == Scene::Worldmap && game::At<uint8_t>(optionsStep) != 0) s.bottomMenu = true;
+    // The pause menu of a level (on the upper screen) stops the actors with bit 7.
+    s.paused = scene == Scene::Stage && (game::At<uint8_t>(actorFreezeFlag) & 0x80) != 0;
+    // Its options are on the bottom screen, once the rest there has left (step 1) and until it comes back (10).
+    const uint8_t step = game::At<uint8_t>(optionsStep);
+    if (s.paused && step > 1 && step < 10) s.bottomMenu = true;
+    s.menu = s.bottomMenu || s.paused || scene == Scene::Worldmap;
+    return s;
+}
+
+const char* SceneName(uint16_t scene)
+{
+    switch ((Scene)scene)
+    {
+    case Scene::Boot: return "starting up";
+    case Scene::Connect: return "connecting";
+    case Scene::Debug: return "debug";
+    case Scene::Stage: return "in a level";
+    case Scene::TitleScreen: return "the title screen";
+    case Scene::VSMenu: return "the Mario vs. Luigi menu";
+    case Scene::VSConnect: return "connecting for Mario vs. Luigi";
+    case Scene::Save: return "saving";
+    case Scene::World: return "the world";
+    case Scene::Worldmap: return "the world map";
+    case Scene::VSResults: return "Mario vs. Luigi results";
+    case Scene::CorruptedSave: return "a damaged save";
+    case Scene::Ending: return "the ending";
+    case Scene::StageIntro: return "a level's start card";
+    case Scene::GameOver: return "game over";
+    case Scene::VSStageIntro: return "a Mario vs. Luigi start card";
+    case Scene::SoundTest: return "the sound test";
+    case Scene::Key: return "key";
+    case Scene::Invalid: return "none yet";
+    default:
+        return scene >= (uint16_t)Scene::MinigameMenu && scene < (uint16_t)Scene::Invalid ? "the minigames" : "an unknown scene";
+    }
+}
+}

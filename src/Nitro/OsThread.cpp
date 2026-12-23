@@ -1,5 +1,8 @@
 #include "Nitro/OsInternal.hpp"
 #include "Nitro/Mi.hpp"
+#ifdef NSMB_PC
+#include "PC/Port.hpp"
+#endif
 
 #define IDLE_THREAD_STACK_SIZE 0xC8
 #define SVC_STACK_SIZE 0x40             // of each thread's stack
@@ -162,6 +165,9 @@ void OSi_ExitThread_Destroy()
     OSi_RemoveThreadFromList(thread);
     thread->state = OS_THREAD_STATE_TERMINATED;
     OS_WakeupThread(&thread->joinQueue);
+#ifdef NSMB_PC
+    PC_releaseStack(&thread->context);
+#endif
     OS_EnableScheduler();
     OS_RescheduleThread();
     OS_Terminate();                     // it never has its turn again
@@ -350,6 +356,7 @@ s32 OSi_GetUnusedThreadId()
     return ++OSi_LastThreadId;
 }
 
+#ifndef NSMB_PC         // there it is in pc/game/System.cpp
 void OS_InitContext(OSContext* context, void (*entry)(void*), void* stack)
 {
     context->pcPlus4 = (u32)entry + 4;
@@ -360,3 +367,4 @@ void OS_InitContext(OSContext* context, void (*entry)(void*), void* stack)
         context->r[i] = 0;
     context->lr = 0;
 }
+#endif

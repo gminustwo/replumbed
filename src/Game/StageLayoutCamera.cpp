@@ -4,6 +4,9 @@
 #include "Game/ViewShaker.hpp"
 #include "Graphics/GFX.hpp"
 #include "Math/Math.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define TILESET_ZOOMED_FOREGROUND 0x1E  // the foreground belongs to its tiles
 
@@ -185,9 +188,18 @@ void StageLayout::updateCamera(s32 playerID)
     }
 }
 
+#ifdef NSMB_PC
+#define VIEW_WIDTH PC_viewWidth()
+#else
+#define VIEW_WIDTH FX32(GX_LCD_WIDTH)
+#endif
+
 void StageLayout::updateCameraSize(s32 playerID)
 {
-    Stage::cameraWidth[playerID] = FX_Mul(Stage::cameraZoom[playerID], FX32(GX_LCD_WIDTH));
+#ifdef NSMB_PC
+    PC_shared.values[PC_OUT_CAMERA_FRAMES]++;
+#endif
+    Stage::cameraWidth[playerID] = FX_Mul(Stage::cameraZoom[playerID], VIEW_WIDTH);
     Stage::cameraHeight[playerID] = FX_Mul(Stage::cameraZoom[playerID], FX32(GX_LCD_HEIGHT));
 }
 

@@ -10,10 +10,17 @@
 #include "Title/TitleFlower.hpp"
 #include "Title/TitleParticles.hpp"
 #include "Title/TitleSounds.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define START_X FX32(336)
 #define GROUND_Y FX32(-160)
+#ifdef NSMB_PC
+#define LEFT_END (FX32(-32) - FX32(PC_value(PC_INTRO_BEYOND)))
+#else
 #define LEFT_END FX32(-32)
+#endif
 #define SIZE 0x1932                     // 1.57
 #define SPIN 0x1000                     // an angle, each frame
 

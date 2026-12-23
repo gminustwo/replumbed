@@ -14,9 +14,13 @@ u16 OSi_VramBankOwners[VRAM_BANK_COUNT];
 
 u32 OsCountZeroBits(u32 value)
 {
+#ifdef NSMB_PC
+    return value != 0 ? __builtin_clz(value) : 32;
+#else
     u32 count;
     asm("clz %0, %1" : "=r"(count) : "r"(value));       // __builtin_clz isn't defined for 0
     return count;
+#endif
 }
 
 void OSi_UnlockVram(u16 banks, u16 lockID)

@@ -8,8 +8,15 @@
 #include "Nitro/G3d.hpp"
 #include "Sound/SND.hpp"
 #include "WorldMap/WorldMap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
+#ifdef NSMB_PC
+#define ASPECT_RATIO PC_value(PC_MAP_ASPECT)
+#else
 #define ASPECT_RATIO FX32(4.0 / 3)
+#endif
 #define NEAR_PLANE FX32(1)
 #define FAR_PLANE FX32(2048)
 
@@ -139,6 +146,13 @@ s32 WorldMapCamera::onUpdate()
     NNS_G3dGeFlushBuffer();
     updateState();
 
+#ifdef NSMB_PC          // a wide screen sees further to the sides, so the camera stays further inside
+    fx32 margin = PC_mapCameraMargin(&position, &target, halfFov);
+    fx32 leftLimit = this->leftLimit + margin;
+    fx32 rightLimit = this->rightLimit - margin;
+    if (leftLimit > rightLimit)
+        leftLimit = rightLimit = ((fx64)this->leftLimit + this->rightLimit) / 2;
+#endif
     fx32 x = focus.x;
     bool scrolls = WorldMap::cameraScrolls;
     if (x <= leftLimit) {

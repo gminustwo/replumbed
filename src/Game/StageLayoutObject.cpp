@@ -14,6 +14,9 @@
 #include "Nitro/Gx.hpp"
 #include "Sound/SND.hpp"
 #include "System/FS.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define TILESET_GHOST_HOUSE 0x17
 #define TILESET_TOWER_BOSS 0x2F
@@ -299,12 +302,35 @@ void StageLayout::updateSwitches()
     switchTimer = timer;
 }
 
+#ifdef NSMB_PC
+// The grid has 28 columns. A wider view is drawn in strips of that, each as if the camera were there; the one where it is
+// comes last.
+s32 StageLayoutObject::onRender()
+{
+    u8 player = Net::localAid;
+    fx32 left = Stage::cameraX[player];
+    fx32 width = Stage::cameraWidth[player];
+    fx32 inTile = left & (FX32(16) - 1);
+    s32 columns = (u32)(width + inTile + FX32(16) - 1) / FX32(16);
+    s32 most = PC_value(PC_TILE_COLUMNS);
+    for (s32 first = (columns - 1) / most * most; first >= 0; first -= most) {
+        s32 count = columns - first < most ? columns - first : most;
+        Stage::cameraX[player] = left + first * FX32(16);
+        Stage::cameraWidth[player] = count * FX32(16) - inTile;
+        updateModelTiles(player);
+        Stage::cameraWidth[player] = width;
+        renderModelTiles(player);
+    }
+    return 1;
+}
+#else
 s32 StageLayoutObject::onRender()
 {
     updateModelTiles(Net::localAid);
     renderModelTiles(Net::localAid);
     return 1;
 }
+#endif
 
 void StageLayoutObject::onCleanupResources() {}
 

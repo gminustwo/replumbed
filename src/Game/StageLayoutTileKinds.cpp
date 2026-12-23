@@ -53,6 +53,11 @@ static const u8 quicksandTextures[] = { 0x5E, 0x5A };
 static const u16 waterTiles[] = { TILE_WATER_1, TILE_WATER_2, TILE_WATER_COIN, 0xFFFF };
 static const u8 waterTextures[] = { 0x78, 0x79, 0x79 };
 
+#ifdef NSMB_PC          // for pc/screen/level.cpp, which draws a whole level
+extern "C" const void* const PC_tileKinds[];
+extern "C" const void* const PC_tileKinds[] = { textures300, textures315, quicksandTextures, waterTiles };
+#endif
+
 // Three groups of eight. Each group is solid in some way while its event is on.
 static const u16 eventTiles[] = {
     0x1A5, 0x1B4, 0x1B5, 0x1AE, 0x1BE, 0x1BF, 0, 0,

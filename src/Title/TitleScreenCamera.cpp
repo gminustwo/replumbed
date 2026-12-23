@@ -3,6 +3,9 @@
 #include "Game/Stage.hpp"
 #include "Graphics/GFX.hpp"
 #include "Nitro/G3d.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define DISTANCE FX32(1024)             // from what it looks at
 #define NEAR FX32(1)
@@ -16,6 +19,12 @@ static inline fx32 wholePixels(fx32 value) { return value & -FX32(1); }
 
 void TitleScreenCamera::setOrtho(fx32 top, fx32 bottom, fx32 left, fx32 right)
 {
+#ifdef NSMB_PC          // as much more on each side; the 2D picture stays in the middle
+    fx32 more = (fx64)(right - left) * (PC_viewWidth() - FX32(256)) / FX32(512);
+    PC_shared.values[PC_OUT_TITLE_WIDTH] = FX32(256) + (fx64)more * FX32(512) / (right - left);
+    left -= more;
+    right += more;
+#endif
     G3i_OrthoW_(top, bottom, left, right, NEAR, FAR, SCALE_W, true, NULL);
     NNS_G3dGlbOrthoW(top, bottom, left, right, NEAR, FAR, SCALE_W);
 }

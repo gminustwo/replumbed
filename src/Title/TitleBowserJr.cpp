@@ -11,11 +11,19 @@
 #include "Title/TitleHill.hpp"
 #include "Title/TitleParticles.hpp"
 #include "Title/TitleSounds.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define NO_MORE_STEPS 0xFFFF
 #define GROUND_Y FX32(-160)
+#ifdef NSMB_PC
+#define LEFT_END (FX32(-32) - FX32(PC_value(PC_INTRO_BEYOND)))
+#define RIGHT_END (FX32(288) + FX32(PC_value(PC_INTRO_BEYOND)))
+#else
 #define LEFT_END FX32(-32)
 #define RIGHT_END FX32(288)
+#endif
 
 enum File { FILE_MODEL = 0x57E, FILE_ANIMATIONS = 0x581 };
 

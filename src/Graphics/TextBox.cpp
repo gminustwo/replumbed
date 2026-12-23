@@ -2,6 +2,9 @@
 #include "Graphics/OAM.hpp"
 #include "Graphics/TextBox.hpp"
 #include "System/FS.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 // Where the texts go in the sprites' video memory.
 #define TEXT_VRAM 0x1D580
@@ -69,6 +72,9 @@ void TextBox::setDefaultBox()
 
 void TextBox::renderArrows(u8 option, s32 x, s32 y)
 {
+#ifdef NSMB_PC
+    x += PC_value(PC_TEXT_SHIFT);
+#endif
     if (visibility == HIDDEN)
         return;
     if (type == DIALOG) {
@@ -84,6 +90,9 @@ void TextBox::renderArrows(u8 option, s32 x, s32 y)
 
 void TextBox::renderText(s32 x, s32 y)
 {
+#ifdef NSMB_PC
+    x += PC_value(PC_TEXT_SHIFT);
+#endif
     if (visibility == HIDDEN)
         return;
     if (visibility == CREATED) {        // the renderer hasn't drawn it yet
@@ -147,11 +156,17 @@ TextBox::TextBox()
 
 void TextBox::renderAButton(s32 x, s32 y)
 {
+#ifdef NSMB_PC
+    x += PC_value(PC_TEXT_SHIFT);
+#endif
     OAM::draw(aButtonOAM, x + 0xDC, y + 0x87, OAM::FLAGS_NONE, 0, 0, NULL, 0, NULL, OAM::SETTINGS_NONE);
 }
 
 void TextBox::renderOpaqueBox(s32 x, s32 y, const Vec2* scale)
 {
+#ifdef NSMB_PC
+    x += PC_value(PC_TEXT_SHIFT);
+#endif
     OAM::draw(opaqueBoxOAM, x + CENTER_X, y + 0x60, OAM::FLAGS_NONE, 0, 0, scale, 0, NULL, OAM::SETTINGS_NONE);
 }
 

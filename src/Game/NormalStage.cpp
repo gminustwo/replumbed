@@ -176,7 +176,11 @@ void NormalStage::openArea(StageScene* scene)
         Stage::openedWithAllObjects = true;
 
     if (Entrance::spawnEntrance[Game::localPlayerID]->flags & ENTRANCE_SUB_SCREEN) {
+#ifdef NSMB_PC
+        GX_SetDispSelect(true);     // there is one screen: the level stays on it
+#else
         GX_SetDispSelect(false);
+#endif
         Entrance::transitionFlags[Game::localPlayerID] |= TRANSITION_SUB_SCREEN;
     }
     else {

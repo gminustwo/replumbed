@@ -1,5 +1,12 @@
 #include "Graphics/UI.hpp"
 
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#define LAYOUT_X(object) PC_hudX(object->x.position)
+#else
+#define LAYOUT_X(object) object->x.position
+#endif
+
 BNBL* UI::bnbl;
 BNCL* UI::bncl;
 BNCL* UI::bnclSub;
@@ -19,14 +26,14 @@ bool draw(s32 bnclObjectID, const GXOamAttr* oamAttrs, OAM::Flags flags, u8 pale
           const s16* pivot, OAM::Settings settings, s32 xOffset, s32 yOffset)
 {
     const BNCL::Object* object = bncl->getObject(bnclObjectID);
-    return OAM::draw(oamAttrs, object->x.position + xOffset, object->y.position + yOffset, flags, palette, layer, scale,
+    return OAM::draw(oamAttrs, LAYOUT_X(object) + xOffset, object->y.position + yOffset, flags, palette, layer, scale,
                      angle, pivot, settings);
 }
 
 void getObjectPosition(s16* position, s32 bnclObjectID)
 {
     const BNCL::Object* object = bncl->getObject(bnclObjectID);
-    position[0] = object->x.position;
+    position[0] = LAYOUT_X(object);
     position[1] = object->y.position;
 }
 

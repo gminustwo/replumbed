@@ -5,6 +5,9 @@
 #include "Nitro/Mi.hpp"
 #include "System/Cache.hpp"
 #include "System/FS.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 Vec2 OAM::zoomSets[4];
 
@@ -341,6 +344,14 @@ struct Transform {
     fx32 scaleY;
 };
 
+#ifdef NSMB_PC
+#define SCREEN_LEFT(screen) PC_value(screen.objs == subScreen.objs ? PC_SPRITE_LEFT_SUB : PC_SPRITE_LEFT)
+#define SCREEN_RIGHT(screen) PC_value(screen.objs == subScreen.objs ? PC_SPRITE_RIGHT_SUB : PC_SPRITE_RIGHT)
+#else
+#define SCREEN_LEFT(screen) 0
+#define SCREEN_RIGHT(screen) GX_LCD_WIDTH
+#endif
+
 static inline bool drawPlain(const Screen& screen, const GXOamAttr* oamAttrs, s32 x, s32 y, s32 flags, u8 palette, u8 layer,
                              s32 settings)
 {
@@ -350,7 +361,7 @@ static inline bool drawPlain(const Screen& screen, const GXOamAttr* oamAttrs, s3
         if ((u8)oamAttrs->attr3 != SKIPPED) {
             const Size& size = getSize(*oamAttrs);
             s32 left = flags & FLIP_X ? x - getX(*oamAttrs) - size.width : x + getX(*oamAttrs);
-            if (left >= -size.width && left < GX_LCD_WIDTH) {
+            if (left >= SCREEN_LEFT(screen) - size.width && left < SCREEN_RIGHT(screen)) {
                 s32 top = flags & FLIP_Y ? y - getY(*oamAttrs) - size.height : y + getY(*oamAttrs);
                 if (top >= -size.height && top < GX_LCD_HEIGHT) {
                     GXOamAttr obj;
@@ -378,7 +389,7 @@ static inline bool drawScaled(const Screen& screen, const GXOamAttr* oamAttrs, s
             const Size& size = getSize(*oamAttrs);
             s32 centerX = FX_Mul(transform.scaleX, getX(*oamAttrs) + size.width / 2);
             s32 left = (flags & FLIP_X ? x - centerX : x + centerX) - size.width / 2;
-            if (left >= -size.width && left < GX_LCD_WIDTH) {
+            if (left >= SCREEN_LEFT(screen) - size.width && left < SCREEN_RIGHT(screen)) {
                 s32 centerY = FX_Mul(transform.scaleY, getY(*oamAttrs) + size.height / 2);
                 s32 top = (flags & FLIP_Y ? y - centerY : y + centerY) - size.height / 2;
                 if (top >= -size.height && top < GX_LCD_HEIGHT) {
@@ -421,7 +432,7 @@ static inline bool drawTurned(const Screen& screen, const GXOamAttr* oamAttrs, s
             }
             s32 left = centerX - size.width + x;            // of a box twice as large
             s32 top = centerY - size.height + y;
-            if (left >= -size.width * 2 && left < GX_LCD_WIDTH && top >= -size.height * 2 && top < GX_LCD_HEIGHT) {
+            if (left >= SCREEN_LEFT(screen) - size.width * 2 && left < SCREEN_RIGHT(screen) && top >= -size.height * 2 && top < GX_LCD_HEIGHT) {
                 GXOamAttr obj;
                 placeObj(obj, *oamAttrs, left, top, flags, palette);
                 obj.effect = GX_OAM_EFFECT_AFFINE_DOUBLE;

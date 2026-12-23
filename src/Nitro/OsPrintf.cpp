@@ -49,13 +49,19 @@ static inline s32 readNumber(const char*& format)
     return number;
 }
 
-static inline u32 readWord(va_list& args)
+// VA_LIST: what a va_list parameter is, which not every compiler has as a class.
+template <class VA_LIST>
+static inline u32 readWord(VA_LIST& args)
 {
     return va_arg(args, u32);
 }
 
-static inline u64 readLongLong(va_list& args)
+template <class VA_LIST>
+static inline u64 readLongLong(VA_LIST& args)
 {
+#ifdef NSMB_PC
+    return va_arg(args, u64);
+#endif
     u32 low = readWord(args);
     return (u64)readWord(args) << 32 | low;
 }

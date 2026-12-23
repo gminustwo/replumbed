@@ -16,8 +16,14 @@ void MI_Init();
 // Nothing can come between the reading and the writing.
 u32 MI_SwapWord(u32 value, volatile u32* word)
 {
+#ifdef NSMB_PC
+    u32 before = *word;
+    *word = value;
+    return before;
+#else
     asm volatile("swp %0, %0, [%1]" : "+&r"(value) : "r"(word) : "memory");
     return value;
+#endif
 }
 
 void MI_UncompressLZ8(const void* from, void* to)
@@ -44,7 +50,11 @@ void MI_UncompressLZ8(const void* from, void* to)
 }
 
 // Here nothing may be copied from the byte right before: it can be one that waits for the other of its pair.
+#ifdef NSMB_PC
+static void uncompressLZ16(const void* from, void* to)
+#else
 void MI_UncompressLZ16(const void* from, void* to)
+#endif
 {
     const u8* source = (const u8*)from + sizeof(u32);
     u16* output = (u16*)to;
@@ -81,6 +91,21 @@ void MI_UncompressLZ16(const void* from, void* to)
         }
     }
 }
+
+#ifdef NSMB_PC          // there the video memory isn't plain memory
+extern "C" u8 PC_scratch[0x80000];
+
+void MI_UncompressLZ16(const void* from, void* to)
+{
+    u32 size = (MI_GetUncompressedSize(from) + 1) & ~1;
+    if ((u32)to - 0x05000000 >= 0x03000000 || size > sizeof(PC_scratch)) {
+        uncompressLZ16(from, to);
+        return;
+    }
+    uncompressLZ16(from, PC_scratch);
+    MIi_CpuCopy16(PC_scratch, to, size);
+}
+#endif
 
 // A copy for each page that the card has ready.
 void MIi_CardDmaCopy32(u32 channel, const void* from, void* to, u32 size)

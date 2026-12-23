@@ -1,0 +1,54 @@
+// Controller shortcuts: actions on buttons held together (Back + RB saves a state, Back + LB
+// loads it, Back + Start opens the menu, ...), kept in settings.ini [hotkeys].
+//
+// A shortcut fires when its last button goes down while the others are held; when one contains
+// another, only the larger fires. Back (the DS's Select) is a modifier while it is part of a
+// shortcut: held, it holds that controller's buttons back from the game, and the DS's Select is
+// a tap of it (pressed and let go with no shortcut). A shortcut that fired keeps its buttons
+// from the game until they are let go (Back + RB must not also press R).
+//
+// A shortcut is changed by a 5-second countdown: whatever is held when it ends is the new one
+// (the user's choice, from msr2ds: "use a 5 second countdown timer and whatever combo is pressed
+// when the time is up becomes the command for that").
+#pragma once
+#include <SDL.h>
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace hotkeys
+{
+enum Action { SaveState, LoadState, NextSlot, PrevSlot, Menu, Count };
+const char* Name(int action);   // "Save state"
+
+// From the settings (the defaults where they have none), and back (only what differs).
+void Load(const std::map<std::string, std::string>& settings);
+void Store(std::map<std::string, std::string>& settings);
+void ResetDefaults();
+
+// Once a pass (main thread): the actions whose shortcut went down on a controller. While the
+// menu is open only the menu's own shortcut fires (it closes it).
+std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpen, double now);
+// This controller's buttons are held back from the game now.
+bool Muted(SDL_GameController* pad);
+// Back is part of a shortcut (it plays the DS's Select only as a tap), and the tap's Select now.
+bool BackIsModifier();
+bool SelectTapped(double now);
+
+// "Back + RB", with the names of this controller's buttons (or the most recent one's).
+std::string Label(int action, SDL_GameController* pad);
+// A button's name on this controller (or the most recent one's): "Back", "Share", "Minus".
+std::string ButtonName(SDL_GameControllerButton button, SDL_GameController* pad = nullptr);
+// The controller whose buttons were pressed last (nullptr: none yet).
+SDL_GameController* LastPad();
+
+// The countdown (5 seconds): at its end what is held on a controller becomes the shortcut
+// (fewer than two buttons: it stays as it was). Finished: what happened, for a message.
+void CaptureStart(int action, double now);
+bool Capturing();
+int CaptureAction();
+double CaptureLeft(double now);
+void CaptureCancel();
+std::string TakeCaptureResult();   // "" while none
+}

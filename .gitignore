@@ -1,6 +1,7 @@
 # The game and everything made from it
 /orig/
 /build/
+/play/
 *.nds
 *.bin
 # Tools that are not ours
