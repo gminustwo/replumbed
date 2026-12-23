@@ -1,0 +1,137 @@
+// A crash's report in the session log (see crash.h).
+//
+// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+#include "crash.h"
+
+#include <cstdio>
+#include <cstring>
+
+#include "log.h"
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <csignal>
+#include <dlfcn.h>
+#include <execinfo.h>
+#include <unistd.h>
+#endif
+
+namespace
+{
+std::string (*stateFn)() = nullptr;
+volatile long entered = 0;
+
+#ifdef _WIN32
+// "nsmb_game.dll+0x1a2b3c" for an address, or the bare address outside any module.
+void Where(DWORD64 addr, char* out, size_t n)
+{
+    HMODULE mod = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCWSTR)addr, &mod) && mod)
+    {
+        wchar_t path[MAX_PATH];
+        DWORD len = GetModuleFileNameW(mod, path, MAX_PATH);
+        const wchar_t* base = path;
+        for (DWORD i = 0; i < len; i++)
+            if (path[i] == L'\\' || path[i] == L'/') base = path + i + 1;
+        snprintf(out, n, "%ls+0x%llx", base, (unsigned long long)(addr - (DWORD64)mod));
+    }
+    else snprintf(out, n, "0x%llx (no module)", (unsigned long long)addr);
+}
+
+const char* CodeName(DWORD code)
+{
+    switch (code)
+    {
+    case EXCEPTION_ACCESS_VIOLATION: return "access violation";
+    case EXCEPTION_ILLEGAL_INSTRUCTION: return "illegal instruction";
+    case EXCEPTION_STACK_OVERFLOW: return "stack overflow";
+    case EXCEPTION_INT_DIVIDE_BY_ZERO: return "integer division by zero";
+    case EXCEPTION_IN_PAGE_ERROR: return "in-page error (a file the program runs from could not be read)";
+    case 0xC0000409: return "stack buffer overrun / fail-fast";
+    default: return "exception";
+    }
+}
+
+LONG WINAPI Handler(EXCEPTION_POINTERS* ep)
+{
+    if (InterlockedExchange(&entered, 1)) return EXCEPTION_CONTINUE_SEARCH;
+    log_crash_sync();
+    const EXCEPTION_RECORD* er = ep->ExceptionRecord;
+    char where[512];
+    Where((DWORD64)er->ExceptionAddress, where, sizeof where);
+    fprintf(stderr, "crash: %s (code %08lX) at %s, thread %lu\n", CodeName(er->ExceptionCode),
+            (unsigned long)er->ExceptionCode, where, (unsigned long)GetCurrentThreadId());
+    if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2)
+        fprintf(stderr, "crash: it %s address 0x%llx\n",
+                er->ExceptionInformation[0] == 0 ? "read" : er->ExceptionInformation[0] == 1 ? "wrote" : "executed",
+                (unsigned long long)er->ExceptionInformation[1]);
+#if defined(_M_X64) || defined(__x86_64__)
+    // The stack, unwound with the tables every x64 module carries.
+    CONTEXT ctx = *ep->ContextRecord;
+    for (int i = 0; i < 32 && ctx.Rip; i++)
+    {
+        Where(ctx.Rip, where, sizeof where);
+        fprintf(stderr, "crash:   #%d %s\n", i, where);
+        DWORD64 imageBase = 0;
+        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &imageBase, nullptr);
+        if (!fn)
+        {
+            // A leaf function: the return address is on top of the stack.
+            ctx.Rip = *(DWORD64*)ctx.Rsp;
+            ctx.Rsp += 8;
+            continue;
+        }
+        void* handlerData = nullptr;
+        DWORD64 establisher = 0;
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, ctx.Rip, fn, &ctx, &handlerData, &establisher, nullptr);
+    }
+#endif
+    if (stateFn) fprintf(stderr, "crash: the game: %s\n", stateFn().c_str());
+    fprintf(stderr, "crash: the program ends here; this log has everything up to the crash\n");
+    fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#else
+void Handler(int sig)
+{
+    if (entered) _exit(128 + sig);
+    entered = 1;
+    log_crash_sync();
+    fprintf(stderr, "crash: signal %d (%s)\n", sig, strsignal(sig));
+    void* frames[32];
+    int n = backtrace(frames, 32);
+    for (int i = 0; i < n; i++)
+    {
+        Dl_info info{};
+        if (dladdr(frames[i], &info) && info.dli_fname)
+        {
+            const char* base = strrchr(info.dli_fname, '/');
+            fprintf(stderr, "crash:   #%d %s+0x%lx\n", i, base ? base + 1 : info.dli_fname,
+                    (unsigned long)((char*)frames[i] - (char*)info.dli_fbase));
+        }
+        else fprintf(stderr, "crash:   #%d %p\n", i, frames[i]);
+    }
+    if (stateFn) fprintf(stderr, "crash: the game: %s\n", stateFn().c_str());
+    fprintf(stderr, "crash: the program ends here; this log has everything up to the crash\n");
+    fflush(stderr);
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+#endif
+}
+
+namespace crash
+{
+void Install(std::string (*state)())
+{
+    stateFn = state;
+#ifdef _WIN32
+    SetUnhandledExceptionFilter(Handler);
+#else
+    for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) signal(sig, Handler);
+#endif
+}
+}

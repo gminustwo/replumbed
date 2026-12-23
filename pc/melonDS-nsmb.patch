@@ -1,0 +1,237 @@
+--- a/src/ARM.cpp
++++ b/src/ARM.cpp
+@@ -657,7 +657,12 @@
+         else
+ #endif
+         {
+-            if (CPSR & 0x20) // THUMB
++            // nsmb-ds-recomp: recompiled game code runs here when the game library has
++            // code for the current PC; it does exactly what the interpreter below would.
++            if (RecompEnable && RecompRun(this))
++            {
++            }
++            else if (CPSR & 0x20) // THUMB
+             {
+                 if constexpr (mode == CPUExecuteMode::InterpreterGDB)
+                     GdbCheckC();
+@@ -698,6 +703,9 @@
+                     AddCycles_C();
+             }
+ 
++            // nsmb-ds-recomp: lockstep tests and tracing look at every instruction here.
++            if (TraceHook) TraceHook(this, TraceUser);
++
+             // TODO optimize this shit!!!
+             if (Halted)
+             {
+--- a/src/ARM.h
++++ b/src/ARM.h
+@@ -229,6 +229,12 @@
+     void GdbCheckC();
+ };
+ 
++class ARMv5;
++// nsmb-ds-recomp: provided by the recompiler runtime (runtime/rc_host.cpp). Runs
++// recompiled code at the current PC and returns true, or returns false when the game
++// library has none there (the interpreter then runs the instruction).
++bool RecompRun(ARMv5* cpu);
++
+ class ARMv5 : public ARM
+ {
+ public:
+@@ -251,6 +257,13 @@
+     template <CPUExecuteMode mode>
+     void Execute();
+ 
++    // nsmb-ds-recomp: when set, the interpreter loop first tries recompiled code.
++    bool RecompEnable = false;
++    // nsmb-ds-recomp: called after every ARM9 instruction or recompiled run, before
++    // interrupts are taken (lockstep tests, tracing). Null in normal play.
++    void (*TraceHook)(ARMv5* cpu, void* user) = nullptr;
++    void* TraceUser = nullptr;
++
+     // all code accesses are forced nonseq 32bit
+     u32 CodeRead32(u32 addr, bool branch);
+ 
+--- a/src/GPU3D.cpp
++++ b/src/GPU3D.cpp
+@@ -298,6 +298,7 @@
+     CurPolygonRAM = &PolygonRAM[0];
+     NumVertices = 0;
+     NumPolygons = 0;
++    PolygonOrdinal = 0;
+     CurRAMBank = 0;
+ 
+     FlushRequest = 0;
+@@ -424,7 +425,7 @@
+         vtx.DoSavestate(file);
+     }
+ 
+-    for(int i = 0; i < 2048*2; i++)
++    for(u32 i = 0; i < MaxPolygons*2; i++)
+     {
+         Polygon* poly = &PolygonRAM[i];
+ 
+@@ -506,8 +507,8 @@
+         ClipMatrixDirty = true;
+         UpdateClipMatrix();
+ 
+-        CurVertexRAM = &VertexRAM[CurRAMBank ? 6144 : 0];
+-        CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
++        CurVertexRAM = &VertexRAM[CurRAMBank ? MaxVertices : 0];
++        CurPolygonRAM = &PolygonRAM[CurRAMBank ? MaxPolygons : 0];
+     }
+ 
+     file->Var32(&RenderNumPolygons);
+@@ -959,6 +960,7 @@
+ 
+     int nverts = PolygonMode & 0x1 ? 4:3;
+     int prev, next;
++    const u32 ordinal = PolygonOrdinal++;   // nsmb-ds-recomp
+ 
+     // submitting a polygon starts the polygon pipeline
+     // noting that for now we are only reserving one vertex slot
+@@ -1092,10 +1094,11 @@
+ 
+     // reject the polygon if it's not going to fit in polygon/vertex RAM
+ 
+-    if (NumPolygons >= 2048 || NumVertices+nverts > 6144)
++    if (NumPolygons >= MaxPolygons || NumVertices+nverts > MaxVertices)
+     {
+         LastStripPolygon = NULL;
+         DispCnt |= (1<<13);
++        DroppedPolygons++;
+         return;
+     }
+ 
+@@ -1207,6 +1210,7 @@
+ 
+     Polygon* poly = &CurPolygonRAM[NumPolygons++];
+     poly->NumVertices = 0;
++    poly->Ordinal = ordinal;
+ 
+     poly->Attr = CurPolygonAttr;
+     poly->TexParam = TexParam;
+@@ -2486,6 +2490,8 @@
+                 }
+ 
+                 RenderNumPolygons = NumPolygons;
++                RenderNumVertices = NumVertices;
++                RenderDroppedPolygons = DroppedPolygons;
+                 RenderFrameIdentical = false;
+             }
+             else
+@@ -2521,12 +2527,14 @@
+         if (FlushRequest)
+         {
+             CurRAMBank = CurRAMBank?0:1;
+-            CurVertexRAM = &VertexRAM[CurRAMBank ? 6144 : 0];
+-            CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
++            CurVertexRAM = &VertexRAM[CurRAMBank ? MaxVertices : 0];
++            CurPolygonRAM = &PolygonRAM[CurRAMBank ? MaxPolygons : 0];
+ 
+             NumVertices = 0;
+             NumPolygons = 0;
+             NumOpaquePolygons = 0;
++            PolygonOrdinal = 0;
++            DroppedPolygons = 0;
+ 
+             FlushRequest = 0;
+         }
+@@ -2581,6 +2589,11 @@
+     return ScrolledLine;
+ }
+ 
++u32* GPU3D::PeekRawLine(int line) noexcept
++{
++    return AbortFrame ? nullptr : CurrentRenderer->PeekLine(line);
++}
++
+ bool GPU3D::IsRendererAccelerated() const noexcept
+ {
+     return CurrentRenderer && CurrentRenderer->Accelerated;
+--- a/src/GPU3D.h
++++ b/src/GPU3D.h
+@@ -79,6 +79,10 @@
+ 
+     u32 SortKey;
+ 
++    // nsmb-ds-recomp: the polygon's place among all the game sent this frame, culled ones too
++    // (the same polygon has the same place from frame to frame while the same models are drawn).
++    u32 Ordinal;
++
+     void DoSavestate(Savestate* file) noexcept;
+ };
+ 
+@@ -113,6 +117,9 @@
+     void SetRenderXPos(u16 xpos) noexcept;
+     [[nodiscard]] u16 GetRenderXPos() const noexcept { return RenderXPos; }
+     u32* GetLine(int line) noexcept;
++    // nsmb-ds-recomp: the 3D layer's line as rendered (before the X scroll), without waiting;
++    // null when the frame was aborted or the renderer has none.
++    u32* PeekRawLine(int line) noexcept;
+ 
+     void WriteToGXFIFO(u32 val) noexcept;
+ 
+@@ -312,17 +319,28 @@
+     Polygon* LastStripPolygon = nullptr;
+     u32 NumOpaquePolygons = 0;
+ 
+-    Vertex VertexRAM[6144 * 2] {};
+-    Polygon PolygonRAM[2048 * 2] {};
++    // (nsmb-ds-recomp) A DS holds 2048 polygons and 6144 vertices a frame and leaves out what comes
++    // after them; the game's view made wider sends more, and nothing here needs the DS's limit.
++    static constexpr u32 MaxPolygons = 2048 * 4;
++    static constexpr u32 MaxVertices = 6144 * 4;
++
++    Vertex VertexRAM[MaxVertices * 2] {};
++    Polygon PolygonRAM[MaxPolygons * 2] {};
+ 
+     Vertex* CurVertexRAM = nullptr;
+     Polygon* CurPolygonRAM = nullptr;
+     u32 NumVertices = 0;
+     u32 NumPolygons = 0;
++    u32 PolygonOrdinal = 0;   // nsmb-ds-recomp: polygons sent this frame, culled ones too
+     u32 CurRAMBank = 0;
+ 
+-    std::array<Polygon*,2048> RenderPolygonRAM {};
++    std::array<Polygon*,MaxPolygons> RenderPolygonRAM {};
+     u32 RenderNumPolygons = 0;
++    // (nsmb-ds-recomp) Polygons the geometry engine turned away this frame because its polygon or
++    // vertex RAM was full (MaxPolygons, MaxVertices), and the counts of the frame given to the renderer.
++    u32 DroppedPolygons = 0;
++    u32 RenderDroppedPolygons = 0;
++    u32 RenderNumVertices = 0;
+ 
+     u32 FlushRequest = 0;
+     u32 FlushAttributes = 0;
+@@ -349,6 +367,9 @@
+     virtual void RenderFrame(GPU& gpu) = 0;
+     virtual void RestartFrame(GPU& gpu) {};
+     virtual u32* GetLine(int line) = 0;
++    // nsmb-ds-recomp: a line GetLine already returned, without waiting for it again (the
++    // threaded software renderer counts the waits). Null when the renderer has no such line.
++    virtual u32* PeekLine(int line) { return nullptr; }
+     virtual void Blit(const GPU& gpu) {};
+ 
+     virtual void SetupAccelFrame() {}
+--- a/src/GPU3D_Soft.h
++++ b/src/GPU3D_Soft.h
+@@ -40,6 +40,8 @@
+     void RenderFrame(GPU& gpu) override;
+     void RestartFrame(GPU& gpu) override;
+     u32* GetLine(int line) override;
++    // nsmb-ds-recomp: see Renderer3D::PeekLine.
++    u32* PeekLine(int line) override { return &ColorBuffer[(line * ScanlineWidth) + FirstPixelOffset]; }
+ 
+     void SetupRenderThread(GPU& gpu);
+     void EnableRenderThread();
+@@ -437,7 +439,7 @@
+ 
+     };
+ 
+-    RendererPolygon PolygonList[2048];
++    RendererPolygon PolygonList[GPU3D::MaxPolygons];   // (nsmb-ds-recomp: was 2048)
+     void TextureLookup(const GPU& gpu, u32 texparam, u32 texpal, s16 s, s16 t, u16* color, u8* alpha) const;
+     u32 RenderPixel(const GPU& gpu, const Polygon* polygon, u8 vr, u8 vg, u8 vb, s16 s, s16 t) const;
+     void PlotTranslucentPixel(const GPU3D& gpu3d, u32 pixeladdr, u32 color, u32 z, u32 polyattr, u32 shadow);

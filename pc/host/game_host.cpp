@@ -1,0 +1,645 @@
+#include "game_host.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <unordered_map>
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include "NDS.h"
+
+using namespace melonDS;
+
+#define SYSV __attribute__((sysv_abi))
+
+// ---------------------------------------------------------------- the switch between the console's side and the game's
+// Each side keeps on its own stack what a function has to keep in Windows, and the bounds of the stack that Windows knows.
+asm(R"(
+    .text
+    .globl nsmb_switch
+nsmb_switch:
+    pushq %rbx
+    pushq %rbp
+    pushq %rdi
+    pushq %rsi
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushq %gs:0x08
+    pushq %gs:0x10
+    subq $168, %rsp
+    movups %xmm6, 0(%rsp)
+    movups %xmm7, 16(%rsp)
+    movups %xmm8, 32(%rsp)
+    movups %xmm9, 48(%rsp)
+    movups %xmm10, 64(%rsp)
+    movups %xmm11, 80(%rsp)
+    movups %xmm12, 96(%rsp)
+    movups %xmm13, 112(%rsp)
+    movups %xmm14, 128(%rsp)
+    movups %xmm15, 144(%rsp)
+    movq %rsp, (%rcx)
+    movq %rdx, %rsp
+    movups 0(%rsp), %xmm6
+    movups 16(%rsp), %xmm7
+    movups 32(%rsp), %xmm8
+    movups 48(%rsp), %xmm9
+    movups 64(%rsp), %xmm10
+    movups 80(%rsp), %xmm11
+    movups 96(%rsp), %xmm12
+    movups 112(%rsp), %xmm13
+    movups 128(%rsp), %xmm14
+    movups 144(%rsp), %xmm15
+    addq $168, %rsp
+    popq %gs:0x10
+    popq %gs:0x08
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rsi
+    popq %rdi
+    popq %rbp
+    popq %rbx
+    ret
+)");
+extern "C" void nsmb_switch(uint64_t* keepStack, uint64_t otherStack);
+
+namespace
+{
+// ---------------------------------------------------------------- memory
+
+constexpr u32 kItcm = 0x01FF0000, kMain = 0x02000000, kMainSize = 0x400000, kDtcm = 0x027E0000, kShared = 0x027F0000;
+constexpr u32 kHardware = 0x04000000, kHardwareEnd = 0x0A000000;
+constexpr u32 kArena = 0x021901E0;              // the game's own memory starts here; below it the program's variables
+constexpr u32 kStacks = 0x0C000000, kStackSize = 0x40000, kStackCount = 32, kScratch = 0x80000;
+constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
+constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
+
+struct Shared                   // PCShared of include/PC/Port.hpp
+{
+    u32 irq, spin, frame, isReset, resetParameter;
+    u32 values[59];
+};
+
+struct Module
+{
+    u32 textStart, textEnd, dataStart, dataEnd, bssStart, bssEnd, initStart, initEnd;
+};
+
+struct Overlay
+{
+    u32 id, ram, size, bss, initStart, initEnd, file, flags, romOffset, romSize;
+};
+
+struct SymbolEntry
+{
+    u32 address, size;
+    std::string name;
+};
+
+bool reserved = false;
+std::vector<u8> image;                          // the variables' first values, from kMain on
+std::vector<Overlay> overlays;
+std::vector<SymbolEntry> symbols;               // by address
+std::unordered_map<std::string, u32> symbolAddress;
+u32 entry = 0;
+Shared* shared = nullptr;
+const Module* modules = nullptr;
+u32 moduleCount = 0;
+
+NDS* console = nullptr;
+uint64_t consoleStack = 0, gameStack = 0;
+bool started = false, resetWanted = false;
+u32 resetParameter = 0;
+std::string stopped;
+game::Counters counters{};
+
+// ---------------------------------------------------------------- the game's turn
+
+void GiveBack() { counters.switches++; nsmb_switch(&gameStack, consoleStack); }
+
+constexpr u32 kCpuBlocked = CPUStop_DMA9 | CPUStop_GXStall;
+
+bool Blocked() { return console->ARM9.Halted || (console->CPUStop & kCpuBlocked); }
+
+void RunGame(ARMv5* cpu)
+{
+    NDS& nds = cpu->NDS;
+    if (!started)
+    {
+        nds.ARM9Timestamp = nds.ARM9Target;
+        return;
+    }
+    if (cpu->Halted == 1 && !nds.HaltInterrupted(0))
+    {
+        nds.ARM9Timestamp = nds.ARM9Target;
+        return;
+    }
+    cpu->Halted = 0;
+    while (started && nds.ARM9Timestamp < nds.ARM9Target)
+    {
+        nsmb_switch(&consoleStack, gameStack);
+        if (Blocked()) break;
+    }
+    if (cpu->Halted == 1) nds.ARM9Timestamp = std::max(nds.ARM9Timestamp, nds.ARM9Target);
+    if (cpu->Halted == 2) cpu->Halted = 0;
+    if (!started) nds.ARM9Timestamp = nds.ARM9Target;
+}
+
+// After everything that takes time or changes the hardware.
+inline void Spend(u32 cycles)
+{
+    console->ARM9Timestamp += cycles;
+    while (console->ARM9Timestamp >= console->ARM9Target || Blocked()) GiveBack();
+    shared->irq = console->ARM9.IRQ != 0;
+}
+
+constexpr u32 kAccess = 8;              // cycles of the ARM9 for one access
+
+SYSV u32 Read8(u32 address) { counters.reads++; u32 v = console->ARM9Read8(address); Spend(kAccess); return v; }
+SYSV u32 Read16(u32 address) { counters.reads++; u32 v = console->ARM9Read16(address & ~1); Spend(kAccess); return v; }
+SYSV u32 Read32(u32 address) { counters.reads++; u32 v = console->ARM9Read32(address & ~3); Spend(kAccess); return v; }
+SYSV void Write8(u32 address, u32 value) { counters.writes++; console->ARM9Write8(address, value); Spend(kAccess); }
+SYSV void Write16(u32 address, u32 value) { counters.writes++; console->ARM9Write16(address & ~1, value); Spend(kAccess); }
+SYSV void Write32(u32 address, u32 value) { counters.writes++; console->ARM9Write32(address & ~3, value); Spend(kAccess); }
+
+bool IsHardware(u32 address) { return address - kHardware < kHardwareEnd - kHardware; }
+
+SYSV void Copy(u32 from, u32 to, u32 size, u32 unit)
+{
+    counters.copies++;
+    const bool in = IsHardware(from), out = IsHardware(to);
+    for (u32 i = 0; i < size; i += unit)
+    {
+        u32 value;
+        if (unit == 4)
+        {
+            value = in ? console->ARM9Read32(from + i) : *(u32*)(uintptr_t)(from + i);
+            if (out) console->ARM9Write32(to + i, value);
+            else *(u32*)(uintptr_t)(to + i) = value;
+        }
+        else
+        {
+            value = in ? console->ARM9Read16(from + i) : *(u16*)(uintptr_t)(from + i);
+            if (out) console->ARM9Write16(to + i, value);
+            else *(u16*)(uintptr_t)(to + i) = value;
+        }
+        if (Blocked()) Spend(0);
+    }
+    Spend(size / 4);
+}
+
+SYSV void Fill(u32 value, u32 to, u32 size, u32 unit)
+{
+    counters.copies++;
+    for (u32 i = 0; i < size; i += unit)
+    {
+        if (unit == 4) console->ARM9Write32(to + i, value);
+        else console->ARM9Write16(to + i, value);
+        if (Blocked()) Spend(0);
+    }
+    Spend(size / 4);
+}
+
+SYSV void Send(u32 from, u32 to, u32 size)
+{
+    counters.copies++;
+    for (u32 i = 0; i < size; i += 4)
+    {
+        const u32 value = *(u32*)(uintptr_t)(from + i);
+        if (IsHardware(to))
+        {
+            console->ARM9Write32(to, value);
+            Spend(2);
+        }
+        else *(u32*)(uintptr_t)to = value;
+    }
+}
+
+SYSV void Halt()
+{
+    console->ARM9.Halted = 1;
+    GiveBack();
+    shared->irq = console->ARM9.IRQ != 0;
+}
+
+SYSV void Wait(u32 cycles) { Spend(cycles); }
+
+SYSV void ResetModule(u32 id)
+{
+    const Module& m = modules[id];
+    if (m.dataEnd > m.dataStart) memcpy((void*)(uintptr_t)m.dataStart, &image[m.dataStart - kMain], m.dataEnd - m.dataStart);
+    if (m.bssEnd > m.bssStart) memset((void*)(uintptr_t)m.bssStart, 0, m.bssEnd - m.bssStart);
+}
+
+SYSV u32 OverlayInfo(u32 id, void* info)
+{
+    if (id >= overlays.size()) return 0;
+    const Overlay& o = overlays[id];
+    u32* out = (u32*)info;                      // FSOverlayInfo, but for its target
+    memcpy(out, &o, 32);
+    out[9] = o.romOffset;
+    out[10] = o.romSize;
+    return 1;
+}
+
+void End()
+{
+    started = false;
+    for (;;) GiveBack();
+}
+
+SYSV void WantReset(u32 parameter)
+{
+    resetWanted = true;
+    resetParameter = parameter;
+    fprintf(stderr, "game: starts again, parameter %08X\n", parameter);
+    End();
+}
+
+SYSV void StopGame(const char* why)
+{
+    stopped = why;
+    fprintf(stderr, "game: stopped: %s\n%s", why, game::Stack((uint64_t)__builtin_frame_address(0), 24).c_str());
+    fflush(stderr);
+    End();
+}
+
+SYSV void LogText(const char* text) { fprintf(stderr, "game: says: %s\n", text); }
+SYSV u32 Event(u32, u32, u32, u32) { return 0; }
+
+// ---------------------------------------------------------------- plain accesses to the hardware
+// The volatile accesses and the SDK's copies come through the functions above. What else writes video memory or palettes
+// faults here: the page gets what the hardware has, the instruction runs, and what it changed goes to the hardware.
+
+struct Page
+{
+    u32 address;
+    u8 before[4096];
+};
+Page pages[4];
+int pageCount = 0;
+std::map<u32, u64> faultPlaces;
+
+bool IsVideo(u32 address) { return address >= 0x05000000 && address < 0x08000000; }
+
+LONG WINAPI OnException(EXCEPTION_POINTERS* info)
+{
+    const EXCEPTION_RECORD& record = *info->ExceptionRecord;
+    CONTEXT& context = *info->ContextRecord;
+    if (record.ExceptionCode == EXCEPTION_SINGLE_STEP && pageCount > 0)
+    {
+        for (int i = 0; i < pageCount; i++)
+        {
+            Page& p = pages[i];
+            const u16* now = (const u16*)(uintptr_t)p.address;
+            const u16* before = (const u16*)p.before;
+            for (u32 n = 0; n < 2048; n++)
+                if (now[n] != before[n]) console->ARM9Write16(p.address + n * 2, now[n]);
+            DWORD old;
+            VirtualProtect((void*)(uintptr_t)p.address, 4096, PAGE_NOACCESS, &old);
+        }
+        pageCount = 0;
+        context.EFlags &= ~0x100u;
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if (record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.NumberParameters < 2 || !console) return EXCEPTION_CONTINUE_SEARCH;
+    if (context.Rip < kCode || context.Rip >= kCode + kCodeSize) return EXCEPTION_CONTINUE_SEARCH;
+    const u64 address = record.ExceptionInformation[1];
+    if (address >= 0x100000000ull || !IsVideo((u32)address) || pageCount == 4)
+    {
+        fprintf(stderr, "game: %s of address %08llX at %s\n%s", record.ExceptionInformation[0] ? "write" : "read",
+                (unsigned long long)address, game::Name((u32)context.Rip).c_str(), game::Stack(context.Rsp, 24).c_str());
+        fflush(stderr);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    counters.faults++;
+    faultPlaces[(u32)context.Rip]++;
+    Page& p = pages[pageCount++];
+    p.address = (u32)address & ~4095u;
+    VirtualAlloc((void*)(uintptr_t)p.address, 4096, MEM_COMMIT, PAGE_READWRITE);
+    DWORD old;
+    VirtualProtect((void*)(uintptr_t)p.address, 4096, PAGE_READWRITE, &old);
+    u32* words = (u32*)(uintptr_t)p.address;
+    for (u32 n = 0; n < 1024; n++) words[n] = console->ARM9Read32(p.address + n * 4);
+    memcpy(p.before, words, 4096);
+    context.EFlags |= 0x100;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+// ---------------------------------------------------------------- the ROM
+
+u32 Get32(const u8* p) { u32 v; memcpy(&v, p, 4); return v; }
+
+// Nintendo's compression of programs: from the end to the front.
+std::vector<u8> Unpack(const u8* data, size_t size)
+{
+    std::vector<u8> out(data, data + size);
+    if (size < 8) return out;
+    const u32 bounds = Get32(data + size - 8), growth = Get32(data + size - 4);
+    if (growth == 0) return out;
+    out.resize(size + growth);
+    size_t from = size - (bounds >> 24), to = size + growth, stop = size - (bounds & 0xFFFFFF);
+    while (from > stop)
+    {
+        u32 bits = data[--from];
+        for (int i = 0; i < 8 && from > stop; i++, bits <<= 1)
+        {
+            if (!(bits & 0x80))
+            {
+                out[--to] = data[--from];
+                continue;
+            }
+            const u32 high = data[--from], low = data[--from];
+            const size_t distance = ((high << 8 | low) & 0xFFF) + 3;
+            for (u32 n = (high >> 4) + 3; n > 0; n--) { to--; out[to] = out[to + distance]; }
+        }
+    }
+    return out;
+}
+
+struct Block { u32 ram; std::vector<u8> data; };
+
+bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::string& why)
+{
+    // blocks: the main program, what it copies to the CPU's fast memories and elsewhere, then the overlays.
+    if (size < 0x200) { why = "the ROM is too short"; return false; }
+    const u32 arm9 = Get32(rom + 0x20), ram = Get32(rom + 0x28), length = Get32(rom + 0x2C);
+    const u32 fat = Get32(rom + 0x48), table = Get32(rom + 0x50), tableSize = Get32(rom + 0x54);
+    if ((u64)arm9 + length + 12 > size || (u64)table + tableSize > size) { why = "the ROM is not complete"; return false; }
+    const u32 params = Get32(rom + arm9 + length + 4);
+    if (Get32(rom + arm9 + length) != 0xDEC00621 || params + 0x24 > length) { why = "the ROM has no module parameters"; return false; }
+    const u32 list = Get32(rom + arm9 + params), listEnd = Get32(rom + arm9 + params + 4), dataAt = Get32(rom + arm9 + params + 8);
+    const u32 packedEnd = Get32(rom + arm9 + params + 20);
+    Block main{ ram, {} };
+    if (packedEnd)
+    {
+        main.data = Unpack(rom + arm9, packedEnd - ram);
+        main.data.insert(main.data.end(), rom + arm9 + (packedEnd - ram), rom + arm9 + length);
+    }
+    else main.data.assign(rom + arm9, rom + arm9 + length);
+    blocks.push_back(std::move(main));
+    const std::vector<u8> program = blocks[0].data;
+    u32 at = dataAt - ram;
+    for (u32 p = list - ram; p < listEnd - ram && p + 12 <= program.size(); p += 12)
+    {
+        const u32 to = Get32(&program[p]), bytes = Get32(&program[p + 4]);
+        if ((u64)at + bytes > program.size()) { why = "the ROM's program is not complete"; return false; }
+        blocks.push_back({ to, std::vector<u8>(program.begin() + at, program.begin() + at + bytes) });
+        at += bytes;
+    }
+    overlays.clear();
+    for (u32 i = 0; i < tableSize / 32; i++)
+    {
+        Overlay o{};
+        memcpy(&o, rom + table + i * 32, 32);
+        const u32 start = Get32(rom + fat + o.file * 8), end = Get32(rom + fat + o.file * 8 + 4);
+        if (end > size || start > end) { why = "an overlay of the ROM is not complete"; return false; }
+        o.romOffset = start;
+        o.romSize = end - start;
+        overlays.push_back(o);
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- the program
+
+extern "C" const unsigned char nsmb_game_elf[];
+extern "C" const unsigned char nsmb_game_elf_end[];
+
+bool ReadProgram(const std::string& path, std::vector<u8>& out)
+{
+    if (path.empty())
+    {
+        if (nsmb_game_elf_end - nsmb_game_elf < 52) return false;
+        out.assign(nsmb_game_elf, nsmb_game_elf_end);
+        return true;
+    }
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    out.resize(ftell(f));
+    fseek(f, 0, SEEK_SET);
+    const bool ok = fread(out.data(), 1, out.size(), f) == out.size();
+    fclose(f);
+    return ok;
+}
+
+bool Map(u32 address, u32 size, HANDLE section, u32 offset)
+{
+    return MapViewOfFileEx(section, FILE_MAP_ALL_ACCESS, 0, offset, size, (void*)(uintptr_t)address) == (void*)(uintptr_t)address;
+}
+
+bool Take(u32 address, u32 size, DWORD type, DWORD protection)
+{
+    return VirtualAlloc((void*)(uintptr_t)address, size, type, protection) == (void*)(uintptr_t)address;
+}
+}
+
+namespace game
+{
+bool Reserve(std::string& why)
+{
+    if (reserved) return true;
+    HANDLE section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, kMainSize, nullptr);
+    const bool ok = section && Take(kItcm, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) && Map(kMain, kMainSize, section, 0)
+        && Map(kMain + kMainSize, 0x3E0000, section, 0) && Take(kDtcm, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+        && Map(kShared, 0x10000, section, kMainSize - 0x10000)
+        && Take(kHardware, kHardwareEnd - kHardware, MEM_RESERVE, PAGE_NOACCESS)
+        && Take(kStacks, kStackSize * kStackCount + kScratch, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+        && Take(kCode, kCodeSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+        && Take(kBios, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!ok)
+    {
+        why = "the addresses of the DS's memory are taken (error " + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    AddVectoredExceptionHandler(1, OnException);
+    return reserved = true;
+}
+
+bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& why)
+{
+    std::vector<u8> file;
+    if (!Reserve(why)) return false;
+    if (!ReadProgram(path, file) || file.size() < 52 || memcmp(file.data(), "\x7F" "ELF", 4)) { why = "the game's program is missing"; return false; }
+    std::vector<Block> blocks;
+    if (!ReadRom(rom, romSize, blocks, why)) return false;
+
+    const u8* d = file.data();
+    entry = Get32(d + 24);
+    const u32 heads = Get32(d + 28), sections = Get32(d + 32);
+    const u16 headCount = d[44] | d[45] << 8, sectionCount = d[48] | d[49] << 8;
+    image.assign(kArena - kMain, 0);
+    DWORD old;
+    VirtualProtect((void*)(uintptr_t)kCode, kCodeSize, PAGE_READWRITE, &old);
+    for (u32 i = 0; i < headCount; i++)
+    {
+        const u8* h = d + heads + i * 32;
+        const u32 type = Get32(h), offset = Get32(h + 4), address = Get32(h + 8), bytes = Get32(h + 16);
+        if (type != 1 || bytes == 0) continue;
+        if (address >= kMain && address + bytes <= kArena) memcpy(&image[address - kMain], d + offset, bytes);
+        else if (address >= kCode && address + bytes <= kCode + kCodeSize) memcpy((void*)(uintptr_t)address, d + offset, bytes);
+        else { why = "the game's program has a part at an unknown address"; return false; }
+    }
+    VirtualProtect((void*)(uintptr_t)kCode, kCodeSize, PAGE_EXECUTE_READ, &old);
+    FlushInstructionCache(GetCurrentProcess(), (void*)(uintptr_t)kCode, kCodeSize);
+
+    symbols.clear();
+    symbolAddress.clear();
+    for (u32 i = 0; i < sectionCount; i++)
+    {
+        const u8* h = d + sections + i * 40;
+        if (Get32(h + 4) != 2) continue;
+        const u32 strings = Get32(d + sections + Get32(h + 24) * 40 + 16);
+        const u32 start = Get32(h + 16), bytes = Get32(h + 20);
+        for (u32 at = start; at + 16 <= start + bytes; at += 16)
+        {
+            const u32 name = Get32(d + at), value = Get32(d + at + 4), size = Get32(d + at + 8);
+            if (!name || !value) continue;
+            const char* text = (const char*)d + strings + name;
+            symbolAddress.emplace(text, value);
+            symbols.push_back({ value, size, text });
+        }
+    }
+    std::sort(symbols.begin(), symbols.end(), [](const SymbolEntry& a, const SymbolEntry& b) { return a.address < b.address; });
+
+    shared = (Shared*)(uintptr_t)Symbol("PC_shared");
+    modules = (const Module*)(uintptr_t)Symbol("PC_modules");
+    const u32 countAt = Symbol("PC_moduleCount"), assets = Symbol("PC_assets"), table = Symbol("PC_hostTable");
+    if (!shared || !modules || !countAt || !assets || !table) { why = "the game's program is not complete"; return false; }
+    moduleCount = Get32(&image[countAt - kMain]);
+
+    // The pictures and tables that are only in the ROM.
+    for (u32 at = assets - kMain; Get32(&image[at + 8]) != 0; at += 16)
+    {
+        const u32 kind = Get32(&image[at]), place = Get32(&image[at + 4]), size = Get32(&image[at + 8]), to = Get32(&image[at + 12]);
+        std::vector<u8> overlay;
+        const std::vector<u8>* from = nullptr;
+        u32 base = 0;
+        if (kind >= 3)
+        {
+            if (kind - 3 >= overlays.size()) { why = "the ROM has too few overlays"; return false; }
+            const Overlay& o = overlays[kind - 3];
+            overlay = o.flags & 1 << 24 ? Unpack(rom + o.romOffset, o.flags & 0xFFFFFF)
+                                        : std::vector<u8>(rom + o.romOffset, rom + o.romOffset + o.romSize);
+            from = &overlay;
+            base = o.ram;
+        }
+        else
+        {
+            // The main program, or one of the blocks that it copies.
+            for (size_t b = blocks.size(); b-- > 0 && !from;)
+                if (place >= blocks[b].ram && place + size <= blocks[b].ram + blocks[b].data.size()) { from = &blocks[b].data; base = blocks[b].ram; }
+        }
+        if (!from || place < base || place + size > base + from->size()) { why = "a table of the game is not in the ROM"; return false; }
+        memcpy(&image[to - kMain], from->data() + (place - base), size);
+    }
+
+    void* const functions[] = { (void*)Read8, (void*)Read16, (void*)Read32, (void*)Write8, (void*)Write16, (void*)Write32, (void*)Copy,
+                                (void*)Fill, (void*)Send, (void*)Halt, (void*)Wait, (void*)ResetModule, (void*)OverlayInfo, (void*)WantReset,
+                                (void*)StopGame, (void*)LogText, (void*)Event };
+    memcpy(&image[table - kMain], functions, sizeof functions);
+    return true;
+}
+
+bool Loaded() { return shared != nullptr; }
+
+void Attach(NDS& nds)
+{
+    console = &nds;
+    nds.MainRAM = (u8*)(uintptr_t)kMain;
+    nds.ARM9.NativeRun = RunGame;
+}
+
+void Start(u32 parameter)
+{
+    u32 values[59];
+    memcpy(values, shared->values, sizeof values);
+    memcpy((void*)(uintptr_t)kMain, image.data(), image.size());
+    memcpy(shared->values, values, sizeof values);
+    memset((void*)(uintptr_t)kItcm, 0, 0x10000);
+    memset((void*)(uintptr_t)kDtcm, 0, 0x10000);
+    for (u32 i = 0; i < 0x1000; i += 4) At<u32>(kBios + i) = console->ARM9Read32(kBios + i);
+    At<u32>(0x027FFC20) = parameter;
+    resetWanted = false;
+    stopped.clear();
+    // The first switch goes to the program's entry as if it had been called there.
+    u64* sp = (u64*)(uintptr_t)(kStacks + kStackSize - 64);
+    *--sp = 0;                                  // where it would return to
+    *--sp = entry;
+    for (int i = 0; i < 8; i++) *--sp = 0;
+    *--sp = kStacks + kStackSize * kStackCount; // the bounds: all of the game's stacks
+    *--sp = kStacks;
+    sp -= 21;
+    memset(sp, 0, 168);
+    gameStack = (u64)sp;
+    started = true;
+}
+
+bool ResetWanted(u32& parameter)
+{
+    parameter = resetParameter;
+    return resetWanted;
+}
+
+const std::string& Stopped() { return stopped; }
+
+u32 Symbol(const std::string& name)
+{
+    const auto it = symbolAddress.find(name);
+    return it == symbolAddress.end() ? 0 : it->second;
+}
+
+std::string Name(u32 address)
+{
+    auto it = std::upper_bound(symbols.begin(), symbols.end(), address, [](u32 a, const SymbolEntry& s) { return a < s.address; });
+    char text[600];
+    if (it == symbols.begin()) { snprintf(text, sizeof text, "%08X", address); return text; }
+    --it;
+    snprintf(text, sizeof text, "%s+0x%X", it->name.c_str(), address - it->address);
+    return text;
+}
+
+std::string Stack(u64 sp, int count)
+{
+    std::string out;
+    if (sp < kStacks || sp >= kStacks + kStackSize * kStackCount) return out;
+    const u64 end = (sp - kStacks) / kStackSize * kStackSize + kStacks + kStackSize;
+    for (u64 at = sp & ~7ull; at < end && count > 0; at += 8)
+    {
+        const u64 value = *(u64*)at;
+        if (value < kCode + 8 || value >= kCode + kCodeSize) continue;
+        const u8* p = (const u8*)value;
+        const bool call = p[-5] == 0xE8 || (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) || (p[-3] == 0xFF && (p[-2] & 0xF8) == 0x50)
+            || (p[-6] == 0xFF && (p[-5] & 0x38) == 0x10) || (p[-7] == 0xFF && (p[-6] & 0x38) == 0x10);
+        if (!call) continue;
+        out += "game:   " + Name((u32)value) + "\n";
+        count--;
+    }
+    return out;
+}
+
+void SetValue(int index, u32 value) { if (shared && index >= 0 && index < 59) shared->values[index] = value; }
+u32 GetValue(int index) { return shared && index >= 0 && index < 59 ? shared->values[index] : 0; }
+const Counters& GetCounters() { return counters; }
+
+std::string FaultPlaces(int count)
+{
+    std::vector<std::pair<u64, u32>> list;
+    for (const auto& [at, n] : faultPlaces) list.push_back({ n, at });
+    std::sort(list.rbegin(), list.rend());
+    std::string out;
+    for (const auto& [n, at] : list)
+    {
+        if (count-- <= 0) break;
+        out += (out.empty() ? "" : ", ") + Name(at) + " " + std::to_string(n);
+    }
+    return out;
+}
+}

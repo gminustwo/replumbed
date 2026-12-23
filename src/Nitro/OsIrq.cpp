@@ -183,6 +183,7 @@ u32 OS_GetIrqStackStatus()
     return OS_STACK_NO_ERROR;
 }
 
+#ifndef NSMB_PC         // there it is in pc/game/System.cpp
 // Takes the interrupt with the lowest number. -1 when there is none.
 static s32 takeIrq()
 {
@@ -214,3 +215,4 @@ __attribute__((naked)) void OS_IrqHandler()
         "bx r0"
         : : "i"(takeIrq));
 }
+#endif
