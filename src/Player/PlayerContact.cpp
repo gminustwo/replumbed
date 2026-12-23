@@ -26,8 +26,8 @@ void Player::specialActiveCallback(ActiveCollider& self, ActiveCollider& other)
 {
 }
 
-// This one is above and falls on the other.
-inline void Player::stompPlayer(Player& other, s32 side, fx32 height)
+// This one is above and falls on the other. Whoever of the two jumps, the game looks whether Luigi touches the ceiling.
+inline void Player::stompPlayer(Player& other, s32 side, fx32 height, const Player& luigi)
 {
     if (velocity.y >= 0)
         return;
@@ -35,7 +35,7 @@ inline void Player::stompPlayer(Player& other, s32 side, fx32 height)
     fx32 velocityX = side * (groundPounded ? FX32(2) : FX32(1));
     if (!other.isMega() && !other.isStarman())
         other.bumpUp(velocityX, groundPounded, true);
-    if (collisionFlag & TOUCHES_CEILING)
+    if (luigi.collisionFlag & TOUCHES_CEILING)
         return;
     safeVerticalWarp(MATH_MIN(height, FX32(4)));
     consecutiveJumps = 0;
@@ -131,9 +131,9 @@ void Player::activeCallback(ActiveCollider& self, ActiveCollider& other)
         mario.safeVerticalWarp(height);
         luigi.safeVerticalWarp(luigiHeight);
     } else if (bumpOffender == BUMP_MARIO) {
-        mario.stompPlayer(luigi, overlap < 0 ? 1 : -1, height);
+        mario.stompPlayer(luigi, overlap < 0 ? 1 : -1, height, luigi);
     } else if (bumpOffender == BUMP_LUIGI) {
-        luigi.stompPlayer(mario, overlap < 0 ? -1 : 1, luigiHeight);
+        luigi.stompPlayer(mario, overlap < 0 ? -1 : 1, luigiHeight, luigi);
     } else {
         if (overlap != 0) {
             Player& left = overlap < 0 ? mario : luigi;

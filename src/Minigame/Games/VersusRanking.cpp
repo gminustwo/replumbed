@@ -227,8 +227,8 @@ void VersusRanking::updateStart()
     for (s32 place = 0; place < 4; place++) {
         for (s32 i = 0; i < 4; i++) {
             if (lines[i].place == place && isTakingPart(i)) {
-                const ListPlaces& places = listPlaces[Net::connectedConsoleCount];
-                lines[i].y = count * places.distance + places.firstY;
+                s32 players = Net::connectedConsoleCount;
+                lines[i].y = count * listPlaces[players].distance + listPlaces[players].firstY;
                 count++;
             }
         }

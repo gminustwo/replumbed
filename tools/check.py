@@ -16,6 +16,8 @@ Each function gets one grade:
   data        a table or constant with the game's bytes
   no address  a function of ours that no name in config/names has an address for: not compared at all
   WRONG       a run differed: ours is not what the game does
+Worlds with values that the types in our source rule out (a bool of 7, an index behind the table) are changed until they
+are possible, and count then; "impossible worlds" in the note are those where that failed.
 These are strong evidence, not proof.
 """
 import argparse
@@ -890,6 +892,10 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
                 grade, note, reached = test_with(f, entry, sig, enums, obj, runs // 4, name, takes, limit, 100)
         if grade == 'partial' and runs < 4000:          # much of it wasn't reached
             grade, note, reached = test_with(f, entry, sig, enums, obj, runs * 100, name, takes, limit or 30)
+            if grade == 'partial' and 'without an end' in note:     # it goes through more than a run is allowed to
+                more = test_with(f, entry, sig, enums, obj, runs, name, takes, 60, 12)
+                if more[0] != 'untested' and (more[0] != 'partial' or more[2] > reached):
+                    grade, note, reached = more
         if grade != 'WRONG':
             return grade, note + (f', calls through pointers return {what}' if kind else ''), reached
         first = first or (grade, note, reached)
@@ -1224,6 +1230,17 @@ def constructors(module):
                 + [f.addr for m in game.modules_for(module or 'main') for f in game.functions if f.module == m])
 
 
+def in_order(x):
+    """Like repr, but a dictionary or a set always gives the same words."""
+    if isinstance(x, dict):
+        return '{' + ', '.join(sorted(f'{in_order(k)}: {in_order(v)}' for k, v in x.items())) + '}'
+    if isinstance(x, (set, frozenset)):
+        return '{' + ', '.join(sorted(map(in_order, x))) + '}'
+    if isinstance(x, (list, tuple)):
+        return '(' + ', '.join(map(in_order, x)) + ')'
+    return repr(x)
+
+
 def kept_result(o, hidden, module, sigs, enums):
     """The file for a unit's result: named after everything that the result comes from, so what didn't change isn't run again."""
     h = hashlib.sha256(RULES + (b'' if RUNS == 160 else str(RUNS).encode()))
@@ -1231,7 +1248,7 @@ def kept_result(o, hidden, module, sigs, enums):
         h.update(bytes(x.image[:x.veneers - OURS]))
         h.update(repr([(s, x.game_address(s[0]) if s[1] >> 4 else None) for s in x.sym]).encode())
         h.update(repr([(n, f and (f.module, f.addr, f.size)) for n in x.functions() for f in [target_of(n, module)]]).encode())
-    h.update(repr((module, sorted(sigs.items(), key=str), sorted(enums.items(), key=str) if isinstance(enums, dict) else enums)).encode())
+    h.update(in_order((module, sigs, enums)).encode())
     for n in x.functions():
         f = target_of(n, module)
         if f:

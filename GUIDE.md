@@ -54,6 +54,8 @@ the repo root.
 - `config/explained.tsv` is for the few functions whose impossible worlds `check.py` can't tell from others. An entry needs a
   cause that was seen in both runs, not a guess, and names exactly the difference it causes and, where that can be said, the
   worlds it needs. Anything wider hides mistakes: run `tools/selftest.py` on the unit after adding one.
+- A type decides which worlds are possible. A `bool` for what the game treats as a number, or an index into a table that is
+  declared too short, can hide a difference: when a note says that many worlds are impossible, look at the types first.
 - A difference that only a run with an impossible world shows (overlapping objects, a pointer into the middle of another) is
   still looked into; say in the report why the world is impossible.
 - No game instructions in the repo or in comments; they stay in `build/`. Nothing from `build/auto/` is pasted into `src/`.

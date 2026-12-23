@@ -111,8 +111,8 @@ bool Player::shootWorldCannonTransitState(void* arg)
         if (transitStepCompleted()) {
             transitionStateStep++;
             transitStepTimer = 90;
-            Particle::Handler::createParticle(Particle::WORLD_CANNON_STAR,
-                                              Vec3(position.x + FX32(3), position.y, position.z));
+            // The game also works out a place 3.0 further to the right, and doesn't use it.
+            Particle::Handler::createParticle(Particle::WORLD_CANNON_STAR, position);
             playSFXUnique(SFX_TWINKLE, &position);
         }
         break;
