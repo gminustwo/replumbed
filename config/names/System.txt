@@ -35,7 +35,8 @@ arm9b 02044358 _ZN10SharedFile7acquireEv
 arm9b 020443A8 _ZN10SharedFile6unloadEv
 arm9b 020443D4 _ZN10SharedFile4loadEv
 arm9b 02044418 _ZN10SharedFile4initEt
-arm9b 02044430 _ZN10SharedFile10noteFileIDEv
+arm9b 02044430 _ZN10SharedFileD1Ev
+arm9b 02044430 _ZN10SharedFileD2Ev
 - 0208B690 _ZN10SharedFile12loadFunctionE
 - 0208B694 _ZN10SharedFile10lastFileIDE
 main 0200981C _ZN10SharedFile8loadFileEt

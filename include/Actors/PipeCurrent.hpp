@@ -3,8 +3,8 @@
 #include "Entity/Process.hpp"
 #include "Game/StageEntity.hpp"
 
-// The current in front of a pipe under water, which pushes the players away. The next four classes are its objects, one for
-// each way the pipe can point.
+// The current in front of a pipe under water, which pushes the players away. The next four classes are its objects, one
+// for each way the pipe can point.
 class PipeCurrent : public StageEntity {
 public:
     enum {                                  // the objects

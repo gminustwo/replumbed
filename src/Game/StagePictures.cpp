@@ -52,7 +52,9 @@ static GXOamAttr hudDigit9[] = {
     LAST_SPRITE(1, -7, SPRITE_8X16, 18, 0)
 };
 
-GXOamAttr* StagePictures::digits[10] = { hudDigit0, hudDigit1, hudDigit2, hudDigit3, hudDigit4, hudDigit5, hudDigit6, hudDigit7, hudDigit8, hudDigit9 };
+GXOamAttr* StagePictures::digits[10] = {
+    hudDigit0, hudDigit1, hudDigit2, hudDigit3, hudDigit4, hudDigit5, hudDigit6, hudDigit7, hudDigit8, hudDigit9
+};
 
 GXOamAttr StagePictures::miniMushroom[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32, 392, 12)

@@ -18,7 +18,7 @@ void fn_ov128_020BFCDC(s32 count);
 void fn_ov128_020BFCE0();
 void fn_ov128_020BFDC8();
 extern s32 lbl_ov128_020FE5C0;
-extern s32 lbl_ov128_02104844;
+extern u16 lbl_ov128_02104844;
 
 namespace Minigame {
 
@@ -451,7 +451,7 @@ void MemoryMatch::updatePay()
             fn_ov128_020BEE78(REWARD);
         return;
     }
-    if ((s16)lbl_ov128_02104844 == 1) {
+    if (lbl_ov128_02104844 == 1) {
         timer = 0;
         step = TURN_ALL;
     }
@@ -478,9 +478,8 @@ void MemoryMatch::updateEndSequence()
         luigi.lose();
         return;
     }
-    hidePauseHint();
+    hidePauseHint();                    // and waits for Luigi: isEndingDone()
     timer = 16;
-    step = PAY;
 }
 
 // ---------------------------------------------------------------- before the game
@@ -499,7 +498,7 @@ void MemoryMatch::updateBringCoins()
     state = PLAY;
 }
 
-bool MemoryMatch::areAllCardsThere() const
+inline bool MemoryMatch::areAllCardsThere() const
 {
     for (s32 i = 0; i < MAX_CARDS; i++) {
         if (cards[i].inPlay && cards[i].state != CARD_THERE)
@@ -583,7 +582,7 @@ void MemoryMatch::updateShowCards()
     }
 }
 
-void MemoryMatch::dealNextCard()
+inline void MemoryMatch::dealNextCard()
 {
     cards[pairCount * 2 - 1 - cardsInPlay].inPlay = true;
     cardsInPlay++;
@@ -880,7 +879,7 @@ s32 MemoryMatch::onUpdate()
     return 1;
 }
 
-bool MemoryMatch::onCreate()
+s32 MemoryMatch::onCreate()
 {
     visiblePlanes = GX_PLANE_BG0 | GX_PLANE_OBJ;
     loadCasinoBackground();
@@ -896,7 +895,7 @@ bool MemoryMatch::onCreate()
     reset();
     CasinoLuigi::setupCamera(&camera);
     if (!luigi.create())
-        return false;
+        return 0;
     coins = getSavedCoins();
     shownCoins = coins;
     stars = getSavedStars();
@@ -905,13 +904,12 @@ bool MemoryMatch::onCreate()
     maxFalsePairs = MAX_FALSE_PAIRS;
     setScreenGap(32);
     EndSequence::moveTextsUp();
-    return true;
-}
-
-MemoryMatch::MemoryMatch()
-{
+    return 1;
 }
 
 Object* MemoryMatch::create()
 {
-    return new Memo
+    return new MemoryMatch;
+}
+
+}

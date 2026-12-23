@@ -23,6 +23,41 @@ inline void NNS_G3dGeMultMtx33(const MtxFx33* m) { NNS_G3dGeBufferOP_N(G3OP_MTX_
 inline void NNS_G3dGeScaleVec(const VecFx32* scale) { NNS_G3dGeBufferOP_N(G3OP_MTX_SCALE, (const u32*)scale, 3); }
 inline void NNS_G3dGeTranslateVec(const VecFx32* trans) { NNS_G3dGeBufferOP_N(G3OP_MTX_TRANS, (const u32*)trans, 3); }
 
+#define G3OP_VTX_16 0x23
+#define G3OP_BEGIN 0x40
+#define G3OP_END 0x41
+
+inline void NNS_G3dGeLoadMtx43(const MtxFx43* m) { NNS_G3dGeBufferOP_N(G3OP_MTX_LOAD_4x3, (const u32*)m, 12); }
+inline void NNS_G3dGeIdentity() { NNS_G3dGeBufferOP_N(G3OP_MTX_IDENTITY, NULL, 0); }
+inline void NNS_G3dGeTexImageParam(u32 param) { NNS_G3dGeBufferOP_N(G3OP_TEXIMAGE_PARAM, &param, 1); }
+inline void NNS_G3dGeTexPlttBase(u32 base) { NNS_G3dGeBufferOP_N(G3OP_TEXPLTT_BASE, &base, 1); }
+inline void NNS_G3dGeBegin(u32 primitive) { NNS_G3dGeBufferOP_N(G3OP_BEGIN, &primitive, 1); }
+inline void NNS_G3dGeEnd() { NNS_G3dGeBufferOP_N(G3OP_END, NULL, 0); }
+
+inline void NNS_G3dGePolygonAttr(s32 lights, s32 polygonMode, s32 cull, s32 polygonID, s32 alpha, s32 misc)
+{
+    u32 attributes = G3_PACK_POLYGON_ATTR(lights, polygonMode, cull, polygonID, alpha, misc);
+    NNS_G3dGeBufferOP_N(G3OP_POLYGON_ATTR, &attributes, 1);
+}
+
+inline void NNS_G3dGeMaterialColorDiffAmb(u16 diffuse, u16 ambient, bool setVertexColor)
+{
+    u32 colors = G3_PACK_DIF_AMB(diffuse, ambient, setVertexColor);
+    NNS_G3dGeBufferOP_N(G3OP_DIF_AMB, &colors, 1);
+}
+
+inline void NNS_G3dGeMaterialColorSpecEmi(u16 specular, u16 emission, bool shininess)
+{
+    u32 colors = G3_PACK_SPE_EMI(specular, emission, shininess);
+    NNS_G3dGeBufferOP_N(G3OP_SPE_EMI, &colors, 1);
+}
+
+inline void NNS_G3dGeVtx(fx16 x, fx16 y, fx16 z)
+{
+    u32 position[2] = { (u16)x | (u32)(u16)y << 16, (u16)z };
+    NNS_G3dGeBufferOP_N(G3OP_VTX_16, position, 2);
+}
+
 
 inline void NNS_G3dGeScale(fx32 x, fx32 y, fx32 z)
 {

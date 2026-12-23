@@ -1,7 +1,6 @@
 // ov048
 #include "Actors/Podoboo.hpp"
 #include "Actors/Liquid.hpp"
-#include "Actors/PhantomHand.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Graphics/OAM.hpp"
@@ -35,8 +34,8 @@ const AcConfig Podoboo::acConfig = {
 };
 const u16 Podoboo::pictureIDs[2][FRAME_COUNT] = { { 0, 1, 2, 1, 0, 3, 4, 3 }, { 0, 1, 5, 1, 0, 3, 6, 3 } };
 
-// By the height in tiles from the lava to where it was placed. Negative: the riseTimer. It was probably meant to be that
-// many frames, but the timer has no sign.
+// By the height in tiles from the lava to where it was placed. Negative: the riseTimer. It was probably meant to be
+// that many frames, but the timer has no sign.
 const fx32 Podoboo::jumpVelocities[JUMP_VELOCITY_COUNT] = {
     FX32(1), FX32(2.25), FX32(3), FX32(3.5), FX32(4), FX32(4.5), FX32(4.875), FX32(5.25), FX32(5.625), FX32(6),
     FX32(6.375), FX32(6.625), FX32(6.875), FX32(7.25), FX32(7.5), FX32(7.75), FX32(8), -4, -8, -12, -16, -20, -24, -28,
@@ -56,12 +55,12 @@ s32 Podoboo::onRender()
 
     Vec3 center(position.x, position.y + FX32(8), 0);
     if (!inLava) {
-        OAM::drawSprite(PhantomHandsTarget::pictures[picture], center.x, center.y, (OAM::Flags)(u8)flags, 0, 3,
+        OAM::drawSprite(pictures[picture], center.x, center.y, (OAM::Flags)(u8)flags, 0, 3,
                         &drawScale, rotation.x, pivot, OAM::SETTINGS_NONE);
     }
     for (u8 i = 0; i < TRAIL_COUNT; i++) {
         if (trailActive[i]) {
-            OAM::drawSprite(PhantomHandsTarget::pictures[PICTURE_TRAIL + trailPictures[i]], trailPositions[i].x,
+            OAM::drawSprite(pictures[PICTURE_TRAIL + trailPictures[i]], trailPositions[i].x,
                             trailPositions[i].y, (OAM::Flags)(u8)flags, 0, 3, &drawScale, rotation.x, pivot,
                             OAM::SETTINGS_NONE);
         }

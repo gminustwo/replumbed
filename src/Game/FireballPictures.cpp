@@ -35,17 +35,17 @@ static GXOamAttr fireballPicture1[] = {
 };
 
 static OAM::Anim::Frame fireballFlyFrames[] = {
-    { fireballPicture1, 3 },
-    { fireballPicture2, 3 },
-    { fireballPicture3, 3 },
-    { fireballPicture4, 3 }
+    { fireballPicture1, 3, 0 },
+    { fireballPicture2, 3, 0 },
+    { fireballPicture3, 3, 0 },
+    { fireballPicture4, 3, 0 }
 };
 
 static OAM::Anim::Frame fireballTrailFrames[] = {
-    { fireballPicture5, 3 },
-    { fireballPicture6, 3 },
-    { fireballPicture7, 3 },
-    { fireballPicture8, 3 }
+    { fireballPicture5, 3, 0 },
+    { fireballPicture6, 3, 0 },
+    { fireballPicture7, 3, 0 },
+    { fireballPicture8, 3, 0 }
 };
 
 const OAM::Anim::FrameEntry Fireball::animations[2] = { { fireballFlyFrames, 4 }, { fireballTrailFrames, 4 } };

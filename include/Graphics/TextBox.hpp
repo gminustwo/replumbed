@@ -65,3 +65,8 @@ public:
     static void loadOAMAttributes(FontTile* tiles, u32 count, GXOamAttr* tileAttributes, u16 tileBase, u8 palette, u8 priority);
 };
 CHECK_SIZEOF(TextBox, 0x78);
+
+extern GXOamAttr arrowLeftOAM[];
+extern GXOamAttr arrowRightOAM[];
+extern GXOamAttr aButtonOAM[];
+extern GXOamAttr opaqueBoxOAM[];         // a box 192 pixels wide, around the middle

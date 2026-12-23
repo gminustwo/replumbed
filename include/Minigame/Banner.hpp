@@ -68,10 +68,10 @@ public:
         GROW_SPARKLE,                   // jumps up to its size, then a wave goes through the letters again and again. In the
                                         // one player action games it throws sparks
         GROW_LARGE_SPARKLE,             // the same, but larger
-        GROW_ROCK,                      // grows to its size and then rocks to and fro
+        SHRINK_ROCK,                    // comes twice as large, then rocks to and fro
         GROW,                           // GROW_SPARKLE without sparks
         GROW_SPARKLE_2,
-        GROW_ROCK_2,
+        SHRINK_ROCK_2,
         SPREAD_SPARKLE,                 // comes from the middle of the screen, the letters move apart; then sparks and a wave
         DROP_ROCK,                      // waits, falls from the upper screen, then rocks
         LEVEL_NUMBER,                   // for LEVEL
@@ -104,6 +104,8 @@ public:
     Banner() { kind = NO_KIND; }
     ~Banner() {}
 
+    bool isPlayerTurn() const { return kind >= TURN && kind < TURN + 4; }
+
     void setup(s32 kind, s32 x, s32 y, s32 side, s32 priority, s16 motion);
     void remove();
     void update();
@@ -134,10 +136,10 @@ public:
     void drawGrowLarge();
     void drawGrow2();
     void startGrow();
-    void startGrowRock();
-    void updateGrowRock();
-    void drawGrowRock();
-    void drawGrowRock2();
+    void startShrinkRock();
+    void updateShrinkRock();
+    void drawShrinkRock();
+    void drawShrinkRock2();
     void startSpread();
     void updateSpread();
     void drawSpread();
@@ -162,6 +164,8 @@ public:
     static void freeSlot(s32 side, s32 slot);
 };
 CHECK_SIZEOF(Banner, 0x148);
+
+inline bool isSet(const Banner::Function& function) { return *(const u32*)&function != 0; }
 
 extern Banner banners[MAX_BANNERS];
 extern s32 bannerSpeed;                 // of those that come from the side; initBanners() makes it 16

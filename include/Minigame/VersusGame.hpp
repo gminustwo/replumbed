@@ -10,7 +10,7 @@
 namespace Minigame {
 
 #define VERSUS_PICTURE_COUNT 32
-#define VERSUS_DIGIT_PICTURE_COUNT 80
+#define VERSUS_DIGIT_PICTURE_COUNT 100
 
 // ov129: a game for several players. The common part: the video memory with the common sprites, whose turn it is first and
 // what comes after a game. Every console plays the same game with everybody's input (Touch::consoles), so nothing may depend
@@ -62,7 +62,7 @@ public:
         PICTURE_31                      // of one game's own sprites
     };
 
-    enum Digits {                       // the first of ten in digitPictures[]
+    enum Digits {                       // the first of ten in digitPictures[]. The players are red, green, yellow and blue
         YELLOW_DIGITS = 0,              // 16 pixels high and as far apart
         WHITE_SMALL_DIGITS = 10,        // 8 pixels wide
         RED_DIGITS = 20,
@@ -70,7 +70,9 @@ public:
         BLUE_DIGITS = 40,
         YELLOW_SMALL_DIGITS = 50,
         WHITE_DIGITS = 60,
-        BLUE_SMALL_DIGITS = 70
+        BLUE_SMALL_DIGITS = 70,
+        GREEN_DIGITS = 80,
+        GREEN_SMALL_DIGITS = 90
     };
 
     enum Alignment { CENTERED, RIGHT_ALIGNED, LEFT_ALIGNED };       // what x is: the middle of the number, the last, the
@@ -135,6 +137,23 @@ public:
     static s32 playerOrder[4];
 };
 CHECK_SIZEOF(VersusGame, 0xC0);
+
+// VersusGame::Digits in a player's color.
+inline s32 getPlayerDigits(s32 player)
+{
+    switch (player) {
+    case 0:
+        return VersusGame::RED_DIGITS;
+    case 1:
+        return VersusGame::GREEN_DIGITS;
+    case 2:
+        return VersusGame::YELLOW_DIGITS;
+    case 3:
+        return VersusGame::BLUE_DIGITS;
+    default:
+        return VersusGame::WHITE_DIGITS;
+    }
+}
 
 // 0 to count - 1, the same on all consoles.
 inline u32 getSharedRandomBelow(u32 count) { return (Net::getRandom() >> 16 & 0x7FFF) * count >> 15; }
@@ -204,7 +223,7 @@ namespace VersusSound {
 s32 getPan3D(fx32 x);
 void playSFX3D(u32 sfxID, fx32 x);
 void playSFX3D(u32 sfxID, fx32 x, s32 pitch);           // pitch: 64ths of a semitone
-void playPlayerSound(s32 player, s32 sound, fx32 x);    // of a sequence archive, one track for each player
+void playVoice3D(s32 player, s32 voiceID, fx32 x);      // voiceID: VOICE_..._S0 (SoundIDs.hpp), Mario's
 
 }
 }

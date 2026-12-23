@@ -11,6 +11,10 @@
 
 namespace Minigame {
 
+// 32 x 64 pixels, every second one the other way round from left to right.
+#define TEXTURE_PARAMS \
+    (GX_TEXGEN_NORMAL | GX_TEXFMT_PLTT16 << 26 | 3 << 23 | 2 << 20 | 0x40000 | GX_TEXREPEAT_T | GX_TEXREPEAT_S)
+#define CLOTH_LIGHT 1
 #define FULL_ALPHA 62                           // two for each step of the 3D engine
 #define MAX_WIDTH FX32(128)
 #define MIN_WIDTH FX32(48)
@@ -114,9 +118,9 @@ void VersusTrampoline::draw()
     G3_Scale(FX32(256), FX32(256), FX32(256));
     G3_MtxMode(GX_MTXMODE_TEXTURE);
     G3_Identity();
-    G3_TexImageParam(GX_TEXGEN_TEXCOORD | textureAddress >> 3 | GX_TEXFMT_A5I3 << 26 | 0x2000 | 0x24A70000);
+    G3_TexImageParam(TEXTURE_PARAMS | textureAddress >> 3);
     G3_TexPlttBase(paletteAddress >> 4);
-    G3_PolygonAttr(2, GX_POLYGONMODE_MODULATE, GX_CULL_BACK, number + 1, (u8)(alpha >> 1), 0);
+    G3_PolygonAttr(1 << CLOTH_LIGHT, GX_POLYGONMODE_MODULATE, GX_CULL_BACK, number + 1, (u8)(alpha >> 1), 0);
     G3_MaterialColorDiffAmb(versusTrampolineDiffuse[color], versusTrampolineAmbient[color], false);
     G3_MaterialColorSpecEmi(0, 0, true);
 
@@ -438,13 +442,13 @@ void VersusTrampoline::drawAll()
     G3_LoadMtx43(&Game::viewMatrix);
     Vec3 light(0, 0, -0xFF8);
     light.applyRotYZ(-0x2000);
-    G3_LightVector(1, light.x, light.y, light.z);
-    G3_LightColor(1, GX_COLOR_WHITE);
+    G3_LightVector(CLOTH_LIGHT, light.x, light.y, light.z);
+    G3_LightColor(CLOTH_LIGHT, GX_COLOR_WHITE);
     for (s32 i = 0; i < count; i++) {
         if (trampolines[i]->state != UNUSED && trampolines[i]->side == UPRIGHT)
             trampolines[i]->draw();
     }
-    G3_LightVector(1, light.x, -light.y, light.z);
+    G3_LightVector(CLOTH_LIGHT, light.x, -light.y, light.z);
     for (s32 i = 0; i < count; i++) {
         if (trampolines[i]->state != UNUSED && trampolines[i]->side != UPRIGHT)
             trampolines[i]->draw();

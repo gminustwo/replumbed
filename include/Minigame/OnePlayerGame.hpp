@@ -175,6 +175,7 @@ public:
     void addCoins(s32 count);
 
     static s32 getCoins() { return current != NULL ? current->coins : 0; }
+    static s32 getShownCoins() { return current != NULL ? current->shownCoins : 0; }
     static s32 getStars() { return current != NULL ? current->stars : 0; }
 
     static void setStars(s32 count)

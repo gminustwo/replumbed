@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Entity/Process.hpp"
 #include "Minigame/Fader.hpp"
 #include "Minigame/Scene.hpp"
 
@@ -44,5 +45,8 @@ public:
     static bool loaded;
 };
 CHECK_SIZEOF(BootScene, 0x78);
+
+Object* createBootScene();
+extern const ObjectProfile bootSceneProfile;
 
 }

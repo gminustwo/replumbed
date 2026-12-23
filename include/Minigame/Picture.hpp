@@ -27,6 +27,17 @@ inline void drawTopPicture(const GXOamAttr* picture, s32 x, s32 y, s32 palette, 
     drawPicture(TOP_SCREEN, picture, x, y, palette, priority, FX32(1), FX32(1), 0, OWN_MODE);
 }
 
+// For the functions that take a matrix. scale: how far the picture's pixels are apart, as above.
+inline void setRotation(MtxFx22* matrix, u16 angle, fx32 scale)
+{
+    fx32 cos = FX_Mul(FX_Cos(angle), scale);
+    fx32 sin = FX_Mul(FX_Sin(angle), scale);
+    matrix->m[0][0] = cos;
+    matrix->m[0][1] = sin;
+    matrix->m[1][0] = -sin;
+    matrix->m[1][1] = cos;
+}
+
 // Only the first sprite of a picture. The first returns what it wrote, NULL when nothing is to be seen.
 GXOamAttr* drawSprite(s32 screen, const GXOamAttr* sprite, s32 x, s32 y, s32 palette, s32 priority, fx32 scale, s32 rotation);
 void drawSprite(s32 screen, const GXOamAttr* sprite, s32 x, s32 y, s32 palette, s32 priority, const MtxFx22* matrix);

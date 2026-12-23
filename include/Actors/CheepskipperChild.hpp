@@ -37,6 +37,7 @@ public:
     fx32 swimVelocityX;                     // before the jump
     StateFunction updateFunction;
     s16 updateStep;                         // -1: the state ends
+    u16 unk4BE;
     u16 bossStage;                          // how badly the boss is hurt, in thirds: they all get faster
     u16 jumpPhase;                          // not 0: it has jumped (frames since then) or splashed into the water, beaten
     u8 unk4C4;

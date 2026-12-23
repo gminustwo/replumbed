@@ -1,5 +1,8 @@
 #include "Runtime/Exception.hpp"
 
+TerminateHandler thandler = dthandler;
+DestructorChain* __global_destructor_chain;
+
 // What happens when an exception is thrown. Every function that has to do something then, or that others are called from, has a
 // record: how its stack frame looks, and for ranges of its code the list of actions that destroy what is there, up to the catch
 // blocks. The handler walks the frames up twice: first only to find the block that catches the exception, then with the actions.

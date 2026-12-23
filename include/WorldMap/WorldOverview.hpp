@@ -188,12 +188,12 @@ public:
     virtual ~WorldOverview();
 
     static Object* construct();
+    static const ObjectProfile profile;
     static u32 getMaskFile(u32 world);          // the background that covers the paths
     static u32 getScreenFile(u32 world);        // the one with the world
     static u32 getScreen(u32 world);
 
 private:
-    static const ObjectProfile profile;
     static const u32 screenFiles[SCREEN_COUNT];
     static const u32 maskFiles[SCREEN_COUNT];
     static const NodePositions nodePositions[SCREEN_COUNT];

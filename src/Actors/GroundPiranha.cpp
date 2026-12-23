@@ -1,6 +1,7 @@
 // ov081
 #include "Actors/GroundPiranha.hpp"
 #include "Actors/Coin.hpp"
+#include "Game/Fireball.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Math/Math.hpp"
@@ -20,8 +21,7 @@ enum {
     SFX_PIRANHA_BITE = 0x78,
     SFX_BIG_PIRANHA_BITE = 0x79,
     SFX_BIG_PIRANHA_HIT = 0x7A,
-    SFX_PIRANHA_HIT = 0x7B,
-    SFX_BURNS = 0x125
+    SFX_PIRANHA_HIT = 0x7B
 };
 
 enum { OBJECT_COIN = 0x42 };
@@ -129,7 +129,7 @@ void GroundPiranha::onFireballHit()
         fireballHits++;
         cooldownA = HIT_TIME;
         if (fireballHits < BIG_HEALTH) {
-            SND::playSFX(SFX_BURNS, &position);
+            SND::playSFX(SFX_FIREBALL_HIT, &position);
             SND::playSFX(SFX_BIG_PIRANHA_HIT, &position);
             return;
         }

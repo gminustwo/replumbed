@@ -28,7 +28,7 @@ public:
         CHOICE_COUNT
     };
 
-    // What reading the saves came to: masks of CorruptedSaveScene::Save.
+    // What reading the saves came to: masks of CorruptedSaveScene::SaveBit.
     u32 goodSaves;
     u32 unreadableSaves;
     u32 brokenSaves;                        // one of the two copies was

@@ -34,6 +34,21 @@ s32 getPan(fx32 x);
 void playSound(s32 archive, s32 index);
 void playSound(s32 archive, s32 index, u32 parameters, s32 volume, s32 pitch, s32 pan);
 void playSound(s32 archive, s32 index, u32 tracks, s32 pan);
+
+// tracks and pan for the last one, from a place on the screen in pixels: up to 60 to a side.
+#define ALL_TRACKS 0xFFFF
+#define MAX_TRACK_PAN 60
+
+inline s32 getTrackPan(s32 x)
+{
+    s32 pan = (x - 128) >> 1;
+    if (pan >= MAX_TRACK_PAN)
+        pan = MAX_TRACK_PAN;
+    if (pan <= -MAX_TRACK_PAN)
+        pan = -MAX_TRACK_PAN;
+    return pan;
+}
+
 BOOL startSeqArc(NNSSndHandle* handle, s32 archive, s32 index);
 void setParameters(NNSSndHandle* handle, u32 parameters, s32 volume, s32 pitch, s32 pan);
 

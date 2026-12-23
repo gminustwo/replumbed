@@ -54,6 +54,7 @@ public:
     static bool loadResources();
     static Object* construct();
 
+    static GXOamAttr* const pictures[11];       // the ball, from PICTURE_TRAIL on the trail
     static const u16 lavaDrawFlags[2];          // [1]: while it is in the lava
     static const AcConfig acConfig;
     static const u16 pictureIDs[2][FRAME_COUNT];        // [1]: on its way down

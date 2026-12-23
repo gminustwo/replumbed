@@ -74,8 +74,17 @@ public:
     void update();                      // both every frame; nothing without a step
     void draw();
 
-    static void resetPositions();       // of the texts
-    static void setSide(s32 side);      // ScreenSide: where "Draw", the winners of a round and the texts of ..._AT_ONCE come
+    // Where the texts come, in pixels: a new game begins with the middle of the screen and ON_BOTH.
+    static void resetPositions();
+    static void setSide(s32 side);      // ScreenSide: "Draw", the winners of a round and the texts of ..._AT_ONCE
+    static s32 drawX, drawY;
+    static s32 nextBanner;              // Banner::NO_KIND; nothing reads it here, see EndSequence::setNextBanner()
+    static s32 side;
+    static s32 winX, winY;              // "You Win!" and the winners of ..._ABOVE
+    static s32 loseX, loseY;
+    static s32 winnersX, winnersY;      // "P1 Win!"
+
+    static s32 jinglePlaying;           // the game's music has to come back after it
 
     // The steps.
     void startNextRound();

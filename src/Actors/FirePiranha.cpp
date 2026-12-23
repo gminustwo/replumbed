@@ -16,8 +16,7 @@ enum {
 
 enum {
     SFX_BIG_PIRANHA_HIT = 0x7A,
-    SFX_PIRANHA_HIT = 0x7B,
-    SFX_BURNS = 0x125
+    SFX_PIRANHA_HIT = 0x7B
 };
 
 enum { NODE_NECK = 6 };
@@ -117,7 +116,7 @@ void FirePiranha::onFireballHit()
         fireballHits++;
         cooldownA = HIT_TIME;
         if (fireballHits < GroundPiranha::BIG_HEALTH) {
-            SND::playSFX(SFX_BURNS, &position);
+            SND::playSFX(SFX_FIREBALL_HIT, &position);
             SND::playSFX(SFX_BIG_PIRANHA_HIT, &position);
             return;
         }
@@ -271,7 +270,7 @@ bool FirePiranha::restState(void*)
             velocity.y = 0;
         direction = getHorizontalDirectionToPlayer(position);
         turnToPlayer();
-        // Takes the turn back, so that it only looks around while it spits.
+        // Takes the turn back again: it only turns while it spits.
         if (rotation.y != 0)
             rotation.y -= rotationYSteps[direction];
         if (model.finished()) {

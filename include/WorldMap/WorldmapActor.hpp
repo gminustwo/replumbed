@@ -246,6 +246,7 @@ public:
     void setState(s32 state);
 
     static Object* construct();
+    static const ActorProfile profile;
     static bool loadFiles();
     static u32 chooseRespawnNode();     // for a map actor in Save::mainSave.actorRespawnWorld; 0xFF: none
 
@@ -390,7 +391,6 @@ private:
 
     static StateFunction beginFunctions[STATE_COUNT];
     static StateFunction updateFunctions[STATE_COUNT];
-    static const ActorProfile profile;
 
     static const u32 dustParticles[2];          // by playerMini
     static const u32 jumpParticles[2];

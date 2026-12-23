@@ -1,9 +1,9 @@
 # Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
-arm9b 0208FB18 _ZN4Game14executeProcessE                     # the lists of ProcessManager::updateProcessLists
-arm9b 0208FB28 _ZN4Game13deleteProcessE
-arm9b 0208FB38 _ZN4Game13renderProcessE
-arm9b 0208FB48 _ZN4Game13createProcessE
-arm9b 0208FB58 _ZN4Game17idLookupProcessesE
+- 0208FB18 _ZN4Game14executeProcessE                     # the lists of ProcessManager::updateProcessLists
+- 0208FB28 _ZN4Game13deleteProcessE
+- 0208FB38 _ZN4Game13renderProcessE
+- 0208FB48 _ZN4Game13createProcessE
+- 0208FB58 _ZN4Game17idLookupProcessesE
 arm9b 0208027C _ZN4Game16processListNamesE
 - 02085AD4 _ZN4Game8controlsE                                 # the button layout: a copy of the options'
 ov000 020CA84C _ZN5Stage13actorHideFlagE                      # like actorFreezeFlag, for preRender

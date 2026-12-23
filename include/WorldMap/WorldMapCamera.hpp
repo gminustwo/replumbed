@@ -34,6 +34,7 @@ public:
     void setState(u32 state);
 
     static Object* construct();
+    static const ObjectProfile profile;
 
 private:
     struct ShakeDirection { s32 x, y; };
@@ -45,7 +46,6 @@ private:
 
     static StateFunction beginFunctions[STATE_COUNT];
     static StateFunction updateFunctions[STATE_COUNT];
-    static const ObjectProfile profile;
     static const ShakeDirection shakeDirections[8];
     static const fx32 sineTable[450];       // by degree, long enough for the cosine
 };

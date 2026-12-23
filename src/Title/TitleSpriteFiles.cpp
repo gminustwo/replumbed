@@ -48,9 +48,16 @@ static GXOamAttr wholeLogo[] = {
     LAST_SPRITE(95, -36, SPRITE_32X64, 79, 0)
 };
 
-GXOamAttr* SpriteFiles::titleLogoTiltedPictures[3] = { TitlePictures::superTiltedPicture, TitlePictures::marioBrosTiltedPicture, wholeLogoTilted };
+GXOamAttr* SpriteFiles::titleLogoTiltedPictures[3] = {
+    TitlePictures::superTiltedPicture, TitlePictures::marioBrosTiltedPicture, wholeLogoTilted
+};
+
 OAM::File SpriteFiles::titleLogo[] = { { 0x7A2, SpriteFiles::titleLogoPictures, 8, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
-OAM::File SpriteFiles::titleLogoTilted[] = { { 0x777, SpriteFiles::titleLogoTiltedPictures, 3, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
+
+OAM::File SpriteFiles::titleLogoTilted[] = {
+    { 0x777, SpriteFiles::titleLogoTiltedPictures, 3, 0 },
+    { OAM_NO_FILE, NULL, 1, 0 }
+};
 
 GXOamAttr* SpriteFiles::titleLogoPictures[8] = {
     TitlePictures::newPicture, TitlePictures::superPicture, TitlePictures::marioBrosPicture,

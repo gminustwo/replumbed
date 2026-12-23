@@ -20,7 +20,7 @@ public:
         MESSAGE_ERASE_ALL_SURE = 14         // another one
     };
 
-    enum Save {                             // bits
+    enum SaveBit {
         SAVE_FILE_1 = 0x100,
         SAVE_MINIGAMES = 0x800,
         SAVE_OPTIONS = 0x1000,
@@ -29,7 +29,7 @@ public:
     };
 
     enum Step {
-        STEP_ERROR,                         // the console stops
+        STEP_ERROR,                         // the console stops, unless the scene fades out
         STEP_TERMINATE,
         STEP_BROKEN,                        // for a while
         STEP_BROKEN_PROMPT,                 // until A is pressed
@@ -53,11 +53,11 @@ public:
     TextBox textBox;
     void* textFile;
     s32 messageID;                          // Message
-    u32 updateStep;                         // Step
+    Step updateStep;
     s32 delayTimer;
-    u32 specificSave;                       // Save
+    u32 specificSave;                       // SaveBit
     s32 lineCount;                          // of names of saves in the text
-    s32 dialogSelection;                    // Selection
+    Selection dialogSelection;
 
     CorruptedSaveScene();
     virtual s32 onCreate();

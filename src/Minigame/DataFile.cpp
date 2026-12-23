@@ -11,7 +11,6 @@ void* DataFile::load()
 
 DataFile::~DataFile()
 {
-    noteFileID();
 }
 
 DataFile::DataFile(u32 extFileID) : SharedFile(extFileID)
@@ -35,7 +34,6 @@ bool ModelFile::onSetupDone()
 
 ModelFile::~ModelFile()
 {
-    noteFileID();
 }
 
 ModelFile::ModelFile(u32 extFileID) : SharedFile(extFileID)

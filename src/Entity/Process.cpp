@@ -4,11 +4,11 @@ const char* const Game::processListNames[6] = { "NULL", "CONNECT", "CREATE", "EX
 u32 Game::nextFreeID = 1;
 u32 Game::currentExecutingProcessList = 1;
 ProcessNode* Game::currentProcessNode;
-SceneGraph Game::actorTree;
-ProcessSet Game::executeProcess;
-ProcessList Game::deleteProcess;
-ProcessSet Game::renderProcess;
-ProcessList Game::createProcess;
+SceneGraph Game::actorTree(&Base::sort);
+ProcessSet Game::executeProcess((ProcessFunction)&Base::processUpdate);
+ProcessList Game::deleteProcess((ProcessFunction)&Base::processDestroy);
+ProcessSet Game::renderProcess((ProcessFunction)&Base::processRender);
+ProcessList Game::createProcess((ProcessFunction)&Base::processCreate);
 LinkedList Game::idLookupProcesses[8];
 ObjectProfile** Game::currentProcessTable;
 

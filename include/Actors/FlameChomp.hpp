@@ -36,7 +36,8 @@ CHECK_SIZEOF(FlameChompSpawner, 0x404);
 
 inline bool isSet(const FlameChompSpawner::StateFunction& function) { return *(const u32*)&function != 0; }
 
-// A Flame Chomp, object 0x6C: flies after the player with four fireballs behind it, spits them one by one and then explodes.
+// A Flame Chomp, object 0x6C: flies after the player with four fireballs behind it, spits them one by one and then
+// explodes.
 class FlameChomp : public StageEntity {
 public:
     typedef bool (FlameChomp::*StateFunction)(void* arg);

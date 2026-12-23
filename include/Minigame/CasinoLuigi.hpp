@@ -89,4 +89,6 @@ public:
 };
 CHECK_SIZEOF(CasinoLuigi, 0x370);
 
+inline bool isSet(const CasinoLuigi::StateFunction& function) { return *(const u32*)&function != 0; }
+
 }

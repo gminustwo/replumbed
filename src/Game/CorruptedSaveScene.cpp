@@ -1,6 +1,7 @@
 // ov005
 #include "Game/CorruptedSaveScene.hpp"
 #include "Game/Game.hpp"
+#include "Graphics/Fader.hpp"
 #include "Graphics/Font.hpp"
 #include "Graphics/OAM.hpp"
 #include "Nitro/G3d.hpp"
@@ -63,17 +64,17 @@ bool CorruptedSaveScene::eraseSaveData()
 {
     bool written = true;
     if (specificSave & SAVE_OPTIONS) {
-        written &= ::Save::createOptionSave(&::Save::optionSave);
+        written &= Save::createOptionSave(&Save::optionSave);
         if (specificSave == SAVE_OPTIONS)
             return written;
     }
     for (s32 i = 0; i < SAVE_FILE_COUNT; i++) {
         if (specificSave & SAVE_FILE_1 << i)
-            written &= ::Save::createMainSave(i, &::Save::mainSave);
+            written &= Save::createMainSave(i, &Save::mainSave);
     }
     if (specificSave & SAVE_MINIGAMES) {
-        ::Save::clearMGSave(&::Save::minigameSave);
-        written &= ::Save::writeMGSave(&::Save::minigameSave);
+        Save::clearMGSave(&Save::minigameSave);
+        written &= Save::writeMGSave(&Save::minigameSave);
     }
     return written;
 }
@@ -91,19 +92,19 @@ void CorruptedSaveScene::dialogState()
     u16 keys = Input::getPressedKeys(Input::localConsoleID);
     if (keys & PAD_KEY_LEFT) {
         if (dialogSelection > SELECTION_YES) {
-            dialogSelection--;
+            dialogSelection = SELECTION_YES;
             SND::playSFX(SFX_CURSOR, NULL);
         }
     } else if (keys & PAD_KEY_RIGHT) {
         if (dialogSelection < SELECTION_NO) {
-            dialogSelection++;
+            dialogSelection = SELECTION_NO;
             SND::playSFX(SFX_CURSOR, NULL);
         }
     } else if (keys & PAD_BUTTON_A) {
         SND::playSFX(SFX_ACCEPT, NULL);
         if (dialogSelection != SELECTION_YES) {
             switchScene(SCENE_TITLE, 0);
-            updateStep = 0;
+            updateStep = STEP_ERROR;
         } else if (updateStep == STEP_ASK) {
             updateStep = STEP_ASK_AGAIN;
             setMessage(MESSAGE_ERASE_ALL_SURE);
@@ -125,8 +126,8 @@ void CorruptedSaveScene::eraseState()
         }
         setMessage(MESSAGE_ERASED);
         delayTimer = TEXT_FRAMES;
-        Game::controls[0] = ::Save::optionSave.controls;
-        Game::setSoundMode((OptionSave::Sound)::Save::optionSave.soundMode);
+        Game::controls[0] = Save::optionSave.controls;
+        Game::setSoundMode((OptionSave::Sound)Save::optionSave.soundMode);
     } else {
         setMessage(MESSAGE_WRITE_ERROR);
         updateStep = STEP_ERROR;
@@ -144,7 +145,7 @@ void CorruptedSaveScene::promptState()
         startErasing();
         break;
     case STEP_ERASED_PROMPT:
-        updateStep = 0;
+        updateStep = STEP_ERROR;
         switchScene(SCENE_TITLE, 0);
         break;
     case STEP_OPTIONS_ERASED_PROMPT:
@@ -159,7 +160,7 @@ void CorruptedSaveScene::promptState()
         delayTimer = TEXT_FRAMES;
         break;
     default:
-        updateStep++;
+        updateStep = (Step)(updateStep + 1);
         break;
     }
 }
@@ -169,7 +170,7 @@ void CorruptedSaveScene::delayState()
     if (delayTimer > 0)
         delayTimer--;
     else
-        updateStep++;
+        updateStep = (Step)(updateStep + 1);
 }
 
 void CorruptedSaveScene::terminateState()
@@ -222,6 +223,8 @@ s32 CorruptedSaveScene::onRender()
     case STEP_ERASED_PROMPT:
     case STEP_OPTIONS_ERASED_PROMPT:
         TextBox::renderAButton(0, 0);
+        break;
+    default:
         break;
     }
     textBox.renderText(0, 0);

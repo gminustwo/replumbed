@@ -46,6 +46,7 @@ public:
     fx32 crossLength(const VecFx32& b);
     Vec2 normalize();
     bool normalizeSafe();       // false for a zero vector
+    void applyRot(s16 angle);
 };
 CHECK_SIZEOF(Vec2, 0xC);
 
@@ -81,6 +82,9 @@ public:
     void applyRotYZ(s16 angle);
 };
 CHECK_SIZEOF(Vec3, 0x10);
+
+// Vec3's function only touches x and y.
+inline void Vec2::applyRot(s16 angle) { ((Vec3*)this)->applyRotXY(angle); }
 
 // Three angles.
 class Vec3s : public VecFx16 {

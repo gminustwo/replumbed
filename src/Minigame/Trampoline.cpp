@@ -227,33 +227,11 @@ void Trampoline::waitForJumper()
     updateState = &Trampoline::updateWaiting;
 }
 
-static inline s32 getSign(fx32 value)
+// On which side of the line a point is: -1, 0 or 1.
+static inline s32 getSide(Vec2& line, const Vec2& toPoint)
 {
-    return value < -1 ? -1 : value > 1 ? 1 : value;
-}
-
-// True when a and b are on different sides of the line from start to end, a on the left one, or on the line.
-static inline s32 getSide(const Vec2& line, const Vec2& toPoint)
-{
-    return getSign(((Vec2&)line).crossLength(toPoint));
-}
-
-// Whether something that moved from before to now came through the line from left to right from above.
-static inline bool isCrossed(Vec2& left, Vec2& right, Vec2& before, Vec2& now)
-{
-    Vec2 line = left.sub(right);
-    Vec2 toBefore = left.sub(before);
-    Vec2 toNow = left.sub(now);
-    s32 sideBefore = getSide(line, toBefore);
-    s32 sideNow = getSide(line, toNow);
-    if (sideBefore * sideNow > 0 || sideBefore <= sideNow)
-        return false;
-    line = before.sub(now);
-    toBefore = before.sub(left);
-    toNow = before.sub(right);
-    s32 sideLeft = getSide(line, toBefore);
-    s32 sideRight = getSide(line, toNow);
-    return sideLeft * sideRight <= 0;
+    fx32 length = line.crossLength(toPoint);
+    return length < -1 ? -1 : length > 1 ? 1 : length;
 }
 
 // The nearer to the middle, the higher.
@@ -287,7 +265,24 @@ bool Trampoline::bounceJumpers()
         Vec2 pointBefore(lastAlong, lastAbove);
         Vec2 left(-halfWidth, 0);
         Vec2 right(halfWidth, 0);
-        if (isCrossed(left, right, pointBefore, pointNow)) {
+
+        // It hits the trampoline when it comes through it from above.
+        Vec2 line = left.sub(right);
+        Vec2 toFirst = left.sub(pointBefore);
+        Vec2 toSecond = left.sub(pointNow);
+        bool hit = false;
+        s32 firstSide = getSide(line, toFirst);
+        s32 secondSide = getSide(line, toSecond);
+        if (firstSide * secondSide <= 0 && firstSide > secondSide) {
+            line = pointBefore.sub(pointNow);
+            toFirst = pointBefore.sub(left);
+            toSecond = pointBefore.sub(right);
+            firstSide = getSide(line, toFirst);
+            secondSide = getSide(line, toSecond);
+            if (firstSide * secondSide <= 0)
+                hit = true;
+        }
+        if (hit) {
             hitPosition = now;
             hitVelocity = step;
             s32 pitch = getPitch(FX_Div(MATH_ABS(along), halfWidth));
@@ -498,27 +493,34 @@ void Trampoline::placeFloor()
     trampolines[FLOOR_TRAMPOLINE].number = FLOOR_TRAMPOLINE;
 }
 
+static inline Vec2s difference(const Vec2s& a, const Vec2s& b)
+{
+    Vec2s result;
+    subtract(&result, &a, &b);
+    return result;
+}
+
 static inline s32 cross(const Vec2s& a, const Vec2s& b)
 {
     return a.x * b.y - a.y * b.x;
 }
 
-// Whether the points a and b are on different sides of the line from start to end, or on it.
-static inline bool isBetween(const Vec2s& start, const Vec2s& end, const Vec2s& a, const Vec2s& b)
+static inline bool doLinesCross(const Vec2s& start, const Vec2s& end, const Vec2s& otherStart, const Vec2s& otherEnd)
 {
-    Vec2s line;
-    Vec2s toA;
-    Vec2s toB;
-    subtract(&line, &end, &start);
-    subtract(&toA, &a, &start);
-    subtract(&toB, &b, &start);
+    Vec2s line = difference(end, start);
+    Vec2s toA = difference(otherStart, start);
+    Vec2s toB = difference(otherEnd, start);
+    if (cross(line, toA) * cross(line, toB) > 0)
+        return false;                   // both are on the same side
+    line = difference(otherEnd, otherStart);
+    toA = difference(start, otherStart);
+    toB = difference(end, otherStart);
     return cross(line, toA) * cross(line, toB) <= 0;
 }
 
 Trampoline* Trampoline::place(Vec2s& start, Vec2s& end)
 {
-    Vec2s line;
-    subtract(&line, &start, &end);
+    Vec2s line = difference(start, end);
     if ((s16)MATH_ABS(line.x) < MIN_DRAWN_WIDTH)
         return NULL;
     Vec2 drawn(line.x << 12, line.y << 12);
@@ -528,8 +530,8 @@ Trampoline* Trampoline::place(Vec2s& start, Vec2s& end)
         return NULL;
     if (MATH_ABS(direction.x) < MIN_COSINE)
         return NULL;
+    Vec2 flatter(direction.x, FX_Mul(direction.y, FX32(0.75)));
     if (drawn.length() < MIN_LENGTH) {
-        Vec2 flatter(direction.x, FX_Mul(direction.y, FX32(0.75)));
         direction *= FX_Div(MIN_LENGTH / 2, flatter.length());
         Vec2 newStart = middle.add(direction);
         Vec2 newEnd = middle.sub(direction);
@@ -544,8 +546,7 @@ Trampoline* Trampoline::place(Vec2s& start, Vec2s& end)
         for (s32 other = 0; other < TRAMPOLINE_COUNT; other++) {
             if (i == other || trampolines[other].state != IN_PLAY)
                 continue;
-            if (isBetween(start, end, trampolines[other].start, trampolines[other].end)
-                && isBetween(trampolines[other].start, trampolines[other].end, start, end))
+            if (doLinesCross(start, end, trampolines[other].start, trampolines[other].end))
                 return NULL;
         }
         Vec2s startCopy = start;

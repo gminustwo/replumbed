@@ -197,68 +197,72 @@ static GXOamAttr koopaTroopaPicture27[] = {
     LAST_SPRITE(-12, -14, SPRITE_8X8 | SPRITE_FLIP_H | SPRITE_256_COLORS, 93, 2)
 };
 
-static OAM::Anim::Frame koopaTroopaTurnFrames[] = { { koopaTroopaPicture21, 3 }, { koopaTroopaPicture22, 3 }, { koopaTroopaPicture23, 3 } };
+static OAM::Anim::Frame koopaTroopaTurnFrames[] = {
+    { koopaTroopaPicture21, 3, 0 },
+    { koopaTroopaPicture22, 3, 0 },
+    { koopaTroopaPicture23, 3, 0 }
+};
 
 static OAM::Anim::Frame koopaTroopaShellFrames[] = {
-    { koopaTroopaPicture17, 3 },
-    { koopaTroopaPicture18, 3 },
-    { koopaTroopaPicture19, 3 },
-    { koopaTroopaPicture20, 2 }
+    { koopaTroopaPicture17, 3, 0 },
+    { koopaTroopaPicture18, 3, 0 },
+    { koopaTroopaPicture19, 3, 0 },
+    { koopaTroopaPicture20, 2, 0 }
 };
 
 static OAM::Anim::Frame koopaTroopaFlyTurnFrames[] = {
-    { koopaTroopaPicture38, 4 },
-    { koopaTroopaPicture39, 5 },
-    { koopaTroopaPicture40, 4 },
-    { koopaTroopaPicture41, 4 }
+    { koopaTroopaPicture38, 4, 0 },
+    { koopaTroopaPicture39, 5, 0 },
+    { koopaTroopaPicture40, 4, 0 },
+    { koopaTroopaPicture41, 4, 0 }
 };
 
 static OAM::Anim::Frame koopaTroopaDanceFrames[] = {
-    { koopaTroopaPicture23, 2 },
-    { koopaTroopaPicture22, 2 },
-    { koopaTroopaPicture42, 6 },
-    { koopaTroopaPicture22, 2 },
-    { koopaTroopaPicture23, 2 }
+    { koopaTroopaPicture23, 2, 0 },
+    { koopaTroopaPicture22, 2, 0 },
+    { koopaTroopaPicture42, 6, 0 },
+    { koopaTroopaPicture22, 2, 0 },
+    { koopaTroopaPicture23, 2, 0 }
 };
 
 static OAM::Anim::Frame koopaTroopaExitShellFrames[] = {
-    { koopaTroopaPicture24, 3 },
-    { koopaTroopaPicture25, 3 },
-    { koopaTroopaPicture26, 3 },
-    { koopaTroopaPicture27, 2 },
-    { koopaTroopaPicture28, 3 },
-    { koopaTroopaPicture29, 6 },
-    { koopaTroopaPicture3, 3 }
+    { koopaTroopaPicture24, 3, 0 },
+    { koopaTroopaPicture25, 3, 0 },
+    { koopaTroopaPicture26, 3, 0 },
+    { koopaTroopaPicture27, 2, 0 },
+    { koopaTroopaPicture28, 3, 0 },
+    { koopaTroopaPicture29, 6, 0 },
+    { koopaTroopaPicture3, 3, 0 }
 };
 
 static OAM::Anim::Frame koopaTroopaFlyFrames[] = {
-    { koopaTroopaPicture30, 3 },
-    { koopaTroopaPicture31, 3 },
-    { koopaTroopaPicture32, 3 },
-    { koopaTroopaPicture33, 3 },
-    { koopaTroopaPicture34, 3 },
-    { koopaTroopaPicture35, 3 },
-    { koopaTroopaPicture36, 3 },
-    { koopaTroopaPicture37, 3 }
+    { koopaTroopaPicture30, 3, 0 },
+    { koopaTroopaPicture31, 3, 0 },
+    { koopaTroopaPicture32, 3, 0 },
+    { koopaTroopaPicture33, 3, 0 },
+    { koopaTroopaPicture34, 3, 0 },
+    { koopaTroopaPicture35, 3, 0 },
+    { koopaTroopaPicture36, 3, 0 },
+    { koopaTroopaPicture37, 3, 0 }
 };
 
 static OAM::Anim::Frame koopaTroopaWalkFrames[] = {
-    { koopaTroopaPicture1, 3 },
-    { koopaTroopaPicture2, 3 },
-    { koopaTroopaPicture3, 3 },
-    { koopaTroopaPicture4, 3 },
-    { koopaTroopaPicture5, 3 },
-    { koopaTroopaPicture6, 3 },
-    { koopaTroopaPicture7, 3 },
-    { koopaTroopaPicture8, 3 },
-    { koopaTroopaPicture9, 3 },
-    { koopaTroopaPicture10, 3 },
-    { koopaTroopaPicture11, 3 },
-    { koopaTroopaPicture12, 3 },
-    { koopaTroopaPicture13, 3 },
-    { koopaTroopaPicture14, 3 },
-    { koopaTroopaPicture15, 3 },
-    { koopaTroopaPicture16, 3 }
+    { koopaTroopaPicture1, 3, 0 },
+    { koopaTroopaPicture2, 3, 0 },
+    { koopaTroopaPicture3, 3, 0 },
+    { koopaTroopaPicture4, 3, 0 },
+    { koopaTroopaPicture5, 3, 0 },
+    { koopaTroopaPicture6, 3, 0 },
+    { koopaTroopaPicture7, 3, 0 },
+    { koopaTroopaPicture8, 3, 0 },
+    { koopaTroopaPicture9, 3, 0 },
+    { koopaTroopaPicture10, 3, 0 },
+    { koopaTroopaPicture11, 3, 0 },
+    { koopaTroopaPicture12, 3, 0 },
+    { koopaTroopaPicture13, 3, 0 },
+    { koopaTroopaPicture14, 3, 0 },
+    { koopaTroopaPicture15, 3, 0 },
+    { koopaTroopaPicture16, 3, 0 }
 };
 
 const OAM::Anim::FrameEntry KoopaTroopa::animations[7] = {

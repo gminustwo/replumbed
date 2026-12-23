@@ -51,7 +51,7 @@ void SharedFile::init(u16 fileID)
     this->fileID = fileID;
 }
 
-void SharedFile::noteFileID()
+SharedFile::~SharedFile()
 {
     lastFileID = fileID;
 }

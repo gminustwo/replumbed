@@ -18,7 +18,7 @@ namespace Minigame {
 #define MESSAGE_HEIGHT 12
 #define CONNECTION_ERROR_SFX 50
 
-static inline void drawFullMessage(u16 messageID)
+static inline void drawFullMessage(s16 messageID)
 {
     u8* tiles = (u8*)G2S_GetBG1CharPtr();
     TileText::setupScreen(tiles, MESSAGE_BLANK_TILE, MESSAGE_PALETTE, (u16*)G2S_GetBG1ScrPtr(), MESSAGE_FIRST_ENTRY,
@@ -26,7 +26,7 @@ static inline void drawFullMessage(u16 messageID)
     TileText::drawMessage(messageID, 0, 0, true, 0);
 }
 
-void stopWithMessage(u16 messageID, s32 y, bool setupScreens)
+void stopWithMessage(s16 messageID, s32 y, bool setupScreens)
 {
     if (Net::isConnected())
         Net::stopConnection();
@@ -95,7 +95,7 @@ static inline void clearBackdrops()
 }
 
 // BG1 of the lower screen has the message, BG2 the box around it and BG3 of both the pattern behind.
-void showMessage(u16 messageID, s32 y)
+void showMessage(s16 messageID, s32 y)
 {
     clearBackdrops();
     visiblePlanes = GX_PLANE_NONE;

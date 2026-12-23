@@ -139,8 +139,8 @@ void SharkSpawner::spawnCoin()
     Vec3 place(coinPosition);
     place.x += coinOffsetsX[coinCount - 1];
     place.y += coinOffsetsY[coinRow];
-    Actor::spawnActor(OBJECT_COIN, coinDirection << Coin::SETTING_DIRECTION_SHIFT | Coin::TYPE_FLOATING, &place, NULL, NULL,
-                      NULL);
+    Actor::spawnActor(OBJECT_COIN, coinDirection << Coin::SETTING_DIRECTION_SHIFT | Coin::TYPE_FLOATING, &place, NULL,
+                      NULL, NULL);
     coinCount--;
 }
 

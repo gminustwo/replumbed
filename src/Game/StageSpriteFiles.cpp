@@ -108,7 +108,12 @@ GXOamAttr* SpriteFiles::timeUpPictures[1] = { MessagePictures::timeUp };
 GXOamAttr* SpriteFiles::bubblePictures[1] = { bubbleSprite };
 GXOamAttr* SpriteFiles::lavaRockPictures[1] = { VolcanoEruption::rockPicture };
 OAM::File SpriteFiles::boo[] = { { 0x6BA, Boo::pictures, 7, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
-OAM::File SpriteFiles::toadHouseBlocks[] = { { 0x6AB, ToadHouseBlock::cardPictures, 5, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
+
+OAM::File SpriteFiles::toadHouseBlocks[] = {
+    { 0x6AB, ToadHouseBlock::cardPictures, 5, 0 },
+    { OAM_NO_FILE, NULL, 1, 0 }
+};
+
 OAM::File SpriteFiles::worldMap[] = { { 0x783, WorldMapPictures::all, 47, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
 OAM::File SpriteFiles::stageIntro[] = { { 0x77C, StageIntroPictures::all, 32, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
 OAM::File SpriteFiles::counters[] = { { 0x789, CounterPictures::all, 53, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };

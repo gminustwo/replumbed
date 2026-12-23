@@ -74,7 +74,6 @@ public:
     static const fx32 velocities[2];        // by direction
     static const AcConfig acConfig;
     static const ActorProfile profile;
-    static GXOamAttr* const pictures[11];
 };
 CHECK_SIZEOF(PhantomHandsTarget, 0x430);
 

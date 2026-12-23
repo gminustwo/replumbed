@@ -131,6 +131,7 @@ public:
     TouchHint hint;
     s32 state;                          // State
     s32 step;                           // DealStep or EndStep
+    s32 unk3380;
     u16 unk3384;                        // 0
     u16 timer;
     u16 endTimer;
@@ -151,8 +152,8 @@ public:
     u8 starsVisible;
     u8 coinsSaved;                      // since the first card of this game
 
-    MemoryMatch();
-    virtual bool onCreate();
+    MemoryMatch() {}
+    virtual s32 onCreate();
     virtual s32 onUpdate();
     virtual s32 onRender();
     virtual ~MemoryMatch();
@@ -219,7 +220,7 @@ public:
 private:
     void placeCards(s32 count);
     void chooseKinds(s32 count, s32 kinds);
-    void dealNextCard(s32 index);
+    void dealNextCard();
     bool areAllCardsThere() const;
 };
 CHECK_SIZEOF(MemoryMatch, 0x33B8);

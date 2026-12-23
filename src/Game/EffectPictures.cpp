@@ -34,8 +34,20 @@ static GXOamAttr debrisPicture3[] = {
     LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_FLIP_H | SPRITE_FLIP_V | SPRITE_256_COLORS, 0, 2)
 };
 
-static OAM::Anim::Frame bigDebrisFrames[] = { { debrisPicture1, 3 }, { debrisPicture2, 3 }, { debrisPicture3, 3 }, { debrisPicture4, 3 } };
-static OAM::Anim::Frame smallDebrisFrames[] = { { debrisPicture5, 3 }, { debrisPicture6, 3 }, { debrisPicture7, 3 }, { debrisPicture8, 3 } };
+static OAM::Anim::Frame bigDebrisFrames[] = {
+    { debrisPicture1, 3, 0 },
+    { debrisPicture2, 3, 0 },
+    { debrisPicture3, 3, 0 },
+    { debrisPicture4, 3, 0 }
+};
+
+static OAM::Anim::Frame smallDebrisFrames[] = {
+    { debrisPicture5, 3, 0 },
+    { debrisPicture6, 3, 0 },
+    { debrisPicture7, 3, 0 },
+    { debrisPicture8, 3, 0 }
+};
+
 const OAM::Anim::FrameEntry Effect::volcanoDebrisPictures[2] = { { bigDebrisFrames, 4 }, { smallDebrisFrames, 4 } };
 
 GXOamAttr* const Effect::debrisPictures[8] = {
@@ -378,7 +390,10 @@ static GXOamAttr glitterPicture1[] = {
 
 GXOamAttr* const Effect::pipeShardPictures[2] = { pipeShardPicture1, pipeShardPicture2 };
 GXOamAttr* const Effect::starPictures[5] = { starPicture1, starPicture2, starPicture3, starPicture4, starPicture5 };
-GXOamAttr* const Effect::shinePictures[6] = { shinePicture1, shinePicture2, shinePicture3, shinePicture4, shinePicture5, shinePicture6 };
+
+GXOamAttr* const Effect::shinePictures[6] = {
+    shinePicture1, shinePicture2, shinePicture3, shinePicture4, shinePicture5, shinePicture6
+};
 
 GXOamAttr* const Effect::redNumberPictures[8] = {
     redNumberPicture1, redNumberPicture2, redNumberPicture3, redNumberPicture4, redNumberPicture5,

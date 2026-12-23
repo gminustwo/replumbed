@@ -243,8 +243,8 @@ bool FlameChomp::explodeState(void* arg)
         activeCollider.config.detectAttacks = 0;
         activeCollider.config.rect.halfWidth = BLAST_SIZE;
         activeCollider.config.rect.halfHeight = BLAST_SIZE;
-        properties = NO_GROUND_POUND | NO_MEGA_KICK | NO_MEGA | NO_STARMAN | NO_SLIDING | NO_BLUE_SHELL | 0x2000 | NO_FIREBALL
-            | SURVIVES_GOAL;
+        properties = NO_GROUND_POUND | NO_MEGA_KICK | NO_MEGA | NO_STARMAN | NO_SLIDING | NO_BLUE_SHELL | 0x2000
+            | NO_FIREBALL | SURVIVES_GOAL;
         spawnSettings = 0;
     } else if (updateStep != -1) {
         activeCollider.link();

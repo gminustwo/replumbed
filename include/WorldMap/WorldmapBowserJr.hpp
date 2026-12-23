@@ -46,6 +46,7 @@ public:
     void setState(u32 state);
 
     static Object* construct();
+    static const ActorProfile profile;
     static bool loadFiles();
 
 private:
@@ -64,7 +65,6 @@ private:
 
     static StateFunction beginFunctions[STATE_COUNT];
     static StateFunction updateFunctions[STATE_COUNT];
-    static const ActorProfile profile;
     static const Files files[2];        // by withPeach
 };
 CHECK_SIZEOF(WorldmapBowserJr, 0x2B4);

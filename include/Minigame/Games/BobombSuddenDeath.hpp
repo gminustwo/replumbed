@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Minigame/GameProfile.hpp"
 #include "Minigame/VersusGame.hpp"
+#include "System/Touch.hpp"
 
 namespace Minigame {
 
@@ -77,6 +79,7 @@ public:
         u8 holder;                      // the player, or NO_PLAYER
         u8 team;
     };
+    CHECK_SIZEOF(Bomb, 0x44);
 
     struct Gate {
         fx32 x;
@@ -88,17 +91,20 @@ public:
         u8 visible;
         u8 frame;                       // 0 closed to 4 open
     };
+    CHECK_SIZEOF(Gate, 0x10);
 
     // Turns in front of a gate for as long as it is open.
     struct Roller {
         fx32 x;
         fx32 y;
         u16 timer;
+        u8 unkA[2];
         u8 active;
         u8 visible;
         u8 frame;
         u8 team;
     };
+    CHECK_SIZEOF(Roller, 0x10);
 
     struct Room {
         s32 column;                     // of its upper left corner, in tiles
@@ -108,6 +114,7 @@ public:
         u8 state;                       // RoomState
         u8 frame;
     };
+    CHECK_SIZEOF(Room, 0x10);
 
     Bomb bombs[MAX_BOMBS];
     Gate gates[GATE_COUNT];
@@ -117,8 +124,8 @@ public:
     s32 spawnedCount;
     s32 spawnPauses[2];                 // no new ones for a team that has just been thrown some
     s16 spawnTimer;
-    u8 holding[Net::MAX_CONSOLES];      // whether a player holds a Bob-omb
-    u8 teams[Net::MAX_CONSOLES];
+    u8 holding[Touch::CONSOLE_COUNT];      // whether a player holds a Bob-omb
+    u8 teams[Touch::CONSOLE_COUNT];
     u8 lost;
     u8 losingTeam;
 
@@ -142,7 +149,7 @@ public:
     void showRoller(s32 index, s32 team);
     void resetRollers();
 
-    void openGate(s32 gate, s32 team);
+    void openTeamGate(s32 index, s32 team);     // index: 0 or LOWER
     void drawGates();
     void closeGate(s32 index);
     void waitGateOpen(s32 index);
@@ -153,7 +160,7 @@ public:
     void resetGates();
 
     void dropBomb(s32 index);
-    void lose(s32 index);               // blows up the rest of the team's Bob-ombs too
+    void explodeRest(s32 index);        // the team's other Bob-ombs too
     void checkWrongRoom(s32 index);
     void checkRightRoom(s32 index);
     void checkTouch(s32 index);
@@ -184,16 +191,16 @@ public:
     void setupTeams();
     void reset();
 
+private:
+    void lose(s32 index);
+    s32 getSide(s32 team) const { return teams[Net::localAid] == 0 ? team != 0 : team != 1; }      // ScreenSide
+
     static const StepFunction stepFunctions[STEP_COUNT];
     static const IndexFunction bombFunctions[BOMB_STATE_COUNT];
     static const IndexFunction throwFunctions[THROW_STEP_COUNT];
     static const IndexFunction gateFunctions[GATE_STATE_COUNT];
     static const IndexFunction roomFunctions[ROOM_STATE_COUNT];
 };
-CHECK_SIZEOF(BobombSuddenDeath::Bomb, 0x44);
-CHECK_SIZEOF(BobombSuddenDeath::Gate, 0x10);
-CHECK_SIZEOF(BobombSuddenDeath::Roller, 0x10);
-CHECK_SIZEOF(BobombSuddenDeath::Room, 0x10);
 CHECK_SIZEOF(BobombSuddenDeath, 0x182C);
 
 Object* createBobombSuddenDeath();

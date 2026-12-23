@@ -1,5 +1,6 @@
 // ov071
 #include "Actors/PhantomHand.hpp"
+#include "Actors/Podoboo.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Graphics/OAM.hpp"
@@ -223,7 +224,7 @@ void PhantomHandsTarget::damagePlayer(ActiveCollider&, Player& player)
 s32 PhantomHandsTarget::onRender()
 {
     Vec3 drawPosition(position.x, position.y, 0);
-    OAM::drawSprite(pictures[0], drawPosition.x, drawPosition.y, OAM::FLAGS_NONE, 0, 3, NULL, 0, NULL,
+    OAM::drawSprite(Podoboo::pictures[0], drawPosition.x, drawPosition.y, OAM::FLAGS_NONE, 0, 3, NULL, 0, NULL,
                     OAM::SETTINGS_NONE);
     return 1;
 }

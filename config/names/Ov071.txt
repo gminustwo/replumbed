@@ -27,7 +27,7 @@ ov071 02179280 _ZN18PhantomHandsTarget10velocitiesE
 ov071 02179288 _ZN18PhantomHandsTarget8acConfigE
 ov071 02179710 _ZN18PhantomHandsTarget7profileE
 ov071 0217971C _ZTV18PhantomHandsTarget
-ov054 0216FD78 _ZN18PhantomHandsTarget8picturesE  # I_bubble256
+ov054 0216FD78 _ZN7Podoboo8picturesE  # I_bubble256; the target of the phantom hands draws the first one
 ov071 02178678 _ZN8Splunkin18setMaterialPaletteER5Modelmm
 ov071 02178824 _ZN8Splunkin9turnStateEPv  # an argument again
 ov071 0217892C _ZN8Splunkin9walkStateEPv

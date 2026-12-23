@@ -273,7 +273,8 @@ bool BellowsPipe::waitState(void*)
 // One that wants to go down the pipe.
 bool BellowsPipe::findPlayer()
 {
-    for (CollisionMgr* manager = collider.managers[Collider::SIDE_TOP]; manager != NULL; manager = manager->next[Collider::SIDE_TOP]) {
+    for (CollisionMgr* manager = collider.managers[Collider::SIDE_TOP]; manager != NULL;
+         manager = manager->next[Collider::SIDE_TOP]) {
         StageActor* actor = manager->owner;
         if (actor == NULL || actor->actorType != ACTOR_PLAYER)
             continue;

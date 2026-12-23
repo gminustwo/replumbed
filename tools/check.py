@@ -749,6 +749,8 @@ def load_world(module, obj, sigs=None, enums=()):
             takes[f.addr] = argument_words(sig, enums)
             takes[('stack', f.addr)] = small_on_stack(sig, enums)
             takes[('behind', f.addr)] = behind(sig, enums)
+            if re.match(r'_ZNK?4Vec2', name):           # takes other vectors, but only x and y of them
+                takes[('behind', f.addr)] = {j: range(which.start, min(which.stop, which.start + 8)) for j, which in takes[('behind', f.addr)].items()}
             for j, which in behind(sig, enums, True).items():
                 e.outputBytes(f.addr, j, which.start, which.stop)
             if takes[f.addr] is not None:
@@ -1003,6 +1005,8 @@ def target_of(name, module):
     game = the_game()
     m = re.match(r'(?:_Z\d+)?fn_(?:(ov\d{3})_)?([0-9A-F]{8})', name)
     key = (m.group(1) or '', int(m.group(2), 16)) if m else game.by_name.get(name)
+    if key is None and name.endswith('D2Ev'):           # clang makes one function of both
+        key = game.by_name.get(name[:-4] + 'D1Ev')
     if key is None:
         return None
     mod = key[0] or game.owner(key[1], module)

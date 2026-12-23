@@ -54,7 +54,9 @@ const ActorProfile PipeCurrentLeft::profile = {
 const ActorProfile PipeCurrentRight::profile = {
     PipeCurrentRight::construct, CURRENT_RIGHT, 0x42, PipeCurrentRight::loadResources
 };
-const ActorProfile PipeCurrentUp::profile = { PipeCurrentUp::construct, CURRENT_UP, 0x40, PipeCurrentUp::loadResources };
+const ActorProfile PipeCurrentUp::profile = {
+    PipeCurrentUp::construct, CURRENT_UP, 0x40, PipeCurrentUp::loadResources
+};
 
 void PipeCurrent::Bubble::render() const
 {

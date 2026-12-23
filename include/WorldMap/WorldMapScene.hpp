@@ -161,7 +161,7 @@ public:
     static const u32 themeFiles[5];             // the lower screen's picture
     static const u8 fogTable[32];
     static const GXOamAttr* const nodePictures[24];             // the number or letter, by WorldmapNodeType
-    static const GXOamAttr* const inventoryPictures[6];         // by PowerupState
+    static const GXOamAttr* const inventoryPictures[6];         // by inventory powerup, as StageHUD::itemPictures
     static const u32 starCoinObjects[3];
     static const u32 livesObjects[2];
     static const s32 headOffsets[7];

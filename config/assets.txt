@@ -26,3 +26,7 @@ ov008 020EAA10 14336 _ZN3End9SubScreen6subOBJE
 ov128 020FDFC0 64 _ZN8Minigame18pauseSubOBJPaletteE
 ov128 020FE000 952 _ZN8Minigame13pauseOBJTilesE
 ov130 021387C8 160 _ZN8Minigame15pauseOBJPaletteE
+ov129 021151D0 144 _ZN8Minigame18lowerLeftRoomTilesE
+ov129 02115260 144 _ZN8Minigame19upperRightRoomTilesE
+ov129 021152F0 144 _ZN8Minigame19lowerRightRoomTilesE
+ov129 02115380 144 _ZN8Minigame18upperLeftRoomTilesE

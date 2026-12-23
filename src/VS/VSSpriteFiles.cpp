@@ -7,7 +7,10 @@
 #include "System/FS.hpp"
 #include "VS/VSIntroScene.hpp"
 
-GXOamAttr* SpriteFiles::vsIntroPictures[3] = { VSIntroScene::marioPicture, VSIntroScene::luigiPicture, VSIntroScene::readyPicture };
+GXOamAttr* SpriteFiles::vsIntroPictures[3] = {
+    VSIntroScene::marioPicture, VSIntroScene::luigiPicture, VSIntroScene::readyPicture
+};
+
 GXOamAttr* SpriteFiles::vsStarMarkPictures[1] = { Effect::cardPicture };
 GXOamAttr* SpriteFiles::vsNamePictures[2] = { MessagePictures::marioName, MessagePictures::luigiName };
 OAM::File SpriteFiles::vsIntro[] = { { 0x78D, SpriteFiles::vsIntroPictures, 3, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };

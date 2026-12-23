@@ -2,7 +2,7 @@
 
 #include "Types.hpp"
 
-// A file that several can use: loaded with the first and unloaded with the last. The game makes none.
+// A file that several can use: loaded with the first and unloaded with the last. The minigames' files are such.
 class SharedFile {
 public:
     typedef void* (*LoadFunction)(u16 fileID);
@@ -13,13 +13,13 @@ public:
     void* data;
 
     SharedFile(u32 extFileID);
+    ~SharedFile();
     void initExtFile(u32 extFileID);
     void init(u16 fileID);
     void* acquire();                    // NULL when it can't be loaded
     void release();
     void* load();
     void unload();
-    void noteFileID();
 
     static void setLoadFunction();      // loadFile()
     static void* loadFile(u16 fileID);

@@ -40,8 +40,15 @@ OAM::FileEntry OAM::fileEntries[28] = {
     { SpriteFiles::mushrooms, 0 }
 };
 
-OAM::File SpriteFiles::goomba[] = { { FS_EXT_FILE_ID(0x6A9, 0xC50E), Goomba::pictures, 34, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
-OAM::File SpriteFiles::koopaTroopa[] = { { FS_EXT_FILE_ID(0x6AD, 0xC007), KoopaTroopa::pictures, 42, 0 }, { OAM_NO_FILE, NULL, 1, 0 } };
+OAM::File SpriteFiles::goomba[] = {
+    { FS_EXT_FILE_ID(0x6A9, 0xC50E), Goomba::pictures, 34, 0 },
+    { OAM_NO_FILE, NULL, 1, 0 }
+};
+
+OAM::File SpriteFiles::koopaTroopa[] = {
+    { FS_EXT_FILE_ID(0x6AD, 0xC007), KoopaTroopa::pictures, 42, 0 },
+    { OAM_NO_FILE, NULL, 1, 0 }
+};
 
 OAM::File SpriteFiles::textWindow[] = {
     { FS_EXT_FILE_ID(0x799, 0xC51A), SpriteFiles::textWindowPictures, 4, 0 },

@@ -48,7 +48,7 @@ bool SpinningLog::updateMain()
             platform.link();
     }
     rotation.x += velH;
-    platform.setHeight(FX_Mul(FX_Cos(rolledAngle), platformInfo.height), scale.y);
+    platform.setHeight(FX_Mul(FX_CosIdx(rolledAngle), platformInfo.height), scale.y);
     platform.follow();
     destroyInactive(0);
     return true;

@@ -83,7 +83,7 @@ extern const u16 pauseOBJPalette[];                         // these three stay 
 extern const u16 pauseSubOBJPalette[];
 extern const u8 pauseOBJTiles[];                            // compressed
 
-s32 pauseTitleTimer = PAUSE_TITLE_FRAMES;
+s32 pauseTitleTimer;
 
 static inline s16 getSize(s16 distance)
 {
@@ -178,7 +178,7 @@ void OnePlayerGame::closePauseScreen()
     visiblePlanesSub = 0;
     GX_SetVisiblePlane(0);
     GXS_SetVisiblePlane(0);
-    GX_SetDispSelect(mainScreen);
+    REG_POWCNT1 = (REG_POWCNT1 & ~0x8000) | mainScreen << 15;
     GX_SetVisibleWnd(visibleWindows);
     GXS_SetVisibleWnd(visibleWindowsSub);
     GX_SetBankForSubOBJ(subOBJBanks);
