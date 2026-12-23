@@ -493,7 +493,7 @@ void HideAndBooSeek::updateBooHiddenAndStill(s32 index)
     Boo& boo = boos[index];
     if (boo.timer != 0) {
         boo.timer--;
-        if (boo.timer <= 0) {
+        if ((s16)boo.timer <= 0) {
             boo.timer = 0;
             boo.state = BOO_HIDDEN;
             return;

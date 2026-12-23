@@ -50,7 +50,7 @@ ov128 020FBC28 _ZN8MinigameL10blockTilesE
 ov128 02100810 _ZN8MinigameL22snowballSlalomArchivesE
 ov128 02100828 _ZN8Minigame21snowballSlalomProfileE
 ov128 0210083C _ZTVN8Minigame14SnowballSlalomE
-ov128 021064FC _ZGVZN8Minigame14SnowballSlalom5resetEvE6zenith
+# 021064FC: zenith's guard. Without its name, as ours reads it as a byte and not as bit 0
 ov128 0210650C _ZZN8Minigame14SnowballSlalom5resetEvE6zenith
 ov128 0210651C _ZN8Minigame14SnowballSlalom13fallFunctionsE
 ov128 02106534 _ZN8Minigame14SnowballSlalom16patternFunctionsE

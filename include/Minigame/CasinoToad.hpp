@@ -19,7 +19,7 @@ public:
 
     class Shadow : public ShapeModel {
     public:
-        virtual ~Shadow() {}
+        virtual ~Shadow();
     };
 
     ModelFile modelFile;

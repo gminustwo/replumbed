@@ -40,6 +40,14 @@ void updateSparks()
     }
 }
 
+Spark::Spark()
+{
+}
+
+Spark::~Spark()
+{
+}
+
 void Spark::drawPrize()
 {
     s32 x = position.x >> 12;

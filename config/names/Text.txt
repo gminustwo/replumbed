@@ -207,11 +207,9 @@ main 020257E0 _ZN8Minigame13loadMultiBootEPv
 main 02025808 _ZN8Minigame21loadMultiBootOverlaysEPv
 main 0202584C _ZN8Minigame20createMultiBootSceneEv
 arm9b 020689F0 PXI_Init                                         # calls PXI_InitFifo and nothing else
-ov127 020988F0 _ZN8Minigame21allocatePaletteMemoryEmb           # from both ends of a stretch, OS_Terminate when it is full
 ov127 02098994 _ZN8Minigame21allocateTextureMemoryEPmm
 ov130 02122770 _ZN8Minigame14loadMenuSoundsEPv
 ov130 021229D4 _ZN8Minigame6unloadEv
-ov130 02122BA8 _ZN8Minigame5Sound11stopEffectsEPNS0_12EffectPlayerE
 ov130 02122DB8 _ZN8Minigame5Sound10resetMusicEv
 ov130 02122E5C _ZN8Minigame5Sound6unmuteEv                      # how many sequences each player may play
 ov130 02122E94 _ZN8Minigame5Sound7stopAllEv
@@ -227,7 +225,6 @@ ov130 02123D8C _ZN8Minigame10PlayerIcon5setupEl
 ov130 02123DB0 _ZN8Minigame10PlayerIconD0Ev
 ov130 02123DD8 _ZN8Minigame10PlayerIconD1Ev
 ov130 02123DF8 _ZN8Minigame10PlayerIconC1Ev
-ov130 02123E18 _ZN8Minigame10PlayerIcon15markLocalPlayerEv
 ov130 021244E8 _ZN8Minigame13SlidingSprite7slideToERK4Vec2l
 - 02137DE4 _ZN8Minigame10lobbySceneE
 - 02139638 _ZN8Minigame5Sound5mutedE
@@ -290,11 +287,9 @@ main 0203D328 _ZTVN8Minigame14MultiBootSceneE
 - 0208B5E4 _ZN8Minigame9frameHookE
 - 0208B5E8 _ZN8Minigame6randomE
 - 0208B5F8 _ZN8Minigame15mainSpritesOnlyE
-- 0208B5FC _ZN8Minigame17bottomMatrixCountE
 - 0208B600 _ZN8Minigame17bottomSpriteCountE
 - 0208B604 _ZN8Minigame13bottomSpritesE
 - 0208B608 _ZN8Minigame10topSpritesE
-- 0208B60C _ZN8Minigame14topMatrixCountE
 - 0208B610 _ZN8Minigame14topSpriteCountE
 - 0208B614 _ZN8Minigame5Scene12currentFaderE
 - 0208B618 _ZN8Minigame5Scene17nextSceneSettingsE

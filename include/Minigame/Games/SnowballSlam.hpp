@@ -312,7 +312,7 @@ public:
     virtual bool commitFrame();
 
     static Object* create();
-    static void loadFiles();
+    void loadFiles();
 
     // States.
     void updateEnd();
@@ -342,6 +342,7 @@ public:
     static void turnFromOpponent(s32 player, Vec2s* place);     // from an opponent's screen to this console's
 
     static const s32* places;                       // where each player starts, 0 to 3. Bit 0 is the Team
+    static const s32 placesOf2[PLAYER_COUNT];
     static const s32 placesOf3[ARRANGEMENT_COUNT][PLAYER_COUNT];
     static const s32 placesOf4[ARRANGEMENT_COUNT][PLAYER_COUNT];
 };

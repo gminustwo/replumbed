@@ -101,8 +101,8 @@ public:
     u8 tall;
     GXOamAttr sprites[BANNER_MAX_SPRITES];
 
-    Banner() { kind = NO_KIND; }
-    ~Banner() {}
+    Banner();                           // free
+    ~Banner();
 
     bool isPlayerTurn() const { return kind >= TURN && kind < TURN + 4; }
 

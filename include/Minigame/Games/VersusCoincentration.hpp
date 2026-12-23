@@ -118,7 +118,7 @@ public:
         u8 visible;                     // as a sprite
         u8 coins;                       // that fell into it
         u8 blocked;                     // none may fall into it: two of every row
-        u8 hidesNumber;                 // SHOW_BLOCKS; never set
+        u8 touched;                     // never set
         u8 coinsOut;
         u8 player;                      // who touched it
         u8 tiles;                       // BlockTiles
@@ -217,7 +217,7 @@ public:
     };
     CHECK_SIZEOF(TouchMark, 8);
 
-    u8 unkBD[0x43];
+    u8 unkC0[0x40];
     VersusScoreboard scoreboard;
     StarterRoulette starterRoulette;
     Coin fallingCoins[COIN_COUNT];

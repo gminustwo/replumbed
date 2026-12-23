@@ -21,8 +21,8 @@ public:
     Model model;
     s16 timer;
 
-    FlowerPetal() {}
-    ~FlowerPetal() {}
+    FlowerPetal();
+    ~FlowerPetal();
 
     void create(void* modelData);
     void start(const Vec3& position, const Vec3& velocity);

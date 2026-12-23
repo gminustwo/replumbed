@@ -10,7 +10,7 @@
 // which GameScene::setupDrawing() has given a tile for every place. (Lakitu Launch 1-on-1 has two of them and its own code.)
 namespace Minigame {
 
-#define FILE_SLING_FENCE_SCREEN 0xEB00      // in front of the band
+#define FILE_SLING_FRONT_SCREEN 0xEB00      // the sling and the top of the wall, in front of the sprites
 #define FILE_AIRSHIP_SCREEN 0xEB01
 #define FILE_AIRSHIP_TILES 0xEB02
 #define FILE_SLING_LOWER_TILES 0xEB03
@@ -216,7 +216,7 @@ inline void loadSlingLowerBackgrounds()
     G2S_BG0Mosaic(false);
     G2S_SetBG0Offset(0, 0);
     G2S_SetBG0Control(GX_BGCNT(0, 0, 6, 2, 0));
-    loadPalette(FILE_SLING_FENCE_SCREEN, GXS_LoadBG0Scr, 0, 0x800);
+    loadPalette(FILE_SLING_FRONT_SCREEN, GXS_LoadBG0Scr, 0, 0x800);
 }
 
 }

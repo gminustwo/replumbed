@@ -501,7 +501,6 @@ ov054 0216F740 _ZL15pipeArrowUpLeft
 ov054 0216F858 _ZL18pipeArrowDownRight
 ov054 0216F850 _ZL17pipeArrowDownLeft
 ov054 0216F770 _ZL12bubbleSprite
-ov054 0216FA08 _ZL16hiddenDoorSprite
 ov052 0215C0E8 _ZL15vsCounterDigit0
 ov052 0215C0E0 _ZL15vsCounterDigit1
 ov052 0215C0C8 _ZL15vsCounterDigit2

@@ -1,8 +1,8 @@
 // ov127
+#include "Math/Math.hpp"
 #include "Minigame/BlowDetector.hpp"
 #include "Minigame/Microphone.hpp"
-#include "Nitro/Os.hpp"
-#include "Types.hpp"
+#include "Nitro/Mi.hpp"
 
 namespace Minigame {
 namespace BlowDetector {
@@ -84,10 +84,10 @@ static const Rule rules[STRICTNESS_COUNT][RULE_COUNT] = {
 
 static u8 strictness = NORMAL;
 
-static u8 strength;
+u8 strength;
 s32 lastLoudness;                       // nothing reads these four
 static const MICAutoParam* param;
-static BOOL isDetecting;
+BOOL isDetecting;
 static s32 blowingFrames;
 s32 lastFrequency;
 static u8 waveCounts[BAND_COUNT];
@@ -185,7 +185,7 @@ u8 detectBlow()
         u32 i = position - newest;
         DC_InvalidateRange(buffer + i, position);
         for (; i < position; i++) {
-            // The game takes the wrong limit here. The loudest sample still counts as loud.
+            // The wrong limit, a mistake of the game: 255 stays and counts as -128, not as 127.
             if (param->type == MIC_SAMPLING_TYPE_8BIT)
                 measure(getLoudness(limitSample12(buffer[i])), loudest, clippedCount);
             else
@@ -284,7 +284,7 @@ void turnOff()
 {
     if (!isDetecting)
         return;
-    isDetecting = FALSE;
+    isDetecting = false;
     strength = 0;
     blowingFrames = 0;
 }
@@ -296,13 +296,13 @@ bool isOn()
 
 void turnOn()
 {
-    isDetecting = TRUE;
+    isDetecting = true;
 }
 
 void setup(const MICAutoParam* newParam)
 {
     param = newParam;
-    isDetecting = TRUE;
+    isDetecting = true;
     strength = 0;
     blowingFrames = 0;
     for (s32 i = 0; i < BAND_COUNT; i++)

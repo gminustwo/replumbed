@@ -133,6 +133,7 @@ public:
     static const GXOamAttr* const digitPictures[VERSUS_DIGIT_PICTURE_COUNT];    // see Digits
     static const GXOamAttr* const roundPictures[3];     // "Round /3", "Round /5", "Round /7"
     static const GXOamAttr* const placePictures[4];     // "1st" to "4th"
+    static const GXOamAttr* const bracketPictures[4];   // "[" in white and yellow, "]" in white and yellow
 
     static s32 playerOrder[4];
 };
@@ -207,6 +208,16 @@ public:
     static void showLowerPicture();     // the main engine on the lower screen, captures it for the next frame
     static void showUpperPicture();
     static void showAllSprites();       // the end of mainSpritesOnly
+
+    // player: 0xFF for this console's.
+    static Camera* getLowerCamera(u8 player)
+    {
+        return player == 0xFF ? lowerCamera : &((VersusGameDouble3D*)current)->cameras[player][0];
+    }
+    static Camera* getUpperCamera(u8 player)
+    {
+        return player == 0xFF ? upperCamera : &((VersusGameDouble3D*)current)->cameras[player][1];
+    }
 
     static Camera* lowerCamera;         // of this console's player
     static Camera* upperCamera;

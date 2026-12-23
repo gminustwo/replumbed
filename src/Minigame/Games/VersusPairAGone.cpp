@@ -78,6 +78,10 @@ VersusPairAGone::~VersusPairAGone()
 {
 }
 
+VersusPairAGone::Card::~Card()
+{
+}
+
 // ---------------------------------------------------------------- Board
 
 bool VersusPairAGone::Board::removeLastCard()
@@ -849,6 +853,12 @@ s32 VersusPairAGone::onCreate()
 Object* VersusPairAGone::create()
 {
     return new VersusPairAGone;
+}
+
+VersusPairAGone::Card::Card()
+{
+    previous = NULL;
+    next = NULL;
 }
 
 }

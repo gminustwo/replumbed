@@ -27,8 +27,8 @@ public:
     s16 duration;
     s16 kind;                           // Kind
 
-    Spark() {}
-    ~Spark() {}
+    Spark();
+    ~Spark();
 
     void setup(s32 kind, s16 duration, const Vec2* position, const Vec2* velocity, const Vec2* acceleration,
                ArrivalFunction onArrival);

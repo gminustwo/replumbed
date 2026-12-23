@@ -176,3 +176,6 @@ ov129 021160D4 _ZN8MinigameL10yoshiScaleE
 ov129 021160EC _ZN8MinigameL14paletteOffsetsE
 ov129 0211617C _ZN8MinigameL12shadowPointsE
 ov129 0211B72C _ZN8MinigameL14startPositionsE
+ov129 021160FC _ZN8Minigame12SnowballSlam9placesOf2E
+ov129 0211B5AC _ZN8MinigameL3gapE
+ov129 0211B6B4 _ZN8MinigameL20snowballSlamArchivesE

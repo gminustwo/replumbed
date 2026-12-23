@@ -23,6 +23,14 @@ const MtxFx43 kYoshiMatrix = { { { FX32(1), 0 }, { 0, FX32(1), 0 }, { 0, 0, FX32
 
 // ---------------------------------------------------------------- a petal
 
+FlowerPetal::FlowerPetal()
+{
+}
+
+FlowerPetal::~FlowerPetal()
+{
+}
+
 void FlowerPetal::updateMatrix()
 {
     MtxFx43 turned;

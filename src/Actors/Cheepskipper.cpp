@@ -1,6 +1,7 @@
 // ov018
 #include "Actors/Cheepskipper.hpp"
 #include "Actors/BossKey.hpp"
+#include "Actors/CheepskipperChild.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Math/Matrix.hpp"
@@ -9,7 +10,6 @@
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
 
-extern "C" bool fn_ov050_0214822C();        // loads the little ones' files
 
 enum { OBJECT_CHILD = 0x88 };
 enum { CHILD_SETTING_HAS_BOSS = 0x10 };     // the others are its number
@@ -277,7 +277,7 @@ bool Cheepskipper::loadResources()
     FS::Cache::loadFile(FILE_MODEL, false);
     FS::Cache::loadFile(FILE_ANIMATION, false);
     FS::Cache::loadFile(FILE_PATTERN, false);
-    fn_ov050_0214822C();
+    CheepskipperChild::loadResources();
     BossKey::loadResources();
     return true;
 }

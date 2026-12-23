@@ -182,6 +182,15 @@ bool Banner::isSlotUsed(s32 side, s32 slot)
 
 // ---------------------------------------------------------------- one banner
 
+Banner::Banner()
+{
+    kind = NO_KIND;
+}
+
+Banner::~Banner()
+{
+}
+
 void Banner::remove()
 {
     if (kind != QUIT_BUTTON && kind != QUIT_BUTTON_2) {

@@ -174,6 +174,10 @@ void CasinoToad::onNodeDrawn(NNSG3dRS* rs)
     ((CasinoToad*)rs->pRenderObj->ptrUser)->turnHead(rs);
 }
 
+CasinoToad::Shadow::~Shadow()
+{
+}
+
 CasinoToad::~CasinoToad()
 {
     modelFile.release();

@@ -60,7 +60,7 @@ public:
         fx32 y;
         fx32 speed;
         u16 angle;                      // where it goes
-        s16 timer;
+        u16 timer;
         u16 frameTimer;
         u16 turnTimer;                  // BOO_ESCAPE: until it turns around
         u16 laughTimer;                 // until its sound

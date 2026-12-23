@@ -50,8 +50,8 @@ public:
         u8 visible;
         u8 upsideDown;                  // the other player's
 
-        Card() { previous = NULL; next = NULL; }
-        ~Card() {}
+        Card();
+        ~Card();
 
         virtual void draw();
         virtual void update(s32 place); // place: where it is in the list now

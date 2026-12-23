@@ -581,8 +581,8 @@ s32 VersusMemoryMatch::onCreate()
     CasinoLuigi::setupCamera(&camera);
     if (!luigi.create())
         return 0;
-    VersusEndSequence::drawX = 128;
-    VersusEndSequence::drawY = 160;
+    VersusEndSequence::winnersX = 128;
+    VersusEndSequence::winnersY = 160;
     bannerSpeed = 8;
     return 1;
 }

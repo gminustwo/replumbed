@@ -6760,4 +6760,4 @@ ov121 0218DFA8 _ZN10SpikedBall7profileE
 ov121 0218DFB4 _ZTV10SpikedBall
 ov121 0218E0D0 _ZN13BigSpikedBall7profileE
 ov121 0218E0DC _ZTV13BigSpikedBall
-ov121 0218E1FC _ZN17SpikedBallTrigger7profileE
+ov121 0218E1F0 _ZN17SpikedBallTrigger7profileE
