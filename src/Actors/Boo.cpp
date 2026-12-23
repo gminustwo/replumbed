@@ -9,6 +9,9 @@
 #include "Player/Player.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_ANIMATION = 0x4B3,
@@ -116,6 +119,31 @@ inline void Boo::setHitboxSize(fx32 halfSize)
     hitbox.halfHeight = FX_Mul(scale.y, halfSize);
 }
 
+#ifdef NSMB_PC
+// With the program's model instead of the picture, if it has one.
+bool Boo::drawModel(const Vec3& place)
+{
+    if (!PC_hasModel(PC_MODEL_BOO))
+        return false;
+    PCPicture picture;
+    picture.place = place;
+    picture.place.z = layerPosition[backLayer];
+    picture.angle = rotation.x;
+    picture.pivotY = 0;
+    picture.scale.x = picture.scale.y = picture.scale.z = FX32(1);
+    picture.turn = directionalRotationY[direction];
+    picture.tilt = 0;
+    u32 motion = PC_MOTION_WALK;
+    fx32 time = (u16)bobAngle >> 4;                 // it bobs all the time
+    if (booAnimation == BOO_TURNS)
+        picture.turn = PC_turnBetween(picture.turn, -picture.turn, turnTimer != 0 ? 0 : animationFrame * 2 + animationTimer, 6);
+    else if (booAnimation == BOO_SHY)
+        motion = PC_MOTION_SHY;
+    PC_drawInstead(picture, PC_MODEL_BOO, motion, time);
+    return true;
+}
+#endif
+
 s32 Boo::onRender()
 {
     if (isBalloon) {
@@ -131,6 +159,10 @@ s32 Boo::onRender()
         Vec3s drawRotation(rotation);
         drawPosition.y += bobOffsetY;
         wrapPosition(drawPosition, &drawRotation, true);
+#ifdef NSMB_PC
+        if (drawModel(drawPosition))
+            return 1;
+#endif
         u32 flip = 0;
         if (booAnimation != BOO_TURNS && direction != RIGHT)
             flip = OAM::FLIP_X;

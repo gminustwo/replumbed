@@ -101,6 +101,25 @@ struct SentPolygon
     struct { s32 Position[4]; s32 Color[3]; s16 TexCoords[2]; } Vertices[4];
 };
 
+// nsmb-ds-decomp: which model the polygons from First up to End are, and where its joints are (command 0x0E, which a DS does
+// not have either: pc/game/Models.cpp).
+struct SentModel
+{
+    u32 Owner, Part;
+    bool Own;           // a model that the program has, not one of the DS's: it has no polygons
+    u32 Key, Variant, Motion, Time;
+    u32 First, End;
+    u32 FirstJoint, JointCount;
+    u32 Viewport[6];
+    bool WBuffer;
+    s32 Base[16], Projection[16];
+};
+struct SentJoint
+{
+    u32 Node;
+    s32 Matrix[16];
+};
+
 class Renderer3D;
 class NDS;
 
@@ -348,6 +367,10 @@ public:
     u32 NumPolygons = 0;
     // nsmb-ds-decomp: every polygon the game sent, this frame so far and of the frame given to the renderer.
     std::vector<SentPolygon> SentPolygons, RenderSentPolygons;
+    std::vector<SentModel> SentModels, RenderSentModels;
+    std::vector<SentJoint> SentJoints, RenderSentJoints;
+    bool InModel = false;
+    void ClearSent() { SentPolygons.clear(); SentModels.clear(); SentJoints.clear(); InModel = false; }
     u32 TagOwner = 0, TagPart = 0, TagRun = 0;
     bool SentWhole = true;      // not in the frame that a save state was made in: what was sent before that is not in it
     u32 RenderFlushAttributes = 0;

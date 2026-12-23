@@ -4,6 +4,9 @@
 #include "Graphics/Particle.hpp"
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_MODEL = 0x4F2,
@@ -111,6 +114,15 @@ bool Thwomp::onPrepareResources()
         return false;
     return true;
 }
+
+#ifdef NSMB_PC
+void Thwomp::preRender3D()
+{
+    // Which of three faces: calm, or how angry.
+    u32 frames = faceAnimation.frameController.getFrameCount();
+    PC_modelVariant = frames > 1 ? (faceAnimation.getFrame() * 2 + frames - 2) / (frames - 1) : 0;
+}
+#endif
 
 bool Thwomp::riseState()
 {

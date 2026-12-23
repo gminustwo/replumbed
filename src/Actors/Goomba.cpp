@@ -5,6 +5,9 @@
 #include "Graphics/Particle.hpp"
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define STOMP_JUMP_VELOCITY FX32(0.28125)
 #define LITTLE_STOMP_JUMP 1                 // instead of a velocity: the player hardly jumps
@@ -70,6 +73,51 @@ void Goomba::onCleanupResources()
 {
 }
 
+#ifdef NSMB_PC
+// With the program's model instead of the picture, if it has one.
+bool Goomba::drawModel()
+{
+    u32 model = wingedFlag == true ? PC_MODEL_PARAGOOMBA : PC_MODEL_GOOMBA;
+    if (!PC_hasModel(model) || spriteFrameID == PICTURE_STUNNED)
+        return false;
+    bool inPipe = isInState(&Goomba::pipeExitState) && !permanentDestroy;
+    Vec3s angle(rotation);
+    PCPicture picture;
+    picture.place = position;
+    wrapPosition(picture.place, &angle, true);
+    picture.place.z = layerPosition[backLayer || inPipe];
+    picture.angle = angle.x;
+    picture.pivotY = FX32(8);
+    picture.scale.x = picture.scale.y = picture.scale.z = miniGoombaFlag ? FX32(0.53125) : FX32(1);
+    picture.turn = directionalRotationY[direction];
+    picture.tilt = 0;
+
+    u32 motion = PC_MOTION_WALK;
+    fx32 time = 0;
+    switch (animationType) {
+    case ANIMATION_STOMPED:
+        motion = PC_MOTION_FLAT;
+        time = (30 - PC_clamp(stompCooldown, 0, 30)) * FX32(1) / 30;
+        break;
+    case ANIMATION_TURN:
+    case ANIMATION_WINGS_TURN: {
+        s32 frames = animationType == ANIMATION_TURN ? 2 : 4;
+        u8 from = animationFrameID >= 2 ? direction ^ 1 : direction;        // it changes on the way
+        picture.turn = PC_turnBetween(directionalRotationY[from], directionalRotationY[from ^ 1],
+                                      animationFrameID * frames + animationFrameTimer, frames * 3);
+        break;
+    }
+    default: {
+        s32 frames = animationType == ANIMATION_WINGS_JUMP ? 2 : 4;
+        time = (animationFrameID * frames + animationFrameTimer) * FX32(1) / (frames * 8);
+        break;
+    }
+    }
+    PC_drawInstead(picture, model, motion, time);
+    return true;
+}
+#endif
+
 s32 Goomba::onRender()
 {
     Vec3 place(position);
@@ -92,6 +140,10 @@ s32 Goomba::onRender()
     s32 firstPicture = wingedFlag == true ? WINGED_PICTURES : 0;
     if (invisibleFlag)
         return true;
+#ifdef NSMB_PC
+    if (drawModel())
+        return true;
+#endif
     OAM::drawSprite(pictures[spriteFrameID + firstPicture], place.x, place.y, flags, 0, 3, &scale, angle.x, pivot,
                     OAM::SETTINGS_NONE);
     if (Game::wrapType == Game::WRAP_STATIC) {

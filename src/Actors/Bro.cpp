@@ -9,6 +9,9 @@
 #include "Player/PlayerSounds.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_BOOMERANG_MODEL = 0x4DB,
@@ -95,6 +98,9 @@ void Bro::postRender3D()
 void Bro::preRender3D()
 {
     model.getMaterialData(0)->texPlttBase = paletteBase + paletteOffsets[palette];
+#ifdef NSMB_PC
+    PC_modelVariant = palette;
+#endif
 }
 
 bool Bro::updateMain()

@@ -5,6 +5,9 @@
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_ANIMATION = 0x598,
@@ -144,6 +147,9 @@ s32 FenceKoopa::onRender()
     MTX::rotateX(Game::modelMatrix, angle.x);
     MTX::translate(Game::modelMatrix, 0, FX32(-8), 0);
     MTX::rotateZ(Game::modelMatrix, angle.z);
+#ifdef NSMB_PC
+    PC_modelVariant = settings & SETTING_PALETTE;
+#endif
     model.drawAt(Game::modelMatrix, &wiggleScale);
     return true;
 }

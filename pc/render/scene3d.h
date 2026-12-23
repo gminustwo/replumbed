@@ -24,6 +24,8 @@ public:
     // The scene, alpha of the way from the frame before (0) to this one (1). Polygons across all of stretchFrom..stretchTo (pixels
     // of the layer; none when they are the same) reach across the whole layer. Valid until the next call.
     const Frame3D& At(float alpha, float stretchFrom = 0.0f, float stretchTo = 0.0f);
+    // Which of the frame's polygons are not in it (one for each; null or empty: all are), from the next At on.
+    void Hide(const std::vector<char>* hidden) { Hidden = hidden && !hidden->empty() ? hidden : nullptr; }
     // Whether there is a scene to draw this way (after a save state is loaded the first frame has melonDS's polygons only).
     bool Ready() const { return Now && Now->valid && (!Now->Sent.empty() || Now->Polys.empty()); }
     bool Moves() const { return Moving; }
@@ -54,6 +56,7 @@ private:
     void PairRuns(Run& now, const Run& before);
     void Emit(const melonDS::SentPolygon& p);
 
+    const std::vector<char>* Hidden = nullptr;
     const Frame3D* Now = nullptr;
     const Frame3D* Before = nullptr;
     bool Moving = false;

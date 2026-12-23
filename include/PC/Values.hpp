@@ -17,9 +17,11 @@ enum PCValue {
     PC_TILE_COLUMNS,            // that are drawn at once of the terrain that is 3D, up to 28
     PC_HUD_PIECES,              // the program puts what a level's HUD is made of (PCHudPiece) where the player wants it
     PC_AUTOSAVE,                // the map saves after a level, and wherever else it would ask whether to
+    PC_MODELS,                  // the program has models to draw in place of the DS's (its sign), and a bit for each PCModel
     PC_TEST_WORLD,              // for tests, from 1 on: every level that is loaded is this one
     PC_TEST_LEVEL,
     PC_TEST_AREA,               // 0: the level's first
+    PC_TEST_PLACE,              // where it starts: x << 16 | y, in pixels; 0: where it does
 
     // From the game.
     PC_OUT_TITLE_MENU,          // 0x10000 | its step << 8 | the title screen's menu; 0: there is no title screen
@@ -29,6 +31,27 @@ enum PCValue {
     PC_OUT_HUD_SLIDE,           // how far the counters have left the screen, in pixels: 0 down to -COUNTER_HEIGHT
     PC_OUT_AUTOSAVES,           // how often it did
     PC_VALUE_COUNT
+};
+
+// What the DS draws as flat pictures and the program may have a model for, and how those move.
+enum PCModel {
+    PC_MODEL_GOOMBA,
+    PC_MODEL_PARAGOOMBA,
+    PC_MODEL_KOOPA,
+    PC_MODEL_PARATROOPA,
+    PC_MODEL_SHELL,
+    PC_MODEL_BOO,
+    PC_MODEL_PODOBOO,
+    PC_MODEL_COUNT
+};
+enum PCMotion {
+    PC_MOTION_WALK,                     // of a Boo: it chases, of a Podoboo: it jumps
+    PC_MOTION_FLAT,                     // a Goomba that was stepped on
+    PC_MOTION_EXIT_SHELL,
+    PC_MOTION_FLY,
+    PC_MOTION_DANCE,                    // to the music
+    PC_MOTION_SHY,                      // a Boo that is looked at
+    PC_MOTION_COUNT
 };
 
 // Who draws. The program shows pictures between the game's frames, and finds each thing in the frame before by this: an

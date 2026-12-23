@@ -1410,6 +1410,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     }
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
+    Enemies.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
     if (Scene.Held() && (++Held3DEvents <= 3 || Hold3DLogAll))
         fprintf(stderr, "render: %d 3D terrain tiles the game stopped drawing a frame before what replaces them drawn one frame "
                 "longer, the game's frame %llu\n", Scene.Held(), (unsigned long long)Current->number);
@@ -1446,10 +1447,13 @@ void GLRenderer::Draw(float scale, float alpha)
         const Frame3D& now = Current->three;
         if (Scene.Ready())
         {
+            Models* const others = Enemies.IsOpen() ? &Enemies : nullptr;
+            Scene.Hide(others ? &others->Hidden() : nullptr);
+            if (others) others->At(alpha);
             // (a picture for 256 pixels, seen wider: what goes across all of those, a fade, goes across the wide one)
             const float gw = Current->gameWidth, side = (gw - 256.0f) / 2.0f;
             const bool wider = TopShift > 0.0f && gw > 256.5f;
-            Hi3D->Render(Scene.At(alpha, wider ? side * 256.0f / gw : 0.0f, wider ? (256.0f + side) * 256.0f / gw : 0.0f), now, HdActive() ? &Pack : nullptr);
+            Hi3D->Render(Scene.At(alpha, wider ? side * 256.0f / gw : 0.0f, wider ? (256.0f + side) * 256.0f / gw : 0.0f), now, HdActive() ? &Pack : nullptr, others);
         }
         else Hi3D->Render(now, now, HdActive() ? &Pack : nullptr);
     }

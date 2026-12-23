@@ -4,7 +4,7 @@ project(nsmb-pc LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "b")
+set(NSMB_PLAYTEST "c")
 
 if(NOT MINGW)
     message(FATAL_ERROR "Only Windows so far, with MSYS2's UCRT64 gcc.")
@@ -103,6 +103,7 @@ add_executable(nsmb-pc
     render/scene3d.cpp
     render/overlay.cpp
     render/hdtex.cpp
+    render/models.cpp
     melonDS/src/OpenGLSupport.cpp
     melonDS/src/frontend/glad/glad.c)
 target_include_directories(nsmb-pc PRIVATE melonDS/src frontend host runtime render screen ${NSMB_ROOT}/include

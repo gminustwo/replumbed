@@ -82,6 +82,9 @@ public:
     virtual s32 onCreate();
     virtual s32 onDestroy();
     virtual s32 onRender();
+#ifdef NSMB_PC
+    bool drawModel(const Vec3& place, s16 angle, u8 facing);
+#endif
     virtual void onCleanupResources();
     virtual ~KoopaTroopa();
     virtual bool updateMain();

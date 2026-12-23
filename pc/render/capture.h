@@ -85,6 +85,8 @@ struct Frame3D
     std::vector<u32> Submission;
     // Every polygon as the game sent it, and what is needed to make the list above of them again (scene3d.h).
     std::vector<melonDS::SentPolygon> Sent;
+    std::vector<melonDS::SentModel> Models;            // which of those are models, and where these' joints are
+    std::vector<melonDS::SentJoint> Joints;
     bool ManualSort = false;                           // the translucent ones stay as they were sent
     int HiresScale = 16;                               // HiresPosition is in these parts of a pixel
     std::vector<u8> Texture;                           // 512 KB: the four texture slots

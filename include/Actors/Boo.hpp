@@ -84,6 +84,9 @@ public:
 
     virtual s32 onCreate();
     virtual s32 onRender();
+#ifdef NSMB_PC
+    bool drawModel(const Vec3& place);
+#endif
     virtual bool onPrepareResources();
     virtual ~Boo() {}
     virtual bool updateMain();

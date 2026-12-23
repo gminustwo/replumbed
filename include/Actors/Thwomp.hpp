@@ -38,6 +38,9 @@ public:
     virtual void onMegaHit();
     virtual void onMegaKicked();
     virtual void onBlueShellHit();
+#ifdef NSMB_PC
+    virtual void preRender3D();
+#endif
 
     void spawnLandingParticles() const;
 

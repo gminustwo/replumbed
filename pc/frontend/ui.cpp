@@ -667,6 +667,13 @@ std::vector<Row> DisplayRows(const Model& m)
             rows.push_back(ToggleRow("Textures in memory", "display.textures_in_memory", false,
                                      "On: the whole pack is read when the game starts, for a slow disk. Off: each picture when it is first needed."));
     }
+    if (!m.modelPacks.empty())
+    {
+        std::vector<std::pair<std::string, std::string>> packs = {{"auto", Upper(m.modelPacks[0])}, {"off", "THE GAME'S OWN"}};
+        for (size_t i = 1; i < m.modelPacks.size(); i++) packs.push_back({m.modelPacks[i], Upper(m.modelPacks[i])});
+        rows.push_back(ChoiceRow("Enemies", "display.models", packs,
+                                 "The model pack to draw the enemies with, from the models folder in the user folder, or the game's own models."));
+    }
     if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, "Display", m.displayInfo));
     return rows;
 }

@@ -76,6 +76,7 @@ and levels are read from it. Windows only so far.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.
 - A launcher, a menu over the game (F1, Esc, or Back + Start), and 8 save states.
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
+- Enemy models from the player's own New Super Mario Bros. U Deluxe: see [Enemy models](#enemy-models).
 
 Build it in MSYS2's UCRT64 shell (gcc, clang, lld, cmake, ninja, SDL2, zlib, and a Python 3):
 
@@ -127,6 +128,22 @@ python tools/textures/pack.py WORK NAME.nsmbhd
 `collect.py` takes the 3D textures from the ROM and the tiles and sprites from any number of dumps, each with what stands
 around it in the game, so that edges meet. `enlarge.py` runs the upscaler on them, and `pack.py` holds the result to the
 game's colors.
+
+### Enemy models
+
+A model pack, `user/models/NAME.nsmbmodels`, has other models for the enemies; "Enemies" on the menu's DISPLAY page chooses it
+or the game's own. The game moves them as before: each joint of its model carries a part of the new one, so animations, sizes
+and hits stay the same. Goombas, Koopa Troopas, their shells, Boos and Podoboos are pictures on the DS; they get a model with
+animations of its own. Enemies without a counterpart keep their looks.
+
+Packs hold another game's models, so none is part of this repo. To make one, with Python 3 (`numpy`, `zstandard`), from your ROM
+and the extracted files (the folder with `Model` and `Pack` in it) of your own copy of New Super Mario Bros. U Deluxe:
+
+```sh
+python tools/models/make_pack.py orig/baserom.nds ROMFS NAME.nsmbmodels
+```
+
+`tools/models/enemies.py` says which model stands in for which, and what each joint carries.
 
 ## About the game's code
 

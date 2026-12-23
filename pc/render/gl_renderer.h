@@ -14,6 +14,7 @@
 #include "capture.h"
 #include "gl3d.h"
 #include "hdtex.h"
+#include "models.h"
 #include "scene3d.h"
 
 namespace render
@@ -102,6 +103,8 @@ public:
     // The texture pack (hdtex.h): opened and closed through Textures(); drawn while one is open and this is on.
     HdTextures& Textures() { return Pack; }
     bool SetHd(bool on, std::string& why);
+    // Models to draw in place of the DS's (models.h): opened and closed through this.
+    Models& OtherModels() { return Enemies; }
     bool HdActive() const { return HdOn && Pack.IsOpen(); }
     bool High3DActive() const { return High3D && Hi3D != nullptr; }
     // What the GPU drew for a screen, as melonDS's pictures are (BGRA, top row first); tests.
@@ -126,6 +129,7 @@ private:
     static float HdLod(float scale) { return scale >= 8.0f ? 0.0f : scale <= 1.0f ? 3.0f : 3.0f - std::log2(scale); }
     HdTextures Pack;
     bool HdOn = false;
+    Models Enemies;
     unsigned HdProgram = 0, Drawing = 0;    // (Drawing: the one BindEngine bound)
     unsigned Program = 0, Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};
     unsigned ScreenTex[2] = {0, 0};         // by engine (each engine's render target)

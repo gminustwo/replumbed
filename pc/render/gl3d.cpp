@@ -731,7 +731,7 @@ int GL3D::RenderPolygonEdgeBatch(int i) const
 void GL3D::RenderSceneChunk(const Frame3D& gpu3d, int y, int h)
 {
     u32 flags = 0;
-    if (gpu3d.RenderPolygonRAM[0]->WBuffer) flags |= RenderFlag_WBuffer;
+    if (gpu3d.RenderNumPolygons && gpu3d.RenderPolygonRAM[0]->WBuffer) flags |= RenderFlag_WBuffer;
 
     if (h != 192) glScissor(0, y * ScreenH / 192, ScreenW, h * ScreenH / 192);
 
@@ -773,6 +773,14 @@ void GL3D::RenderSceneChunk(const Frame3D& gpu3d, int y, int h)
         glStencilMask(0xFF);
 
         i += RenderPolygonBatch(i);
+    }
+
+    if (Others && Others->Any())
+    {
+        Others->Draw(fogenable);
+        CurShaderID = -1;
+        glBindVertexArray(VertexArrayID);
+        glActiveTexture(GL_TEXTURE1);
     }
 
     // if edge marking is enabled, mark all opaque edges
@@ -1092,7 +1100,7 @@ void GL3D::RenderSceneChunk(const Frame3D& gpu3d, int y, int h)
 }
 
 
-void GL3D::Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd)
+void GL3D::Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd, Models* models)
 {
     HiresScale = (float)f.HiresScale;
     CurShaderID = -1;
@@ -1228,11 +1236,9 @@ void GL3D::Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd)
         glDrawArrays(GL_TRIANGLES, 0, 2*3);
     }
 
-    if (f.RenderNumPolygons)
+    Others = models;
+    if (f.RenderNumPolygons || (models && models->Any()))
     {
-        // render shit here
-        u32 flags = 0;
-        if (f.RenderPolygonRAM[0]->WBuffer) flags |= RenderFlag_WBuffer;
 
         int npolys = 0;
         int firsttrans = -1;

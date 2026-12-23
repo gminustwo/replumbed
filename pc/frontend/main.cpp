@@ -142,6 +142,7 @@ struct Options
     std::string menuButtons;    // input.menu_buttons / --menu-buttons: auto, original
     std::string titleSkip;      // --title-skip on|off (tests): the title goes straight to the Mario game
     bool levelLayer = true;     // --level-layer on|off (tests): a level's terrain drawn from the whole level's map
+    uint32_t testPlace = 0;
     int testWorld = 0, testLevel = 0, testArea = 0;   // --test-level W-L[-A] (tests): every level loaded is this one
     bool log3DBlinks = false;   // --log-3d-blinks (tests): log 3D models missing from a frame but in the ones around it
     bool logTileChanges = false;   // --log-tile-changes (tests): log the level's tiles that change
@@ -158,6 +159,9 @@ struct Options
     long pictureLogFrom = 0;
     int checkBetween = 0;       // --check-between N (tests): CheckBetween, from N odd pixels on
     std::string textures;       // --textures FILE|off (tests): this texture pack, whatever the settings say
+    std::string models;         // --models FILE|off: this model pack instead of the settings' (tests)
+    double perfEvery = 30.0;    // --perf-every S: seconds between the "perf:" lines (tests)
+    long modelsReport = 0;      // --models-report N: every N frames, where the models are and where the DS's would be (tests)
     std::string textureDump;    // --texture-dump DIR: the game's pictures the pack does not have go there (tools/textures)
     bool dsHud = false;         // --ds-hud (tests): a level's HUD where the game has it
     bool shotBetween = false;   // with --shot-at: also the pictures between the shot frame and the one before
@@ -918,6 +922,9 @@ int main(int argc, char** argv)
         else if (a == "--ds-hud") opt.dsHud = true;
         else if (a == "--textures") opt.textures = next();
         else if (a == "--texture-dump") opt.textureDump = next();
+        else if (a == "--models") opt.models = next();
+        else if (a == "--perf-every") opt.perfEvery = std::max(1.0, atof(next().c_str()));
+        else if (a == "--models-report") opt.modelsReport = atol(next().c_str());
         else if (a == "--check-between") opt.checkBetween = std::max(1, atoi(next().c_str()));
         else if (a == "--picture-log") { opt.pictureLog = atol(next().c_str()); opt.pictureLogFrom = atol(next().c_str()); }
         else if (a == "--peek" || a == "--poke")
@@ -965,6 +972,8 @@ int main(int argc, char** argv)
             opt.testLevel = dash == std::string::npos ? 1 : atoi(v.c_str() + dash + 1);
             const size_t second = dash == std::string::npos ? dash : v.find('-', dash + 1);
             opt.testArea = second == std::string::npos ? 0 : atoi(v.c_str() + second + 1);
+            const size_t at = v.find('@'), comma = v.find(',');         // ...@X,Y: it starts there, in pixels
+            if (at != std::string::npos && comma != std::string::npos) opt.testPlace = (uint32_t)atoi(v.c_str() + at + 1) << 16 | (atoi(v.c_str() + comma + 1) & 0xFFFF);
         }
         else if (a == "--dump-ram")
         {
@@ -1239,6 +1248,14 @@ int main(int argc, char** argv)
             if (e.path().extension() == ".nsmbhd") texturePacks.push_back(e.path().stem().u8string());
         std::sort(texturePacks.begin(), texturePacks.end());
     }
+    // The model packs in user/models.
+    std::vector<std::string> modelPacks;
+    {
+        std::error_code none;
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/models"), none))
+            if (e.path().extension() == ".nsmbmodels") modelPacks.push_back(e.path().stem().u8string());
+        std::sort(modelPacks.begin(), modelPacks.end());
+    }
     const std::string versionText = std::string("v") + NSMB_VERSION + NSMB_PLAYTEST;
     const std::string kUsaSha1 = "a22713711b5cd58dfbafc9688dadea66c59888ce";
     // Save states (user/states): the launcher shows them too (it takes only the USA ROM; the game's
@@ -1325,6 +1342,7 @@ int main(int argc, char** argv)
         fprintf(stderr, "start: the launcher\n");
         ui::Model m;
         m.texturePacks = texturePacks;
+        m.modelPacks = modelPacks;
         m.settings = &settings;
         m.version = versionText;
         m.romPath = opt.rom;
@@ -1549,6 +1567,7 @@ int main(int argc, char** argv)
     nsmb::Enable(opt.aspect != "4:3");
     nsmb::SetTileColumns(opt.tileColumns);
     if (opt.testWorld > 0) nsmb::SetTestLevel(opt.testWorld, opt.testLevel, opt.testArea);
+    if (opt.testPlace) game::SetValue(PC_TEST_PLACE, opt.testPlace);
     if (AspectWidth(opt.aspect) > 0.0f) nsmb::SetViewWidth(AspectWidth(opt.aspect));
     // Tests keep the console's clock at its own start (2000-01-01) so that runs can be compared;
     // play gives it the computer's time.
@@ -2363,6 +2382,27 @@ int main(int argc, char** argv)
     };
     if (playGL) playGL->Textures().SetDump(opt.textureDump);
     applyTextures();
+    // The model pack (render/models.h): user/models/NAME.nsmbmodels, likewise.
+    auto applyModels = [&]() {
+        if (!playGL) return;
+        SDL_GL_MakeCurrent(window, playContext);
+        const std::string want = setting("display.models", "auto");
+        std::string file = opt.models, name = opt.models;
+        if (file.empty() && want != "off")
+        {
+            for (const std::string& p : modelPacks)
+                if (want == "auto" || want == p) { name = p; file = host::UserDir + "/models/" + p + ".nsmbmodels"; break; }
+            if (file.empty() && want != "auto") fprintf(stderr, "models: error: there is no pack \"%s\" in user/models\n", want.c_str());
+        }
+        std::string why;
+        const double t = Now();
+        playGL->OtherModels().Close();
+        if (file.empty() || file == "off" || !playGL->High3DActive()) fprintf(stderr, "models: the game's own\n");
+        else if (!playGL->OtherModels().Open(file, why)) fprintf(stderr, "models: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+        else fprintf(stderr, "models: \"%s\" (%d models, opened in %.0f ms)\n", name.c_str(), playGL->OtherModels().Count(), (Now() - t) * 1000.0);
+        game::SetValue(PC_MODELS, playGL->OtherModels().ForTheGame());
+    };
+    applyModels();
     auto applyLive = [&](const std::string& key) {
         saveSettings();
         fprintf(stderr, "settings: changed in the menu: %s -> %s\n", key.c_str(), setting(key.c_str(), "(the default)").c_str());
@@ -2381,12 +2421,14 @@ int main(int argc, char** argv)
             if (soundMuted && audio) SDL_ClearQueuedAudio(audio);
         }
         else if (key == "display.textures" || key == "display.textures_in_memory") applyTextures();
+        else if (key == "display.models") applyModels();
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
         else if (key == "input.menu_buttons" && !menuButtonsGiven) opt.menuButtons = setting("input.menu_buttons", "auto");
     };
     ui::Model uiModel;
     uiModel.texturePacks = texturePacks;
+    uiModel.modelPacks = modelPacks;
     uiModel.settings = &settings;
     uiModel.inGame = true;
     uiModel.version = versionText;
@@ -2779,6 +2821,7 @@ int main(int argc, char** argv)
             {
                 // Between the last two game frames, one game frame behind the clock.
                 if (newFrame) playGL->Upload(prevFrame, curFrame);
+                if (newFrame && opt.modelsReport > 0 && curFrame.number % opt.modelsReport == 0) playGL->OtherModels().Report();
                 tUploaded = Now();
                 const double at = (pictureClock - gameStart.load()) * kDsFps - (double)(threaded ? shown : gameDone.load());
                 if (threaded && at > 1.0) perfHeld++;
@@ -2792,7 +2835,11 @@ int main(int argc, char** argv)
                             newFrame ? 1 : 0, (unsigned long long)prevFrame.number, (unsigned long long)curFrame.number);
                 }
             }
-            else if (theCapture->Latest(playFrame)) playGL->Upload(playFrame);
+            else if (theCapture->Latest(playFrame))
+            {
+                playGL->Upload(playFrame);
+                if (opt.modelsReport > 0 && playFrame.number % opt.modelsReport == 0) playGL->OtherModels().Report();
+            }
             int dw = 0, dh = 0;
             SDL_GL_GetDrawableSize(window, &dw, &dh);
             // The view's width: the setting's, or the window's shape (taken by the game's next frame).
@@ -2977,7 +3024,7 @@ int main(int argc, char** argv)
         }
         lastFrameEnd = end;
         perfFrames++;
-        if (end - perfStart >= 30.0)
+        if (end - perfStart >= opt.perfEvery)
         {
             static game::Counters before{};
             const game::Counters now = game::GetCounters();

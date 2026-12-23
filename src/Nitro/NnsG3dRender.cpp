@@ -78,6 +78,7 @@ void NNS_G3dDraw(NNSG3dRenderObj* object)
 #ifdef NSMB_PC
     PC_tag3D(PC_owner, (u32)object);
     PC_tagHeld = true;
+    PC_beginModel(object);
 #endif
     if (NNS_G3dRS != NULL) {
         G3dDrawInternal_(NNS_G3dRS, object);
@@ -88,6 +89,7 @@ void NNS_G3dDraw(NNSG3dRenderObj* object)
         NNS_G3dRS = NULL;
     }
 #ifdef NSMB_PC
+    PC_endModel();
     PC_tagHeld = false;
 #endif
 }
