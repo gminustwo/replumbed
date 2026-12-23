@@ -35,7 +35,7 @@ struct Page { u8* data; u8* written; bool image; };
 struct Call { u32 target, args[4], lr; };
 struct Io { u32 addr, size, value; };
 struct Write { u32 addr, value, old; };
-struct Passed { u32 at; u32 key; };
+struct Passed { u32 at; u32 key; bool guess; };      // guess: what was called, and so how much it fills, isn't known
 
 static u8* gImage[1 << 20];
 // Behind a page's bytes: a bit for each of its words that a module's file covers. The variables behind that are made up.
@@ -124,7 +124,7 @@ static u32 madeUp(u32 key)
 static bool valid(u32 a)
 {
     return (a >= 0x01FF8000 && a < 0x02800000) || (a >= 0x04000000 && a < 0x04002000) || (a >= 0x04100000 && a < 0x04100020) ||
-           (a >= 0x05000000 && a < 0x07000800) || (a >= HEAP && a < HEAP + HEAP_SIZE + 0x100000) ||
+           (a >= 0x05000000 && a < 0x07000800) || (a >= 0x08000000 && a < 0x0A010000) || (a >= HEAP && a < HEAP + HEAP_SIZE + 0x100000) ||
            (a >= STACK && a < STACK + STACK_SIZE);
 }
 
@@ -300,10 +300,12 @@ static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
             for (auto& q : gPassed)
                 if (q.at <= b && b - q.at < 0x100 && (!best || q.at >= best->at)) best = &q;
             if (best) {
-                u32 o = b - best->at;
-                p.data[b & 0xFFF] = u8(madeUp(best->key ^ (o & ~3u) * 0x10001) >> (o & 3) * 8);
+                gUnset |= best->guess && b - best->at >= 4;
+                u32 o = b - best->at, key = best->key ^ (o & ~3u) * 0x10001;
+                auto f = gFix.empty() ? gFix.end() : gFix.find(key);
+                p.data[b & 0xFFF] = u8((f != gFix.end() ? f->second : madeUp(key)) >> (o & 3) * 8);
                 gStackSet[b - STACK] = 2;
-                gStackFrom[(b - STACK) / 4] = NONE;
+                gStackFrom[(b - STACK) / 4] = best->at & 3 || key >= JUNK ? NONE : key;     // it may be meant as a pointer
             } else {
                 gUnset = true;
                 if (gMock && gLearning) stop(UNSET_STACK, a);       // clang may load what it won't use: in ours it's no mistake yet
@@ -445,7 +447,7 @@ static void answer(u32 target, u32 lr)
             for (u32 b = from; b < to && b < STACK + STACK_SIZE; b++) gStackSet[b - STACK] = 0;
             if (from < to)
                 gPassed.erase(std::remove_if(gPassed.begin(), gPassed.end(), [&](const Passed& q) { return q.at > at && q.at < to; }), gPassed.end());
-            gPassed.push_back({ at, mix(k * 8 + i, 0x77777777) });
+            gPassed.push_back({ at, mix(k * 8 + i, 0x77777777), !gMock });
         }
     }
     for (int i = gReturnsThis.count(target & ~1u); i < 2; i++) {
@@ -469,6 +471,7 @@ static void answer(u32 target, u32 lr)
     // What a call may destroy holds made-up values: code that relies on them would differ.
     for (int i = 2; i < 4; i++) { C.r[i] = mix(k, 0xDEAD0000 + i) | 1; C.from[i] = JUNK; }
     C.r[12] = mix(k, 0xDEAD000C) | 1; C.from[12] = JUNK;
+    if (lr >= STUBS && lr < STUBS + STUBS_SIZE) { C.r[15] = STOP; gEnded = true; return; }      // it left for another program
     C.r[15] = lr & ~1u;
     C.t = lr & 1;
 }
@@ -1227,6 +1230,7 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
         if (C.r[13] > sp && isStack(sp) && isStack(C.r[13])) {           // what is below the stack pointer is gone
             if (sp < gStackLow) gStackLow = sp & ~3u;
             memset(gStackSet + (sp - STACK), 0, C.r[13] - sp);
+            while (!gPassed.empty() && gPassed.back().at < C.r[13]) gPassed.pop_back();
         }
     }
     if (!gStatus) {

@@ -150,14 +150,15 @@ void INITi_DoAutoload()
     const u32* from = INITi_ModuleParams.autoloadData;
     const AutoloadBlock* block = INITi_ModuleParams.autoloadList;
     for (; block != INITi_ModuleParams.autoloadListEnd; block++) {
-        u32 at = block->address;
-        u32 dataEnd = at + block->size;
-        u32 end = dataEnd + block->bssSize;
-        for (; at < dataEnd; at += 4)
+        u32 start = block->address;             // the last part goes where this list is: no going back to it
+        u32 at = start;
+        u32 end = start + block->size;
+        for (; (s32)(at - end) < 0; at += 4)
             *(u32*)at = *from++;
+        end = at + block->bssSize;
         for (; at < end; at += 4)
             *(u32*)at = 0;
-        flushCaches(block->address, end);
+        flushCaches(start, end);
     }
     INITi_AutoloadDone();
 }

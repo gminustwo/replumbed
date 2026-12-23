@@ -832,8 +832,32 @@ def load_world(module, obj, sigs=None, enums=()):
     return takes
 
 
+def test_at_power_on(f, entry, obj, name, mock):
+    """The program's first functions, with the program as it is when the console starts it. The list of the parts that go
+    elsewhere lies where one of them goes, so made-up memory never has one. mock: calls are only logged."""
+    e, rom = engine(), the_game().rom
+    e.load(rom.arm9_ram, bytes(rom.main), len(rom.main))
+    cover, r, did = (ctypes.c_uint8 * (f.size // 2 + 1))(), Result(), []
+    for start in (f.addr, entry):
+        e.run(start, (ctypes.c_uint32 * 1)(), 0, 1, mock, 0, f.addr, f.addr + f.size, OURS, obj.veneers, 100000000, cover, ctypes.byref(r))
+        # The game's INITi_DoAutoload doesn't keep r4 to r7; _start would go back to the BIOS.
+        ends = {(4, 4): start == f.addr and name == 'INITi_DoAutoload', (2, 0xFFFF0000): name == '_start'}
+        if r.status and not ends.get((r.status, r.badAddr)):
+            return ('untested' if start == f.addr else 'WRONG'), f'{STATUS[r.status]} {r.badAddr:#x} at {r.badPc:#x}', 0
+        did.append(Did(e, r))
+        did[-1].status = 0
+        for a in [a for a in did[-1].writes if name == '_start' and 0x027E3940 <= a < 0x027E3980]:
+            del did[-1].writes[a]                       # the stack that it has just set up
+    diff = compare(the_game(), f.module, 'void', *did, name, {})
+    if diff:
+        return 'WRONG', diff, 0
+    return 'equivalent', f'with the program as it starts: {len(did[0].writes) * 4} bytes written, {len(did[0].io)} hardware writes, {len(did[0].calls)} calls', 1
+
+
 def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
     """(grade, note, coverage) of one function."""
+    if name in ('_start', 'INITi_DoAutoload'):
+        return test_at_power_on(f, entry, obj, name, name == '_start')
     # What a call through a pointer returns is made up. When the code reads it as a bool or another narrow type,
     # only values of that type tell anything: those are tried when full words don't give the same result.
     first = None
@@ -905,12 +929,13 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             words = (ctypes.c_uint32 * max(len(args), 1))(*args)
             r = Result()
             e.run(start, words, len(args), seed, mock, 1, f.addr, f.addr + f.size, OURS, end, 20000 * longer, cover, ctypes.byref(r))
-            if r.status == 1 and mock:              # it may be meant to go on forever: what it calls tells
+            # It may be meant to go on forever: what it calls tells. (One that gets a pointer each time runs out of corrections.)
+            if mock and (r.status == 1 or r.status == 2 and r.calls >= 64):
                 a = Did(e, r)
                 e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 20000 * longer, None, ctypes.byref(r))
                 b = Did(e, r)
                 n = min(len(a.calls), len(b.calls))
-                if b.status == 1 and n >= 8:
+                if b.status == a.status and n >= 8:
                     m = min(len(a.io), len(b.io))
                     a.calls, b.calls, a.io, b.io, a.writes, b.writes, b.status = a.calls[:n], b.calls[:n], a.io[:m], b.io[:m], {}, {}, 0
                     diff = compare(game, f.module, 'void', a, b, name, takes, obj=obj)
