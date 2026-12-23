@@ -6,6 +6,9 @@
 #include "Nitro/G3d.hpp"
 #include "Nitro/Gx.hpp"
 #include "System/Cache.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 // In the units of the scale: 16 pixels.
 enum { TILE_SIZE = FX16(0.25) };
@@ -22,9 +25,16 @@ void TileGrid::render(const Vec3& position, const Vec3& pivot, u32 alpha, u16 an
     G3_PolygonAttr(0, GX_POLYGONMODE_MODULATE, GX_CULL_BACK, 0, alpha, 0);
     TextureHelper::setTextureIndentity();
     const TextureInfo** tile = tiles[0];
+#ifdef NSMB_PC
+    PC_tagHeld = true;
+#endif
     for (fx16 y = 0; y < ROWS * TILE_SIZE; y += TILE_SIZE) {
         for (fx16 x = 0; x < COLUMNS * TILE_SIZE; x += TILE_SIZE) {
             if (*tile != NULL) {
+#ifdef NSMB_PC
+                PC_tag3D(PC_OWNER_TILE | (position.x / FX32(16) + x / TILE_SIZE & 0xFFF) << 12
+                             | (position.y / FX32(16) + y / TILE_SIZE & 0xFFF), 0);
+#endif
                 TextureHelper::bindTexture(**tile);
                 G3_Begin(GX_BEGIN_QUADS);
                 G3_DirectTexCoord(TILE_TEXCOORD(0, 0));
@@ -40,6 +50,9 @@ void TileGrid::render(const Vec3& position, const Vec3& pivot, u32 alpha, u16 an
             tile++;
         }
     }
+#ifdef NSMB_PC
+    PC_tagHeld = false;
+#endif
 }
 
 void TileGrid::fill(const TextureInfo* newTile)

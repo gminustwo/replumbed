@@ -4,7 +4,7 @@ project(nsmb-pc LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "a")
+set(NSMB_PLAYTEST "b")
 
 if(NOT MINGW)
     message(FATAL_ERROR "Only Windows so far, with MSYS2's UCRT64 gcc.")
@@ -31,6 +31,7 @@ add_subdirectory(melonDS EXCLUDE_FROM_ALL)
 
 find_package(SDL2 REQUIRED)
 find_package(ZLIB REQUIRED)
+find_library(ZSTD_LIBRARY NAMES libzstd.a zstd REQUIRED)   # (texture packs)
 find_package(Threads REQUIRED)
 find_package(OpenGL REQUIRED)
 
@@ -85,6 +86,7 @@ add_executable(nsmb-pc
     frontend/platform.cpp
     frontend/ui.cpp
     frontend/hotkeys.cpp
+    frontend/controls.cpp
     frontend/savestate.cpp
     host/game_host.cpp
     runtime/crash.cpp
@@ -94,10 +96,13 @@ add_executable(nsmb-pc
     screen/title.cpp
     screen/level.cpp
     screen/bottom.cpp
+    screen/hud.cpp
     render/capture.cpp
     render/gl_renderer.cpp
     render/gl3d.cpp
+    render/scene3d.cpp
     render/overlay.cpp
+    render/hdtex.cpp
     melonDS/src/OpenGLSupport.cpp
     melonDS/src/frontend/glad/glad.c)
 target_include_directories(nsmb-pc PRIVATE melonDS/src frontend host runtime render screen ${NSMB_ROOT}/include
@@ -108,7 +113,7 @@ if(TARGET SDL2::SDL2main)
     target_link_libraries(nsmb-pc PRIVATE SDL2::SDL2main)
 endif()
 # (comdlg32, shell32: the ROM's file dialog, opening the user folder)
-target_link_libraries(nsmb-pc PRIVATE game-program-object core imgui SDL2::SDL2 ZLIB::ZLIB Threads::Threads OpenGL::GL comdlg32 shell32)
+target_link_libraries(nsmb-pc PRIVATE game-program-object core imgui SDL2::SDL2 ZLIB::ZLIB ${ZSTD_LIBRARY} Threads::Threads OpenGL::GL comdlg32 shell32)
 # A window program: no console opens with it (the log is user/logs; from a console, main() sends what it prints there).
 set_target_properties(nsmb-pc PROPERTIES WIN32_EXECUTABLE TRUE)
 target_link_options(nsmb-pc PRIVATE -static-libgcc -static-libstdc++)

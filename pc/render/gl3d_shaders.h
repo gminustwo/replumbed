@@ -234,16 +234,21 @@ in uvec4 vPosition;
 in uvec4 vColor;
 in ivec2 vTexcoord;
 in ivec3 vPolygonAttr;
+in uint vHd;
 
 smooth out vec4 fColor;
 smooth out vec2 fTexcoord;
 flat out ivec3 fPolygonAttr;
+flat out uint fHd;
 )";
 
 const char* kRenderFSCommon = R"(
 
 uniform usampler2D TexMem;
 uniform sampler2D TexPalMem;
+// A texture pack's textures by size, and color changes (hdtex.h).
+uniform sampler2DArray Hd0, Hd1, Hd2, Hd3;
+uniform samplerBuffer HdXf;
 
 layout(std140) uniform uConfig
 {
@@ -260,6 +265,7 @@ layout(std140) uniform uConfig
 smooth in vec4 fColor;
 smooth in vec2 fTexcoord;
 flat in ivec3 fPolygonAttr;
+flat in uint fHd;
 
 out vec4 oColor;
 out vec4 oAttr;
@@ -591,6 +597,36 @@ vec4 TextureLookup_Linear(vec2 texcoord)
     return ret;
 }
 
+// The texture of a texture pack in place of the game's: it covers the same, whatever its size.
+vec4 TextureHd(vec2 st)
+{
+    int attr = fPolygonAttr.y, type = (attr >> 26) & 0x7;
+    vec2 uv = st / vec2(float(8 << ((attr >> 20) & 0x7)), float(8 << ((attr >> 23) & 0x7)));
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    int c = int(fHd >> 28) & 3;
+    float size = float(256 << c);
+    vec2 edge = min(0.5 * max(vec2(1.0), exp2(ceil(log2(max(abs(dx) + abs(dy), vec2(1e-6)) * size)))) / size, vec2(0.5));
+    for (int i = 0; i < 2; i++)
+    {
+        bool repeat = (attr & (0x10000 << i)) != 0, mirror = (attr & (0x40000 << i)) != 0;
+        if (repeat && !mirror) continue;                  // (the GPU repeats it)
+        if (repeat) uv[i] = 1.0 - abs(mod(uv[i], 2.0) - 1.0);
+        uv[i] = clamp(uv[i], edge[i], 1.0 - edge[i]);
+    }
+    vec3 at = vec3(uv, float((fHd >> 16) & 0xFFFu));
+    vec4 col = c == 0 ? textureGrad(Hd0, at, dx, dy) : c == 1 ? textureGrad(Hd1, at, dx, dy) :
+               c == 2 ? textureGrad(Hd2, at, dx, dy) : textureGrad(Hd3, at, dx, dy);
+    int xf = int(fHd & 0xFFFFu) * 3;
+    if (xf != 0)
+    {
+        vec4 v = vec4(col.rgb, 1.0);
+        col.rgb = clamp(vec3(dot(v, texelFetch(HdXf, xf)), dot(v, texelFetch(HdXf, xf + 1)), dot(v, texelFetch(HdXf, xf + 2))), 0.0, 1.0);
+    }
+    // (only the formats with an alpha of their own have pixels between shown and not)
+    if (type != 1 && type != 6) col.a = col.a >= 0.5 ? 1.0 : 0.0;
+    return col;
+}
+
 vec4 FinalColor()
 {
     vec4 col;
@@ -619,7 +655,7 @@ vec4 FinalColor()
     }
     else
     {
-        vec4 tcol = TextureLookup_Nearest(fTexcoord);
+        vec4 tcol = fHd != 0u ? TextureHd(fTexcoord) : TextureLookup_Nearest(fTexcoord);
         //vec4 tcol = TextureLookup_Linear(fTexcoord);
 
         if ((blendmode & 1) != 0)
@@ -665,6 +701,7 @@ void main()
     fColor = vec4(vColor) / vec4(255.0,255.0,255.0,31.0);
     fTexcoord = vec2(vTexcoord) / 16.0;
     fPolygonAttr = vPolygonAttr;
+    fHd = vHd;
 
     gl_Position = fpos;
 }
@@ -689,6 +726,7 @@ void main()
     fColor = vec4(vColor) / vec4(255.0,255.0,255.0,31.0);
     fTexcoord = vec2(vTexcoord) / 16.0;
     fPolygonAttr = vPolygonAttr;
+    fHd = vHd;
 
     gl_Position = fpos;
 }

@@ -25,6 +25,9 @@
 #include "WorldMap/WorldmapBowserJr.hpp"
 #include "WorldMap/WorldmapEntityModel.hpp"
 #include "WorldMap/WorldmapPlayerModel.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 TextBox WorldMapScene::textBox;
 
@@ -545,6 +548,9 @@ s32 WorldMapScene::onCreate()
         WorldMap::events |= WorldMap::EVENT_FROM_STAGE;
     if (Game::mapFlags & Game::MAP_STAGE_COMPLETED)
         WorldMap::events |= WorldMap::EVENT_STAGE_COMPLETED;
+#ifdef NSMB_PC
+    PC_saveDue = PC_value(PC_AUTOSAVE) && Game::mapFlags & Game::MAP_STAGE_COMPLETED;
+#endif
     if (Game::mapFlags & Game::MAP_STAGE_LEFT) {
         Game::loadBackupParams();
         Save::loadPlayerData();

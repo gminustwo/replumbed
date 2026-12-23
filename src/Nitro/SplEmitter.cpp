@@ -1,4 +1,13 @@
 #include "Nitro/SplInternal.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
+
+#ifdef NSMB_PC
+#define TAG_PARTICLE(particle) PC_tag3D(PC_OWNER_PARTICLE | ((u32)particle & 0x0FFFFFFF), particle->age)
+#else
+#define TAG_PARTICLE(particle) (void)0
+#endif
 
 void SPLi_EmitFrom(SPLManager* manager, SPLEmitter* emitter, SPLParticleList* from)
 {
@@ -41,8 +50,10 @@ void SPLi_DrawChildren(SPLManager* manager)
         draw = SPLi_DrawChildDirectionalPolygon;
         break;
     }
-    for (SPLParticle* child = emitter->childParticles.first; child != NULL; child = child->next)
+    for (SPLParticle* child = emitter->childParticles.first; child != NULL; child = child->next) {
+        TAG_PARTICLE(child);
         draw(manager, child);
+    }
 }
 
 void SPLi_DrawParticles(SPLManager* manager)
@@ -67,6 +78,7 @@ void SPLi_DrawParticles(SPLManager* manager)
     }
     void (*setTexture)(const SPLTexture* texture) = header->hasTexAnim ? SPLi_SetTexture : SPLi_KeepTexture;
     for (SPLParticle* particle = emitter->particles.first; particle != NULL; particle = particle->next) {
+        TAG_PARTICLE(particle);
         setTexture(&manager->textures[particle->texture]);
         draw(manager, particle);
     }

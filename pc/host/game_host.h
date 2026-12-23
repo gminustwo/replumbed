@@ -38,6 +38,14 @@ template <class T> T& Var(const char* name) { return At<T>(Symbol(name)); }
 // A value for the game's PC code (include/PC/Values.hpp). It is kept when the game starts again.
 void SetValue(int index, uint32_t value);
 uint32_t GetValue(int index);
+// What each of an engine's 128 sprites belongs to, as the game loaded them last (PCSprite of include/PC/Port.hpp).
+struct SpriteOwner
+{
+    uint32_t owner;
+    int16_t x, y;
+    uint32_t picture;
+};
+const SpriteOwner* SpriteOwners(int engine);
 
 // What a save state needs besides the console's own. A state is for the same program only (Program: its checksum).
 uint32_t Program();

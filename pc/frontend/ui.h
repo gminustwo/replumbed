@@ -31,13 +31,14 @@ struct Model
     int displayHz = 60;
     std::string where;              // where the game is now
     std::vector<SDL_GameController*> pads;
+    std::vector<std::string> texturePacks;   // in user/textures, by name
 };
 
 // The player's choices, for the program to carry out.
 enum class Act
 {
     None, Play, Resume, Quit, ChooseRom, SaveState, LoadState, PlayFromState, Fullscreen, OpenUserFolder,
-    SettingChanged,   // key: the setting ("display.aspect", ...), already changed in Model::settings
+    SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
 };
 struct Request
 {
@@ -71,8 +72,9 @@ void Frame(Model& m, int dw, int dh, double now);
 void Render();
 std::vector<Request> Take();
 bool WantsMouse();
-// (tests) Shows this page of the menu (0 the game's, 1 save states, 2 display, 3 audio, 4 controls).
+// (tests) Shows this page of the menu (0 the game's, 1 save states, 2 display, 3 the HUD, 4 audio, 5 controls).
 void ShowPage(int page);
+int PageCount();
 
 // The system's file dialog for the ROM (blocks until it is closed): "" when none was chosen.
 std::string ChooseRomFile(SDL_Window* window);

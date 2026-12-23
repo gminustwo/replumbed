@@ -15,6 +15,8 @@ enum PCValue {
     PC_TEXT_SHIFT,              // how much further right text boxes are
     PC_INTRO_BEYOND,            // how much further the title screen's people go before they are out of sight
     PC_TILE_COLUMNS,            // that are drawn at once of the terrain that is 3D, up to 28
+    PC_HUD_PIECES,              // the program puts what a level's HUD is made of (PCHudPiece) where the player wants it
+    PC_AUTOSAVE,                // the map saves after a level, and wherever else it would ask whether to
     PC_TEST_WORLD,              // for tests, from 1 on: every level that is loaded is this one
     PC_TEST_LEVEL,
     PC_TEST_AREA,               // 0: the level's first
@@ -23,5 +25,31 @@ enum PCValue {
     PC_OUT_TITLE_MENU,          // 0x10000 | its step << 8 | the title screen's menu; 0: there is no title screen
     PC_OUT_TITLE_WIDTH,         // fx32: what its 3D camera sees, in pixels of the screen
     PC_OUT_CAMERA_FRAMES,       // how often a level's camera was given its size
+    PC_OUT_HUD_DRAWN,           // a bit for each PCHudPiece that is among the sprites loaded last
+    PC_OUT_HUD_SLIDE,           // how far the counters have left the screen, in pixels: 0 down to -COUNTER_HEIGHT
+    PC_OUT_AUTOSAVES,           // how often it did
     PC_VALUE_COUNT
+};
+
+// Who draws. The program shows pictures between the game's frames, and finds each thing in the frame before by this: an
+// object's guid, or one of these with a number of the kind's own.
+enum PCOwnerKind {
+    PC_OWNER_PARTICLE = 0x10000000,
+    PC_OWNER_TILE = 0x20000000,         // of the terrain that is 3D: its column << 12 | its row
+    PC_OWNER_HUD = 0x80000000           // PCHudPiece
+};
+
+// What a level's HUD is made of. The coins and the time are on the upper screen, the others on the lower one.
+enum PCHudPiece {
+    PC_HUD_COINS,
+    PC_HUD_TIME,
+    PC_HUD_WORLD,                       // the number of the world and the level
+    PC_HUD_PROGRESS,                    // the strip from the level's start to its end
+    PC_HUD_LIVES,
+    PC_HUD_SCORE,
+    PC_HUD_STAR_COINS,
+    PC_HUD_ITEM,                        // the one in store
+    PC_HUD_PIECE_COUNT,
+
+    PC_HUD_MEGA_METER = PC_HUD_PIECE_COUNT      // only in PC_OUT_HUD_DRAWN: it stays at its place
 };

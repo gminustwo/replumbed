@@ -1,4 +1,7 @@
 #include "Nitro/G3dInternal.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 extern "C" {
 void G3dDrawInternal_(NNSG3dRS* state, NNSG3dRenderObj* object);
@@ -72,6 +75,10 @@ void NNS_G3dDraw(NNSG3dRenderObj* object)
             NNSi_G3dUpdateHints(object->hintVisAnmExist, object->anmVis);
         object->flag &= ~NNS_G3D_RENDEROBJ_FLAG_HINT_OBSOLETE;
     }
+#ifdef NSMB_PC
+    PC_tag3D(PC_owner, (u32)object);
+    PC_tagHeld = true;
+#endif
     if (NNS_G3dRS != NULL) {
         G3dDrawInternal_(NNS_G3dRS, object);
     } else {
@@ -80,4 +87,7 @@ void NNS_G3dDraw(NNSG3dRenderObj* object)
         G3dDrawInternal_(&state, object);
         NNS_G3dRS = NULL;
     }
+#ifdef NSMB_PC
+    PC_tagHeld = false;
+#endif
 }

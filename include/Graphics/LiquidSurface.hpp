@@ -37,7 +37,11 @@ CHECK_SIZEOF(Ripple, 0x118);
 // The picture: strips of 2 pixels, each with its own height.
 class LiquidMesh {
 public:
+#ifdef NSMB_PC
+    enum { COLUMN_COUNT = 360, TEXTURE_COUNT = 8 };     // for the widest view; draw() takes as many as this one needs
+#else
     enum { COLUMN_COUNT = 224, TEXTURE_COUNT = 8 };
+#endif
 
     fx32 heights[COLUMN_COUNT];                 // pixels
     TextureInfo info;                           // the texture of this frame
@@ -51,7 +55,9 @@ public:
     void setup(Texture& texture, u8 delay);
     void loadTextures(Texture& texture);
 };
+#ifndef NSMB_PC
 CHECK_SIZEOF(LiquidMesh, 0x3B0);
+#endif
 
 // The surface of water, lava and poison, as wide as the screen: two waves that always go on, and ripples.
 class LiquidSurface {
@@ -99,4 +105,6 @@ private:
             mesh.heights[column] += height;
     }
 };
+#ifndef NSMB_PC
 CHECK_SIZEOF(LiquidSurface, 0xC80);
+#endif

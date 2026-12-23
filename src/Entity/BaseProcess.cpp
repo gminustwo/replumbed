@@ -1,9 +1,19 @@
 // itcm
 #include "Entity/Process.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 s32 Base::processRender()
 {
+#ifdef NSMB_PC
+    PC_setOwner(guid);
+    s32 result = process(&Base::onRender, &Base::preRender, &Base::postRender);
+    PC_setOwner(0);
+    return result;
+#else
     return process(&Base::onRender, &Base::preRender, &Base::postRender);
+#endif
 }
 
 s32 Base::processUpdate()

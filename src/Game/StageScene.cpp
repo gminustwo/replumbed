@@ -44,6 +44,10 @@
 #include "VS/VSStage.hpp"
 #include "WorldMap/WorldMapScene.hpp"
 
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
+
 u8 Stage::openedWithAllObjects;
 u8 Stage::clearedAtAreaOpen1;
 u8 Stage::clearedAtAreaOpen2;
@@ -1177,8 +1181,20 @@ void StageScene::renderCounters()
         else if (counterY < 0) {
             counterY += COUNTER_SPEED;
         }
+#ifdef NSMB_PC
+        // (where they are is the program's, and they leave the screen with the other pieces)
+        PC_shared.values[PC_OUT_HUD_SLIDE] = counterY;
+        s32 shownY = PC_value(PC_HUD_PIECES) ? 0 : counterY;
+        {
+            PCHud piece(PC_HUD_COINS);
+            drawCounter(0, CounterPictures::coins, shownY);
+        }
+        PCHud piece(PC_HUD_TIME);
+        drawCounter(1, CounterPictures::time, shownY);
+#else
         drawCounter(0, CounterPictures::coins, counterY);
         drawCounter(1, CounterPictures::time, counterY);
+#endif
         return;
     }
     if (Game::currentWorldNode != NODE_PICTURE_SHOP)

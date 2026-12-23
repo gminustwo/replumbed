@@ -58,14 +58,7 @@ Set Parse(const std::string& text)
         while (!name.empty() && name.front() == ' ') name.erase(name.begin());
         if (!name.empty())
         {
-            int item = -1;
-            const SDL_GameControllerButton b = SDL_GameControllerGetButtonFromString(name.c_str());
-            if (b != SDL_CONTROLLER_BUTTON_INVALID) item = (int)b;
-            else
-            {
-                const SDL_GameControllerAxis a = SDL_GameControllerGetAxisFromString(name.c_str());
-                if (a == SDL_CONTROLLER_AXIS_TRIGGERLEFT || a == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) item = kAxis + (int)a;
-            }
+            const int item = InputFromText(name);
             if (item < 0) return {};   // (a name this SDL does not know: the whole shortcut is off)
             if (std::find(out.begin(), out.end(), item) == out.end()) out.push_back(item);
         }
@@ -78,23 +71,8 @@ std::string Text(const Set& s)
 {
     std::string out;
     for (int x : s)
-    {
-        const char* n = x >= kAxis ? SDL_GameControllerGetStringForAxis((SDL_GameControllerAxis)(x - kAxis))
-                                   : SDL_GameControllerGetStringForButton((SDL_GameControllerButton)x);
-        if (!n) continue;
-        out += (out.empty() ? "" : "+") + std::string(n);
-    }
+        if (const std::string n = InputText(x); !n.empty()) out += (out.empty() ? "" : "+") + n;
     return out;
-}
-
-Set Held(SDL_GameController* pad)
-{
-    Set s;
-    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
-        if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) s.push_back(b);
-    for (SDL_GameControllerAxis a : {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT})
-        if (SDL_GameControllerGetAxis(pad, a) > 16000) s.push_back(kAxis + (int)a);
-    return s;
 }
 
 bool Contains(const Set& held, const Set& combo)
@@ -146,6 +124,33 @@ void Fire(int action, const char* how)
 {
     fprintf(stderr, "input: shortcut %s (%s)%s\n", kDefs[action].name, Text(combos[action]).c_str(), how);
 }
+}
+
+std::vector<int> Held(SDL_GameController* pad)
+{
+    Set s;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+        if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) s.push_back(b);
+    for (SDL_GameControllerAxis a : {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT})
+        if (SDL_GameControllerGetAxis(pad, a) > 16000) s.push_back(kAxis + (int)a);
+    return s;
+}
+
+std::string InputName(int input, SDL_GameController* pad) { return ItemName(input, pad ? pad : lastPad); }
+
+std::string InputText(int input)
+{
+    const char* n = input >= kAxis ? SDL_GameControllerGetStringForAxis((SDL_GameControllerAxis)(input - kAxis))
+                                   : SDL_GameControllerGetStringForButton((SDL_GameControllerButton)input);
+    return n ? n : "";
+}
+
+int InputFromText(const std::string& name)
+{
+    const SDL_GameControllerButton b = SDL_GameControllerGetButtonFromString(name.c_str());
+    if (b != SDL_CONTROLLER_BUTTON_INVALID) return (int)b;
+    const SDL_GameControllerAxis a = SDL_GameControllerGetAxisFromString(name.c_str());
+    return a == SDL_CONTROLLER_AXIS_TRIGGERLEFT || a == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? kAxis + (int)a : -1;
 }
 
 const char* Name(int action) { return action >= 0 && action < Count ? kDefs[action].name : "?"; }

@@ -13,6 +13,9 @@
 #include "System/Save.hpp"
 #include "WorldMap/WorldMapScene.hpp"
 #include "WorldMap/WorldmapBowserJr.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_SIGN_ANIMATION = 0x620,
@@ -325,6 +328,12 @@ bool WorldmapActor::trySaveDialog()
 {
     if (saveReasons != 0) {
         saveReasons = 0;
+#ifdef NSMB_PC
+        if (PC_value(PC_AUTOSAVE)) {
+            PC_saveDue = true;
+            return false;
+        }
+#endif
         WorldMap::showSaveDialog();
     }
     return false;

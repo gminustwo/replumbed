@@ -100,6 +100,7 @@ struct Shared                   // PCShared of include/PC/Port.hpp
 {
     u32 irq, spin, frame, turnOver;
     u32 values[60];
+    game::SpriteOwner sprites[2][128];
 };
 
 struct Module
@@ -681,6 +682,7 @@ void SetValue(int index, u32 value)
     given[index] = true;
     if (started) shared->values[index] = value;
 }
+const SpriteOwner* SpriteOwners(int engine) { return shared ? shared->sprites[engine & 1] : nullptr; }
 u32 GetValue(int index) { return shared && index >= 0 && index < 60 ? shared->values[index] : 0; }
 const Counters& GetCounters() { return counters; }
 

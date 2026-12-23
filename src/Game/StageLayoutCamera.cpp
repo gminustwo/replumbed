@@ -272,6 +272,11 @@ void StageLayout::updateAffineCenters(Vec3& focus, s32 playerID)
         if (Stage::busyFlags & Stage::BUSY_OPENING) {
             s16 openingMargin = TO_PIXEL(lookAhead[playerID]);
             first = TO_PIXEL(Stage::scrollLimitLeft[playerID] + FX32(HALF_SCREEN_WIDTH)) - openingMargin;
+#ifdef NSMB_PC
+            // (the center of a wide view is past this already, while what it opens on is not)
+            if (focus.x < first << 12)
+                focus.x = first << 12;
+#endif
             if (tiles.centerX < first) {
                 tiles.centerX = first;
                 focus.x = first << 12;

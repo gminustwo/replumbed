@@ -1,5 +1,8 @@
 #include "Nitro/G3dInternal.hpp"
 #include "Nitro/GxInternal.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 NNSG3dRS* NNS_G3dRS;
 NNSG3dMatAnmResult NNSi_G3dMatCache[64];
@@ -49,6 +52,9 @@ void NNS_G3dGeFlushBuffer()
         MIi_CpuSend32(NNS_G3dGeBuffer->data, &REG_GXFIFO, NNS_G3dGeBuffer->size * 4);
         NNS_G3dGeBuffer->size = 0;
     }
+#ifdef NSMB_PC
+    PC_tagDirect3D();
+#endif
 }
 
 void NNS_G3dGeSendDL(const void* commands, u32 size)

@@ -117,4 +117,6 @@ public:
 private:
     void setLiquidPosition(fx32 y);
 };
+#ifndef NSMB_PC
 CHECK_SIZEOF(Liquid, 0x484);
+#endif

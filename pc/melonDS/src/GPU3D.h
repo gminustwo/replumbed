@@ -21,6 +21,7 @@
 
 #include <array>
 #include <memory>
+#include <vector>
 
 #include "Savestate.h"
 #include "FIFO.h"
@@ -84,6 +85,20 @@ struct Polygon
     u32 Ordinal;
 
     void DoSavestate(Savestate* file) noexcept;
+};
+
+// nsmb-ds-decomp: a polygon as the game sent it, before culling and clipping, and whose it is (command 0x0F, which a DS does
+// not have: the owner, and which part of it): to draw it again between two frames (pc/render/scene3d.cpp).
+struct SentPolygon
+{
+    u32 Owner, Part;
+    u32 Run;            // the how many-eth tag of the frame it came after
+    u32 Attr, TexParam, TexPalette;
+    u32 ZeroDotWLimit;
+    u32 Viewport[6];
+    bool WBuffer;
+    int NumVertices;
+    struct { s32 Position[4]; s32 Color[3]; s16 TexCoords[2]; } Vertices[4];
 };
 
 class Renderer3D;
@@ -331,6 +346,11 @@ public:
     Polygon* CurPolygonRAM = nullptr;
     u32 NumVertices = 0;
     u32 NumPolygons = 0;
+    // nsmb-ds-decomp: every polygon the game sent, this frame so far and of the frame given to the renderer.
+    std::vector<SentPolygon> SentPolygons, RenderSentPolygons;
+    u32 TagOwner = 0, TagPart = 0, TagRun = 0;
+    bool SentWhole = true;      // not in the frame that a save state was made in: what was sent before that is not in it
+    u32 RenderFlushAttributes = 0;
     u32 PolygonOrdinal = 0;   // nsmb-ds-recomp: polygons sent this frame, culled ones too
     u32 CurRAMBank = 0;
 
