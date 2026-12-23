@@ -63,7 +63,8 @@ void PuzzleWiggler::drawOnUpper()
         place.y += sway.y;
 
         s32 palette = getPalette(i);
-        drawSprite(TOP_SCREEN, pictures[getPicture(i)], place.x >> 12, place.y >> 12, palette, OWN_PRIORITY, FX32(1), (u16)angle);
+        drawSprite(TOP_SCREEN, pictures[getPicture(i)], place.x >> 12, place.y >> 12, palette, OWN_PRIORITY, FX32(1),
+                   (u16)angle);
         if (i == 0 && asleep && canBeTouched()) {
             Vec2 bubble(FX32(2), -FX32(24));
             bubble.applyRot(angle);
@@ -91,7 +92,8 @@ void PuzzleWiggler::drawOnLower()
         place.y += sway.y;
 
         s32 palette = getPalette(i);
-        drawSprite(BOTTOM_SCREEN, pictures[getPicture(i)], place.x >> 12, place.y >> 12, palette, OWN_PRIORITY, FX32(1), (u16)angle);
+        drawSprite(BOTTOM_SCREEN, pictures[getPicture(i)], place.x >> 12, place.y >> 12, palette, OWN_PRIORITY, FX32(1),
+                   (u16)angle);
         if (i != 0)
             continue;
         if (asleep && bubbleTime > 0) {

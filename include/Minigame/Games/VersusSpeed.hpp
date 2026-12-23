@@ -46,8 +46,8 @@ public:
         Vec2 otherStep;
         Vec2 otherTarget;
 
-        Card() {}
-        ~Card() {}
+        Card();
+        ~Card();
         virtual Vec2 getPosition();
         virtual void onSetup();
         virtual void onUpdate();

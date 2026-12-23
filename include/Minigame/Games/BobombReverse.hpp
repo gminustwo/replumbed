@@ -36,8 +36,8 @@ public:
         s32 turnTimer;                  // until then
         SpriteAnimation sparkles;
 
-        Piece() {}
-        ~Piece() {}
+        Piece();
+        ~Piece();
 
         void finishTurning();
         void turn(s32 color, s32 delay);

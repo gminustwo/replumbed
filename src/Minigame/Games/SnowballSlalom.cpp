@@ -46,6 +46,10 @@ SnowballSlalom::~SnowballSlalom()
 {
 }
 
+SnowballSlalom::Powder::~Powder()
+{
+}
+
 void SnowballSlalom::drawPowder()
 {
     for (s32 i = 0; i < MAX_POWDER; i++) {
@@ -782,6 +786,10 @@ s32 SnowballSlalom::onCreate()
 }
 
 SnowballSlalom::SnowballSlalom() : modelFile(FILE_SNOWMAN_HEAD), modelData(NULL)
+{
+}
+
+SnowballSlalom::Powder::Powder()
 {
 }
 

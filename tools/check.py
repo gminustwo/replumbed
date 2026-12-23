@@ -638,6 +638,10 @@ def unset(v):
     return 0x5AFE0004 <= v < 0x5AFE000D
 
 
+class Returned(str):
+    """A difference in what the function returns."""
+
+
 class Calls(str):
     """A difference in which functions get called: it may only mean that one of the two has a function inside."""
     theirs = ours = None
@@ -699,8 +703,8 @@ def compare(game, module, ret, a, b, name='', takes={}, lo=0, hi=0, obj=None, fi
     if len(a.calls) != len(b.calls):
         n = min(len(a.calls), len(b.calls))
         return Calls(f'the game makes {len(a.calls)} calls, ours {len(b.calls)}').of(*(c[n][0] if len(c) > n else None for c in (a.calls, b.calls)))
-    if a.io != b.io:
-        k = next((k for k, (x, y) in enumerate(zip(a.io, b.io)) if x != y), min(len(a.io), len(b.io)))
+    k = next((k for k, (x, y) in enumerate(zip(a.io, b.io)) if x[:2] != y[:2] or word(x[2]) != word(y[2])), min(len(a.io), len(b.io)))
+    if k < max(len(a.io), len(b.io)):
         return f'hardware write {k}: {[tuple(map(hex, x)) for x in a.io[k:k + 1]]} in the game, {[tuple(map(hex, x)) for x in b.io[k:k + 1]]} in ours'
     for addr in sorted(set(a.writes) | set(b.writes)):
         if addr not in a.writes and (a.quiet.get(addr) == b.writes[addr][0] or OURS <= addr < OURS + OURS_SIZE):
@@ -725,7 +729,7 @@ def compare(game, module, ret, a, b, name='', takes={}, lo=0, hi=0, obj=None, fi
     if a.r0 == first and t[-1] not in '*&' and HEAP <= first < HEAP + 0x1000000:
         return None                 # the game reaches the end without a return: r0 is still the first argument, a pointer
     if word(a.r0 & mask) != word(b.r0 & mask) and not unset(a.r0) and not same_text(game, module, a.r0, b.r0, obj) or (size == 8 and a.r1 != b.r1):
-        return f'returns {a.r0:#x} in the game, {b.r0:#x} in ours'
+        return Returned(f'returns {a.r0:#x} in the game, {b.r0:#x} in ours')
     return None
 
 
@@ -739,6 +743,7 @@ def load_world(module, obj, sigs=None, enums=()):
     changed = [a for m in game.modules_for(module) for a in game.changed().get(m, ())]
     e.writable((ctypes.c_uint32 * len(changed))(*changed), len(changed))
     e.variables(1)
+    e.divisions(game.by_name['_s32_div_f'][1], game.by_name['_u32_div_f'][1])
     e.resultKind(0, 0)
     e.argumentWords(0, 0)
     e.outputBytes(0, 0, 0, 0)
@@ -871,10 +876,10 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
                 if bad >= max(24, runs // 4) and not good[mock]:
                     break                   # it never gets anywhere in this mode
                 continue
-            a, unset_stack, odd = Did(e, r), e.sawUnset(), e.sawOdd()
+            a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
             e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000, None, ctypes.byref(r))
             diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, args[0] if args else 0)
-            if diff and (unset_stack or isinstance(diff, Odd)):
+            if diff and (unset_read or unset_result and isinstance(diff, Returned) or isinstance(diff, Odd)):
                 doubt.append(diff)
                 continue
             if diff and (odd or ruled_out(words, len(args), seed, mock)):
@@ -913,10 +918,10 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
         r = Result()
         while time.monotonic() < until and e.steer(start, words, len(args), seed, mock, f.addr, f.addr + f.size, OURS, end, 20000, cover,
                                                    ctypes.byref(left), ctypes.byref(r)):
-            a, unset_stack, odd = Did(e, r), e.sawUnset(), e.sawOdd()
+            a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
             e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000, None, ctypes.byref(r))
             diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, args[0] if args else 0)
-            if diff and (unset_stack or isinstance(diff, Odd)):
+            if diff and (unset_read or unset_result and isinstance(diff, Returned) or isinstance(diff, Odd)):
                 doubt.append(diff)
                 continue
             if diff and (odd or ruled_out(words, len(args), seed, mock)):
@@ -931,12 +936,12 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
     reached = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
     if inlined:                                         # what only the runs with logged calls reached doesn't count
         good[1], reached = 0, reached_real
-    if len(doubt) > sum(good.values()):
+    if len(doubt) > sum(good.values()) and good[0] + good[1] < runs // 16:
         return 'WRONG', f'{len(doubt)} runs, all in worlds that the game never has: {doubt[0]}', 0
     if not sum(good.values()):
         return 'untested', f'the game never finished: {why}' if not impossible else f'all worlds impossible: {impossible[0]}', reached
     note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
-    if reached < 0.75:
+    if reached < 0.75 or len(doubt) > sum(good.values()):
         return 'partial', note, reached
     return ('equivalent' if good[0] >= runs // 8 else 'mocked'), note, reached
 
@@ -977,6 +982,10 @@ def compile_unit(path, opaque=False, sane=False):
         return f'define weak dso_local {m[3]}' if m[1] != 'internal ' or m[4] in known else m[0]
     text = re.sub(r'^define (internal |)(dso_local |)((?!linkonce|weak|available|private)[^@\n]*@"?([\w$.]+))', function, r.stdout, flags=re.M)
     text = re.sub(r'^(@(?!_ZTV)[\w$.]+ = )(?:dso_local |internal )(?:local_unnamed_addr |unnamed_addr )?constant (?=[\[{%<])', r'\1weak dso_local constant ', text, flags=re.M)
+    # Those that go inside others, like the constructors of an array's elements, stay as a copy when the game has one.
+    kept = [n for n in re.findall(r'^define linkonce_odr [^@\n]*@([\w$.]+)\(', text, flags=re.M) if find_name(n)]
+    if kept and '@llvm.used' not in text:
+        text += f'\n@llvm.used = appending global [{len(kept)} x ptr] [{", ".join(f"ptr @{n}" for n in kept)}], section "llvm.metadata"\n'
     r = subprocess.run([CLANG, *FLAGS, '-w', '-x', 'ir', '-', '-c', '-o', obj], input=text, capture_output=True, text=True, encoding='utf-8')
     return obj, r.returncode, r.stderr
 
@@ -1009,8 +1018,8 @@ def target_of(name, module):
     game = the_game()
     m = re.match(r'(?:_Z\d+)?fn_(?:(ov\d{3})_)?([0-9A-F]{8})', name)
     key = (m.group(1) or '', int(m.group(2), 16)) if m else game.by_name.get(name)
-    if key is None and name.endswith('D2Ev'):           # clang makes one function of both
-        key = game.by_name.get(name[:-4] + 'D1Ev')
+    if key is None and re.search(r'[CD]2E', name):      # clang makes one function of both
+        key = game.by_name.get(re.sub(r'([CD])2E', r'\g<1>1E', name, count=1))
     if key is None:
         return None
     mod = key[0] or game.owner(key[1], module)
@@ -1021,7 +1030,7 @@ FRESH = '--fresh' in sys.argv
 
 
 # A new value makes every kept result old: change it when this file or the engine judges differently.
-RULES = bytes.fromhex('e27966de5ea096d43cb13552dd2a69d6ce6cd28bfb259fc6563b240d08d71c0c')
+RULES = bytes.fromhex('f54704764a3dd5165190b47b83219f3e2c4e5de4dfb308cda3dbc20303f1eb98')
 
 
 @functools.lru_cache(None)

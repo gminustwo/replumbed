@@ -59,6 +59,8 @@ public:
         Vec2 velocity;
         bool active;
 
+        Spark();
+        ~Spark();
         bool hits(const Vec2& place);
         void draw();
         void update();
@@ -77,6 +79,8 @@ public:
         u16 angle;
         bool active;
 
+        Fireball();
+        ~Fireball();
         bool hits(const Vec2& place);
         void draw();
         void update();

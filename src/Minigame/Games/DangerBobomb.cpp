@@ -64,6 +64,14 @@ DangerBobomb::~DangerBobomb()
 {
 }
 
+DangerBobomb::Spark::~Spark()
+{
+}
+
+DangerBobomb::Fireball::~Fireball()
+{
+}
+
 // ---------------------------------------------------------------- the face in the rock
 
 void DangerBobomb::updateDust()
@@ -732,6 +740,14 @@ void DangerBobomb::Spark::clear()
 Object* DangerBobomb::create()
 {
     return new DangerBobomb();
+}
+
+DangerBobomb::Fireball::Fireball()
+{
+}
+
+DangerBobomb::Spark::Spark()
+{
 }
 
 }

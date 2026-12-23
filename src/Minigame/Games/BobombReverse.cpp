@@ -517,6 +517,10 @@ Object* BobombReverse::create()
     return new BobombReverse;
 }
 
+BobombReverse::Piece::Piece()
+{
+}
+
 static const u32 reverseArchives[] = { FS::Archive::ARCHIVE_VS_RIVERSI, FS::Archive::ARCHIVE_END };
 
 GameProfile bobombReverseProfile = {

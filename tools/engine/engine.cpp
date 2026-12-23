@@ -48,7 +48,8 @@ static std::vector<Passed> gPassed;
 static std::unordered_map<u32, u32> gFix; // word address (or FROM_...) -> value
 static u8 gStackSet[STACK_SIZE];                 // per byte: 1 written, 2 made up
 static u32 gStackLow = STACK;                   // the lowest one used since the last reset
-static bool gUnset;                             // the run read stack that nothing had set
+static bool gUnset;                             // the run read stack, or worked with a register, that nothing had set
+static bool gUnsetResult;                       // the same for the result
 static std::unordered_map<u32, u8> gWords;      // how many words of arguments functions take
 static u32 gStackFrom[STACK_SIZE / 4];
 static std::unordered_set<u32> gReturnsThis;    // constructors and destructors: the ABI has them return their object
@@ -75,6 +76,7 @@ static bool gOdd;                               // one returned something else t
 struct OnStack { u32 word[8]; };
 static std::vector<OnStack> gOnStack;           // the arguments of each call that go by the stack; 0x5AFE0004 is none
 static u8* gCover;
+static u32 gDivisions[2];                       // the functions that divide
 static bool gVariables;                         // in every fourth group of worlds, variables have other values than at the start
 static std::unordered_set<u32> gWritable;       // words of the modules' data that the game changes
 static bool gTrack;
@@ -483,6 +485,7 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
         bool ret = !call && reg == 14;
         if (!ret) { answer(at | (a & 1), C.r[14]); return; }
     }
+    if (call && gLearning && !C.r[1] && (at == gDivisions[0] || at == gDivisions[1])) gOdd = true;     // the game never divides by 0
     if (call && gBools.size() < 100) {
         auto kind = gKind.find(at);
         if (kind != gKind.end() && kind->second == 1) gBools.push_back({ C.r[14] & ~1u, C.r[13] });
@@ -1099,12 +1102,34 @@ static void reset()
     gDivNum = gDivDen = gSqrtIn = 0; gDivCnt = gSqrtCnt = 0;
 }
 
+// The registers whose value an instruction works with or stores, by bit. Copies and saved registers don't count.
+static u32 worksWith(u32 op)
+{
+    u32 k = op >> 25 & 7, rn = 1u << (op >> 16 & 15), rd = 1u << (op >> 12 & 15), rs = 1u << (op >> 8 & 15), rm = 1u << (op & 15);
+    bool load = op >> 20 & 1;
+    if (op >> 28 == 15) return 0;
+    if (k == 0 && (op & 0x90) == 0x90) {
+        if (!(op >> 5 & 3)) return (op >> 24 & 1) ? 0 : rm | rs | (op >> 21 & 1 ? (op >> 23 & 1 ? rn | rd : rd) : 0);
+        return rn | (op >> 22 & 1 ? 0 : rm) | (load || (op >> 6 & 1 && !load) ? 0 : rd);
+    }
+    if (k == 0 && (op & 0x0FFFFFD0) == 0x012FFF10) return rm;
+    if (k <= 1) {
+        u32 what = op >> 21 & 15;
+        if ((what & 12) == 8 && !load) return 0;                        // msr, mrs, clz...
+        if (what == 13 && k == 0 && !(op & 0xFF0)) return 0;            // a copy
+        return (what == 13 || what == 15 ? 0 : rn) | (k ? 0 : rm | (op >> 4 & 1 ? rs : 0));
+    }
+    if (k == 2 || k == 3) return rn | (k == 3 ? rm : 0) | (load ? 0 : rd);
+    if (k == 4) return rn | (load || rn == 1u << 13 ? 0 : op & 0xFFFF);
+    return 0;
+}
+
 static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
 {
     reset();
     memset(&C, 0, sizeof C);
     for (auto& f : C.from) f = NONE;
-    for (int i = 4; i < 13; i++) C.r[i] = 0x5AFE0000 + i;
+    for (int i = 4; i < 13; i++) { C.r[i] = 0x5AFE0000 + i; C.from[i] = JUNK; }
     C.r[13] = SP0; C.r[14] = STOP;
     for (u32 i = 0; i < count; i++) {
         auto f = gFix.find(FROM_ARG | i);
@@ -1151,6 +1176,8 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
         if (C.t) thumb(read(pc, 2));
         else {
             u32 op = read(pc, 4);
+            if (gLearning && !gUnset && pc >= gLo && pc < gHi && (op >> 28 == 14 || cond(op >> 28)))
+                for (u32 used = worksWith(op) & 0x1FFF; used; used &= used - 1) gUnset |= C.from[__builtin_ctz(used)] == JUNK;
             if (gTrack && !gStatus && op >> 28 != 15 && (op >> 28 == 14 || cond(op >> 28))) {
                 u32 before[16];
                 memcpy(before, C.r, sizeof before);
@@ -1171,6 +1198,7 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
         for (int i = 4; i < 12; i++) if (!gEnded && C.r[i] != 0x5AFE0000u + i) stop(BAD_CALL, i);
         if (!gEnded && C.r[13] != SP0) stop(BAD_CALL, 13);
     }
+    gUnsetResult = C.from[0] == JUNK;
     for (auto* list : { &gWrites, &gQuietWrites })
         for (auto& w : *list) memcpy(&w.value, page(w.addr).data + (w.addr & 0xFFF), 4);
     return gStatus;
@@ -1210,6 +1238,7 @@ __declspec(dllexport) void outputBytes(u32 addr, u32 argument, u32 from, u32 to)
 }
 __declspec(dllexport) void argumentWords(u32 addr, u32 count) { if (addr) gWords[addr] = u8(count); else gWords.clear(); }
 __declspec(dllexport) u32 sawUnset() { return gUnset; }
+__declspec(dllexport) u32 sawUnsetResult() { return gUnsetResult; }
 __declspec(dllexport) u32 sawOdd() { return gOdd; }
 __declspec(dllexport) void stubKind(u32 kind) { gStubKind = u8(kind); gStubCalled = false; }
 __declspec(dllexport) u32 stubCalled() { return gStubCalled; }
@@ -1242,6 +1271,7 @@ __declspec(dllexport) void run(u32 entry, const u32* args, u32 count, u32 seed, 
 
 // Before the first run of a function whose runs should add up.
 __declspec(dllexport) void function(u32 lo, u32 hi) { gFeat.assign((hi - lo) / 4 + 1, 0); }
+__declspec(dllexport) void divisions(u32 a, u32 b) { gDivisions[0] = a; gDivisions[1] = b; }
 __declspec(dllexport) void variables(u32 on) { gVariables = on; }
 __declspec(dllexport) void writable(const u32* addrs, u32 count) { gWritable = std::unordered_set<u32>(addrs, addrs + count); }
 

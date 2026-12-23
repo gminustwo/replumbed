@@ -87,8 +87,8 @@ public:
         s32 size;                       // in snowPictures, 0 is the largest
         u8 active;
 
-        Powder() {}
-        ~Powder() {}
+        Powder();
+        ~Powder();
     };
 
     // A flake of the falling snow, in front of everything. Each screen shows it with a picture of its own.

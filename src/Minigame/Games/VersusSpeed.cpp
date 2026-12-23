@@ -38,6 +38,10 @@ VersusSpeed::~VersusSpeed()
 {
 }
 
+VersusSpeed::Card::~Card()
+{
+}
+
 bool VersusSpeed::canAnybodyPlay()
 {
     for (s32 player = 0; player < 4; player++) {
@@ -854,6 +858,10 @@ Vec2 VersusSpeed::Card::getPosition()
 Object* VersusSpeed::create()
 {
     return new VersusSpeed;
+}
+
+VersusSpeed::Card::Card()
+{
 }
 
 static const u32 speedArchives[] = {

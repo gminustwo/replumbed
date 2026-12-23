@@ -130,7 +130,8 @@ s32 VersusWhichWiggler::onRender()
             wanted->drawOnLower();
         else
             drawWigglers();
-    } else if (updateFunction == &VersusWhichWiggler::updateLevelEnd || updateFunction == &VersusWhichWiggler::updateGameEnd) {
+    } else if (updateFunction == &VersusWhichWiggler::updateLevelEnd
+               || updateFunction == &VersusWhichWiggler::updateGameEnd) {
         wanted->drawOnLower();
     }
     wanted->drawOnUpper();

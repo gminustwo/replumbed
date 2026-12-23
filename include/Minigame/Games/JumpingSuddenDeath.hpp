@@ -9,9 +9,9 @@
 
 namespace Minigame {
 
-// Object 359, ov129: Jumping Sudden Death. Each player throws up his own Mario or Luigi by touching him, as in Bounce and
-// Trounce, and they can stomp each other. The ground is hot and rises, and it gets faster and faster. Who falls onto it loses
-// one of three lives; the last one who has any wins.
+// Object 359, ov129: Jumping Sudden Death. Each player throws up a Mario or Luigi by touching him, as in Bounce and
+// Trounce, and they can stomp each other. The ground is hot and rises, and it gets faster and faster. Who falls onto
+// it loses one of three lives; the last one who has any wins.
 class JumpingSuddenDeath : public VersusGameDouble3D {
 public:
     typedef void (JumpingSuddenDeath::*StateFunction)();

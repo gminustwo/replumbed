@@ -59,6 +59,10 @@ BobombReverse::~BobombReverse()
 {
 }
 
+BobombReverse::Piece::~Piece()
+{
+}
+
 void BobombReverse::updateNothing()
 {
 }

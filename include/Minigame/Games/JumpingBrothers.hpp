@@ -11,9 +11,9 @@
 
 namespace Minigame {
 
-// Object 360, ov129: Jumping Brothers, Bounce and Trounce for several players. Each one throws up his own Mario or Luigi by
-// touching him. A stomped Fly Guy is a point; stomping another player's jumper takes two points from him, and falling down
-// costs five. Who has the most points after a minute wins.
+// Object 360, ov129: Jumping Brothers, Bounce and Trounce for several players. Each one throws up a Mario or Luigi by
+// touching him. A stomped Fly Guy is a point; stomping another player's jumper brings two points and costs the other
+// one two, and falling down costs five. Who has the most points after a minute wins.
 class JumpingBrothers : public VersusGameDouble3D {
 public:
     typedef void (JumpingBrothers::*StateFunction)();
