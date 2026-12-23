@@ -121,10 +121,10 @@ SIZES = {'void': 0, 'bool': 1, 'char': 1, 's8': 1, 'u8': 1, 's16': 2, 'u16': 2, 
 class Headers:
     """Types are written NAME, *s and [n]s; ? is a type that isn't known."""
 
-    def __init__(self):
+    def __init__(self, mine=True):
         ours = os.path.join(ROOT, 'include')
-        mine = ''.join(f'#include "{os.path.relpath(p, ours)}"\n'.replace('\\', '/') for p in sorted(glob.glob(os.path.join(ours, '*', '*.hpp'))))
-        sources = [scan('ours', mine, [ours], 'gnu++98')]
+        mine = mine and ''.join(f'#include "{os.path.relpath(p, ours)}"\n'.replace('\\', '/') for p in sorted(glob.glob(os.path.join(ours, '*', '*.hpp'))))
+        sources = [scan('ours', mine, [ours], 'gnu++98')] if mine else []
         if os.path.isdir(REFERENCE):
             sources.append(scan('reference', '#include <nsmb.hpp>\n', [STUBS, REFERENCE], 'c++20'))
         self.k = {}

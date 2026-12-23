@@ -5,7 +5,10 @@ the repo root.
 
 1. `tools/draft.py MODULE FIRST LAST` prints a first reading: `p->_1C` is the word at 0x1C, `p->u8_12` the byte at 0x12
    (offsets are hex), `x->name!(...)` a virtual call, `<u` an unsigned comparison, `sNN` a stack slot, `in_rN` a register
-   nothing set. When it isn't clear, `tools/brief.py` has the instructions. Thumb functions only have the latter.
+   nothing set. When it isn't clear, `tools/brief.py` has the instructions.
+   `tools/translate.py MODULE FIRST LAST` gives the same stretch as C++ that has been checked already: it is ugly (types come
+   from guesses, everything is one expression after another), but where it says `equivalent` its arithmetic, order and widths can
+   be relied on. Rewrite it with our own classes and names; don't paste it.
 2. Work out what belongs together: a source file's functions are next to each other.
 3. Write `include/<Area>/<Unit>.hpp` and `src/<Area>/<Unit>.cpp`, functions in the game's order. Areas so far: `Math`,
    `System`, `Entity`; `Nitro` holds declarations of the SDK's functions. A unit of an overlay starts with a comment

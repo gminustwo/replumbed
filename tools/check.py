@@ -26,6 +26,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -310,6 +311,7 @@ def used_args(module, addr, depth=3):
         return None
     s = game.sections[module]
     seen, work, live = {}, [(f.addr, 0)], 0
+    when, held, pool = None, 0, {}                      # set under a condition that still holds; constants
     md = MD_THUMB if f.thumb else MD_ARM
     while work:
         a, done = work.pop()
@@ -328,8 +330,18 @@ def used_args(module, addr, depth=3):
                 if r in REGS:
                     reads |= 1 << REGS[r]
             saves = re.match(r'(push|stmdb sp!)', text)
+            if ins.cc != when:
+                when, held = ins.cc, 0
             if not (saves and reads != 15):
-                live |= reads & ~done
+                live |= reads & ~done & ~held
+            lit = re.match(r'ldr (\w+), \[pc, #(0x[0-9a-f]+|\d+)\]', text) or re.match(r'ldr (\w+), \[pc\]()', text)
+            if lit:
+                at = (a + (4 if f.thumb else 8) & ~3) + int(lit.group(2) or '0', 0)
+                pool[lit.group(1)] = s.u32(at) if s.contains(at, 4) else 0
+            tail = re.match(r'bx (\w+)', text)
+            if tail and tail.group(1) in pool and depth:
+                mod = game.owner(pool[tail.group(1)] & ~1, module)
+                live |= ((1 << (mod and used_args(mod, pool[tail.group(1)], depth - 1) or 0)) - 1) & ~done
             m = re.match(r'(blx?|b)(\w\w)? #(0x[0-9a-f]+)', text)
             target = int(m.group(3), 16) if m else None
             if m and (m.group(1) != 'b' or not f.addr <= target < f.addr + f.size):
@@ -349,10 +361,13 @@ def used_args(module, addr, depth=3):
                 break
             elif text.startswith('blx'):
                 done = 15
-            if always:
-                for r in wr:
-                    if r in REGS:
+            for r in wr:
+                if r in REGS:
+                    held |= 1 << REGS[r]
+                    if always:
                         done |= 1 << REGS[r]
+            if re.match(r'(cmp|cmn|tst|teq|bl)', text) or ins.update_flags:
+                when = None
             a += ins.size
     return live.bit_length()
 
@@ -369,7 +384,7 @@ class Did:
     def __init__(self, e, r):
         self.status, self.bad, self.pc, self.r0, self.r1 = r.status, r.badAddr, r.badPc, r.r0, r.r1
         c, i, w = e.calls(), e.ios(), e.writes()
-        self.calls = [tuple(c[k * 6 + j] for j in range(5)) for k in range(r.calls)]
+        self.calls = [tuple(c[k * 6 + j] for j in range(6)) for k in range(r.calls)]
         self.io = [tuple(i[k * 3 + j] for j in range(3)) for k in range(r.io)]
         self.writes = {w[k * 3]: (w[k * 3 + 1], w[k * 3 + 2]) for k in range(r.writes)}
 
@@ -390,10 +405,15 @@ def argument_words(sig, enums):
     return n
 
 
-KINDS = {'bool': 1, 'unsigned char': 2, 'signed char': 3, 'char': 3, 'unsigned short': 4, 'short': 5}
+KINDS = {'long long': 6, 'unsigned long long': 6, 'bool': 1, 'unsigned char': 2, 'signed char': 3, 'char': 3, 'unsigned short': 4, 'short': 5}
 
 
-def compare(game, module, ret, a, b, name='', takes={}):
+def unset(v):
+    """Whether the game's value is what a register held that nothing set (see the engine): made-up data led where the game never goes."""
+    return 0x5AFE0004 <= v < 0x5AFE000D
+
+
+def compare(game, module, ret, a, b, name='', takes={}, lo=0, hi=0):
     """The first difference between the game's run and ours, or None."""
     if b.status:
         return f'ours stopped: {STATUS[b.status]} {b.bad:#x} at {b.pc:#x}'
@@ -405,8 +425,8 @@ def compare(game, module, ret, a, b, name='', takes={}):
         if n is None:
             n = used_args(mod, x[0] & ~1) if mod else None
         n = n if n is None else min(n, 4)
-        for j in range(1 if n is None else n):
-            if word(x[1 + j]) != word(y[1 + j]):
+        for j in range((x[1] != x[0] and x[1] != x[0] & ~1) if n is None else n):       # r0 may still hold the address
+            if word(x[1 + j]) != word(y[1 + j]) and not x[5] >> j & 1 and not unset(x[1 + j]):          # nobody set that register: not an argument
                 return f'call {k} ({game.name_of(x[0] & ~1, module) or hex(x[0])}): argument {j} is {x[1 + j]:#x} in the game, {y[1 + j]:#x} in ours'
     if len(a.calls) != len(b.calls):
         return f'the game makes {len(a.calls)} calls, ours {len(b.calls)}'
@@ -416,7 +436,9 @@ def compare(game, module, ret, a, b, name='', takes={}):
     for addr in sorted(set(a.writes) | set(b.writes)):
         x = a.writes.get(addr) or (b.writes[addr][1],) * 2
         y = b.writes.get(addr) or (a.writes[addr][1],) * 2
-        if word(x[0]) != word(y[0]):
+        if word(x[0]) != word(y[0]) and not unset(x[0]):
+            if lo <= x[0] < hi and OURS <= y[0] < OURS + 0x200000:
+                continue            # a return address that a callee keeps
             if re.search(r'D[012]Ev$', name) and (game.name_of(x[0] - 8, module) or '').startswith('_ZTV'):
                 continue            # an empty destructor: clang doesn't set the table of an object that ends
             return f'memory at {addr:#x}: {x[0]:#x} in the game, {y[0]:#x} in ours'
@@ -427,7 +449,7 @@ def compare(game, module, ret, a, b, name='', takes={}):
     mask = 0xFFFFFFFF
     if t == 'bool' and bool(a.r0 & 0xFF) == bool(b.r0 & 0xFF):
         return None                 # ours makes any set byte 1
-    if word(a.r0 & mask) != word(b.r0 & mask) or (size == 8 and a.r1 != b.r1):
+    if word(a.r0 & mask) != word(b.r0 & mask) and not unset(a.r0) or (size == 8 and a.r1 != b.r1):
         return f'returns {a.r0:#x} in the game, {b.r0:#x} in ours'
     return None
 
@@ -456,14 +478,14 @@ def load_world(module, obj, sigs=None, enums=()):
     return takes
 
 
-def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}):
+def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
     """(grade, note, coverage) of one function."""
     # What a call through a pointer returns is made up. When the code reads it as a bool or another narrow type,
     # only values of that type tell anything: those are tried when full words don't give the same result.
     first = None
     for kind, what in enumerate(('', 'bool', 'u8', 's8', 'u16', 's16')):
         engine().stubKind(kind)
-        grade, note, reached = test_with(f, entry, sig, enums, obj, runs, name, takes)
+        grade, note, reached = test_with(f, entry, sig, enums, obj, runs, name, takes, limit)
         if grade != 'WRONG':
             return grade, note + (f', calls through pointers return {what}' if kind else ''), reached
         first = first or (grade, note, reached)
@@ -473,29 +495,50 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}):
     return first
 
 
-def test_with(f, entry, sig, enums, obj, runs, name, takes):
+def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
     e, game = engine(), the_game()
     start = f.addr | f.thumb
     cover = (ctypes.c_uint8 * (f.size // 2 + 1))()
     good = {0: 0, 1: 0}
     ret = 'void' if by_memory(sig[0], enums) else sig[0]
-    why = {}
+    why, forever = {}, 0
     end = obj.veneers
     for mock in (0, 1):
+        bad, until = 0, time.monotonic() + limit
         if mock and good[0] >= runs // 2 and re.search(r'D[012]Ev$', name):
             break                       # clang leaves out calls to empty destructors
         for n in range(runs):
+            if limit and time.monotonic() > until:
+                break                               # fewer runs: the note says how many
             seed = n * 2 + mock + 1
             args = arguments(sig, enums, seed)
             words = (ctypes.c_uint32 * max(len(args), 1))(*args)
             r = Result()
             e.run(start, words, len(args), seed, mock, 1, f.addr, f.addr + f.size, OURS, end, 20000, cover, ctypes.byref(r))
+            if r.status == 1 and mock:              # it may be meant to go on forever: what it calls tells
+                a = Did(e, r)
+                e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 20000, None, ctypes.byref(r))
+                b = Did(e, r)
+                n = min(len(a.calls), len(b.calls))
+                if b.status == 1 and n >= 8:
+                    m = min(len(a.io), len(b.io))
+                    a.calls, b.calls, a.io, b.io, a.writes, b.writes, b.status = a.calls[:n], b.calls[:n], a.io[:m], b.io[:m], {}, {}, 0
+                    diff = compare(game, f.module, 'void', a, b, name, takes)
+                    if diff:
+                        return 'WRONG', f'mocked run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
+                    forever += 1
+                    good[mock] += 1
+                    continue
+                r.status = 1
             if r.status:
                 why[STATUS[r.status]] = why.get(STATUS[r.status], 0) + 1
+                bad += 1
+                if bad >= max(24, runs // 4) and not good[mock]:
+                    break                   # it never gets anywhere in this mode
                 continue
             a = Did(e, r)
             e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000, None, ctypes.byref(r))
-            diff = compare(game, f.module, ret, a, Did(e, r), name, takes)
+            diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size)
             if diff:
                 return 'WRONG', f'{"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
             good[mock] += 1
@@ -503,7 +546,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes):
     reached = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
     if not sum(good.values()):
         return 'untested', f'the game never finished: {why}', reached
-    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached'
+    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {forever} without an end' if forever else '')
     if reached < 0.75:
         return 'partial', note, reached
     return ('equivalent' if good[0] >= runs // 8 else 'mocked'), note, reached
