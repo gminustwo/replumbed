@@ -5,6 +5,7 @@
 #include "Math/Matrix.hpp"
 #include "Minigame/DataFile.hpp"
 #include "Minigame/FlyGuy.hpp"
+#include "Minigame/Games/JumpingBrothers.hpp"
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/Program.hpp"
 #include "Minigame/Sound.hpp"
@@ -13,7 +14,6 @@
 #include "Net/Net.hpp"
 
 // The points that a player gets in the two versus games.
-extern "C" void fn_ov129_020E5AB4(const Vec2& place, s32 player, s32 points);
 
 namespace Minigame {
 
@@ -214,7 +214,7 @@ void FlyGuy::pop()
     if (isVersusGame()) {
         s32 x, y;
         VersusGameDouble3D::lowerCamera->project(position, &x, &y);
-        fn_ov129_020E5AB4(Vec2(x << 12, y << 12), stomper, 1);
+        Minigame::JumpingBrothers::addFlyGuyPoints(Vec2(x << 12, y << 12), stomper, 1);
     }
     setState(&FlyGuy::updatePop);
 }

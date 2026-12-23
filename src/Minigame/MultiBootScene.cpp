@@ -6,6 +6,7 @@
 #include "Minigame/Message.hpp"
 #include "Minigame/Multiplayer.hpp"
 #include "Minigame/Program.hpp"
+#include "Minigame/ResultScene.hpp"
 #include "Net/Net.hpp"
 #include "Nitro/Mi.hpp"
 #include "System/FS.hpp"
@@ -13,7 +14,6 @@
 u16 Minigame::archiveScene = 385;
 u16 Minigame::mountedArchiveScene = 385;
 
-void fn_ov130_0212B9B0();
 
 namespace Minigame {
 
@@ -50,7 +50,7 @@ s32 MultiBootScene::onDestroy()
         delete[] icons;
         icons = NULL;
     }
-    fn_ov130_0212B9B0();
+    Minigame::clearUnusedResults();
     resetArchiveScenes();
     setSoundMode(0);
     return 1;
