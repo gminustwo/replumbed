@@ -56,6 +56,7 @@ inline s32 mulhi(s32 a, s32 b) { return (s32)((s64)a * b >> 32); }
 inline u32 mulhiu(u32 a, u32 b) { return (u32)((u64)a * b >> 32); }
 inline u32 carry(u32 a, u32 b) { return (u32)(a + b) < b; }
 inline u32 ror(u32 a, u32 n) { n &= 31; return n ? a >> n | a << (32 - n) : a; }
+template <int N> inline void copy(void* to, const void* from) { struct Words { u32 w[N / 4]; }; *(Words*)to = *(const Words*)from; }
 inline s32 clz(u32 v) { return v ? __builtin_clz(v) : 32; }
 inline u32 cpsr() { u32 v; asm volatile("mrs %0, cpsr" : "=r"(v)); return v; }
 inline void cpsr(u32 v) { asm volatile("msr cpsr_c, %0" : : "r"(v) : "memory"); }
@@ -713,6 +714,9 @@ class Cpp(Function):
                 elif o[0] == 'fl':
                     look(o[3])
                     look(o[4])
+                elif o[0] == 'raw':
+                    for e in o[3]:
+                        look(e)
                 elif o[0] == 'call' and o[6] not in self.value:
                     args(o)
             for e in b.term[1:] if b.term[0] == 'ret' else b.term[1:2] if b.term[0] == 'switch' else ():
@@ -1147,6 +1151,8 @@ class Cpp(Function):
                     out.append(s)
                 else:
                     out.append(s + ';')
+            elif o[0] == 'raw' and o[2].startswith('copy('):
+                out.append(f'copy<{o[2].split(", ")[2][:-1]}>({self.coerce(o[3][0], "void*")}, {self.coerce(o[3][1], "void*")});')
             elif o[0] == 'raw' and re.match(r'cp15|cpsr_c ', o[2]):
                 m = re.match(r'cp15\((\d+), (\d+), (\d+)\)', o[2])
                 out.append((f'cp15<{m.group(1)}, {m.group(2)}, {m.group(3)}>' if m else 'cpsr') + f'({self.num(o[3][0])});')

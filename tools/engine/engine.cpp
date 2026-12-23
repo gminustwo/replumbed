@@ -4,11 +4,15 @@
 // run's seed, so both versions see the same world however they walk it. When the game's version uses a word as a
 // pointer (or as an index, or calls it) and the made-up value can't be one, the word it came from gets a value that
 // can, and the run starts over: the world learns its shape from the game's own code.
+//
+// Chance rarely meets a test like `mode == 0x181`. So steer() also remembers where each compared value came from, gives
+// that word the value the test looks for, and keeps the worlds that reach something new.
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
@@ -53,6 +57,12 @@ static u32 gSeed, gStatus, gBadAddr, gBadPc, gFixAt, gFixValue;
 static bool gLearning, gMock;
 static u32 gLo, gHi, gSelfLo, gSelfHi;
 static u8* gCover;
+static std::unordered_set<u32> gWritable;       // words of the modules' data that the game changes
+static bool gTrack;
+static std::vector<u8> gFeat;                   // per instruction of the function: 1 when it ran, 2 when its condition kept it from running
+static u32 gNew;                                // how much of that the last run added
+static u32 gObjects;                            // the arguments that are objects, by bit: never NULL
+static u32 gCompared;                           // the constant of the last comparison: how many cases a switch has
 static u64 gDivNum, gDivDen, gSqrtIn;
 static u16 gDivCnt, gSqrtCnt;
 
@@ -106,6 +116,9 @@ static Page& page(u32 a)
         u32 v;
         if (gImage[n] && (gImageHas[n] >> (i / 128) & 1)) {
             memcpy(p.data + i, gImage[n] + i, 4);
+            if (gFix.empty() || !gWritable.count(base + i)) continue;
+            auto f = gFix.find(base + i);
+            if (f != gFix.end()) memcpy(p.data + i, &f->second, 4);
             continue;
         }
         if (base >= STACK && base < STACK + STACK_SIZE)
@@ -189,7 +202,8 @@ static u32 ioRead(u32 a)
     case 0x040002B8: return u32(gSqrtIn);
     case 0x040002BC: return u32(gSqrtIn >> 32);
     }
-    return madeUp(a);
+    auto f = gFix.empty() ? gFix.end() : gFix.find(a);
+    return f != gFix.end() ? f->second : madeUp(a);
 }
 
 static void put(u64& reg, u32 a, u32 size, u32 v)
@@ -771,6 +785,212 @@ static void thumb(u32 op)
     stop(BAD_INSTRUCTION, op);
 }
 
+// Where a register's value came from: a field of a word, and what was done to it since.
+struct Op { u32 kind, c, old; };
+struct Src {
+    u32 at = NONE, word = 0;
+    u8 sh = 0, bits = 32, sgn = 0, n = 0;
+    Op ops[4];
+};
+struct Want { u64 key; u32 at, word; };
+enum { ADD, AND, XOR, SHL, SHR, ASR, RSB };
+
+static Src gSrc[16];
+static std::unordered_map<u32, Src> gStackSrc;
+static std::vector<Want> gWants;
+
+static u32 forward(const Op& o, u32 v)
+{
+    switch (o.kind) {
+    case ADD: return v + o.c;
+    case AND: return v & o.c;
+    case XOR: return v ^ o.c;
+    case SHL: return v << o.c;
+    case SHR: return v >> o.c;
+    case ASR: return u32(s32(v) >> o.c);
+    default: return o.c - v;
+    }
+}
+
+static Src then(Src s, u32 kind, u32 c, u32 old)
+{
+    if (s.at == NONE) return s;
+    if (s.n == 4) { s.at = NONE; return s; }
+    s.ops[s.n++] = { kind, c, old };
+    return s;
+}
+
+static u32 field(const Src& s, u32 word)
+{
+    u32 v = word >> s.sh;
+    if (s.bits == 32) return v;
+    v &= (1u << s.bits) - 1;
+    return s.sgn && v >> (s.bits - 1) ? v | ~0u << s.bits : v;
+}
+
+static void want(const Src& s, u32 value, u64 key)
+{
+    if (s.at == NONE) return;
+    u32 v = value;
+    for (int i = s.n; i-- > 0;) {
+        const Op& o = s.ops[i];
+        switch (o.kind) {
+        case ADD: v -= o.c; break;
+        case AND: v = (v & o.c) | (o.old & ~o.c); break;
+        case XOR: v ^= o.c; break;
+        case SHL: v = v >> o.c | (o.old & ~(~0u >> o.c)); break;
+        case SHR: case ASR: v = v << o.c | (o.old & ((1u << o.c) - 1)); break;
+        default: v = o.c - v;
+        }
+    }
+    u32 mask = s.bits == 32 ? ~0u : (1u << s.bits) - 1, word = (s.word & ~(mask << s.sh)) | (v & mask) << s.sh;
+    u32 r = field(s, word);
+    for (int i = 0; i < s.n; i++) r = forward(s.ops[i], r);
+    if (!word && (s.at & ~31u) == FROM_ARG && gObjects >> (s.at & 31) & 1) return;
+    if (r == value && word != s.word) gWants.push_back({ key, s.at, word });
+}
+
+static Src loaded(u32 a, u32 bits, bool sgn)
+{
+    Src s;
+    u32 at = a & ~3u;
+    if (isStack(at)) {
+        auto f = gStackSrc.find(at);
+        return bits == 32 && f != gStackSrc.end() ? f->second : s;
+    }
+    if (!valid(at)) return s;
+    if (isIo(at)) { if (at >= 0x04000280 && at < 0x040002C0) return s; s.word = ioRead(at); }
+    else {
+        if (gImage[at >> 12] && (gImageHas[at >> 12] >> ((at & 0xFFF) / 128) & 1) && !gWritable.count(at)) return s;
+        Page& p = page(at);
+        if (p.written[(at & 0xFFF) / 4]) return s;
+        memcpy(&s.word, p.data + (at & 0xFFF), 4);
+    }
+    s.at = at; s.sh = u8((a & 3) * 8); s.bits = u8(bits); s.sgn = sgn;
+    if (bits == 32) s.sh = 0;
+    return s;
+}
+
+// Follow what an instruction did to the registers, and note what its comparison would need to go another way.
+static void track(u32 op, u32 pc, const u32* before, size_t calls)
+{
+    u32 k = op >> 25 & 7, rn = op >> 16 & 15, rd = op >> 12 & 15, rm = op & 15;
+    bool in = pc >= gLo && pc < gHi;
+    const Src none{};
+    if (gStatus) return;
+    if (gCalls.size() != calls) {
+        for (int i : { 1, 2, 3, 12 }) gSrc[i] = none;
+        gSrc[0] = none;
+        if (!gReturnsThis.count(gCalls.back().target & ~1u)) { gSrc[0].at = FROM_CALL | u32(calls) * 2; gSrc[0].word = C.r[0]; }
+        return;
+    }
+    if (k == 5 || (k == 0 && (op & 0x0FFFFFD0) == 0x012FFF10)) return;
+    if (k == 0 && (op & 0x90) == 0x90) {
+        if (!(op & 0x60)) { if (op & 1 << 24) gSrc[rd] = none; else gSrc[rn] = gSrc[rd] = none; return; }
+        u32 off = op & 1 << 22 ? (op >> 4 & 0xF0) | (op & 15) : before[rm], base = before[rn];
+        u32 a = op & 1 << 24 ? (op & 1 << 23 ? base + off : base - off) : base, sh = op >> 5 & 3;
+        if (!(op & 1 << 24) || op & 1 << 21) gSrc[rn] = none;
+        if (op & 1 << 20) gSrc[rd] = loaded(a, sh == 2 ? 8 : 16, sh != 1);
+        else if (sh == 2) { gSrc[rd] = loaded(a, 32, false); gSrc[(rd + 1) & 15] = loaded(a + 4, 32, false); }
+        else if (sh == 3 && isStack(a)) { gStackSrc[a & ~3u] = gSrc[rd]; gStackSrc[(a & ~3u) + 4] = gSrc[(rd + 1) & 15]; }
+        else if (isStack(a)) gStackSrc.erase(a & ~3u);
+        return;
+    }
+    if (k == 0 && (op & 0x01900000) == 0x01000000) { gSrc[rd] = none; if ((op & 0x90) == 0x80) gSrc[rn] = none; return; }
+    if (k == 1 && (op & 0x01B00000) == 0x01200000) return;
+    if (k <= 1) {
+        u32 b, o = op >> 21 & 15, a = rn == 15 ? pc + 8 : before[rn];
+        Src x = rn == 15 ? none : gSrc[rn], y;
+        if (k == 1) b = ror(op & 0xFF, (op >> 8 & 15) * 2);
+        else {
+            bool co = false;
+            u32 v = rm == 15 ? pc + 8 : before[rm], type = op >> 5 & 3, n = op >> 7 & 31;
+            if (op & 0x10) b = shift(type, v, before[op >> 8 & 15] & 0xFF, false, co);
+            else {
+                b = shift(type, v, n, true, co);
+                if (rm != 15) y = gSrc[rm];
+                if (n && type < 3) y = then(y, SHL + type, n, v);
+                else if (n || type) y = none;
+            }
+        }
+        Src r;
+        switch (o) {
+        case 0: case 8: r = x.at != NONE ? then(x, AND, b, a) : then(y, AND, a, b); break;
+        case 14: r = x.at != NONE ? then(x, AND, ~b, a) : none; break;
+        case 1: case 9: r = x.at != NONE ? then(x, XOR, b, a) : then(y, XOR, a, b); break;
+        case 4: case 11: r = x.at != NONE ? then(x, ADD, b, a) : then(y, ADD, a, b); break;
+        case 2: case 10: r = x.at != NONE ? then(x, ADD, 0 - b, a) : then(y, RSB, a, b); break;
+        case 3: r = x.at != NONE ? then(x, RSB, b, a) : then(y, ADD, 0 - a, b); break;
+        case 13: r = y; break;
+        case 15: r = then(y, XOR, ~0u, b); break;
+        }
+        if (o == 10 && k == 1) gCompared = b;
+        if (op >> 20 & 1 && in) {
+            u64 key = u64(pc) << 8;
+            if (r.at != NONE) {
+                want(r, 0, key);
+                want(r, 1, key | 1);
+                want(r, ~0u, key | 2);
+                if (o == 0 || o == 8) {
+                    u32 m = x.at != NONE ? b : a;
+                    want(r, m, key | 3);
+                    want(r, m & (0 - m), key | 4);
+                }
+            }
+            if (o == 10 && x.at != NONE && y.at != NONE) {     // the other side of a comparison of two values
+                want(y, a, key | 5);
+                want(y, a + 1, key | 6);
+                want(y, a - 1, key | 7);
+            }
+        }
+        if (rd == 15 && (o < 8 || o > 11)) {
+            if (in && k == 0 && o == 4 && rn == 15 && rm != 15)         // a switch
+                for (u32 i = 0; i <= gCompared && i < 0x80; i++) want(gSrc[rm], i, u64(pc) << 8 | 0x80 | i);
+            return;
+        }
+        if (o < 8 || o > 11) gSrc[rd] = r;
+        return;
+    }
+    if (k == 2 || k == 3) {
+        bool co = false;
+        u32 off = k == 2 ? op & 0xFFF : shift(op >> 5 & 3, before[rm], op >> 7 & 31, true, co), base = rn == 15 ? pc + 8 : before[rn];
+        u32 a = op & 1 << 24 ? (op & 1 << 23 ? base + off : base - off) : base;
+        if (!(op & 1 << 24) || op & 1 << 21) gSrc[rn] = none;
+        if (op & 1 << 20) { if (rd != 15) gSrc[rd] = loaded(a, op & 1 << 22 ? 8 : 32, false); }
+        else if (isStack(a)) { if (op & 1 << 22) gStackSrc.erase(a & ~3u); else gStackSrc[a & ~3u] = gSrc[rd]; }
+        return;
+    }
+    if (k == 4) {
+        u32 list = op & 0xFFFF, count = __builtin_popcount(list), base = before[rn];
+        bool up = op >> 23 & 1, pre = op >> 24 & 1;
+        u32 a = up ? base + (pre ? 4 : 0) : base - count * 4 + (pre ? 0 : 4);
+        if (op & 1 << 21) gSrc[rn] = none;
+        for (int i = 0; i < 16; i++) if (list >> i & 1) {
+            if (op & 1 << 20) { if (i != 15) gSrc[i] = loaded(a, 32, false); }
+            else if (isStack(a)) gStackSrc[a & ~3u] = gSrc[i];
+            a += 4;
+        }
+        return;
+    }
+    if (k == 7 && rd != 15) gSrc[rd] = none;
+}
+
+// Whether the code that a comparison decides about has gone both ways already.
+static bool settled(u32 pc)
+{
+    bool any = false;
+    for (u32 a = pc; a < gHi && a < pc + 64; a += 4) {
+        u32 op = 0;
+        if (!gImage[a >> 12]) return true;
+        memcpy(&op, gImage[a >> 12] + (a & 0xFFF), 4);
+        u32 k = op >> 25 & 7;
+        if (a != pc && k <= 1 && op >> 20 & 1 && op >> 28 == 14 && !(k == 0 && (op & 0x90) == 0x90)) break;     // other flags
+        if (op >> 28 < 14) { any = true; if (gFeat[(a - gLo) / 4] != 3) return false; }
+        else if (k == 5) break;
+    }
+    return any;
+}
+
 static void reset()
 {
     for (u32 n : gTouched) { free(gPage[n].data); free(gPage[n].written); gPage[n] = {}; }
@@ -795,13 +1015,45 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
         else { write(SP0 + (i - 4) * 4, 4, v, -1, -1, FROM_ARG | i); }
     }
     for (u32 i = count; i < 4; i++) { C.r[i] = mix(i, 0xBAD0BAD0) | 1; C.from[i] = JUNK; }
+    if (gTrack) {
+        gStackSrc.clear();
+        gWants.clear();
+        for (u32 i = 0; i < 16; i++) {
+            gSrc[i] = Src();
+            if (i < count && i < 8) {
+                Src s;
+                s.at = FROM_ARG | i;
+                if (i < 4) { s.word = C.r[i]; gSrc[i] = s; }
+                else { s.word = read(SP0 + (i - 4) * 4, 4); gStackSrc[SP0 + (i - 4) * 4] = s; }
+            }
+        }
+    }
     C.t = entry & 1;
     C.r[15] = entry & ~1u;
     while (C.r[15] != STOP) {
         if (!budget--) { stop(BUDGET, C.r[15]); break; }
         u32 pc = C.r[15];
-        if (gCover && pc >= gLo && pc < gHi) gCover[(pc - gLo) / 2] = 1;
-        if (C.t) thumb(read(pc, 2)); else arm(read(pc, 4));
+        if (gCover && pc >= gLo && pc < gHi) {
+            gCover[(pc - gLo) / 2] = 1;
+            if (!C.t && (pc - gLo) / 4 < gFeat.size()) {
+                u32 cc = read(pc, 4) >> 28;
+                u8& f = gFeat[(pc - gLo) / 4], bit = cc >= 14 || cond(cc) ? 1 : 2;
+                if (!(f & bit)) { f |= bit; gNew++; }
+            }
+        }
+        if (C.t) thumb(read(pc, 2));
+        else {
+            u32 op = read(pc, 4);
+            if (gTrack && !gStatus && op >> 28 != 15 && (op >> 28 == 14 || cond(op >> 28))) {
+                u32 before[16];
+                memcpy(before, C.r, sizeof before);
+                before[15] = pc + 8;
+                size_t calls = gCalls.size();
+                arm(op);
+                track(op, pc, before, calls);
+            } else
+                arm(op);
+        }
         if (gStatus) break;
     }
     if (!gStatus) {
@@ -865,6 +1117,65 @@ __declspec(dllexport) void run(u32 entry, const u32* args, u32 count, u32 seed, 
     } else
         once(entry, args, count, budget);
     *out = { gStatus, gBadAddr, gBadPc, C.r[0], C.r[1], u32(gCalls.size()), u32(gIo.size()), u32(gWrites.size()) };
+}
+
+// Before the first run of a function whose runs should add up.
+__declspec(dllexport) void function(u32 lo, u32 hi) { gFeat.assign((hi - lo) / 4 + 1, 0); }
+__declspec(dllexport) void writable(const u32* addrs, u32 count) { gWritable = std::unordered_set<u32>(addrs, addrs + count); }
+
+typedef std::unordered_map<u32, u32> Fix;
+static std::vector<std::pair<Fix, bool>> gQueue;        // worlds to try; whether it is the first
+static std::unordered_map<u64, u8> gTries;
+
+__declspec(dllexport) void steerBegin(u32 first, u32 objects)
+{
+    gObjects = objects;
+    if (first) gTries.clear();
+    gQueue.clear();
+    gQueue.push_back({ Fix(), true });
+}
+
+// Look for a world in which the game's version does something new. Returns 0 when there is none left, else the world stays
+// for a run of ours, as after a run that learned.
+__declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed, u32 mock, u32 lo, u32 hi, u32 selfLo, u32 selfHi,
+                                u32 budget, u8* cover, u32* runs, Result* out)
+{
+    gSeed = seed; gMock = mock; gLearning = true;
+    gArgs = 0;
+    for (u32 i = 0; i < count && gArgs < 8; i++) if (args[i] >= HEAP && args[i] < HEAP + HEAP_SIZE) gArg[gArgs++] = args[i];
+    gLo = lo; gHi = hi; gSelfLo = selfLo; gSelfHi = selfHi;
+    while (!gQueue.empty() && *runs) {
+        --*runs;
+        gFix = std::move(gQueue.back().first);
+        bool root = gQueue.back().second;
+        gQueue.pop_back();
+        gCover = nullptr; gTrack = false;
+        for (int tries = 0; tries < 60; tries++) {
+            if (!once(entry, args, count, budget) || gFixAt == NONE) break;
+            auto f = gFix.find(gFixAt);
+            if (f != gFix.end() && f->second == gFixValue) break;
+            gFix[gFixAt] = gFixValue;
+        }
+        if (gStatus && !root) continue;
+        gNew = 0;
+        gCover = gStatus ? nullptr : cover;
+        gTrack = true;
+        once(entry, args, count, budget);
+        gTrack = false;
+        gCover = nullptr;
+        if (!gNew && !root) continue;
+        for (size_t i = gWants.size(); i-- > 0;) {
+            const Want& w = gWants[i];
+            if (gQueue.size() > 3000 || gTries[w.key] >= 5 || (!(w.key & 0x80) && settled(u32(w.key >> 8)))) continue;
+            gTries[w.key]++;
+            gQueue.push_back({ gFix, false });
+            gQueue.back().first[w.at] = w.word;
+        }
+        if (gStatus || !gNew) continue;
+        *out = { gStatus, gBadAddr, gBadPc, C.r[0], C.r[1], u32(gCalls.size()), u32(gIo.size()), u32(gWrites.size()) };
+        return 1;
+    }
+    return 0;
 }
 
 __declspec(dllexport) const Call* calls() { return gCalls.data(); }

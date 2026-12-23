@@ -12,14 +12,18 @@ instructions and checked against them. Local work: it holds no game data, but is
 ## Tools (`python tools/...`)
 
 - `check.py [unit]`: compiles the units with clang for the DS's ARM9 and grades every function by running the game's
-  version and ours on the same made-up memory. Its help explains the grades. They are strong evidence, not proof.
+  version and ours on the same made-up memory, steered towards the branches that chance doesn't reach. Its help explains
+  the grades. They are strong evidence, not proof.
 - `draft.py MODULE FIRST [LAST]`: a first reading of a stretch of code as C-like text with the names and fields known so
   far, to write a unit from. `draft.py MODULE...` writes whole modules to `build/draft/`.
 - `brief.py MODULE FIRST [LAST]`: the same stretch as annotated instructions.
 - `translate.py`: turns functions into C++ that compiles, and checks each one the way `check.py` does.
   `translate.py infer` first works out the types that nothing declares; `translate.py MODULE...` translates modules,
   `--retry` only what didn't work out before, `--summary` says how it stands. It writes to `build/auto/`, which isn't part of
-  the source: it is what a unit gets written from.
+  the source.
+- `read.py MODULE FIRST [LAST]`: the translation, shortened for reading: this is what a unit gets written from.
+- `facts.py NAME...`: what is known about a class: its fields, enums, functions and variables with their addresses.
+  `facts.py --at MODULE ADDRESS...` says what is at an address.
 - `progress.py`: how much is done. `selftest.py`: plants mistakes and sees that `check.py` notices.
 - `game.py update`: finds the functions again (`config/functions.tsv`).
 
@@ -37,4 +41,5 @@ instructions and checked against them. Local work: it holds no game data, but is
 
 `config/symbols.txt` holds names and addresses found by the NSMB modding community, from
 [NSMB-Code-Reference](https://github.com/MammaMiaTeam/NSMB-Code-Reference). It has no license: only these facts are
-used, no code; `tools/headers.py` looks types and fields up in a local copy of it (`reference/`, git-ignored). `config/names.txt` holds the names given here and corrections.
+used, no code; `tools/headers.py` looks types and fields up in a local copy of it (`reference/`, git-ignored). `config/names/` holds
+the names given here and corrections.

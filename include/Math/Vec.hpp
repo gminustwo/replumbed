@@ -67,3 +67,14 @@ public:
     void applyRotYZ(s16 angle);
 };
 CHECK_SIZEOF(Vec3, 0x10);
+
+// Three angles.
+class Vec3s : public VecFx16 {
+public:
+    Vec3s() {}
+    Vec3s(s16 x_, s16 y_, s16 z_) { x = x_; y = y_; z = z_; }
+    Vec3s(const Vec3s& v) { x = v.x; y = v.y; z = v.z; }
+    Vec3s& operator=(const Vec3s& v) { x = v.x; y = v.y; z = v.z; return *this; }
+    virtual ~Vec3s() {}
+};
+CHECK_SIZEOF(Vec3s, 0xC);

@@ -3,10 +3,18 @@
 // The parts of the DS SDK's fixed-point library the game's code uses.
 #include "Types.hpp"
 
+#define FX32(x) ((fx32)((x) * 4096))
+
 struct VecFx32 {
     fx32 x;
     fx32 y;
     fx32 z;
+};
+
+struct VecFx16 {
+    fx16 x;
+    fx16 y;
+    fx16 z;
 };
 
 struct MtxFx43 {
@@ -18,6 +26,7 @@ extern const s16 FX_SinCosTable_[4096 * 2];     // sine and cosine in turns, 409
 
 fx32 FX_Div(fx32 numerator, fx32 denominator);
 fx32 VEC_Mag(const VecFx32* v);
+void VEC_Add(const VecFx32* a, const VecFx32* b, VecFx32* out);
 void VEC_Subtract(const VecFx32* a, const VecFx32* b, VecFx32* out);
 void VEC_Normalize(const VecFx32* v, VecFx32* out);
 void VEC_CrossProduct(const VecFx32* a, const VecFx32* b, VecFx32* out);

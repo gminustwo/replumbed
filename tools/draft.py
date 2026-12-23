@@ -278,6 +278,8 @@ class Function:
                 if cond == 'al' and last[0] in ('jump', 'ret'):
                     break
                 a += size
+        if not f.thumb:
+            self.copies(code)
         self.blocks, order = {}, sorted(code)
         cur, run = None, 'al'
 
@@ -406,6 +408,27 @@ class Function:
             self.varargs = self.bare = True                             # ... after four arguments
         self.stack_args = 0 if self.varargs else max([x // 4 + 1 for x in used if 0 <= x < 48], default=0)
         self.saved_args = 4 if self.bare else max([(x + 16) // 4 + 1 for x in used if -16 <= x < 0], default=0) if self.saved or self.varargs else 0
+
+    def copies(self, code):
+        """Several words loaded and stored at once: one copy."""
+        for a in list(code):
+            x = self.word(a)
+            regs, src, n = x & 0xFFFF, x >> 16 & 15, 4 * bin(x & 0xFFFF).count('1')
+            if x >> 25 & 7 != 4 or not x >> 20 & 1 or x >> 23 & 3 != 1 or n < 12 or x & 0xA000 or x >> src & 1 or src == 13 and x >> 21 & 1:
+                continue
+            busy = {i for i in range(15) if regs >> i & 1} | {src}
+            for b in range(a + 4, a + 20, 4):
+                if b not in code or b in self.starts or code[b][0] != code[a][0]:
+                    break
+                y, ops = self.word(b), code[b][1]
+                dst = y >> 16 & 15
+                if y >> 25 & 7 == 4 and not y >> 20 & 1 and y >> 23 & 3 == 1 and y & 0xFFFF == regs and dst not in busy and not (dst == 13 and y >> 21 & 1):
+                    at = ('+', ('r', src), ('c', -n & M32)) if x >> 21 & 1 else ('r', src)
+                    code[b] = (code[b][0], [('raw', f'copy({{0}}, {{1}}, {n})', [('r', dst), at], [])]
+                               + ([('set', [(dst, ('+', ('r', dst), ('c', n)))])] if y >> 21 & 1 else []))
+                    break
+                if any(o[0] != 'set' or any(r in busy or any(q[1] in busy for q in leaves(e, 'r')) for r, e in o[1]) for o in ops):
+                    break
 
     @staticmethod
     def next(b):
