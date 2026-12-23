@@ -967,7 +967,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
                 a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
                 e.run(entry, words, count, seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000 * longer, None, ctypes.byref(r))
                 diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, words[0] if count else 0)
-                return a, diff, bool(diff) and bool(unset_read or odd or unset_result and isinstance(diff, Returned) or isinstance(diff, Odd))
+                return a, diff, bool(diff) and bool(unset_read or odd or unset_result and isinstance(diff, Returned))
         return None
 
     def inside(diff):
@@ -1042,7 +1042,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
             e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000 * longer, None, ctypes.byref(r))
             diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, args[0] if args else 0)
-            if diff and (unset_read or unset_result and isinstance(diff, Returned) or isinstance(diff, Odd)):
+            if diff and (unset_read or unset_result and isinstance(diff, Returned)):
                 doubt.append(diff)
                 continue
             if diff and (odd or ruled_out(words, len(args), seed, mock)):
@@ -1093,7 +1093,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
             e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000 * longer, None, ctypes.byref(r))
             diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size, obj, args[0] if args else 0)
-            if diff and (unset_read or unset_result and isinstance(diff, Returned) or isinstance(diff, Odd)):
+            if diff and (unset_read or unset_result and isinstance(diff, Returned)):
                 doubt.append(diff)
                 continue
             if diff and (odd or ruled_out(words, len(args), seed, mock)):
@@ -1150,7 +1150,7 @@ SANITIZE = ['-fsanitize=bool,enum,bounds', '-fsanitize-trap=bool,enum,bounds']
 def compile_unit(path, opaque=False, sane=False):
     """Compiles a unit. opaque: as if every function and table with an address of its own were in another file. The game's
     compiler doesn't look into them either; clang drops arguments and calls that it can see don't matter."""
-    obj = os.path.join(OBJ, os.path.relpath(path, SRC))[:-4] + ('.opaque.o' if opaque else '.sane.o' if sane else '.o')
+    obj = os.path.join(OBJ, os.path.relpath(path, SRC))[:-4] + ('.sane' if sane else '') + ('.opaque.o' if opaque else '.o')
     os.makedirs(os.path.dirname(obj), exist_ok=True)
     extra = UNIT_FLAGS.get(os.path.relpath(path, SRC).replace('\\', '/'), [])
     args = [CLANG, *FLAGS, *extra, *(SANITIZE if sane else []), '-I', os.path.join(ROOT, 'include'), path]
@@ -1174,13 +1174,13 @@ def compile_unit(path, opaque=False, sane=False):
     return obj, r.returncode, r.stderr
 
 
-def sane_version(path, module):
+def sane_version(path, module, opaque=True):
     """Gives the version of a unit with checks, made and loaded when it is asked for."""
     made = []
 
     def get():
         if not made:
-            obj, code, _ = compile_unit(path, sane=True)
+            obj, code, _ = compile_unit(path, opaque, True)
             made.append(None if code else Obj(obj, module, SANE))
         o = made[0]
         if o and World.count != getattr(o, 'world', None):
@@ -1266,7 +1266,6 @@ def unit(path, only=None, diff=None):
         if code:
             return out + [(os.path.basename(path), None, 'WRONG', 'the opaque version does not compile:\n' + err)]
         best = {}
-        sane = sane_version(path, module)
         hidden = Obj(hidden, module)
         kept = None if only or diff else kept_result(o, hidden, module, sigs, enums)
         if kept and os.path.exists(kept) and not FRESH:
@@ -1274,7 +1273,7 @@ def unit(path, only=None, diff=None):
                 return out + [(n, the_game().at.get((m, a)), grade, note) for n, m, a, grade, note in json.load(file)]
         before = len(out)
         for o2 in (hidden, o):
-            o2.sane = sane
+            o2.sane = sane_version(path, module, o2 is hidden)
             loaded = None
             for name, (entry, size) in o2.functions().items():
                 f = target_of(name, module)

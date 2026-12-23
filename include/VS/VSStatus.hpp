@@ -256,7 +256,7 @@ public:
 
     PlayerStatus players[2];
     s32 winner;                     // player, or NO_WINNER
-    bool wasLosingLife[2];          // the frame before
+    u8 wasLosingLife[2];            // BOOL, the frame before
 
     VSStatus();
     virtual s32 onCreate();
