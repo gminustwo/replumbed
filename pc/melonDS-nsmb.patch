@@ -33,36 +33,40 @@
      // 0x00
      0,
 -    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,   // (0x0F: nsmb-ds-decomp's tag, see SentPolygon)
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2,   // (0x0E, 0x0F: nsmb-ds-decomp's, see SentModel, SentPolygon)
      // 0x10
      1, 0, 1, 1, 1, 0, 16, 12, 16, 12, 9, 3, 3,
      0, 0, 0,
-@@ -298,7 +298,11 @@
+@@ -298,7 +298,13 @@
      CurPolygonRAM = &PolygonRAM[0];
      NumVertices = 0;
      NumPolygons = 0;
 +    PolygonOrdinal = 0;
      CurRAMBank = 0;
-+    SentPolygons.clear();
++    ClearSent();
 +    RenderSentPolygons.clear();
++    RenderSentModels.clear();
++    RenderSentJoints.clear();
 +    TagOwner = TagPart = TagRun = 0;
  
      FlushRequest = 0;
      FlushAttributes = 0;
-@@ -312,6 +316,12 @@
+@@ -312,6 +318,14 @@
  void GPU3D::DoSavestate(Savestate* file) noexcept
  {
      file->Section("GP3D");
 +    if (!file->Saving)          // nsmb-ds-decomp
 +    {
-+        SentPolygons.clear();
++        ClearSent();
 +        RenderSentPolygons.clear();
++        RenderSentModels.clear();
++        RenderSentJoints.clear();
 +        SentWhole = false;
 +    }
  
      SoftRenderer* softRenderer = dynamic_cast<SoftRenderer*>(CurrentRenderer.get());
      if (softRenderer && softRenderer->IsThreaded())
-@@ -424,7 +434,7 @@
+@@ -424,7 +438,7 @@
          vtx.DoSavestate(file);
      }
  
@@ -71,7 +75,7 @@
      {
          Polygon* poly = &PolygonRAM[i];
  
-@@ -506,8 +516,8 @@
+@@ -506,8 +520,8 @@
          ClipMatrixDirty = true;
          UpdateClipMatrix();
  
@@ -82,7 +86,7 @@
      }
  
      file->Var32(&RenderNumPolygons);
-@@ -959,6 +969,28 @@
+@@ -959,6 +973,28 @@
  
      int nverts = PolygonMode & 0x1 ? 4:3;
      int prev, next;
@@ -111,7 +115,7 @@
  
      // submitting a polygon starts the polygon pipeline
      // noting that for now we are only reserving one vertex slot
-@@ -1092,10 +1124,11 @@
+@@ -1092,10 +1128,11 @@
  
      // reject the polygon if it's not going to fit in polygon/vertex RAM
  
@@ -124,7 +128,7 @@
          return;
      }
  
-@@ -1207,6 +1240,7 @@
+@@ -1207,6 +1244,7 @@
  
      Polygon* poly = &CurPolygonRAM[NumPolygons++];
      poly->NumVertices = 0;
@@ -132,10 +136,49 @@
  
      poly->Attr = CurPolygonAttr;
      poly->TexParam = TexParam;
-@@ -2148,6 +2182,12 @@
+@@ -2148,6 +2186,51 @@
  
                  switch (entry.Command)
                  {
++                case 0x0E: // nsmb-ds-decomp: which model, and its joints
++                {
++                    const u32 what = ExecParams[0], value = ExecParams[1];
++                    if (what == 0x80000000 || what == 0x80000001)
++                    {
++                        if (SentModels.size() >= 1024) { InModel = false; break; }
++                        SentModel& m = SentModels.emplace_back();
++                        m = {};
++                        m.Owner = TagOwner;
++                        m.Part = TagPart;
++                        m.Own = what == 0x80000001;
++                        m.Key = value;
++                        m.First = m.End = (u32)SentPolygons.size();
++                        m.FirstJoint = (u32)SentJoints.size();
++                        for (int i = 0; i < 6; i++) m.Viewport[i] = Viewport[i];
++                        m.WBuffer = (FlushAttributes & 0x2) != 0;
++                        memcpy(m.Base, PosMatrix, sizeof m.Base);
++                        memcpy(m.Projection, ProjMatrix, sizeof m.Projection);
++                        InModel = true;
++                    }
++                    else if (!InModel) break;
++                    else if (what == 0x80000002) SentModels.back().Variant = value;
++                    else if (what == 0x80000003) SentModels.back().Motion = value;
++                    else if (what == 0x80000004) SentModels.back().Time = value;
++                    else if (what == 0x80000005)
++                    {
++                        SentModels.back().End = (u32)SentPolygons.size();
++                        InModel = false;
++                    }
++                    else if (what < 64 && SentModels.back().JointCount < 64)
++                    {
++                        SentJoint& j = SentJoints.emplace_back();
++                        j.Node = what;
++                        memcpy(j.Matrix, PosMatrix, sizeof j.Matrix);
++                        SentModels.back().JointCount++;
++                    }
++                    break;
++                }
++
 +                case 0x0F: // nsmb-ds-decomp: who draws from here on
 +                    TagOwner = ExecParams[0];
 +                    TagPart = ExecParams[1];
@@ -145,19 +188,21 @@
                  case 0x16: // load 4x4
                      if (MatrixMode == 0)
                      {
-@@ -2486,6 +2526,11 @@
+@@ -2486,6 +2569,13 @@
                  }
  
                  RenderNumPolygons = NumPolygons;
-+                if (!SentWhole) SentPolygons.clear();      // nsmb-ds-decomp
++                if (!SentWhole) ClearSent();      // nsmb-ds-decomp
 +                RenderSentPolygons.swap(SentPolygons);
++                RenderSentModels.swap(SentModels);
++                RenderSentJoints.swap(SentJoints);
 +                RenderFlushAttributes = FlushAttributes;
 +                RenderNumVertices = NumVertices;
 +                RenderDroppedPolygons = DroppedPolygons;
                  RenderFrameIdentical = false;
              }
              else
-@@ -2521,12 +2566,17 @@
+@@ -2521,12 +2611,17 @@
          if (FlushRequest)
          {
              CurRAMBank = CurRAMBank?0:1;
@@ -170,14 +215,14 @@
              NumPolygons = 0;
              NumOpaquePolygons = 0;
 +            PolygonOrdinal = 0;
-+            SentPolygons.clear();     // nsmb-ds-decomp
++            ClearSent();     // nsmb-ds-decomp
 +            SentWhole = true;
 +            TagRun = 0;
 +            DroppedPolygons = 0;
  
              FlushRequest = 0;
          }
-@@ -2581,6 +2631,11 @@
+@@ -2581,6 +2676,11 @@
      return ScrolledLine;
  }
  
@@ -199,7 +244,7 @@
  
  #include "Savestate.h"
  #include "FIFO.h"
-@@ -79,9 +80,27 @@
+@@ -79,9 +80,46 @@
  
      u32 SortKey;
  
@@ -224,10 +269,29 @@
 +    struct { s32 Position[4]; s32 Color[3]; s16 TexCoords[2]; } Vertices[4];
 +};
 +
++// nsmb-ds-decomp: which model the polygons from First up to End are, and where its joints are (command 0x0E, which a DS does
++// not have either: pc/game/Models.cpp).
++struct SentModel
++{
++    u32 Owner, Part;
++    bool Own;           // a model that the program has, not one of the DS's: it has no polygons
++    u32 Key, Variant, Motion, Time;
++    u32 First, End;
++    u32 FirstJoint, JointCount;
++    u32 Viewport[6];
++    bool WBuffer;
++    s32 Base[16], Projection[16];
++};
++struct SentJoint
++{
++    u32 Node;
++    s32 Matrix[16];
++};
++
  class Renderer3D;
  class NDS;
  
-@@ -113,6 +132,9 @@
+@@ -113,6 +151,9 @@
      void SetRenderXPos(u16 xpos) noexcept;
      [[nodiscard]] u16 GetRenderXPos() const noexcept { return RenderXPos; }
      u32* GetLine(int line) noexcept;
@@ -237,7 +301,7 @@
  
      void WriteToGXFIFO(u32 val) noexcept;
  
-@@ -312,17 +334,33 @@
+@@ -312,17 +353,37 @@
      Polygon* LastStripPolygon = nullptr;
      u32 NumOpaquePolygons = 0;
  
@@ -257,6 +321,10 @@
      u32 NumPolygons = 0;
 +    // nsmb-ds-decomp: every polygon the game sent, this frame so far and of the frame given to the renderer.
 +    std::vector<SentPolygon> SentPolygons, RenderSentPolygons;
++    std::vector<SentModel> SentModels, RenderSentModels;
++    std::vector<SentJoint> SentJoints, RenderSentJoints;
++    bool InModel = false;
++    void ClearSent() { SentPolygons.clear(); SentModels.clear(); SentJoints.clear(); InModel = false; }
 +    u32 TagOwner = 0, TagPart = 0, TagRun = 0;
 +    bool SentWhole = true;      // not in the frame that a save state was made in: what was sent before that is not in it
 +    u32 RenderFlushAttributes = 0;
@@ -274,7 +342,7 @@
  
      u32 FlushRequest = 0;
      u32 FlushAttributes = 0;
-@@ -349,6 +387,9 @@
+@@ -349,6 +410,9 @@
      virtual void RenderFrame(GPU& gpu) = 0;
      virtual void RestartFrame(GPU& gpu) {};
      virtual u32* GetLine(int line) = 0;

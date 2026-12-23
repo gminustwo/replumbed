@@ -7,6 +7,9 @@
 #include "Math/Math.hpp"
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     SFX_KOOPA_STOMP = 0x6F,
@@ -283,6 +286,58 @@ void KoopaTroopa::onBlockHit()
     switchState(&KoopaTroopa::inShellState);
 }
 
+#ifdef NSMB_PC
+// With the program's model instead of the picture, if it has one.
+bool KoopaTroopa::drawModel(const Vec3& place, s16 angle, u8 facing)
+{
+    u32 table = spriteAnimation.frameTableID;
+    bool flies = table == ANIMATION_FLY || table == ANIMATION_FLY_TURN;
+    u32 model = stateID == STATE_IN_SHELL || table == ANIMATION_SHELL ? PC_MODEL_SHELL : flies ? PC_MODEL_PARATROOPA : PC_MODEL_KOOPA;
+    if (!PC_hasModel(model))
+        return false;
+    s32 length = 0;
+    s32 at = 0;
+    for (u32 i = 0; i < spriteAnimation.frameCount; i++) {
+        if (i == spriteAnimation.curFrameID)
+            at = (length + spriteAnimation.frames[i].duration) * FX32(1) - spriteAnimation.curFrameDur;
+        length += spriteAnimation.frames[i].duration;
+    }
+    fx32 time = PC_clamp(at / length, 0, FX32(1));
+
+    PCPicture picture;
+    picture.place = place;
+    picture.place.z = layerPosition[backLayer];
+    picture.angle = angle;
+    picture.pivotY = model == PC_MODEL_SHELL ? FX32(8) : FX32(14);
+    picture.scale = wiggleScale;
+    picture.tilt = 0;
+    s16 turn = directionalRotationY[facing];
+    u32 motion = flies ? PC_MOTION_FLY : PC_MOTION_WALK;
+    switch (table) {
+    case ANIMATION_SHELL:
+        turn += facing == RIGHT ? time * 16 : -time * 16;                   // once around
+        time = 0;
+        break;
+    case ANIMATION_TURN:
+    case ANIMATION_FLY_TURN:
+        turn = PC_turnBetween(-turn, turn, time, FX32(1));
+        if (table == ANIMATION_TURN)
+            time = 0;
+        break;
+    case ANIMATION_EXIT_SHELL:
+        motion = PC_MOTION_EXIT_SHELL;
+        break;
+    case ANIMATION_DANCE:
+        motion = PC_MOTION_DANCE;
+        break;
+    }
+    picture.turn = turn;
+    PC_modelVariant = settings & SETTING_TYPE;
+    PC_drawInstead(picture, model, motion, time);
+    return true;
+}
+#endif
+
 s32 KoopaTroopa::onRender()
 {
     Vec3 place(position);
@@ -300,6 +355,10 @@ s32 KoopaTroopa::onRender()
         facing = flyFacing;
     else
         facing = direction;
+#ifdef NSMB_PC
+    if (drawModel(place, angle.x, facing))
+        return true;
+#endif
     Vec2 scale(wiggleScale.x, wiggleScale.y);
     if (stateID == STATE_IN_SHELL)
         pivot[1] = -8;

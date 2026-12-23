@@ -41,6 +41,8 @@ Frame3D& Frame3D::operator=(const Frame3D& o)
     if (this == &o) return *this;
     CopyGeometry(o);
     Sent = o.Sent;
+    Models = o.Models;
+    Joints = o.Joints;
     Texture = o.Texture;
     TexPal = o.TexPal;
     return *this;
@@ -122,6 +124,8 @@ void Capture3D::RenderFrame(melonDS::GPU& gpu)
     }
     f.Relink();
     f.Sent = g.RenderSentPolygons;
+    f.Models = g.RenderSentModels;
+    f.Joints = g.RenderSentJoints;
     f.ManualSort = g.RenderFlushAttributes & 1;
     memcpy(f.Texture.data(), gpu.VRAMFlat_Texture, 512 * 1024);
     memcpy(f.TexPal.data(), gpu.VRAMFlat_TexPal, 96 * 1024);

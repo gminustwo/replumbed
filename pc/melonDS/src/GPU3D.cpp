@@ -106,7 +106,7 @@ const u8 CmdNumParams[256] =
 {
     // 0x00
     0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,   // (0x0F: nsmb-ds-decomp's tag, see SentPolygon)
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2,   // (0x0E, 0x0F: nsmb-ds-decomp's, see SentModel, SentPolygon)
     // 0x10
     1, 0, 1, 1, 1, 0, 16, 12, 16, 12, 9, 3, 3,
     0, 0, 0,
@@ -300,8 +300,10 @@ void GPU3D::Reset() noexcept
     NumPolygons = 0;
     PolygonOrdinal = 0;
     CurRAMBank = 0;
-    SentPolygons.clear();
+    ClearSent();
     RenderSentPolygons.clear();
+    RenderSentModels.clear();
+    RenderSentJoints.clear();
     TagOwner = TagPart = TagRun = 0;
 
     FlushRequest = 0;
@@ -318,8 +320,10 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     file->Section("GP3D");
     if (!file->Saving)          // nsmb-ds-decomp
     {
-        SentPolygons.clear();
+        ClearSent();
         RenderSentPolygons.clear();
+        RenderSentModels.clear();
+        RenderSentJoints.clear();
         SentWhole = false;
     }
 
@@ -2182,6 +2186,45 @@ void GPU3D::ExecuteCommand() noexcept
 
                 switch (entry.Command)
                 {
+                case 0x0E: // nsmb-ds-decomp: which model, and its joints
+                {
+                    const u32 what = ExecParams[0], value = ExecParams[1];
+                    if (what == 0x80000000 || what == 0x80000001)
+                    {
+                        if (SentModels.size() >= 1024) { InModel = false; break; }
+                        SentModel& m = SentModels.emplace_back();
+                        m = {};
+                        m.Owner = TagOwner;
+                        m.Part = TagPart;
+                        m.Own = what == 0x80000001;
+                        m.Key = value;
+                        m.First = m.End = (u32)SentPolygons.size();
+                        m.FirstJoint = (u32)SentJoints.size();
+                        for (int i = 0; i < 6; i++) m.Viewport[i] = Viewport[i];
+                        m.WBuffer = (FlushAttributes & 0x2) != 0;
+                        memcpy(m.Base, PosMatrix, sizeof m.Base);
+                        memcpy(m.Projection, ProjMatrix, sizeof m.Projection);
+                        InModel = true;
+                    }
+                    else if (!InModel) break;
+                    else if (what == 0x80000002) SentModels.back().Variant = value;
+                    else if (what == 0x80000003) SentModels.back().Motion = value;
+                    else if (what == 0x80000004) SentModels.back().Time = value;
+                    else if (what == 0x80000005)
+                    {
+                        SentModels.back().End = (u32)SentPolygons.size();
+                        InModel = false;
+                    }
+                    else if (what < 64 && SentModels.back().JointCount < 64)
+                    {
+                        SentJoint& j = SentJoints.emplace_back();
+                        j.Node = what;
+                        memcpy(j.Matrix, PosMatrix, sizeof j.Matrix);
+                        SentModels.back().JointCount++;
+                    }
+                    break;
+                }
+
                 case 0x0F: // nsmb-ds-decomp: who draws from here on
                     TagOwner = ExecParams[0];
                     TagPart = ExecParams[1];
@@ -2526,8 +2569,10 @@ void GPU3D::VBlank() noexcept
                 }
 
                 RenderNumPolygons = NumPolygons;
-                if (!SentWhole) SentPolygons.clear();      // nsmb-ds-decomp
+                if (!SentWhole) ClearSent();      // nsmb-ds-decomp
                 RenderSentPolygons.swap(SentPolygons);
+                RenderSentModels.swap(SentModels);
+                RenderSentJoints.swap(SentJoints);
                 RenderFlushAttributes = FlushAttributes;
                 RenderNumVertices = NumVertices;
                 RenderDroppedPolygons = DroppedPolygons;
@@ -2573,7 +2618,7 @@ void GPU3D::VBlank() noexcept
             NumPolygons = 0;
             NumOpaquePolygons = 0;
             PolygonOrdinal = 0;
-            SentPolygons.clear();     // nsmb-ds-decomp
+            ClearSent();     // nsmb-ds-decomp
             SentWhole = true;
             TagRun = 0;
             DroppedPolygons = 0;

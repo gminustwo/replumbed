@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "PC/Values.hpp"
 
@@ -491,10 +492,14 @@ const Frame3D& Scene3D::At(float alpha, float stretchFrom, float stretchTo)
         }
     };
     if (!Moving || alpha >= 1.0f)
-        for (const SentPolygon& p : c.Sent) Emit(p);
+        for (size_t i = 0; i < c.Sent.size(); i++)
+        {
+            if (!Hidden || !(*Hidden)[i]) Emit(c.Sent[i]);
+        }
     else
         for (size_t i = 0; i < c.Sent.size(); i++)
         {
+            if (Hidden && (*Hidden)[i]) continue;
             const Match& t = Matches[i];
             if (t.before < 0 && t.dx == 0.0f && t.dy == 0.0f)
             {
@@ -574,9 +579,11 @@ int Scene3D::DifferFromDS()
     if (!Ready()) return 0;
     std::vector<int> held;
     held.swap(HeldTiles);
+    const std::vector<char>* hidden = std::exchange(Hidden, nullptr);      // (what other models stand in for is compared too)
     Hires = 16;
     const Frame3D& a = At(1.0f);
     Hires = 256;
+    Hidden = hidden;
     held.swap(HeldTiles);
     const Frame3D& b = *Now;
     int differ = std::abs((int)a.Polys.size() - (int)b.Polys.size());

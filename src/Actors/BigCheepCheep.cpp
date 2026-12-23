@@ -8,6 +8,9 @@
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_ANIMATION = 0x4BE,
@@ -93,6 +96,9 @@ void BigCheepCheep::onCleanupResources()
 void BigCheepCheep::preRender3D()
 {
     model.getMaterialData(0)->texPlttBase = paletteBase + paletteOffsets[palette];
+#ifdef NSMB_PC
+    PC_modelVariant = palette;
+#endif
 }
 
 bool BigCheepCheep::updateMain()

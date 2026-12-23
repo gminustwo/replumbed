@@ -1,4 +1,7 @@
 #include "Nitro/G3dInternal.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 // The commands that every model has: nodes, their matrices, materials and shapes.
 
@@ -268,8 +271,12 @@ void NNSi_G3dFuncSbc_NODEDESC(NNSG3dRS* state, u32 option)
             size++;
         if (NNSi_G3dSbcStores(option)) {
             size++;
-            if (!(state->flag & NNS_G3D_RSFLAG_OPT_NOGECMD))
+            if (!(state->flag & NNS_G3D_RSFLAG_OPT_NOGECMD)) {
                 NNS_G3dGeRestoreMtx(state->c[4]);
+#ifdef NSMB_PC
+                PC_sendJoint(node);
+#endif
+            }
         }
         state->c += size;
         return;
@@ -292,6 +299,9 @@ void NNSi_G3dFuncSbc_NODEDESC(NNSG3dRS* state, u32 option)
     }
     state->pJntAnmResult = NULL;
     bool isSkipped = NNSi_G3dCallBack(state, NNS_G3D_SBC_NODEDESC, timing, NNS_G3D_SBC_CALLBACK_TIMING_C);
+#ifdef NSMB_PC
+    PC_sendJoint(node);
+#endif
 
     if (NNSi_G3dSbcStores(option)) {
         size++;

@@ -7,6 +7,9 @@
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum HeadAnimation {
     HEAD_WALK,
@@ -215,6 +218,9 @@ s32 Wiggler::onRender()
             wiggleScale.x = FX32(1) << size;
             wiggleScale.z = FX32(1) << size;
         }
+#ifdef NSMB_PC
+        PC_modelVariant = colorAnimations[i].animation->frame != 0;          // it is red
+#endif
         models[i].drawAt(Game::modelMatrix, &wiggleScale);
     }
     return 1;

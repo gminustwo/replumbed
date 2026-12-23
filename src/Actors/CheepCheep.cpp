@@ -9,6 +9,9 @@
 #include "Player/Player.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_ANIMATION = 0x5BB,
@@ -146,6 +149,9 @@ void CheepCheep::onCleanupResources() {}
 void CheepCheep::preRender3D()
 {
     model.getMaterialData(0)->texPlttBase = paletteBase + paletteOffsets[palette];
+#ifdef NSMB_PC
+    PC_modelVariant = palette;
+#endif
 }
 
 s32 CheepCheep::onRender()

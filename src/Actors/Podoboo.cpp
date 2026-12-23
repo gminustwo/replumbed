@@ -8,6 +8,9 @@
 #include "Math/Math.hpp"
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     SFX_LEAVES_LAVA = 0x8C,
@@ -54,7 +57,24 @@ s32 Podoboo::onRender()
     s16 pivot[2] = { 0, 0 };
 
     Vec3 center(position.x, position.y + FX32(8), 0);
-    if (!inLava) {
+    bool showsBall = !inLava;
+#ifdef NSMB_PC
+    if (showsBall && PC_hasModel(PC_MODEL_PODOBOO)) {
+        PCPicture model;
+        model.place = center;
+        model.place.z = layerPosition[backLayer];
+        model.angle = rotation.x;
+        model.pivotY = 0;
+        model.scale.x = model.scale.y = model.scale.z = FX32(1);
+        model.turn = 0;
+        model.tilt = (s16)PC_clamp(-velocity.y, FX32(-4), FX32(4)) / 2;       // it looks where it goes, as good as 45 degrees
+        PC_drawInstead(model, PC_MODEL_PODOBOO, PC_MOTION_WALK, 0);
+        showsBall = false;
+        if (flags == OAM::PRIORITY_0)
+            flags = OAM::PRIORITY_1;                    // its trail is behind the model, not in front
+    }
+#endif
+    if (showsBall) {
         OAM::drawSprite(pictures[picture], center.x, center.y, (OAM::Flags)(u8)flags, 0, 3,
                         &drawScale, rotation.x, pivot, OAM::SETTINGS_NONE);
     }

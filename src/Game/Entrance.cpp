@@ -4,6 +4,9 @@
 #include "Game/StageData.hpp"
 #include "Graphics/Fader.hpp"
 #include "Sound/SND.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define VS_MUSIC 0x1E
 #define FADE_MUSIC_FRAMES 30
@@ -167,6 +170,18 @@ void setSpawnEntrance(u8 entranceID, s32 playerID)
     spawnEntranceID[playerID] = entranceID;
     StageEntrance* entrances = getEntranceBlock();
     spawnEntrance[playerID] = &entrances[getEntranceIndex(entranceID)];
+#ifdef NSMB_PC
+    if (PC_value(PC_TEST_PLACE) != 0) {
+        StageEntrance& place = *spawnEntrance[playerID];
+        place.x = (u32)PC_value(PC_TEST_PLACE) >> 16;
+        place.y = PC_value(PC_TEST_PLACE);
+        place.cameraX = 0;
+        place.cameraY = 0;
+        place.type = ENTRANCE_NORMAL;
+        place.flags = 0;
+        place.viewID = StageView::getAt(Vec3(place.x << 12, -(place.y << 12), 0));
+    }
+#endif
 }
 
 u32 getEntranceIndex(u8 entranceID)

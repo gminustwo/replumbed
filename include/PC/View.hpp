@@ -2,6 +2,7 @@
 
 // The one wide screen that the PC build draws for. The game's code uses these in #ifdef NSMB_PC.
 #include "Math/Vec.hpp"
+#include "Nitro/G3d.hpp"
 #include "PC/Port.hpp"
 #include "PC/Values.hpp"
 
@@ -24,6 +25,28 @@ extern u32 PC_hudDrawn;                 // a bit for each PCHudPiece since the s
 void PC_setOwner(u32 owner);
 void PC_tag3D(u32 owner, u32 part);     // the polygons that come now are this part of it
 void PC_tagDirect3D();                  // before an object sends polygons on its own
+
+// The program may have other models to draw in place of the DS's (pc/render/models.h). While one of those is drawn, it is told
+// which it is and where each joint is.
+extern u32 PC_modelVariant;             // which of its colors the next one that is drawn has
+void PC_beginModel(const NNSG3dRenderObj* object);
+void PC_sendJoint(u32 node);
+void PC_endModel();
+// And it may have models for what the DS has flat pictures of. time: how much of the motion is over, up to FX32(1).
+bool PC_hasModel(u32 model);            // PCModel
+void PC_drawModel(u32 model, const MtxFx43& matrix, const VecFx32* scale, u32 motion, fx32 time);
+
+struct PCPicture {                      // where a picture is that one of them replaces
+    Vec3 place;
+    Vec3 scale;
+    fx32 pivotY;                        // how far above its place what it turns around is
+    s16 angle;
+    s16 turn;                           // which way the model faces: as an entity's rotation.y
+    s16 tilt;                           // up or down
+};
+void PC_drawInstead(const PCPicture& picture, u32 model, u32 motion, fx32 time);
+static inline s32 PC_clamp(s32 value, s32 least, s32 most) { return value < least ? least : value > most ? most : value; }
+s16 PC_turnBetween(s16 from, s16 to, s32 step, s32 steps);
 }
 
 // What is drawn while this exists is a piece of a level's HUD.
