@@ -17,7 +17,7 @@ GameState ReadState()
     static const uint32_t subSlotsLeft = game::Symbol("_ZN3OAM15objSlotsLeftSubE");
     static const uint32_t optionsStep = game::Symbol("_ZN11OptionsMenu4stepE");     // of the world map's options
     s.scene = game::At<uint16_t>(currentScene);
-    const uint32_t left = game::At<uint32_t>(subSlotsLeft);
+    const uint32_t left = game::At<uint16_t>(subSlotsLeft);
     s.subSprites = left <= 128 ? 128 - (int)left : 0;
     const Scene scene = (Scene)s.scene;
     const bool menuScene = scene == Scene::TitleScreen || scene == Scene::VSMenu || scene == Scene::VSConnect ||
@@ -38,6 +38,9 @@ GameState ReadState()
     if (scene == Scene::Worldmap && game::At<uint8_t>(optionsStep) != 0) s.bottomMenu = true;
     // The pause menu of a level (on the upper screen) stops the actors with bit 7.
     s.paused = scene == Scene::Stage && (game::At<uint8_t>(actorFreezeFlag) & 0x80) != 0;
+    // Its options are on the bottom screen, once the rest there has left (step 1) and until it comes back (10).
+    const uint8_t step = game::At<uint8_t>(optionsStep);
+    if (s.paused && step > 1 && step < 10) s.bottomMenu = true;
     s.menu = s.bottomMenu || s.paused || scene == Scene::Worldmap;
     return s;
 }

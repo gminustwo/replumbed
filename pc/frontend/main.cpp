@@ -67,6 +67,13 @@ extern "C" {
 
 using namespace melonDS;
 
+// Laptops with two GPUs: the fast one, please (NVIDIA's and AMD's drivers look for these).
+extern "C"
+{
+__declspec(dllexport) DWORD NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
 namespace host
 {
 std::string UserDir = "user";
@@ -131,7 +138,7 @@ struct Options
     std::string menuButtons;    // input.menu_buttons / --menu-buttons: auto, original
     std::string titleSkip;      // --title-skip on|off (tests): the title goes straight to the Mario game
     bool levelLayer = true;     // --level-layer on|off (tests): a level's terrain drawn from the whole level's map
-    int testWorld = 0, testLevel = 0;   // --test-level W-L (tests): every level loaded is this one
+    int testWorld = 0, testLevel = 0, testArea = 0;   // --test-level W-L[-A] (tests): every level loaded is this one
     bool log3DBlinks = false;   // --log-3d-blinks (tests): log 3D models missing from a frame but in the ones around it
     bool logTileChanges = false;   // --log-tile-changes (tests): log the level's tiles that change
     bool hold3D = true;         // --hold-3d on|off (tests): render::GLRenderer::Hold3D
@@ -213,7 +220,7 @@ void Usage()
         "                     wider than 4:3, levels show more of the stage (tests: 4:3 unless given)\n"
         "  --title-skip on|off  (tests) the title screen waits for any button, then shows the Mario\n"
         "                     game's file select (on; off with --input: the game's own first menu)\n"
-        "  --test-level W-L   (tests) every level the game loads is world W's level L (a script that\n"
+        "  --test-level W-L-A (tests) every level the game loads is world W's level L, area A (a script that\n"
         "                     enters 1-1 plays that one)\n"
         "  --tile-columns N   (tests) the terrain that is 3D (pipes) is drawn in strips of N columns (4-28)\n"
         "  --reset-at F       (tests) the DS is switched off and on before frame F\n"
@@ -417,7 +424,7 @@ Settings LoadSettings(const std::string& path)
 
 bool SaveSettings(const std::string& path, const Settings& s)
 {
-    std::string text = "; New Super Mario Bros. Recompiled: only settings that differ from the defaults are here.\n";
+    std::string text = "; New Super Mario Bros. for the PC: only settings that differ from the defaults are here.\n";
     std::string section = "\x01";
     for (const auto& [name, value] : s)
     {
@@ -900,6 +907,8 @@ int main(int argc, char** argv)
             const size_t dash = v.find('-');
             opt.testWorld = atoi(v.c_str());
             opt.testLevel = dash == std::string::npos ? 1 : atoi(v.c_str() + dash + 1);
+            const size_t second = dash == std::string::npos ? dash : v.find('-', dash + 1);
+            opt.testArea = second == std::string::npos ? 0 : atoi(v.c_str() + second + 1);
         }
         else if (a == "--dump-ram")
         {
@@ -1402,7 +1411,7 @@ int main(int argc, char** argv)
     // The view's width follows the setting or the window (4:3: the game as it is on the DS).
     nsmb::Enable(opt.aspect != "4:3");
     nsmb::SetTileColumns(opt.tileColumns);
-    if (opt.testWorld > 0) nsmb::SetTestLevel(opt.testWorld, opt.testLevel);
+    if (opt.testWorld > 0) nsmb::SetTestLevel(opt.testWorld, opt.testLevel, opt.testArea);
     if (AspectWidth(opt.aspect) > 0.0f) nsmb::SetViewWidth(AspectWidth(opt.aspect));
     // Tests keep the console's clock at its own start (2000-01-01) so that runs can be compared;
     // play gives it the computer's time.

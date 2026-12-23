@@ -17,6 +17,7 @@ enum PCValue {
     PC_TILE_COLUMNS,            // that are drawn at once of the terrain that is 3D, up to 28
     PC_TEST_WORLD,              // for tests, from 1 on: every level that is loaded is this one
     PC_TEST_LEVEL,
+    PC_TEST_AREA,               // 0: the level's first
 
     // From the game.
     PC_OUT_TITLE_MENU,          // 0x10000 | its step << 8 | the title screen's menu; 0: there is no title screen

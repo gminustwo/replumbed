@@ -222,6 +222,8 @@ void loadLevel(u16 scene, u32 vs, u8 group, u8 stage, u8 act, u8 playerID, u8 pl
     if (PC_value(PC_TEST_WORLD) != 0) {
         group = PC_value(PC_TEST_WORLD) - 1;
         stage = PC_value(PC_TEST_LEVEL) - 1;
+        if (PC_value(PC_TEST_AREA) != 0)
+            act = PC_value(PC_TEST_AREA) - 1;
     }
 #endif
     Input::virtualPlayerInputEnabled = 0;

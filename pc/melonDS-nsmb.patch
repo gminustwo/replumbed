@@ -1,54 +1,27 @@
 --- a/src/ARM.cpp
 +++ b/src/ARM.cpp
-@@ -657,7 +657,12 @@
-         else
- #endif
-         {
--            if (CPSR & 0x20) // THUMB
-+            // nsmb-ds-recomp: recompiled game code runs here when the game library has
-+            // code for the current PC; it does exactly what the interpreter below would.
-+            if (RecompEnable && RecompRun(this))
-+            {
-+            }
-+            else if (CPSR & 0x20) // THUMB
-             {
-                 if constexpr (mode == CPUExecuteMode::InterpreterGDB)
-                     GdbCheckC();
-@@ -698,6 +703,9 @@
-                     AddCycles_C();
-             }
- 
-+            // nsmb-ds-recomp: lockstep tests and tracing look at every instruction here.
-+            if (TraceHook) TraceHook(this, TraceUser);
+@@ -592,6 +592,12 @@
+ template <CPUExecuteMode mode>
+ void ARMv5::Execute()
+ {
++    if (NativeRun)          // nsmb-ds-decomp
++    {
++        NativeRun(this);
++        return;
++    }
 +
-             // TODO optimize this shit!!!
-             if (Halted)
-             {
+     if constexpr (mode == CPUExecuteMode::InterpreterGDB)
+         GdbCheckB();
+ 
 --- a/src/ARM.h
 +++ b/src/ARM.h
-@@ -229,6 +229,12 @@
-     void GdbCheckC();
- };
- 
-+class ARMv5;
-+// nsmb-ds-recomp: provided by the recompiler runtime (runtime/rc_host.cpp). Runs
-+// recompiled code at the current PC and returns true, or returns false when the game
-+// library has none there (the interpreter then runs the instruction).
-+bool RecompRun(ARMv5* cpu);
-+
- class ARMv5 : public ARM
- {
- public:
-@@ -251,6 +257,13 @@
+@@ -251,6 +251,10 @@
      template <CPUExecuteMode mode>
      void Execute();
  
-+    // nsmb-ds-recomp: when set, the interpreter loop first tries recompiled code.
-+    bool RecompEnable = false;
-+    // nsmb-ds-recomp: called after every ARM9 instruction or recompiled run, before
-+    // interrupts are taken (lockstep tests, tracing). Null in normal play.
-+    void (*TraceHook)(ARMv5* cpu, void* user) = nullptr;
-+    void* TraceUser = nullptr;
++    // nsmb-ds-decomp: when set, it runs in place of the interpreter until ARM9Target: the game compiled for this
++    // computer (pc/host/game_host.cpp).
++    void (*NativeRun)(ARMv5* cpu) = nullptr;
 +
      // all code accesses are forced nonseq 32bit
      u32 CodeRead32(u32 addr, bool branch);
@@ -235,3 +208,14 @@
      void TextureLookup(const GPU& gpu, u32 texparam, u32 texpal, s16 s, s16 t, u16* color, u8* alpha) const;
      u32 RenderPixel(const GPU& gpu, const Polygon* polygon, u8 vr, u8 vg, u8 vb, s16 s, s16 t) const;
      void PlotTranslucentPixel(const GPU3D& gpu3d, u32 pixeladdr, u32 color, u32 z, u32 polyattr, u32 shadow);
+--- a/src/NDS.cpp
++++ b/src/NDS.cpp
+@@ -643,7 +643,7 @@
+         }
+     }
+ 
+-    file->VarArray(MainRAM, MainRAMMaxSize);
++    file->VarArray(MainRAM, MainRAMMask + 1);     // nsmb: what there is of it
+     file->VarArray(SharedWRAM, SharedWRAMSize);
+     file->VarArray(ARM7WRAM, ARM7WRAMSize);
+ 

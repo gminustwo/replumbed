@@ -131,11 +131,12 @@ bool ReadLevelLayer(render::LevelLayer& out)
     return true;
 }
 
-void SetTestLevel(int world, int level)
+void SetTestLevel(int world, int level, int area)
 {
     if (world < 1 || level < 1) return;
     game::SetValue(PC_TEST_WORLD, world);
     game::SetValue(PC_TEST_LEVEL, level);
-    fprintf(stderr, "test: every level loaded is %d-%d\n", world, level);
+    game::SetValue(PC_TEST_AREA, area);
+    fprintf(stderr, "test: every level loaded is %d-%d, area %d\n", world, level, area > 0 ? area : 1);
 }
 }

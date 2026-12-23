@@ -24,6 +24,9 @@ set(ENABLE_OGLRENDERER OFF CACHE BOOL "" FORCE)
 set(ENABLE_JIT OFF CACHE BOOL "" FORCE)
 set(ENABLE_GDBSTUB OFF CACHE BOOL "" FORCE)
 set(ENABLE_LTO_RELEASE OFF CACHE BOOL "" FORCE)
+get_filename_component(NSMB_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
+# No folder names of this computer in the program.
+add_compile_options(-ffile-prefix-map=${NSMB_ROOT}=.)
 add_subdirectory(melonDS EXCLUDE_FROM_ALL)
 
 find_package(SDL2 REQUIRED)
@@ -56,7 +59,6 @@ target_include_directories(imgui PUBLIC third_party/imgui)
 target_link_libraries(imgui PUBLIC SDL2::SDL2)
 
 # The game itself: src/ and pc/game, compiled for this computer by tools/pc/build.py. It goes into the program as it is.
-get_filename_component(NSMB_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_target(game-program ALL
     COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py -o ${CMAKE_CURRENT_BINARY_DIR}/game.elf

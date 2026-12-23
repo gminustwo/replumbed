@@ -12,5 +12,5 @@ bool ReadLevelLayer(render::LevelLayer& out);
 
 // (tests, --test-level W-L) Every level the game loads is world W's level L instead (1-based), so a
 // script that enters 1-1 plays another level.
-void SetTestLevel(int world, int level);
+void SetTestLevel(int world, int level, int area);
 }

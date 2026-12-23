@@ -1,6 +1,7 @@
 // Runs the game without a window and writes pictures of both screens:
 // boot_test game.elf|original rom out_dir frames [every] [keys...]
-// Keys: "300:A", "400-420:RIGHT+B". For work on pc/host and pc/game.
+// Keys: "300:A", "400-420:RIGHT+B". With SOUND=file the sound goes there (16-bit stereo, 32768 Hz). For work on pc/host and
+// pc/game.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -107,6 +108,7 @@ int main(int argc, char** argv)
         nds->Start();
     };
     boot(0);
+    FILE* sound = getenv("SOUND") ? fopen(getenv("SOUND"), "wb") : nullptr;
     const auto start = std::chrono::steady_clock::now();
     for (long frame = 0; frame < frames; frame++)
     {
@@ -114,6 +116,8 @@ int main(int argc, char** argv)
         for (const Input& in : inputs) if (frame >= in.from && frame <= in.to) keys |= in.keys;
         nds->SetKeyMask(~keys & 0xFFF);
         nds->RunFrame();
+        s16 samples[4096];
+        for (int n; sound && (n = nds->SPU.ReadOutput(samples, 2048)) > 0;) fwrite(samples, 4, n, sound);
         if (frame % every == every - 1)
         {
             char name[64];
@@ -129,6 +133,7 @@ int main(int argc, char** argv)
             frames, seconds, frames / seconds, c.switches / (double)frames, c.reads / (double)frames, c.writes / (double)frames,
             c.copies / (double)frames, c.faults / (double)frames);
     fprintf(stderr, "faults: %s\n", game::FaultPlaces(20).c_str());
+    if (sound) fclose(sound);
     fflush(stderr);
     _Exit(0);
 }
