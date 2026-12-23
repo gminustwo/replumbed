@@ -251,7 +251,9 @@ static u32 ioRead(u32 a)
     auto f = gFix.empty() ? gFix.end() : gFix.find(a);
     // The code may wait for a change: from some time on every read gives something else.
     u32 n = ++gIoReads[a];
-    if (n > 64) return madeUp(a + (n - 64) * 0x10001);
+    u32 reg = a & ~0x1000u;
+    bool still = reg < 0x04000070 && reg != 0x04000004;         // the display's settings, but not its status
+    if (n > 64 && !still) return madeUp(a + (n - 64) * 0x10001);
     return f != gFix.end() ? f->second : madeUp(a);
 }
 
@@ -954,6 +956,7 @@ struct Stored { Src src; u32 size; };
 static std::unordered_map<u32, Stored> gStored;     // what the code put into memory, by address, outside the stack
 static std::vector<Want> gWants;
 static bool gRepairing;                         // see repair()
+static std::vector<Src> gLoads;                 // what was read then
 static u32 gSalt, gFlagsAt;
 
 static u32 forward(const Op& o, u32 v)
@@ -985,6 +988,20 @@ static u32 field(const Src& s, u32 word)
     return s.sgn && v >> (s.bits - 1) ? v | ~0u << s.bits : v;
 }
 
+static u8 gArgKind[16];                         // the arguments that are narrower than a word, numbered as in gKind
+
+static bool fits(u32 v, u8 kind)
+{
+    switch (kind) {
+    case 1: return v <= 1;
+    case 2: return v <= 0xFF;
+    case 3: return s32(v) == s8(v);
+    case 4: return v <= 0xFFFF;
+    case 5: return s32(v) == s16(v);
+    default: return true;
+    }
+}
+
 static void want(const Src& s, u32 value, u64 key)
 {
     if (s.at == NONE) return;
@@ -1003,6 +1020,7 @@ static void want(const Src& s, u32 value, u64 key)
     u32 mask = s.bits == 32 ? ~0u : (1u << s.bits) - 1, word = (s.word & ~(mask << s.sh)) | (v & mask) << s.sh;
     u32 r = field(s, word);
     for (int i = 0; i < s.n; i++) r = forward(s.ops[i], r);
+    if ((s.at & ~15u) == FROM_ARG && !fits(word, gArgKind[s.at & 15])) return;
     if (!word && (s.at & ~31u) == FROM_ARG && gObjects >> (s.at & 31) & 1) return;
     if ((s.at & ~15u) == FROM_ARG && gObjects >> (16 + (s.at & 15)) & 1) return;
     if (r == value && word != s.word) gWants.push_back({ key, s.at, word });
@@ -1034,6 +1052,7 @@ static Src loaded(u32 a, u32 bits, bool sgn)
     }
     s.at = alike(at); s.sh = u8((a & 3) * 8); s.bits = u8(bits); s.sgn = sgn;
     if (bits == 32) s.sh = 0;
+    if (gRepairing) gLoads.push_back(s);
     return s;
 }
 
@@ -1362,6 +1381,7 @@ typedef std::unordered_map<u32, u32> Fix;
 static std::vector<std::pair<Fix, u32>> gQueue;         // worlds to try; how many steps from the first one, all without an end
 #define FROM_FINISHED 100                               // instead: made from one that came to an end
 #define MAX_UNFINISHED 4
+static std::vector<std::pair<Fix, u32>> gFirst;
 static std::unordered_map<u64, u8> gTries;
 
 // Runs the version with checks built in. When one of them stops it, the value that it looked at gets changed to a possible one.
@@ -1373,6 +1393,7 @@ __declspec(dllexport) u32 repair(u32 entry, const u32* args, u32 count, u32 seed
     gLo = gSelfLo = selfLo; gHi = gSelfHi = selfHi;
     gObjects = 0; gCover = nullptr;
     gSalt = salt; gFlagsAt = NONE;
+    gLoads.clear();
     gTrack = gRepairing = true;
     once(entry, args, count, budget);
     gTrack = gRepairing = false;
@@ -1381,6 +1402,13 @@ __declspec(dllexport) u32 repair(u32 entry, const u32* args, u32 count, u32 seed
     const Want* best = nullptr;
     for (auto& w : gWants)
         if (u32(w.key >> 8) == gFlagsAt && (!best || w.key & 0x10 || (!(best->key & 0x10) && mix(salt, u32(w.key)) % 2))) best = &w;
+    if ((!best || (salt > 9 && salt % 3 == 0)) && !gLoads.empty()) {
+        // Made from several values: one of the last that were read becomes a small one.
+        const Src& s = gLoads[gLoads.size() - 1 - mix(salt, 7) % std::min<size_t>(gLoads.size(), 4)];
+        u32 mask = s.bits == 32 ? ~0u : (1u << s.bits) - 1;
+        gFix[s.at] = (s.word & ~(mask << s.sh)) | mix(salt, 11) % 3 << s.sh;
+        return 1;
+    }
     if (!best) return 0;
     gFix[best->at] = best->word;
     return 1;
@@ -1388,11 +1416,12 @@ __declspec(dllexport) u32 repair(u32 entry, const u32* args, u32 count, u32 seed
 static size_t gHead;
 static bool gWide;
 __declspec(dllexport) void stride(u32 n, u32 wide) { gStride = n; gWide = wide; }
+__declspec(dllexport) void argumentKind(u32 i, u32 kind) { gArgKind[i & 15] = u8(kind); }
 __declspec(dllexport) void steerBegin(u32 first, u32 objects)
 {
     gObjects = objects;
     if (first) gTries.clear();
-    gQueue.clear(); gHead = 0;
+    gQueue.clear(); gFirst.clear(); gHead = 0;
     gQueue.push_back({ Fix(), 0 });
 }
 
@@ -1407,12 +1436,18 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
     gLo = lo; gHi = hi; gSelfLo = selfLo; gSelfHi = selfHi;
     // With lists of equal items every branch may matter for what comes after the list: the changes are combined, the fewest first.
     bool wide = gWide;
-    while (gHead < gQueue.size() && *runs) {
+    while ((gHead < gQueue.size() || !gFirst.empty()) && *runs) {
         --*runs;
-        size_t next = wide ? gHead++ : gQueue.size() - 1;
-        gFix = std::move(gQueue[next].first);
-        u32 steps = gQueue[next].second;
-        if (!wide) gQueue.pop_back();
+        u32 steps;
+        if (wide && gFirst.empty()) {
+            gFix = std::move(gQueue[gHead].first);
+            steps = gQueue[gHead++].second;
+        } else {
+            auto& from = wide ? gFirst : gQueue;
+            gFix = std::move(from.back().first);
+            steps = from.back().second;
+            from.pop_back();
+        }
         gCover = nullptr; gTrack = false;
         for (int tries = 0; tries < 60; tries++) {
             if (!once(entry, args, count, budget) || gFixAt == NONE) break;
@@ -1429,10 +1464,15 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
         gCover = nullptr;
         if (wide) {
             std::unordered_set<u64> used;
-            for (size_t i = gWants.size(); i-- > 0 && steps < 5 && gQueue.size() < 6000;) {
-                if (!used.insert(gWants[i].key).second) continue;
-                gQueue.push_back({ gFix, steps + 1 });
-                gQueue.back().first[gWants[i].at] = gWants[i].word;
+            for (size_t i = gWants.size(); i-- > 0 && steps < 8 && gQueue.size() < 60000;) {
+                u64 key = gWants[i].key;
+                if (!used.insert(key).second) continue;
+                // What leads to code that never ran comes before the rest.
+                bool first = (key & 0x80 || !settled(u32(key >> 8))) && gTries[key] < 40;
+                if (first) gTries[key]++;
+                auto& to = first ? gFirst : gQueue;
+                to.push_back({ gFix, steps + 1 });
+                to.back().first[gWants[i].at] = gWants[i].word;
             }
             gWants.clear();
         }

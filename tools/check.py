@@ -982,6 +982,22 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
     end = obj.veneers
     e.function(f.addr, f.addr + f.size)
     code = [a for a in range(0, f.size, 2 if f.thumb else 4) if not is_pool(f, f.addr + a)]
+    first = int(sig[2]) + by_memory(sig[0], enums)
+    objects = (1 << first) - 1
+    at = first
+    for i in range(16):
+        e.argumentKind(i, 0)
+    for t in sig[1]:
+        n = argument_words(('void', [t], False), enums)
+        if n is None or at + n > 16:
+            break
+        if plain(t).endswith('&'):
+            objects |= 1 << at
+        elif plain(t) in KINDS:
+            e.argumentKind(at, KINDS[plain(t)])
+        elif '::*)' in t:
+            objects |= 3 << 16 + at                     # half of a member function's address would make no sense
+        at += n
     for mock in (0, 1):
         if mock:
             reached_real = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
@@ -1047,27 +1063,20 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
                 return 'WRONG', f'{"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
             good[mock] += 1
     until = time.monotonic() + (limit or 4 * max(1, min(runs / 160, 10)))
-    first = int(sig[2]) + by_memory(sig[0], enums)
-    objects = (1 << first) - 1
-    at = first
-    for t in sig[1]:
-        n = argument_words(('void', [t], False), enums)
-        if n is None or at + n > 16:
-            break
-        if plain(t).endswith('&'):
-            objects |= 1 << at
-        elif '::*)' in t:
-            objects |= 3 << 16 + at                     # half of a member function's address would make no sense
-        at += n
     left = ctypes.c_uint32(3000 * max(1, runs // 160))
     # Worlds made for the branches that chance didn't reach, some of them with lists whose items are all alike.
+    stop = 0
     ways = [(k, None) for k in range(16)] + [(k, n) for n in strides(f.module, f.addr) + [0] for k in range(4)]
     for turn, (k, n) in enumerate(ways if not f.thumb else ()):
         wide = n is not None
         if wide:
             if sum(1 for a in code if cover[a // 2]) >= 0.9 * len(code):
                 break
-            left, until = ctypes.c_uint32(3000), max(until, time.monotonic() + 2)
+            now = time.monotonic()
+            stop = stop or now + (25 if runs > RUNS else 8)
+            if now > stop:
+                break
+            left, until = ctypes.c_uint32(3000 * max(1, runs // 1600)), min(now + 3, stop)
         e.stride(n or 0, wide)
         mock, n = 1 - k % 2, k // 2
         if inlined and mock:

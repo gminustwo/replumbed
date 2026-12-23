@@ -139,12 +139,10 @@ void SnowballSlalom::drawCourse()
     }
 }
 
-static inline void drawBlock(u16* map, s32 block)
+// Where one of a block's four tiles is in the map, from the first one.
+static inline s32 getTilePlace(s32 tile)
 {
-    MIi_CpuClear16(blockTiles[block][0], &map[0], sizeof(u16));
-    MIi_CpuClear16(blockTiles[block][1], &map[1], sizeof(u16));
-    MIi_CpuClear16(blockTiles[block][2], &map[32], sizeof(u16));
-    MIi_CpuClear16(blockTiles[block][3], &map[33], sizeof(u16));
+    return tile / 2 * 32 + tile % 2;
 }
 
 void SnowballSlalom::drawRow(s32 row, s32 upper)
@@ -152,8 +150,11 @@ void SnowballSlalom::drawRow(s32 row, s32 upper)
     s32 offset = upper == true ? 0 : 32 * 32;           // the map's second screen
     offset += (row & 15) * 2 * 32;
     for (s32 x = 0; x < COURSE_WIDTH; x++) {
-        drawBlock((u16*)G2_GetBG2ScrPtr() + offset + x * 2, getBlock(x, row));
-        drawBlock((u16*)G2S_GetBG2ScrPtr() + offset + x * 2, getBlock(x, row));
+        s32 place = offset + x * 2;
+        for (s32 i = 0; i < 4; i++)
+            MIi_CpuClear16(blockTiles[getBlock(x, row)][i], (u16*)G2_GetBG2ScrPtr() + place + getTilePlace(i), sizeof(u16));
+        for (s32 i = 0; i < 4; i++)
+            MIi_CpuClear16(blockTiles[getBlock(x, row)][i], (u16*)G2S_GetBG2ScrPtr() + place + getTilePlace(i), sizeof(u16));
     }
 }
 
