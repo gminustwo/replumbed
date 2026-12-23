@@ -805,6 +805,8 @@ def load_world(module, obj, sigs=None, enums=()):
     starts = [f.addr for m in game.modules_for(module) for f in game.functions if f.module == m]
     e.functionStarts((ctypes.c_uint32 * len(starts))(*starts), len(starts))
     changed = [a for m in game.modules_for(module) for a in game.changed().get(m, ())]
+    if 'main' in game.modules_for(module):
+        changed.append(game.by_name['_ZN3App6regionE'][1])         # other versions of the game have another one
     e.writable((ctypes.c_uint32 * len(changed))(*changed), len(changed))
     e.variables(1)
     e.divisions(game.by_name['_s32_div_f'][1], game.by_name['_u32_div_f'][1])
@@ -895,6 +897,33 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
             break
     engine().stubKind(0)
     return first
+
+
+@functools.lru_cache(None)
+def strides(module, addr):
+    """How far apart the items of the lists may be that a function goes through."""
+    f = the_game().at[(module, addr)]
+    if f.thumb:
+        return []
+    s = the_game().sections[module]
+    found, code, multiplies = {}, struct.unpack_from(f'<{f.size // 4}I', s.image, addr - s.base), False
+    for w in code:
+        multiplies |= w & 0x0FC000F0 == 0x00000090
+    for w in code:
+        what, value = w >> 21 & 0x7F, w & 0xFF
+        value = (value >> (w >> 7 & 30) | value << 32 - (w >> 7 & 30)) & 0xFFFFFFFF
+        if w >> 28 == 15:
+            continue
+        if what == 0x14 and w >> 16 & 15 == w >> 12 & 15 and w >> 16 & 15 != 13 or what == 0x1D and multiplies:
+            size = value                                # add r, r, #n; mov r, #n
+        elif w & 0x0E000070 in (0, 0x06000000) and w >> 7 & 31:
+            size = 1 << (w >> 7 & 31)                   # an index that is shifted
+        else:
+            continue
+        if 0 < size <= 0x800:
+            size = max(size, 4)
+            found[size] = found.get(size, 0) + 1
+    return sorted(found, key=lambda n: (n % 4 != 0, -n))[:8]
 
 
 def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
@@ -1031,7 +1060,15 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             objects |= 3 << 16 + at                     # half of a member function's address would make no sense
         at += n
     left = ctypes.c_uint32(3000 * max(1, runs // 160))
-    for k in range(0 if f.thumb else 16):               # worlds made for the branches that chance didn't reach
+    # Worlds made for the branches that chance didn't reach, some of them with lists whose items are all alike.
+    ways = [(k, None) for k in range(16)] + [(k, n) for n in strides(f.module, f.addr) + [0] for k in range(4)]
+    for turn, (k, n) in enumerate(ways if not f.thumb else ()):
+        wide = n is not None
+        if wide:
+            if sum(1 for a in code if cover[a // 2]) >= 0.9 * len(code):
+                break
+            left, until = ctypes.c_uint32(3000), max(until, time.monotonic() + 2)
+        e.stride(n or 0, wide)
         mock, n = 1 - k % 2, k // 2
         if inlined and mock:
             continue
@@ -1040,7 +1077,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
         seed = n * 2 + mock + 1
         args = arguments(sig, enums, seed, name)
         words = (ctypes.c_uint32 * max(len(args), 1))(*args)
-        e.steerBegin(k == bool(inlined), objects)
+        e.steerBegin(turn == bool(inlined) or wide and k == 0, objects)
         r = Result()
         while time.monotonic() < until and e.steer(start, words, len(args), seed, mock, f.addr, f.addr + f.size, OURS, end, 20000 * longer, cover,
                                                    ctypes.byref(left), ctypes.byref(r)):
@@ -1067,6 +1104,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             if diff:
                 return 'WRONG', f'steered {"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
             good[mock] += 1
+    e.stride(0, 0)
     reached = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
     if inlined:                                         # what only the runs with logged calls reached doesn't count
         good[1], reached = 0, reached_real
@@ -1167,7 +1205,7 @@ FRESH = '--fresh' in sys.argv
 
 
 # A new value makes every kept result old: change it when this file or the engine judges differently.
-RULES = bytes.fromhex('b8b010cf78918249a3ad2041f2f73113739d9dfcd558532e9a9b21500cc3e871')
+RULES = bytes.fromhex('8743d7d9c14406d684b18fbb276f9e5f85266168b53a9ba458cb5617236ced8a')
 
 
 @functools.lru_cache(None)
