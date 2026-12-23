@@ -7,6 +7,7 @@
 enum PXIFifoTag {
     PXI_FIFO_TAG_RTC = 5,
     PXI_FIFO_TAG_TOUCHPANEL = 6,
+    PXI_FIFO_TAG_SOUND = 7,
     PXI_FIFO_TAG_PM = 8,
     PXI_FIFO_TAG_MIC = 9,
     PXI_FIFO_TAG_WM = 10,

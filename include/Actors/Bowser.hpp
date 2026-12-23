@@ -406,17 +406,62 @@ public:
     static s8 fightStatus;                          // FightStatus
 
 private:
+    // Whether an animation has just gone past a frame, from last. Before its first frame last is a huge number.
+    static bool wentPast(u32 frame, u32 last, u32 target) { return frame >= target && last < target; }
+    static bool wentBackPast(u32 frame, u32 last, u32 target) { return frame <= target && last > target; }
+
+    // The side of its body that is to the right.
+    fx32 getRightX() { return rotation.y > 0 ? getFrontX() : getBackX(); }
+    fx32 getLeftX() { return rotation.y > 0 ? getBackX() : getFrontX(); }
+
+    void stop()
+    {
+        velocity.x = 0;
+        velocity.y = 0;
+        velocity.z = 0;
+    }
+
+    void slowDown()
+    {
+        velocity.x += slowdown;
+        if (slowdown < 0) {
+            if (velocity.x <= 0)
+                velocity.x = 0;
+        } else if (slowdown > 0) {
+            if (velocity.x >= 0)
+                velocity.x = 0;
+        }
+    }
+
+    void stopAtTiles()
+    {
+        if (sensors.updateGroundCollision() != CollisionMgr::NOTHING)
+            velocity.y = 0;
+        if (sensors.updateSideSensors(NULL, CollisionMgr::SENSOR_POINT) != CollisionMgr::NOTHING)
+            velocity.x = 0;
+    }
+
+    bool isStateTimeOver()              // counts it down
+    {
+        if (stateTimer != 0)
+            stateTimer--;
+        return stateTimer == 0;
+    }
+
+    // Each in the unit that uses it.
     void beginModelMatrix();
     void renderModel();
     void findNode(u32 node, Vec3& place);
-    void push(fx32 speed);
-    void slowDown();
     void stopAtRightEnd();
-    void stopAtEnds();
-    void updateFallTimes(u32 fallTime, u32 cryTime);
-    bool isStateTimeOver();
-    bool turnsBack();
-    void linkBody(ActionFunction set);
+    void flyOffPlayer();
+    void beginFall(u16 time);
+    void updateFall();
+    void turnOnRight();
+    void beginPush(fx32 speed);
+    void updatePush();
+    void beginSquash();
+    void movePlayerAlong(fx32 height);
+    void beBeaten();
 };
 CHECK_SIZEOF(Bowser, 0xD0C);
 

@@ -39,7 +39,7 @@ s32 MI_IsDmaBusy(u32 channel)
 
 void MI_HBlankDmaCopy16(u32 channel, const void* from, void* to, u32 size)
 {
-    MIi_CheckAnotherAutoDMA(channel, MI_DMA_TIMING_H_BLANK, to, size);
+    MIi_CheckAnotherAutoDMA(channel, MI_DMA_TIMING_H_BLANK);
     MIi_CheckDma0SourceAddress(channel, from, size, 0);
     if (size == 0)
         return;
@@ -49,7 +49,7 @@ void MI_HBlankDmaCopy16(u32 channel, const void* from, void* to, u32 size)
 }
 
 // Two that start by themselves at different times would get in each other's way, except those for the two blanks.
-void MIi_CheckAnotherAutoDMA(u32 channel, u32 timing, const volatile void*, u32)
+void MIi_CheckAnotherAutoDMA(u32 channel, u32 timing)
 {
     for (u32 i = 0; i < 3; i++) {
         if (i == channel)

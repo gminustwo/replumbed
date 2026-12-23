@@ -18,6 +18,7 @@
 #define MI_DMA_FROM_MASK 0x01800000
 #define MI_DMA_TO_FIXED 0x00400000
 #define MI_DMA_TO_RELOAD 0x00600000                 // goes up, and starts over with each repetition
+#define MI_DMA_TIMING_CARD 0x28000000
 #define MI_DMA_TIMING_GXFIFO 0x38000000
 #define MI_DMA_COUNT_16(size) ((size) >> 1)
 #define MI_DMA_COUNT_32(size) ((size) >> 2)
@@ -40,7 +41,7 @@ void MIi_DmaSetParams(u32 channel, const volatile void* from, volatile void* to,
 void MIi_DmaSetParams_wait(u32 channel, const volatile void* from, volatile void* to, u32 control);
 void MIi_DmaSetParams_noInt(u32 channel, const volatile void* from, volatile void* to, u32 control);
 void MIi_DmaSetParams_wait_noInt(u32 channel, const volatile void* from, volatile void* to, u32 control);
-void MIi_CheckAnotherAutoDMA(u32 channel, u32 timing, const volatile void* to, u32 size);
+void MIi_CheckAnotherAutoDMA(u32 channel, u32 timing);
 void MIi_CheckDma0SourceAddress(u32 channel, const void* from, u32 size, u32 direction);
 void MIi_FIFOCallback();
 void MIi_DMACallback(void* arg);

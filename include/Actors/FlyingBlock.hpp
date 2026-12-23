@@ -35,8 +35,8 @@ public:
     };
 
     ModelAnm flyingModel;
+    Model hitModel;                         // without the wings, while it hops
     Model usedModel;
-    Model hitModel;                         // with a question mark
     s8 shown;                               // the phantom hands draw it themselves
     StateFunction updateFunction;
     s8 updateStep;                          // -1: the state ends

@@ -16,7 +16,7 @@
 // What the two flying blocks, FlyingBlock and WorldmapFlyingBlock, do in the same way. T is one of them.
 
 enum { FILE_FLYING_BLOCK_ANIMATION = 0x5B3, FILE_FLYING_BLOCK_MODEL = 0x5B4 };
-enum { FILE_USED_OR_HIT_BLOCK_MODEL = 0xC50B0528 };
+enum { FILE_USED_BLOCK_MODEL = 0xC50B0528 };
 
 enum { OBJECT_PLAYER = 0x15, OBJECT_ITEM = 0x1F, OBJECT_BUZZY_BEETLE = 0x36 };
 
@@ -103,6 +103,11 @@ template <class T> inline void updateTurnTimer(T& block)
         turnAround(block);
         block.turnTimer = T::turnTimes[turnTime];
     }
+}
+
+template <class T> inline fx32 getWave(const T& block)
+{
+    return FX_Mul(FX_SinCosTable_[(block.wavePhase >> 4) * 2], WAVE_HEIGHT);
 }
 
 // wave: how high it is above flightPosition.
@@ -231,7 +236,7 @@ template <class T> inline void touchFlyingBlockTop(T& block, StageActor& other)
         else if (block.flightSpeed < 0)
             push = SMALL_PUSH;
         else
-            push = block.getHorizontalDirectionToPlayer(block.position) == RIGHT ? SMALL_PUSH : -SMALL_PUSH;
+            push = block.getHorizontalDirectionToPlayer(block.position) == StageActor::RIGHT ? SMALL_PUSH : -SMALL_PUSH;
         player.velH = push;
         player.targetVelH = push;
         break;

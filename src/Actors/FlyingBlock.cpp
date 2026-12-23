@@ -8,7 +8,7 @@
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
 
-enum { FILE_USED_BLOCK_MODEL = 0x529, FILE_HIT_BLOCK_MODEL = FILE_USED_OR_HIT_BLOCK_MODEL };
+enum { FILE_HIT_BLOCK_MODEL = 0x529 };
 enum { OBJECT_QUESTION_SWITCH = 0xF2 };
 enum { SFX_SWITCH_APPEARS = 7 };
 enum { WAVE_SPEED = 0x200 };
@@ -313,7 +313,7 @@ bool FlyingBlock::hit(s32 hitSettings)
 
 bool FlyingBlock::fly()
 {
-    flyOn(*this, isByHands() ? 0 : FX_Mul(FX_Sin(wavePhase), WAVE_HEIGHT), WAVE_SPEED);
+    flyOn(*this, isByHands() ? 0 : getWave(*this), WAVE_SPEED);
     return true;
 }
 
@@ -395,17 +395,17 @@ bool FlyingBlock::onPrepareResources()
     void* modelFile = FS::Cache::getFile(FILE_FLYING_BLOCK_MODEL);
     if (!flyingModel.create(modelFile, FS::Cache::getFile(FILE_FLYING_BLOCK_ANIMATION), 0, 0, 0))
         return false;
-    if (!usedModel.create(FS::Cache::getFile(FILE_USED_BLOCK_MODEL), 0, 0))
+    if (!hitModel.create(FS::Cache::getFile(FILE_HIT_BLOCK_MODEL), 0, 0))
         return false;
-    return hitModel.create(FS::Cache::getFile(FILE_HIT_BLOCK_MODEL), 0, 0);
+    return usedModel.create(FS::Cache::getFile(FILE_USED_BLOCK_MODEL), 0, 0);
 }
 
 bool FlyingBlock::loadResources()
 {
     FS::Cache::loadFile(FILE_FLYING_BLOCK_MODEL, false);
     FS::Cache::loadFile(FILE_FLYING_BLOCK_ANIMATION, false);
-    FS::Cache::loadFile(FILE_HIT_BLOCK_MODEL, false);
     FS::Cache::loadFile(FILE_USED_BLOCK_MODEL, false);
+    FS::Cache::loadFile(FILE_HIT_BLOCK_MODEL, false);
     return true;
 }
 

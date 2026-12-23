@@ -290,7 +290,7 @@ CollisionMgr::Result CollisionMgr::updateAttachedUpScan()
     return result;
 }
 
-void CollisionMgr::updateAttached()
+CollisionMgr::Result CollisionMgr::updateAttached()
 {
     damageTileType = DAMAGE_TILE_NONE;
     u16 tileX = TILE_PIXEL(linkedPosition->x & ~0xFFFF);
@@ -299,7 +299,8 @@ void CollisionMgr::updateAttached()
     if (tileX != attachedTileX || tileY != attachedTileY)
         result = (this->*attachedMoveTable[surfaceDirection])();
     if (result == NOTHING)
-        (this->*attachedScanTable[surfaceDirection])();
+        result = (this->*attachedScanTable[surfaceDirection])();
+    return result;
 }
 
 // Turns around at a position. When that is around a corner, it comes to the side it was on before. Exactly in the middle

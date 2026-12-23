@@ -287,6 +287,7 @@ extern u8 busyFlags;                // BusyFlag
 extern fx32 liquidPosition[2];      // the surface of the water, lava or poison
 extern fx32 lastLiquidPosition[2];
 extern u8 liquidType[2];            // LiquidType
+extern s32 waterAlpha;                  // set by the water, 0 to 31; nothing reads it
 
 extern u16 foregroundScreenIDs[16];           // by the place in the file of a foreground: its screenID
 enum { SCREEN_ANY_WIDTH = 0x27 };           // of this one things stay active however far to the side they are

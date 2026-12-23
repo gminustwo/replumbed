@@ -8,7 +8,7 @@ extern "C" {
 u32 OsCountZeroBits(u32 value);
 void OSi_UnlockVram(u16 banks, u16 lockID);
 
-u16 OSi_LockedVramBanks;                // a bit for each
+u32 OSi_LockedVramBanks;                // a bit for each
 u16 OSi_VramBankOwners[VRAM_BANK_COUNT];
 }
 

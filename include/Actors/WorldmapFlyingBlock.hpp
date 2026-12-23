@@ -38,7 +38,7 @@ public:
     enum { CHANCES = 10 };
 
     ModelAnm flyingModel;
-    Model hitModel;                         // with wings
+    Model hitModel;                         // with its wings, while it hops
     Model usedModel;
     Animation wingsAnimation;               // of the texture
     Animation unk5DC;
@@ -85,6 +85,7 @@ public:
     bool releaseItem(s32 hitSettings);
     bool hit(s32 hitSettings);              // FlyingBlockHit, as for the states
     bool fly();
+    void changeSpeed(fx32 speed);           // in the direction it has
 
     bool updateState(s32 hitSettings);
     bool switchState(StateFunction function, s32 hitSettings);

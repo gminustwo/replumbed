@@ -17,10 +17,53 @@ ov042 021474E8 _ZN17BulletBillSpawner9constructEv
 ov042 0214863C _ZN17BulletBillBlaster11updateShootEv  # returns whether it shot: mainState() looks at it
 ov042 021491F8 _ZN17BanzaiBillBlaster9constructEv
 ov042 02149228 _ZN17BulletBillBlaster9constructEv
+ov042 0214A8F8 _ZN10BanzaiBill9constructEv
+ov042 0214A95C _ZN10BulletBill9constructEv
+ov042 0214AB14 _ZN14RotatingCannonD1Ev  # object 0x106: no name was known; its files are obj_rot_cannon_a and _b
+ov042 0214ABD8 _ZN14RotatingCannonD0Ev
+ov042 0214ACA4 _ZN14RotatingCannon10skipRenderEv
+ov042 0214ACCC _ZN14RotatingCannon9onDestroyEv
+ov042 0214ACE8 _ZN14RotatingCannon18onCleanupResourcesEv
+ov042 0214ACEC _ZN14RotatingCannon8onRenderEv
+ov042 0214AF98 _ZN14RotatingCannon10updateMainEv
+ov042 0214B024 _ZN14RotatingCannon13sideCollisionER10StageActorS1_  # the collider's callbacks
+ov042 0214B0CC _ZN14RotatingCannon12topCollisionER10StageActorS1_
+ov042 0214B174 _ZN14RotatingCannon8onCreateEv
+ov042 0214B39C _ZN14RotatingCannon11brokenStateEl
+ov042 0214B5C8 _ZN14RotatingCannon9turnStateEl
+ov042 0214B6D8 _ZN14RotatingCannon10shootStateEl
+ov042 0214BA64 _ZN14RotatingCannon11updateStateEl
+ov042 0214BAA4 _ZN14RotatingCannon11switchStateEMS_FblEl
+ov042 0214BB84 _ZN14RotatingCannon18onPrepareResourcesEv
+ov042 0214BBF8 _ZN14RotatingCannon13loadResourcesEv
+ov042 0214BC30 _ZN14RotatingCannon9constructEv
+ov042 0214D1E0 _ZN6BobOmb12pipeOutStateEPv  # the states, updateState() and switchState() hand on an argument, as Goomba's do
+ov042 0214D344 _ZN6BobOmb18montyTankHeldStateEPv
+ov042 0214D420 _ZN6BobOmb12explodeStateEPv
+ov042 0214D744 _ZN6BobOmb11bumpedStateEPv  # a state, and the function after it is setBumped
+ov042 0214D8C8 _ZN6BobOmb9setBumpedEv
+ov042 0214DB38 _ZN6BobOmb18groundPoundedStateEPv
+ov042 0214DD64 _ZN6BobOmb12tickingStateEPv
+ov042 0214DEFC _ZN6BobOmb9turnStateEPv
+ov042 0214E018 _ZN6BobOmb9walkStateEPv
+ov042 0214E114 _ZN6BobOmb11updateStateEPv
+ov042 0214E150 _ZN6BobOmb11switchStateEMS_FbPvES0_
+ov042 0214E2D0 _ZN6BobOmb9constructEv
 ov042 021517EC _ZN17BulletBillSpawner13spawnOffsetsXE
 ov042 0215180C _ZN17BulletBillSpawner13spawnOffsetsYE
+ov042 02151890 _ZN10BulletBill18bulletSmokeOffsetsE  # the names of these two were the wrong way round: mainState()
+ov042 02151898 _ZN10BulletBill18banzaiSmokeOffsetsE
+ov042 02151958 _ZN14RotatingCannon19directionRotationsYE
+ov042 0215195C _ZN14RotatingCannon16shardVelocitiesYE
+ov042 0215197C _ZN14RotatingCannon20shardRotationSpeedsYE
+ov042 0215199C _ZN14RotatingCannon20shardRotationSpeedsXE
+ov042 021519BC _ZN14RotatingCannon16shardVelocitiesXE
+ov042 02151A04 _ZN6BobOmb10sideSensorE
 ov042 02151C38 _ZN17BulletBillSpawner7profileE
 ov042 02151C44 _ZTV17BulletBillSpawner
+ov042 02152238 _ZN14RotatingCannon7profileE
+ov042 02152244 _ZTV14RotatingCannon
+ov042 0215246C _ZTV6BobOmb
 ov042 02152800 _ZN17BulletBillSpawner16straightFunctionE  # set at the start, like the next two
 ov042 02152808 _ZN17BulletBillSpawner12mainFunctionE
 ov042 02152810 _ZN17BulletBillSpawner16diagonalFunctionE

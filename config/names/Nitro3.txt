@@ -101,3 +101,26 @@ arm9b 02064DAC OSi_PutChar
 - 020945CC OSi_VAlarmQueue
 - 020945DC OSi_LockedVramBanks
 - 020945E0 OSi_VramBankOwners
+
+# The sound driver
+arm9b 02067B0C SNDi_UnlockMutex
+arm9b 02067B20 SNDi_LockMutex
+arm9b 02067B80 SNDi_HasSoundProcessor                # an emulator's register says so
+arm9b 02067BC8 SNDi_TakeFreeCommand
+arm9b 02067C20 SNDi_NotifyProcessor                  # a message without a command
+arm9b 02067C54 SNDi_InitPXI                          # its callback for the sound's messages
+- 020945F4 SNDi_IsInitialized
+- 020945F8 SNDi_Mutex
+- 02094610 SNDi_FreeHead                              # the commands' lists: SND_CountFreeCommand, SND_CountReservedCommand
+- 02094614 SNDi_FinishedTag                           # SND_IsFinishedCommandTag
+- 02094618 SNDi_ReservedHead
+- 0209461C SNDi_ReservedTail
+- 02094620 SNDi_FreeTail
+- 02094624 SNDi_WaitingFirst                          # SND_RecvCommandReply takes from there, SND_FlushCommand puts at the end
+- 02094628 SNDi_WaitingEnd
+- 0209462C SNDi_WaitingCount
+- 02094630 SNDi_CurrentTag                            # SND_GetCurrentCommandTag
+- 02094634 SNDi_WaitingLists
+- 02094660 SNDi_SharedWorkBuffer
+- 020948E0 SNDi_Commands
+- 020960E0 SNDi_SharedWork

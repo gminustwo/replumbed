@@ -9,10 +9,11 @@ struct OSiConsoleSettings {             // the start of the system copies them t
     u8 birthDay;
     u8 unk5;
     u16 nickName[10];
-    u16 nickNameLength;
+    u8 nickNameLength;
+    u8 unk1B;
     u16 comment[26];
-    u16 commentLength;
-    u8 unk52[0x12];
+    u8 commentLength;
+    u8 unk51[0x13];
     u8 language : 3;
     u8 : 5;
     u8 unk65[0xF];

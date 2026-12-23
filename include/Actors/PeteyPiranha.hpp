@@ -38,6 +38,8 @@ public:
         NODE_UPPER_JAW = 7
     };
 
+    enum { HIT_COOLDOWN = 8 };
+
     enum Pose {
         POSE_UPRIGHT,                       // he hurts who touches him
         POSE_ON_BACK,
@@ -76,7 +78,7 @@ public:
 
     enum HopStep {
         HOP_CROUCHES,
-        HOP_JUMPS_OFF,
+        HOP_STRETCHES,                      // and jumps up
         HOP_ON_SPOT,
         HOP_ALONG,
         HOP_LANDED,
@@ -85,13 +87,33 @@ public:
         HOP_CROUCHED = 10
     };
 
+    enum FallStep {
+        FALL_STARTS,
+        FALL_DOWN = 5
+    };
+
+    enum DizzyStep {
+        DIZZY_WAKES,                        // the animation before is still there
+        DIZZY_LIES,
+        DIZZY_GETS_UP
+    };
+
+    enum DefeatStep {
+        DEFEAT_HURT,
+        DEFEAT_WITHERS,
+        DEFEAT_FLASHES,
+        DEFEAT_TURNS_WHITE,
+        DEFEAT_BURNS
+    };
+
     enum Damage {
         DAMAGE_NONE = 0,                    // he only wakes up
         DAMAGE_FIREBALL = 10,
         DAMAGE_STOMP = 30,
         DAMAGE_GROUND_POUND = 60,
         DAMAGE_MAX = 90,                    // that is his end
-        DAMAGE_STAGE = 30                   // he gets faster each time he has taken that much
+        DAMAGE_STAGE = 30,                  // he gets faster each time he has taken that much
+        DAMAGE_HOPS = 60                    // from then on he hops before he flies
     };
 
     BlendModelAnm model;
@@ -117,7 +139,7 @@ public:
     s32 turnAcceleration;
     s32 attackDistance;                     // how near the player has to be, in pixels
     s32 animationID;                        // Animation
-    s32 timer;
+    s32 timer;                              // of the state; while he sleeps or wakes up: what was heard or done already
     s32 outOfView;                          // bool; nothing reads it
     s32 passesLeft;                         // over the player until he dives
     s32 hitCooldown;
@@ -189,9 +211,9 @@ public:
     bool dizzyState(s32 arg);
     bool slipState(s32 arg);                // and lands on his back
     bool flyState(s32 arg);
-    bool wakeUpState(s32 arg);              // when his scene was seen before
+    bool wakeUpState(s32 arg);              // when the scene was seen before
     bool hitAwakeState(s32 arg);
-    bool sleepState(s32 arg);
+    bool sleepState(s32 arg);              // until Bowser Jr. is done
 
     void startFlying();
     s32 updatePlatformHits();               // who jumped on him, a PlatformHit
@@ -240,9 +262,15 @@ private:
     void setFog();
     Vec3 getEndPosition() const;            // where he burns and the key comes out
     void beginScene();
+    void updateScene(u32 lookFrame, u32 musicFrame);
     void endScene();
+    void updateHopAnimation();
+    void hopBack();                         // from the end of the room
     void breathe();
     bool isWakingUp() const;
+    void makePlayerJump(Player& player, fx32 velocity);
+    fx32 getPushVelocity(bool rightwards, fx32 x, fx32 wallDistance) const;
+    void defeatWithJump(Player& player, fx32 velocity);
 };
 CHECK_SIZEOF(PeteyPiranha, 0x72C);
 

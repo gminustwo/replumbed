@@ -1,0 +1,26 @@
+# Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
+ov025 0213BF00 _ZN17CheepCheepSpawnerD1Ev  # object 0x3C: no name was known; it loads and makes Cheep Cheeps
+ov025 0213BF64 _ZN17CheepCheepSpawnerD0Ev
+ov025 0213BFD0 _ZN17CheepCheepSpawner8onUpdateEv  # in its table, as onCreate
+ov025 0213BFEC _ZN17CheepCheepSpawner16destroyOutOfViewEv
+ov025 0213C084 _ZN17CheepCheepSpawner8onCreateEv
+ov025 0213C13C _ZN17CheepCheepSpawner10groupStateEv  # the states are in tables that updateFunction points to
+ov025 0213C544 _ZN17CheepCheepSpawner14updateDistanceEv
+ov025 0213C628 _ZN17CheepCheepSpawner14spawnForPlayerER6PlayerS1_h
+ov025 0213C7EC _ZN17CheepCheepSpawner9spawnFishER6Player
+ov025 0213CB90 _ZN17CheepCheepSpawner9pairStateEv
+ov025 0213CC3C _ZN17CheepCheepSpawner12findFreeSlotEv
+ov025 0213CC8C _ZN17CheepCheepSpawner13spawnPairFishER6Playerl
+ov025 0213CDEC _ZNK17CheepCheepSpawner8isInZoneERK6Player
+ov025 0213CE5C _ZN17CheepCheepSpawner11updateStateEv
+ov025 0213CEA4 _ZN17CheepCheepSpawner11switchStateERKMS_FbvE
+ov025 0213CF30 _ZN17CheepCheepSpawner13loadResourcesEv  # in its profile
+ov025 0213CF48 _ZN17CheepCheepSpawner9constructEv
+ov025 021413D4 _ZN17CheepCheepSpawner9fishTypesE
+ov025 021413D8 _ZN17CheepCheepSpawner10groupTimesE
+ov025 021413E0 _ZN17CheepCheepSpawner14numberOffsetsYE
+ov025 02141E20 _ZN17CheepCheepSpawner12pairFunctionE  # filled at the start, as groupFunction
+ov025 02141E28 _ZN17CheepCheepSpawner13groupFunctionE
+ov025 021416B0 _ZN17CheepCheepSpawner7profileE
+ov025 021416BC _ZTV17CheepCheepSpawner
+ov025 0213ED3C _ZN10CheepCheep13loadResourcesEv

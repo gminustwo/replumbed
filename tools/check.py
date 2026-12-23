@@ -40,7 +40,7 @@ from game import ROOT, Game  # noqa: E402
 CLANG = os.environ.get('CLANG', 'C:/msys64/ucrt64/bin/clang.exe')
 FLAGS = ('--target=armv5te-none-eabi -mcpu=arm946e-s -marm -mfloat-abi=soft -O2 -std=gnu++98 -ffreestanding -fno-builtin '
          '-fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections '
-         '-finline-hint-functions -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fno-threadsafe-statics -fno-use-cxa-atexit -Wall -Wextra -Wno-unused-parameter '
+         '-finline-hint-functions -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new -fno-threadsafe-statics -fno-use-cxa-atexit -Wall -Wextra -Wno-unused-parameter '
          '-Wno-long-long -Wno-c++11-long-long').split()
 SRC = os.path.join(ROOT, 'src')
 OBJ = os.path.join(ROOT, 'build', 'obj')
@@ -974,13 +974,8 @@ def target_of(name, module):
 FRESH = '--fresh' in sys.argv
 
 
-@functools.lru_cache(None)
-def tool_versions():
-    h = hashlib.sha256()
-    for p in (__file__, os.path.join(ROOT, 'build', 'engine.dll')):
-        with open(p, 'rb') as f:
-            h.update(f.read())
-    return h.digest()
+# A new value makes every kept result old: change it when this file or the engine judges differently.
+RULES = bytes.fromhex('d75f177fe54286034c1617c6eff8c3aa2a721bf940c243398e3270747b8e76fb')
 
 
 @functools.lru_cache(None)
@@ -992,7 +987,7 @@ def constructors(module):
 
 def kept_result(o, hidden, module, sigs, enums):
     """The file for a unit's result: named after everything that the result comes from, so what didn't change isn't run again."""
-    h = hashlib.sha256(tool_versions())
+    h = hashlib.sha256(RULES)
     for x in (o, hidden):
         h.update(bytes(x.image[:x.veneers - OURS]))
         h.update(repr([(s, x.game_address(s[0]) if s[1] >> 4 else None) for s in x.sym]).encode())

@@ -45,7 +45,7 @@ static std::vector<Io> gIo;
 static std::vector<Write> gWrites;
 static std::vector<Passed> gPassed;
 static std::unordered_map<u32, u32> gFix; // word address (or FROM_...) -> value
-static u8 gStackSet[STACK_SIZE];                 // per byte
+static u8 gStackSet[STACK_SIZE];                 // per byte: 1 written, 2 made up
 static u32 gStackLow = STACK;                   // the lowest one used since the last reset
 static bool gUnset;                             // the run read stack that nothing had set
 static std::unordered_map<u32, u8> gWords;      // how many words of arguments functions take
@@ -280,7 +280,7 @@ static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
             if (best) {
                 u32 o = b - best->at;
                 p.data[b & 0xFFF] = u8(madeUp(best->key ^ (o & ~3u) * 0x10001) >> (o & 3) * 8);
-                gStackSet[b - STACK] = 1;
+                gStackSet[b - STACK] = 2;
                 gStackFrom[(b - STACK) / 4] = NONE;
             } else {
                 gUnset = true;
@@ -384,7 +384,15 @@ static void answer(u32 target, u32 lr)
     }
     gOnStack.push_back(more);
     for (int i = 0; i < 4; i++)
-        if (isStack(C.r[i]) && C.from[i] != JUNK && (words == gWords.end() || i < words->second)) gPassed.push_back({ C.r[i], mix(k * 8 + i, 0x77777777) });
+        if (isStack(C.r[i]) && C.from[i] != JUNK && (words == gWords.end() || i < words->second)) {
+            // What an earlier call had put there may be something else now.
+            u32 end = std::min(C.r[i] + 0x100, STACK + STACK_SIZE);
+            for (auto& q : gPassed)
+                if (q.at > C.r[i]) end = std::min(end, q.at);
+            for (u32 b = C.r[i]; b < end; b++)
+                if (gStackSet[b - STACK] == 2) gStackSet[b - STACK] = 0;
+            gPassed.push_back({ C.r[i], mix(k * 8 + i, 0x77777777) });
+        }
     for (int i = gReturnsThis.count(target & ~1u); i < 2; i++) {
         u32 key = FROM_CALL | k * 2 + i;
         auto f = gFix.find(key);

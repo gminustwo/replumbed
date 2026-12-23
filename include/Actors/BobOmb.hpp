@@ -70,7 +70,7 @@ public:
     virtual void defeat(fx32 velocityX, fx32 velocityY, fx32 accelY, u8 arg);
 
     static BobOmb* spawnFromMontyTank(const Vec3& position, bool primed);
-    void explode();
+    void explode();                         // out of the hands of a player too
 
     static void groundPoundedActiveCallback(ActiveCollider& self, ActiveCollider& other);
     static void weaponActiveCallback(ActiveCollider& self, ActiveCollider& other);
@@ -94,7 +94,7 @@ public:
     static bool loadResources();
     static Object* construct();
 
-    static const u8 tileShardTypes[4];      // by a brick's color
+    static const u8 tileShardTypes[4];      // of the breakable tiles, from the fourth one to the first
     // By direction.
     static const fx16 directionalWalkVelocities[2];
     static const fx16 directionalBumpedVelocities[2];
@@ -112,10 +112,11 @@ public:
 private:
     void setDirection(u8 newDirection);     // and turns it there at once
     void leaveCarriedState();
-    void initCollider();
+    void linkCollider();
     void updateSensors();
-    void destroyTiles();
-    void turnAroundWithMini(u8 side);
+    void bounceBack(u8 side);
+    bool touchPlayer(ActiveCollider& self, ActiveCollider& other, Player& player);  // false: that is all
+    void scoreFor(StageEntity& target, s32 combo, s32 comboEnhanced, s32 scorer) const;
 };
 CHECK_SIZEOF(BobOmb, 0x4BC);
 

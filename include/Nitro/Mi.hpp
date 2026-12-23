@@ -38,8 +38,16 @@ void MI_UncompressLZ8(const void* from, void* to);
 void MI_UncompressLZ16(const void* from, void* to);
 
 struct MIUncompContextLZ {
-    u32 words[5];
+    u8* to;
+    s32 remaining;              // how much is still to come
+    u16 unk8;
+    u8 unkA;
+    u8 flags;                   // for the next pieces, the highest bit first
+    u8 flagsLeft;
+    u8 length;                  // the first byte of a copy, whose second comes with the next data
+    bool hasLength;
 };
+CHECK_SIZEOF(MIUncompContextLZ, 0x10);
 void MI_InitUncompContextLZ(MIUncompContextLZ* context, void* to, const u32* header);
 s32 MI_ReadUncompLZ8(MIUncompContextLZ* context, const void* from, u32 size);      // how much is still to come
 

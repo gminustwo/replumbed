@@ -234,7 +234,8 @@ void SNDi_InitSharedWork(SNDSharedWork* work);
 u16 SND_CalcChannelVolume(s32 decibel);     // the factor, and in the upper byte a shift: 0 to 3
 
 u8 SNDi_SetAlarmHandler(s32 alarm, void (*function)(void* arg), void* arg);     // the id for this time
-u8 SNDi_IncAlarmId(s32 alarm);
+void SNDi_IncAlarmId(s32 alarm);
+extern SNDAlarmHandler SNDi_AlarmHandlers[SND_ALARM_COUNT];
 
 void SND_AssignWaveArc(SNDBankData* bank, s32 index, SNDWaveArc* waveArc);
 void SND_DestroyBank(SNDBankData* bank);

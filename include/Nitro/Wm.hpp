@@ -8,6 +8,7 @@ struct FSFile;
 
 #define WM_SIZE_BSSID 6
 #define WM_SIZE_SSID 32
+#define WM_SIZE_CHILD_SSID 24
 #define WM_SIZE_USER_GAMEINFO 112
 
 struct WMGameInfo {
@@ -79,9 +80,47 @@ struct WMScanParam {
 };
 CHECK_SIZEOF(WMScanParam, 0x10);
 
-struct WMStatus {
-    u8 unk0[0x188];
-    u16 aid;
+enum WMState {
+    WM_STATE_READY,
+    WM_STATE_STOP,
+    WM_STATE_IDLE,
+    WM_STATE_CLASS1,
+    WM_STATE_TESTMODE,
+    WM_STATE_SCAN,
+    WM_STATE_CONNECT,
+    WM_STATE_PARENT,
+    WM_STATE_CHILD,
+    WM_STATE_MP_PARENT,
+    WM_STATE_MP_CHILD,
+    WM_STATE_DCF_CHILD
+};
+
+struct WMStatus {               // the other processor keeps it
+    u16 state;                  // WMState
+    u16 busyApiid;
+    u8 unk4[8];
+    BOOL isMPOn;
+    u8 unk10[0x2C];
+    u16 mpSendSize;             // bytes in a packet
+    u16 mpReceiveSize;
+    u8 unk40[0x32];
+    u16 mpReceiveBufferSize;
+    u8 unk74[8];
+    const void* mpSendBuffer;
+    u8 unk80[6];
+    u16 mpReadyConsoles;        // these are bits by the consoles' numbers
+    u8 unk88[0x14];
+    u16 mpIgnoresSizes;         // WM_StartMP takes buffers that are too small
+    u8 unk9E[0x1E];
+    u16 linkLevel;
+    u8 unkBE[8];
+    u16 powerMode;              // 1: always on
+    u8 unkC8[0x20];
+    WMParentParam parentParam;
+    u8 unk128[0x5A];
+    u16 children;
+    u8 unk184[4];
+    u16 aid;                    // 0: a parent
     u8 unk18A[0x636];
 };
 CHECK_SIZEOF(WMStatus, 0x7C0);
@@ -98,8 +137,29 @@ struct WMDataSet {
     u16 data[WM_SHARED_DATA_SIZE / 2];
 };
 CHECK_SIZEOF(WMDataSet, 0x200);
+#define WM_DATA_SET_COUNT 4
 struct WMDataSharingInfo {
-    u8 work[0x820];
+    WMDataSet sets[WM_DATA_SET_COUNT];          // used in turns
+    u16 sequenceNumbers[WM_DATA_SET_COUNT];     // of the packets they went or came with
+    u16 writeIndex;             // the set that is being filled
+    u16 sendIndex;              // on its way
+    u16 readIndex;              // the next for WM_StepDataSharing
+    u16 consoles;
+    u16 dataSize;               // one console's
+    u16 consoleCount;
+    u16 setSize;                // with the header
+    u16 port;
+    u16 isDouble;               // two sets are on their way: one more frame of delay, but no frame without data
+    u16 sequenceNumber;         // of what WM_StepDataSharing gave last
+    u16 state;                  // WMDataSharingState
+    u16 reserved;
+};
+CHECK_SIZEOF(WMDataSharingInfo, 0x820);
+enum WMDataSharingState {
+    WM_DATA_SHARING_STATE_READY,
+    WM_DATA_SHARING_STATE_START,
+    WM_DATA_SHARING_STATE_RETRY = 4,            // the last one couldn't be sent
+    WM_DATA_SHARING_STATE_ERROR
 };
 #define WM_DMA_CHANNEL 1
 
@@ -119,14 +179,18 @@ enum WMErrCode {
     WM_ERRCODE_OVER_MAX_ENTRY,
     WM_ERRCODE_INVALID_POLLBITMAP,
     WM_ERRCODE_NO_DATA,
-    WM_ERRCODE_SEND_FAILED
+    WM_ERRCODE_SEND_FAILED,
+    WM_ERRCODE_FLASH_ERROR = 19
 };
 enum WMApiID {                  // what a callback is for
     WM_APIID_INITIALIZE = 0,
     WM_APIID_RESET = 1,
     WM_APIID_END = 2,
+    WM_APIID_ENABLE = 3,
+    WM_APIID_DISABLE = 4,
     WM_APIID_SET_PARENT_PARAM = 7,
     WM_APIID_START_PARENT = 8,
+    WM_APIID_END_PARENT = 9,
     WM_APIID_START_SCAN = 10,
     WM_APIID_END_SCAN = 11,
     WM_APIID_START_CONNECT = 12,
@@ -136,11 +200,18 @@ enum WMApiID {                  // what a callback is for
     WM_APIID_END_MP = 16,
     WM_APIID_START_DCF = 17,
     WM_APIID_SET_DCF_DATA = 18,
+    WM_APIID_SET_WEP_KEY = 20,
     WM_APIID_START_KEY_SHARING = 21,
+    WM_APIID_SET_GAME_INFO = 24,
     WM_APIID_SET_BEACON_IND = 25,
     WM_APIID_SET_LIFETIME = 29,
     WM_APIID_MEASURE_CHANNEL = 30,
-    WM_APIID_INDICATION = 128       // WM_SetIndCallback's
+    WM_APIID_SET_ENTRY = 33,
+    WM_APIID_SET_MP_PARAMETER = 35,
+    WM_APIID_COUNT = 44,
+    WM_APIID_INDICATION = 128,      // WM_SetIndCallback's
+    WM_APIID_PORT_SEND = 129,       // comes to the callback as WM_APIID_SET_MP_DATA
+    WM_APIID_PORT_RECV = 130        // WM_SetPortCallback's
 };
 enum WMStateCode {
     WM_STATECODE_PARENT_START = 0,
@@ -187,9 +258,11 @@ struct WMStartParentCallback {
     u8 macAddress[6];
     u16 aid;
     u16 reason;
-    u16 words[8];
+    u8 ssid[WM_SIZE_CHILD_SSID];
+    u16 parentSize;             // bytes in a packet
+    u16 childSize;
 };
-CHECK_SIZEOF(WMStartParentCallback, 0x24);
+CHECK_SIZEOF(WMStartParentCallback, 0x30);
 
 struct WMStartConnectCallback {
     u16 apiid;
@@ -199,7 +272,12 @@ struct WMStartConnectCallback {
     u16 state;
     u16 aid;
     u16 reason;
+    u16 wepFlag;
+    u8 macAddress[6];           // the parent's
+    u16 parentSize;             // bytes in a packet
+    u16 childSize;
 };
+CHECK_SIZEOF(WMStartConnectCallback, 0x1A);
 
 struct WMDisconnectCallback {
     u16 apiid;
@@ -250,9 +328,83 @@ struct WMPortCallback {         // for what WM_SetPortCallback set
     const void* data;
     u16 length;
     u16 aid;
+    u8 macAddress[6];
+    u16 sequenceNumber;
+    void* arg;
+    u16 ownAid;
+    u16 connected;              // a bit for each console
+    u8 ssid[WM_SIZE_CHILD_SSID];
+    u16 reason;
+    u16 rssi;
+    u16 sendSize;               // the most in a packet
+    u16 receiveSize;
 };
+CHECK_SIZEOF(WMPortCallback, 0x44);
 
 typedef void (*WMCallbackFunc)(void* arg);
+
+struct WMSetMPDataCallback {
+    u16 apiid;
+    u16 errcode;
+    u16 wlCmdID;
+    u16 wlResult;
+    u16 state;
+    u16 port;
+    u16 to;                     // these are bits by the consoles' numbers
+    u16 notReached;
+    u16 reached;
+    u16 reserved;
+    const void* data;
+    u16 size;
+    u16 sequenceNumber;
+    WMCallbackFunc callback;
+    void* arg;
+};
+CHECK_SIZEOF(WMSetMPDataCallback, 0x24);
+
+// What a parent gets from its children in one exchange.
+struct WMMPReceived {
+    u16 length;
+    u16 rssi;
+    u16 aid;
+    u16 hasNoResponse;
+    u16 header;
+    u16 data[1];
+};
+struct WMMPReceivedHeader {
+    u16 consoles;
+    u16 errors;
+    u16 count;
+    u16 length;                 // of one WMMPReceived
+    u16 txCount;
+    WMMPReceived received[1];
+};
+
+struct WMMPParam {
+    u32 mask;                   // WM_MP_PARAM_...: which of these are set
+    u16 minFrequency;           // exchanges each frame
+    u16 frequency;
+    u16 maxFrequency;
+    u16 pollBitmap;
+    u16 parentVCount;
+    u16 childVCount;
+    u16 parentInterval;
+    u16 childInterval;
+    u16 unk14;
+    u16 defaultRetryCount;
+    u8 pollsFewest;             // only the consoles that something is for
+    u8 isSinglePacket;
+    u8 ignoresFatalError;
+    u8 unk1B;
+};
+CHECK_SIZEOF(WMMPParam, 0x1C);
+#define WM_MP_PARAM_MIN_FREQUENCY 1
+#define WM_MP_PARAM_FREQUENCY 2
+#define WM_MP_PARAM_MAX_FREQUENCY 4
+#define WM_MP_PARAM_DEFAULT_RETRY_COUNT 0x200
+#define WM_MP_PARAM_POLLS_FEWEST 0x400
+#define WM_MP_PARAM_SINGLE_PACKET 0x800
+#define WM_MP_PARAM_IGNORES_FATAL_ERROR 0x1000
 
 enum WHSysState {
     WH_SYSSTATE_STOP,
@@ -481,7 +633,7 @@ s32 WM_StartConnectEx(WMCallbackFunc callback, const WMBssDesc* parent, const u8
 s32 WM_Disconnect(WMCallbackFunc callback, u16 aid);
 s32 WM_StartMP(WMCallbackFunc callback, void* receiveBuffer, u16 receiveSize, void* sendBuffer, u16 sendSize, u16 frequency);
 s32 WM_StartMPEx(WMCallbackFunc callback, void* receiveBuffer, u16 receiveSize, void* sendBuffer, u16 sendSize, u16 frequency,
-                 u16 defaultRetryCount, BOOL noResend, BOOL fixedFrequency, BOOL ignoreFatalError, BOOL ignoreTimeout);
+                 u16 defaultRetryCount, BOOL pollFewest, BOOL singlePacket, BOOL fixedFrequency, BOOL ignoreFatalError);
 s32 WM_EndMP(WMCallbackFunc callback);
 s32 WM_SetPortCallback(u16 port, WMCallbackFunc callback, void* arg);
 s32 WM_SetMPDataToPortEx(WMCallbackFunc callback, void* arg, const void* data, u16 size, u16 to, u16 port, u16 priority);
@@ -489,7 +641,14 @@ s32 WM_StartDataSharing(WMDataSharingInfo* info, u16 port, u16 consoles, u16 siz
 s32 WM_StepDataSharing(WMDataSharingInfo* info, const void* send, WMDataSet* receive);
 void* WM_GetSharedDataAddress(WMDataSharingInfo* info, WMDataSet* data, u16 aid);
 s32 WM_StartKeySharing(WMDataSharingInfo* info, u16 port);
+s32 WM_EndDataSharing(WMDataSharingInfo* info);
 s32 WM_EndDataSharing_0(WMDataSharingInfo* info);       // for key sharing
+s32 WM_SetMPParameter(WMCallbackFunc callback, const WMMPParam* param);
+s32 WM_GetMPSendBufferSize();
+s32 WM_GetMPReceiveBufferSize();
+WMMPReceived* WM_ReadMPData(const WMMPReceivedHeader* header, u16 aid);      // NULL: nothing came
+u16 WM_GetAID();
+u16 WM_GetConnectedAIDs();
 BOOL CHT_IsPictochatParent(const WMBssDesc* desc);
 
 void WH_SetGgid(u32 ggid);

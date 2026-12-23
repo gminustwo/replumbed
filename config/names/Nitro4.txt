@@ -31,3 +31,21 @@ arm9b 0206D6F4 RtcGetResultCallback
 arm9b 0206D704 RtcBCD2HEX
 arm9b 0206D788 RtcCommonCallback                      # what RTC_Init gives to PXI_SetFifoRecvCallback
 arm9b 0206DE50 RtcSendPxiCommand
+
+# Local wireless
+- 02085730 WMi_LastTgid                               # WM_GetNextTgid
+- 02096B70 WMi_CommandQueueMessages                   # of bufMsgQ
+- 02096B98 WMi_PortEvent                              # what WmReceiveFifo gives the ports' callbacks, to 02096BDB
+- 02096BE0 WMi_Commands                               # ten of 0x100 bytes
+- 020975E0 WMi_GameInfo                               # WM_SetGameInfo
+arm9b 0206F53C WmClearFifoRecvFlag
+arm9b 0206F558 WmReceiveFifo                          # what WMi_InitCore gives to PXI_SetFifoRecvCallback
+arm9b 0206FB9C WmGetCommandBuffer4Arm7
+arm9b 0206FC9C WMi_InitCore
+arm9b 02070944 WMi_CheckParentParameter
+arm9b 020711A0 WmGetSharedDataAddress
+arm9b 02071248 WmDataSharingSendDataSet
+arm9b 020713BC WmDataSharingReceiveData
+arm9b 020714C0 WmDataSharingReceiveCallback_Child
+arm9b 02071600 WmDataSharingReceiveCallback_Parent
+arm9b 0207176C WmDataSharingSetDataCallback

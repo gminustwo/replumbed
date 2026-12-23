@@ -545,7 +545,7 @@ public:
     void setSurfaceDirection(u8 direction);
     void setAttachedTile(fx32 x, fx32 y);
     void setAttachedTileAbs(u16 x, u16 y);
-    void updateAttached();
+    Result updateAttached();                            // NOTHING when it has lost the surface
     void updateAttachedDirection(const Vec2& position); // turn back, at a place
     Result updateAttachedUpMove();                      // it went on to another tile
     Result updateAttachedUpScan();

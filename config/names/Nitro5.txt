@@ -40,3 +40,12 @@ arm9b 0207C414 MBi_IsRequestComplete                # all pieces came
 - 020980B0 CTRDGi_UserPulledOutCallback
 - 020980C0 CTRDGi_Header                            # CTRDGi_InitModuleInfo reads the cartridge's, to 0209817F
 - 02098098 MBi_RequestPieces                        # {size, count, total}, to 020980A3
+arm9b 0207FEE0 _ZSt9terminatev                     # std::terminate
+arm9b 02085780 __files                             # stdin, stdout and stderr, to 02085863
+arm9b 02085864 thandler                            # what std::terminate calls: dthandler
+main 02025924 __exception_table_start__            # {function, size, record}, 24 of them, all functions of the runtime
+main 02039170 staticInitializers                   # the program's own, up to a NULL
+- 02098290 __cs_id                                 # threads that are in the C library's critical regions
+- 020982B4 __cs_ref                                # how often
+- 020982D8 __cs                                    # their mutexes
+arm9b 0207DEA0 _f_utof                             # missing from functions.tsv
