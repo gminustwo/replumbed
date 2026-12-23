@@ -1,0 +1,6 @@
+# Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
+- 02085B14 _ZN4Game11activeFaderE                             # updated every frame
+main 02007C44 _ZN5Fader22enableMainScreenFadingEv            # sets bit 0 of both targets and takes no arguments
+main 02007DF0 _ZN5Fader7fadeOutEl                            # fades both players' screens out, true once one is dark
+main 02007CF8 _ZN5Fader13updateFadeOutEll                    # one player's
+main 02007E34 _ZN5Fader12updateFadeInEll

@@ -24,6 +24,7 @@ import json
 import os
 import re
 import struct
+import struct
 import subprocess
 import sys
 import time
@@ -203,6 +204,7 @@ def signatures(path):
             if k == 'CXXDestructorDecl':
                 names += [re.sub(r'D[012]E', c, n['mangledName'], count=1) for c in ('D0E', 'D1E', 'D2E')]
             for name in names:
+                this = this and out.get(name, (0, 0, True))[2]          # the definition of a static one doesn't say so
                 out[name] = (ret if not (name.endswith('D0Ev')) else 'void', ps, this)
         for c in n.get('inner', []):
             if isinstance(c, dict):
@@ -460,6 +462,8 @@ def load_world(module, obj, sigs=None, enums=()):
     e.clearImage()
     starts = [f.addr for m in game.modules_for(module) for f in game.functions if f.module == m]
     e.functionStarts((ctypes.c_uint32 * len(starts))(*starts), len(starts))
+    changed = game.changed()
+    e.writable((ctypes.c_uint32 * len(changed))(*changed), len(changed))
     e.resultKind(0, 0)
     takes = {}
     for name, sig in (sigs or {}).items():
@@ -503,6 +507,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
     ret = 'void' if by_memory(sig[0], enums) else sig[0]
     why, forever = {}, 0
     end = obj.veneers
+    e.function(f.addr, f.addr + f.size)
     for mock in (0, 1):
         bad, until = 0, time.monotonic() + limit
         if mock and good[0] >= runs // 2 and re.search(r'D[012]Ev$', name):
@@ -543,6 +548,29 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit):
                 return 'WRONG', f'{"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
             good[mock] += 1
     code = [a for a in range(0, f.size, 2 if f.thumb else 4) if not is_pool(f, f.addr + a)]
+    until = time.monotonic() + (limit or 4)
+    first = int(sig[2]) + by_memory(sig[0], enums)
+    objects = (1 << first) - 1
+    if all(argument_words(('void', [t], False), enums) == 1 for t in sig[1]):
+        objects |= sum(1 << (first + i) for i, t in enumerate(sig[1]) if plain(t).endswith('&'))
+    left = ctypes.c_uint32(3000)
+    for k in range(0 if f.thumb else 16):               # worlds made for the branches that chance didn't reach
+        mock, n = 1 - k % 2, k // 2
+        if not good[mock] or mock and re.search(r'D[012]Ev$', name):
+            continue
+        seed = n * 2 + mock + 1
+        args = arguments(sig, enums, seed)
+        words = (ctypes.c_uint32 * max(len(args), 1))(*args)
+        e.steerBegin(k == 0, objects)
+        r = Result()
+        while time.monotonic() < until and e.steer(start, words, len(args), seed, mock, f.addr, f.addr + f.size, OURS, end, 20000, cover,
+                                                   ctypes.byref(left), ctypes.byref(r)):
+            a = Did(e, r)
+            e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000, None, ctypes.byref(r))
+            diff = compare(game, f.module, ret, a, Did(e, r), name, takes, f.addr, f.addr + f.size)
+            if diff:
+                return 'WRONG', f'steered {"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
+            good[mock] += 1
     reached = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
     if not sum(good.values()):
         return 'untested', f'the game never finished: {why}', reached
@@ -639,8 +667,17 @@ def write_diff(name, f, o, entry, size):
 
 def same_destructor(a, b, module):
     """Whether two table entries are the two forms (whole object, base) of one destructor: clang uses one for both."""
-    a, b = (the_game().name_of(int.from_bytes(x, 'little'), module) or '' for x in (a, b))
-    return bool(re.search('D[12]Ev$', a)) and a[:-3] == b[:-3] and re.search('D[12]Ev$', b) is not None
+    game = the_game()
+    at, to = (int.from_bytes(x, 'little') for x in (a, b))
+    a, b = (game.name_of(x, module) or '' for x in (at, to))
+    if re.search('D[12]Ev$', a) and a[:-3] == b[:-3] and re.search('D[12]Ev$', b):
+        return True
+    f = game.at.get((game.owner(to, module), to))
+    if f and f.size <= 48 and re.search('D[12]Ev$', a) and re.search('D[12]Ev$', b):       # an empty one that only calls its base's
+        s = game.sections[f.module]
+        return any(w >> 24 == 0xEB and (f.addr + 4 * i + 8 + ((w << 8 & 0xFFFFFFFF ^ 0x80000000) - 0x80000000 >> 6)) & 0xFFFFFFFF == at
+                   for i, w in enumerate(struct.unpack_from(f'<{f.size // 4}I', s.image, f.addr - s.base)))
+    return False
 
 
 def check_data(o, module):

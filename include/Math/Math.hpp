@@ -2,6 +2,10 @@
 
 #include "Math/Vec.hpp"
 
+#define MATH_ABS(x) ((x) < 0 ? -(x) : (x))
+#define MATH_MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MATH_MAX(a, b) ((a) > (b) ? (a) : (b))
+
 namespace Math {
 
 extern u32 frameCounter;

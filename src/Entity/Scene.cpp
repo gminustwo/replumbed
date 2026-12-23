@@ -1,0 +1,232 @@
+#include "Entity/Scene.hpp"
+#include "Game/Game.hpp"
+#include "Game/Stage.hpp"
+#include "Graphics/Fader.hpp"
+#include "Net/Net.hpp"
+#include "Net/Wifi.hpp"
+#include "Nitro/Gx.hpp"
+#include "Sound/SND.hpp"
+#include "System/App.hpp"
+#include "System/Cache.hpp"
+#include "System/Input.hpp"
+#include "System/Save.hpp"
+
+extern fx32 lbl_020894F4;
+extern fx32 lbl_020894F8;
+extern u8 lbl_02089504[2];
+extern u8 lbl_0208950A;
+extern s32 lbl_0208AE58;            // the files of the MvsL menus are loaded
+void fn_02018AC0();
+void fn_02152BF0();                 // ov052: unloads the files of the MvsL menus
+
+#define FADE_FRAMES 32
+#define SOFT_RESET_MUSIC_FRAMES 30
+
+void Scene::switchToFileCorruptedScene(u32 settings)
+{
+    softResetEnabled = false;
+    switchScene(SCENE_FILE_CORRUPTED, settings);
+}
+
+void Scene::switchScene(u16 sceneID, u32 settings)
+{
+    if (softResetting)
+        return;
+    App::sleepControl |= App::SWITCHING_SCENE;
+    nextSceneID = sceneID;
+    nextSceneSettings = settings;
+    Game::fader.prepareFadeOut();
+}
+
+void Scene::disableVRAMBanks()
+{
+    GX_DisableBankForLCDC();
+    GX_DisableBankForBG();
+    GX_DisableBankForOBJ();
+    GX_DisableBankForARM7();
+    GX_DisableBankForTex();
+    GX_DisableBankForTexPltt();
+    GX_DisableBankForClearImage();
+    GX_DisableBankForBGExtPltt();
+    GX_DisableBankForOBJExtPltt();
+    GX_DisableBankForSubBG();
+    GX_DisableBankForSubOBJ();
+    GX_DisableBankForSubBGExtPltt();
+    GX_DisableBankForSubOBJExtPltt();
+}
+
+Object* Scene::tryChangeScene()
+{
+    if (isSceneActive || nextSceneID == SCENE_NONE)
+        return NULL;
+    previousSceneID = currentSceneID;
+    currentSceneID = nextSceneID;
+    App::sleepControl &= ~App::SWITCHING_SCENE;
+    if (currentSceneID == SCENE_TITLE) {
+        Game::vsMode = 0;
+        softResetEnabled = true;
+    }
+    if (currentSceneID == SCENE_MINIGAMES)
+        App::reset(APP_RESET_PARAM(App::BOOT_MINIGAMES, 1, 1));
+    Object* scene = spawnScene(nextSceneID, nextSceneSettings, OBJECT_SCENE);
+    if (scene == NULL)
+        return NULL;
+    nextSceneID = SCENE_NONE;
+    isSceneActive = true;
+    return scene;
+}
+
+void Scene::prepareFirstScene()
+{
+    new (&Game::fader) Fader;
+    if (Wifi::isMultiBootChild()) {
+        nextSceneID = SCENE_MULTIBOOT_CHILD;
+    } else if (App::getBootScene() == 0) {
+        nextSceneID = SCENE_BOOT;
+    } else {
+        App::initBoot();
+        fn_02018AC0();
+        lbl_020894F4 = FX32(1);
+        lbl_020894F8 = FX32(1);
+        Save::ReturnCode result = Save::readOptionSave(&Save::optionSave);
+        if (result == Save::SUCCESS) {
+            nextSceneID = SCENE_TITLE;
+            Game::controls = Save::optionSave.controls;
+            Game::setSoundMode((OptionSave::Sound)Save::optionSave.soundMode);
+        } else {
+            if (result == Save::BACKUP_BROKEN || result == Save::BOTH_BROKEN)
+                nextSceneSettings = 7;
+            else
+                nextSceneSettings = 6;
+            nextSceneID = SCENE_FILE_CORRUPTED;
+            softResetEnabled = false;
+        }
+    }
+    softResetArmed = false;
+    isSceneActive = false;
+}
+
+void Scene::postRender(BaseReturnState state)
+{
+    Base::postRender(state);
+}
+
+bool Scene::preRender()
+{
+    if (!Base::preRender())
+        return false;
+    Net::renderSignalStrengthIcon(wifiIconOBJIndex, wifiIconOBJPalette, true);
+    return true;
+}
+
+void Scene::postUpdate(BaseReturnState state)
+{
+    Base::postUpdate(state);
+}
+
+bool Scene::preUpdate()
+{
+    if (!Base::preUpdate())
+        return false;
+    if (nextSceneID != SCENE_NONE) {
+        if (!Game::fader.fadedOut())
+            Game::fader.fadeOut(FADE_FRAMES);
+        else if (Game::fader.fadedOut())
+            destroy();
+        return false;
+    }
+    if (skipFlags & SKIP_UPDATE) {
+        if (!hasChildNotCreated()) {
+            skipFlags &= ~SKIP_UPDATE;
+            skipFlags &= ~SKIP_RENDER;
+        }
+        return false;
+    }
+    for (s32 i = 0; i < 2; i++) {
+        if (Game::fader.fadingState[i] & Fader::START_IN)
+            Game::fader.updateFadeIn(FADE_FRAMES, i);
+        if (Game::fader.fadingState[i] & Fader::START_OUT)
+            Game::fader.updateFadeOut(FADE_FRAMES, i);
+    }
+    if (Input::softResetHeld) {
+        if (softResetArmed && softResetEnabled) {
+            if (Wifi::isMultiBootChild()) {
+                Net::errorState |= Net::ERROR_TIMEOUT;
+            } else {
+                softResetArmed = false;
+                SND::stopBGM(SOFT_RESET_MUSIC_FRAMES);
+                Game::fader.enableMainScreenFading();
+                Game::fader.enableSubScreenFading();
+                switchScene(SCENE_TITLE, 0);
+                softResetting = true;
+            }
+            return false;
+        }
+        return true;
+    }
+    softResetArmed = true;
+    return true;
+}
+
+void Scene::postDestroy(BaseReturnState state)
+{
+    if (state == STATE_SUCCESS)
+        isSceneActive = false;
+    Base::postDestroy(state);
+}
+
+bool Scene::preDestroy()
+{
+    if (!Base::preDestroy())
+        return false;
+    lbl_0208950A = 0;
+    return true;
+}
+
+void Scene::postCreate(BaseReturnState state)
+{
+    Net::uploadSignalStrengthPalette(wifiIconOBJIndex, wifiIconOBJPalette, true);
+    if (state == STATE_SUCCESS)
+        Game::activeFader = &Game::fader;
+    Object::postCreate(state);
+}
+
+bool Scene::preCreate()
+{
+    if (!Base::preCreate())
+        return false;
+    if (id != SCENE_BOOT)
+        Game::fader.setupSceneFading(Fader::FADE_ONLY, false, true);
+    wifiIconOBJIndex = 0x1FC;
+    wifiIconOBJPalette = 15;
+    return true;
+}
+
+Scene::~Scene()
+{
+    if (softResetting) {
+        if (Net::isConnected()) {
+            if (Wifi::isChild() && !Wifi::isMultiBootChild())
+                Game::controls = Save::optionSave.controls;
+            Net::stopConnection();
+        }
+        FS::Cache::clear();
+        if (Game::vsMode != 0 && lbl_0208AE58 != 0) {
+            fn_02152BF0();
+            lbl_0208AE58 = 0;
+        }
+        lbl_02089504[0] |= 2;
+        lbl_02089504[1] |= 2;
+        lbl_020894F4 = FX32(1);
+        lbl_020894F8 = FX32(1);
+    }
+}
+
+Scene::Scene()
+{
+    skipFlags |= SKIP_UPDATE;
+    skipFlags |= SKIP_RENDER;
+    Stage::actorFreezeFlag = 0;
+    Stage::actorHideFlag = 0;
+    softResetting = false;
+}

@@ -1,0 +1,2 @@
+# Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
+arm9b 02044AD8 _ZN6Memory13setupGameHeapEmP4Heap  # passes both on to ExpandedHeap::create

@@ -1,0 +1,47 @@
+#pragma once
+
+#include "Entity/Object.hpp"
+
+enum SceneID {
+    SCENE_BOOT = 0,
+    SCENE_MULTIBOOT_CHILD = 1,
+    SCENE_TITLE = 4,
+    SCENE_FILE_CORRUPTED = 11,
+    SCENE_MINIGAMES = 0x146,        // another program: the console starts again
+    SCENE_NONE = 0x181              // no scene waits
+};
+
+// One part of the game, such as the title screen, the map or a stage. There is only ever one: the next one is made when
+// the one before is gone, behind the fader.
+class Scene : public Object {
+public:
+    u32 wifiIconOBJIndex;           // where the signal strength icon's graphics go
+    u32 wifiIconOBJPalette;
+
+    Scene();
+    virtual bool preCreate();
+    virtual void postCreate(BaseReturnState state);
+    virtual bool preDestroy();
+    virtual void postDestroy(BaseReturnState state);
+    virtual bool preUpdate();
+    virtual void postUpdate(BaseReturnState state);
+    virtual bool preRender();
+    virtual void postRender(BaseReturnState state);
+    virtual ~Scene();
+
+    static void prepareFirstScene();
+    static void disableVRAMBanks();
+    static void switchScene(u16 sceneID, u32 settings);
+    static void switchToFileCorruptedScene(u32 settings);
+    static Object* tryChangeScene();        // makes the next scene once the last one is gone
+
+    static bool isSceneActive;
+    static u16 previousSceneID;
+    static u16 nextSceneID;
+    static u16 currentSceneID;
+    static u32 nextSceneSettings;
+    static bool softResetArmed;             // the buttons were let go since the last one
+    static bool softResetEnabled;
+    static bool softResetting;              // on the way to the title screen
+};
+CHECK_SIZEOF(Scene, 0x64);

@@ -4,8 +4,11 @@
   game.py import F  take names and addresses from an NSMB-Code-Reference symbols9.x into config/symbols.txt
 """
 import bisect
+import glob
+import json
 import os
 import re
+import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,10 +16,11 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from discover import find_code, sections_from_rom  # noqa: E402
 from ndsrom import Rom  # noqa: E402
 
+BUILD = os.path.join(ROOT, 'build')
 ROM = os.path.join(ROOT, 'orig', 'baserom.nds')
 FUNCTIONS = os.path.join(ROOT, 'config', 'functions.tsv')
 SYMBOLS = os.path.join(ROOT, 'config', 'symbols.txt')      # names from the modding community's reference
-NAMES = os.path.join(ROOT, 'config', 'names.txt')          # names given here
+NAMES = os.path.join(ROOT, 'config', 'names')              # names given here, a file for each area
 MODULE = {'auto_02043380': 'arm9b'}                        # the autoload block after the main program
 
 
@@ -44,7 +48,7 @@ class Game:
         for a in self.rom.autoloads:
             self.zeros.setdefault(MODULE.get(f'auto_{a.ram:08X}', 'main'), []).append((a.ram + len(a.image), a.ram + len(a.image) + a.bss))
         self.symbols = []           # (module or '', address, name)
-        for path in (NAMES, SYMBOLS):
+        for path in (*sorted(glob.glob(os.path.join(NAMES, '*.txt'))), SYMBOLS):
             if os.path.exists(path):
                 for line in open(path, encoding='utf-8'):
                     p = line.split('#')[0].split()
@@ -78,6 +82,40 @@ class Game:
             if m in self.sections and self.sections[m].contains(addr):
                 return m
         return None
+
+    def changed(self):
+        """The words of the modules' data that code stores to by their address: variables, not constants."""
+        path = os.path.join(BUILD, 'changed.json')
+        if os.path.exists(path):
+            return json.load(open(path))
+        found = set()
+        for f in self.functions:
+            if f.thumb:
+                continue
+            s, held = self.sections[f.module], {}
+            code = struct.unpack_from(f'<{f.size // 4}I', s.image, f.addr - s.base)
+            for i, w in enumerate(code):
+                k, rn, rd, at = w >> 25 & 7, w >> 16 & 15, w >> 12 & 15, f.addr + 4 * i
+                if w >> 28 == 15:
+                    continue
+                if w & 0x0F7F0000 == 0x051F0000:                        # ldr rd, [pc, #n]
+                    j = i + 2 + (w & 0xFFF if w >> 23 & 1 else -(w & 0xFFF)) // 4
+                    held[rd] = code[j] if 0 <= j < len(code) and not w >> 22 & 1 else None
+                    continue
+                store = k == 2 and not w >> 20 & 1 or k == 0 and w & 0xF0 == 0xB0 and not w >> 20 & 1 and w >> 22 & 1
+                if store and w >> 24 & 1 and held.get(rn):
+                    n = w & 0xFFF if k == 2 else (w >> 4 & 0xF0) | w & 15
+                    a = held[rn] + (n if w >> 23 & 1 else -n)
+                    if self.owner(a, f.module):
+                        found.add(a & ~3)
+                elif w & 0x0F000000 == 0x0B000000:
+                    for r in (0, 1, 2, 3, 12):
+                        held.pop(r, None)
+                elif not store and k != 5:
+                    held.pop(rd, None)
+        found = sorted(found)
+        json.dump(found, open(path, 'w'))
+        return found
 
     def zeroed(self, addr, module):
         """Whether an address is in the zeroed memory after a module that a module's code sees."""
