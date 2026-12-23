@@ -13,6 +13,8 @@ typedef s16 fx16;   // 4.12 fixed point
 typedef s32 fx32;   // 20.12 fixed point
 typedef s64 fx64;
 
+typedef int BOOL;    // the SDK's four bytes
+
 #ifndef NULL
 #define NULL 0
 #endif

@@ -6,7 +6,8 @@
 enum BaseReturnState {
     STATE_PRE_FAILED,               // the pre function said no
     STATE_FAILED,
-    STATE_SUCCESS
+    STATE_SUCCESS,
+    STATE_WAITING                   // -1 from the on function: again in the next frame
 };
 
 enum ObjectState {
@@ -114,11 +115,11 @@ public:
 
     void create();
     void destroy();                 // at the end of the frame
-    BaseReturnState processCreate();
-    BaseReturnState processUpdate();
-    BaseReturnState processRender();
-    BaseReturnState processDestroy();
-    BaseReturnState process(BaseOnFunction on, BasePreFunction pre, BasePostFunction post);
+    s32 processCreate();
+    s32 processUpdate();
+    s32 processRender();
+    s32 processDestroy();
+    s32 process(BaseOnFunction on, BasePreFunction pre, BasePostFunction post);
     s32 sort();
     bool hasChildNotCreated();
     Base* getParent();

@@ -35,11 +35,13 @@ def spoil(w, rng):
 
 def one(job):
     path, each = job
-    obj, code, _ = compile_unit(path)
+    obj, code, _ = compile_unit(path, True)
     out, rng = [], random.Random(1)
     if code:
         return [(path, 'does not compile')]
+    from check import sane_version
     o = Obj(obj, None)
+    o.sane = sane_version(path, None)
     sigs, enums = signatures(path)
     clean = bytes(o.image)
     for name, (entry, size) in o.functions().items():
@@ -48,6 +50,9 @@ def one(job):
             continue
         spots = [(a, spoil(struct.unpack_from('<I', clean, a - OURS)[0], rng)) for a in range(entry, entry + size, 4)]
         spots = [s for s in spots if s[1] is not None]
+        o.image[:] = clean
+        if test(f, entry, sigs[name], enums, o, name=name, takes=load_world(f.module, o, sigs, enums))[0] == 'WRONG':
+            continue
         for a, w in rng.sample(spots, min(each, len(spots))):
             o.image[:] = clean
             struct.pack_into('<I', o.image, a - OURS, w)

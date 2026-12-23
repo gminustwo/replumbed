@@ -31,6 +31,8 @@ struct LinkedList {
     ProcessNode* first;
     ProcessNode* last;
 
+    LinkedList() : first(NULL), last(NULL) {}
+
     // All return false when there is no node.
     bool prepend(ProcessNode* node);
     bool append(ProcessNode* node);
@@ -45,12 +47,16 @@ CHECK_SIZEOF(LinkedList, 8);
 struct ProcessList : LinkedList {
     ProcessFunction executor;
 
+    ProcessList(ProcessFunction executor_) : executor(executor_) {}
+
     bool execute();
 };
 CHECK_SIZEOF(ProcessList, 0x10);
 
 // The same, in the order of their priorities (low ones first).
 struct ProcessSet : ProcessList {
+    ProcessSet(ProcessFunction executor_) : ProcessList(executor_) {}
+
     bool add(PriorityNode* node);
 };
 CHECK_SIZEOF(ProcessSet, 0x10);
@@ -73,6 +79,8 @@ CHECK_SIZEOF(SceneNode, 0x14);
 struct SceneGraph {
     SceneNode* root;
     ProcessFunction executor;
+
+    SceneGraph(ProcessFunction executor_) : root(NULL), executor(executor_) {}
 
     bool addChild(SceneNode* node, SceneNode* parent);      // as the last child; without a parent, as the root
     bool removeChild(SceneNode* node);                      // only one without children

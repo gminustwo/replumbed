@@ -12,6 +12,7 @@ enum ActorType {
 
 #define ACTOR_CATEGORY(type) (1 << (type) | ACTOR_CATEGORY_ANY)
 #define ACTOR_CATEGORY_ANY 0x80
+#define ACTOR_CATEGORY_ENTITIES 0x24    // StageEntity: its type and one more of its own
 
 // Something with a place in the world.
 class Actor : public Object {
@@ -54,7 +55,7 @@ public:
     void linkPlayer(s8 playerID);
 
     void applyVelocity();
-    void applyDirectionalVelocity(u16 rotation);
+    void applyDirectionalVelocity(s16 rotation);
     void applyDirectionalVelocity3D();
     void applyVelocityToPosition(const Vec3& step);
     Vec3 applyAcceleration(const Vec3& speed) const;       // within velocityLimit

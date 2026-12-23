@@ -12,6 +12,15 @@ struct ObjectProfile {
 };
 CHECK_SIZEOF(ObjectProfile, 8);
 
+// The same for an actor of a stage, with what loads its files. Not derived, so that it can be initialized with a list.
+struct ActorProfile {
+    Object* (*constructor)();
+    u16 updatePriority;
+    u16 renderPriority;
+    bool (*loadResources)();
+};
+CHECK_SIZEOF(ActorProfile, 0xC);
+
 enum ProcessListType {
     LIST_NONE,
     LIST_CONNECT,
@@ -23,6 +32,7 @@ enum ProcessListType {
 
 namespace Game {
 extern ObjectProfile** currentProcessTable;     // by object id
+extern ObjectProfile* mainProcessTable[];       // the game's; the minigames have their own
 extern u32 currentExecutingProcessList;         // ProcessListType
 extern ProcessNode* currentProcessNode;
 extern SceneGraph actorTree;

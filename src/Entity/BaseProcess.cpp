@@ -1,12 +1,12 @@
 // itcm
 #include "Entity/Process.hpp"
 
-BaseReturnState Base::processRender()
+s32 Base::processRender()
 {
     return process(&Base::onRender, &Base::preRender, &Base::postRender);
 }
 
-BaseReturnState Base::processUpdate()
+s32 Base::processUpdate()
 {
     return process(&Base::onUpdate, &Base::preUpdate, &Base::postUpdate);
 }
@@ -89,4 +89,23 @@ bool Base::preUpdate()
 s32 Base::onUpdate()
 {
     return 1;
+}
+
+// Returns what the on function did, or 0 when it didn't run.
+s32 Base::process(BaseOnFunction on, BasePreFunction pre, BasePostFunction post)
+{
+    s32 result = (this->*pre)();
+    BaseReturnState returnState;
+    if (result != 0) {
+        result = (this->*on)();
+        if (result == -1)
+            returnState = STATE_WAITING;
+        else if (result == 1)
+            returnState = STATE_SUCCESS;
+        else
+            returnState = STATE_FAILED;
+    } else
+        returnState = STATE_PRE_FAILED;
+    (this->*post)(returnState);
+    return result;
 }

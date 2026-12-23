@@ -1,6 +1,15 @@
 #include "Entity/Process.hpp"
 #include "Nitro/Mi.hpp"
 
+u8 Base::debugProfileStep;
+u8 Base::spawnObjectType;
+u16 Base::debugObjectID;
+u16 Base::spawnObjectID;
+SceneNode* Base::spawnParentNode;
+OverlayLoadFunction Base::loadOverlay;
+OverlayUnloadFunction Base::unloadOverlay;
+u32 Base::spawnSettings;
+
 Base* Base::spawnParent(u16 objectID, u32 settings, ObjectType type)
 {
     return spawn(objectID, NULL, settings, type);
@@ -62,16 +71,16 @@ bool Base::hasChildNotCreated()
     return false;
 }
 
-BaseReturnState Base::processDestroy()
+s32 Base::processDestroy()
 {
     u16 objectID = id;
-    BaseReturnState result = process(&Base::onDestroy, &Base::preDestroy, &Base::postDestroy);
-    if (result == STATE_FAILED)
+    s32 result = process(&Base::onDestroy, &Base::preDestroy, &Base::postDestroy);
+    if (result == 1)
         unloadSceneOverlay(objectID);
     return result;
 }
 
-BaseReturnState Base::processCreate()
+s32 Base::processCreate()
 {
     return process(&Base::onCreate, &Base::preCreate, &Base::postCreate);
 }

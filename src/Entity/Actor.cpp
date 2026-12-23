@@ -5,6 +5,11 @@
 #include "Game/Stage.hpp"
 #include "Math/Math.hpp"
 
+const Vec3* Actor::spawnPosition;
+const Vec3s* Actor::spawnRotation;
+const s8* Actor::spawnPlayerLink;
+const fx32* Actor::spawnScale;
+
 Vec3 Actor::getCenteredPosition() const
 {
     return Vec3(position.x + centerOffset.x, position.y + centerOffset.y, position.z + centerOffset.z);
@@ -85,7 +90,7 @@ void Actor::setDirectionalVelocity3D()
     velocity.z = FX_Mul(velH, FX_Cos(lastRotation.y));
 }
 
-void Actor::applyDirectionalVelocity(u16 rotation)
+void Actor::applyDirectionalVelocity(s16 rotation)
 {
     fx32 speed = MATH_ABS(velocity.x);
     Vec3 step(FX_Mul(speed, FX_Cos(rotation)), velocity.y + FX_Mul(speed, FX_Sin(rotation)), velocity.z);

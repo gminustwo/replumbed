@@ -1,5 +1,17 @@
 #include "Entity/Process.hpp"
 
+const char* const Game::processListNames[6] = { "NULL", "CONNECT", "CREATE", "EXECUTE", "DELETE", "DRAW" };
+u32 Game::nextFreeID = 1;
+u32 Game::currentExecutingProcessList = 1;
+ProcessNode* Game::currentProcessNode;
+SceneGraph Game::actorTree(&Base::sort);
+ProcessSet Game::executeProcess((ProcessFunction)&Base::processUpdate);
+ProcessList Game::deleteProcess((ProcessFunction)&Base::processDestroy);
+ProcessSet Game::renderProcess((ProcessFunction)&Base::processRender);
+ProcessList Game::createProcess((ProcessFunction)&Base::processCreate);
+LinkedList Game::idLookupProcesses[8];
+ObjectProfile** Game::currentProcessTable;
+
 ProcessNode* LinkedList::getNodeByID(u32 guid)
 {
     for (ProcessNode* node = first; node != NULL; node = node->next)

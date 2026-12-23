@@ -7,10 +7,20 @@ struct VecFx32Pair {        // the x and y of a VecFx32
     fx32 y;
 };
 
+struct FxRect {             // a box around a point
+    fx32 x;                 // from something's position to its middle
+    fx32 y;
+    fx32 halfWidth;
+    fx32 halfHeight;
+};
+CHECK_SIZEOF(FxRect, 0x10);
+
 struct Vec2s {
     s16 x;
     s16 y;
 };
+
+void subtract(Vec2s* out, const Vec2s* a, const Vec2s* b);
 
 // The game's vectors have a virtual destructor, so the numbers start at 4.
 class Vec2 : public VecFx32Pair {
@@ -36,8 +46,12 @@ public:
     fx32 crossLength(const VecFx32& b);
     Vec2 normalize();
     bool normalizeSafe();       // false for a zero vector
+    void applyRot(s16 angle);
 };
 CHECK_SIZEOF(Vec2, 0xC);
+
+Vec2 rotate(const Vec2& v, s16 angle);
+Vec2 rotate(fx32 x, fx32 y, s16 angle);
 
 class Vec3 : public VecFx32 {
 public:
@@ -52,6 +66,7 @@ public:
     Vec3& operator*=(fx32 factor);
     bool operator==(const VecFx32& b) const;
     bool operator!=(const VecFx32& b) const;
+    void operator+=(const VecFx32& b) { VEC_Add(this, &b, this); }
     void operator-=(const Vec3& b) { VEC_Subtract(this, &b, this); }
 
     fx32 length() const { return VEC_Mag(this); }
@@ -68,6 +83,9 @@ public:
 };
 CHECK_SIZEOF(Vec3, 0x10);
 
+// Vec3's function only touches x and y.
+inline void Vec2::applyRot(s16 angle) { ((Vec3*)this)->applyRotXY(angle); }
+
 // Three angles.
 class Vec3s : public VecFx16 {
 public:
@@ -78,3 +96,9 @@ public:
     virtual ~Vec3s() {}
 };
 CHECK_SIZEOF(Vec3s, 0xC);
+
+extern const Vec3 zeroVec3;
+extern const Vec2 zeroVec2;
+extern const Vec3s zeroVec3s;
+extern const Vec2s zeroVec2s;
+extern const Vec2s oneVec2s;            // (1, 1)
