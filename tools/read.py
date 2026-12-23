@@ -162,7 +162,8 @@ def short(w, module, addr, head, body, seen):
                 names[n] = m.group(2)
             elif n.startswith('lbl_'):
                 a = int(n[4:], 16)
-                g = game.name_of(a, module) or game.name_of(a - 8, module)
+                table = game.name_of(a - 8, module) or ''
+                g = game.name_of(a, module) or (table if table.startswith('_ZTV') else None)
                 if g and not g.startswith(('lbl_', 'fn_')):
                     g = w.pretty.get(g, g)
                     names[n] = g.replace('vtable for ', 'vtable:').replace(' ', '')
@@ -215,4 +216,5 @@ def main():
 
 
 if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
     main()

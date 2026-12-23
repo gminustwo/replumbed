@@ -75,9 +75,9 @@ class Game:
             self._starts.setdefault(f.module, []).append(f.addr)
 
     def owner(self, addr, module=None):
-        """The module an address seen from a module's code is in: itself, what is always loaded, or ov000/ov010."""
+        """The module an address seen from a module's code is in: itself, what is always loaded, or ov000/ov010/ov011."""
         fixed = ['main', 'itcm', 'arm9b']
-        order = ([module] if module else []) + fixed + MINIGAMES.get(module, (['ov010'] if module and module > 'ov010' else []) + ['ov000'])
+        order = ([module] if module else []) + fixed + MINIGAMES.get(module, (['ov010'] if module and module > 'ov010' else []) + ['ov000'] + (['ov011'] if module else []))
         for m in order:
             if m in self.sections and self.sections[m].contains(addr):
                 return m
@@ -153,9 +153,9 @@ class Game:
             return base
         out = base[:]
         mine = self.sections[module]
-        for m in MINIGAMES.get(module, ['ov000', 'ov010']):
+        for m in MINIGAMES.get(module, ['ov000', 'ov010', 'ov011']):         # ov011, the player's body, is there in the title and on the map too
             s = self.sections[m]
-            if m != module and (module > m or module in MINIGAMES) and (s.end <= mine.base or s.base >= mine.end):
+            if m != module and (module > m or module in MINIGAMES or m == 'ov011' and module != 'ov000') and (s.end <= mine.base or s.base >= mine.end):
                 out.append(m)
         return out + [module]
 
@@ -174,6 +174,44 @@ def is_data(name):
     while m := re.match(r'\d+', name[i:]):
         i += m.end() + int(m.group())
     return name[i:] == 'E'
+
+
+def leaves(s, a, end):
+    """Whether ARM code at an address gets to a return before an end, and is all instructions until there."""
+    if s.u32(a) >> 24 == 0xEA or s.u32(a) & 0xFFFF0000 == 0xE8BD0000:
+        return False
+    for x in range(a, end, 4):
+        w = s.u32(x)
+        if w >> 28 == 15 and w >> 25 & 7 != 5 or w == 0 or is_address(w):
+            return False
+        if w == 0xE12FFF1E or w & 0xFE108000 == 0xE8108000 or w >> 24 == 0xEA:
+            return True
+    return False
+
+
+def is_address(w):
+    return 0x02000000 <= w < 0x02400000 or 0x01FF8000 <= w < 0x02000000
+
+
+def body(s, a, end):
+    """The end of the ARM function at an address: after its last return and its constants."""
+    far = pool = x = a
+    while x < end:
+        w = s.u32(x)
+        if w >> 25 & 7 == 5 and not w >> 24 & 1:
+            t = x + 8 + (((w & 0xFFFFFF) ^ 0x800000) - 0x800000) * 4
+            far = max(far, t if a <= t < end else a)
+        if w & 0x0F7F0000 == 0x051F0000:
+            pool = max(pool, x + 8 + (w & 0xFFF if w >> 23 & 1 else 0) + 4)
+        leaves = w >> 24 == 0xEA or w & 0xFFFFFFF0 == 0xE12FFF10 or w & 0xFE108000 == 0xE8108000 or w & 0xFFFFF000 == 0xE49DF000
+        x += 4
+        if leaves and far < x:
+            break
+    return min(max(x, pool), end)
+
+
+def n_is_function(name):
+    return name.startswith('_Z') and not name.startswith(('_ZTV', '_ZTI', '_ZGV', '_ZZ')) and not is_data(name)
 
 
 def middle(s, a):
@@ -269,7 +307,7 @@ def update():
     data = {}                       # where a module's data starts at the latest
     code = {(m, a) for m, a, n in g.symbols if n[0] == '_' and not is_data(n)}
     for m, a, n in g.symbols:
-        if is_data(n) and (m, a) not in code and m != 'itcm':
+        if is_data(n) and (m, a) not in code and m != 'itcm' and not (m in g.overlays and a < g.overlays[m].ram):
             data[m] = min(data.get(m, a), a)
     secs = {MODULE.get(s.name, s.name): s for s in find_code(g.rom)}
     called = {}                     # what the code that can see a module calls in it
@@ -280,10 +318,14 @@ def update():
     n = 0
     with open(FUNCTIONS, 'w', encoding='utf-8', newline='\n') as out:
         for m, s in secs.items():
+            given = set()
             starts = {a: t for a, t in s.entries if a in s.code and not (t and m in g.overlays)}      # overlays have no Thumb code
-            for sm, a, _ in g.symbols:
+            for sm, a, nm in g.symbols:
                 if sm == m and (a & ~1) in s.code and (a & ~1) not in starts:
                     starts[a & ~1] = s.code[a & ~1]
+                elif sm == m and a & 3 == 0 and a not in starts and n_is_function(nm) and s.contains(a, 4) and s.u32(a) >> 28 == 14:
+                    starts[a] = 0
+                    given.add(a)                # only a pointer leads there: no code was found that does
             used = sorted(set(s.code) | set(s.data))
             first, late = data.get(m, 1 << 32), {}
             if m in g.overlays:             # static initializers are after the constants
@@ -306,6 +348,7 @@ def update():
                 order = [a for a in order if a >= 0x02000800 or a in called.get(m, ())]
             order = [a for a in order if not (a - 4 in starts and s.u32(a - 4) == 0xE92D000F)]    # push {r0-r3}: one with ... or objects
             named = {a & ~1 for sm, a, n in g.symbols if sm == m and not is_data(n)}
+            tables = [a for sm, a, n in g.symbols if sm == m and is_data(n)]
             order = real_starts(s, order, called.get(m, set()) | set(late), named)
             for i, a in enumerate(order):
                 end = order[i + 1] if i + 1 < len(order) else s.end
@@ -317,6 +360,20 @@ def update():
                         x += 4
                     pool = [y + 8 + (s.u32(y) & 0xFFF) for y in range(a, x, 4) if s.u32(y) & 0x0F7F0000 == 0x051F0000]
                     end = max([x] + pool) + 4
+                end = min([end] + [x for x in tables if a < x < end])
+                filled = end
+                while filled > a and s.u32(filled - 4) == 0:
+                    filled -= 4
+                if filled == a:
+                    continue
+                if end - filled >= 64:                              # filler after the last one
+                    end = filled
+                if a in given:
+                    out.write(f'{m}\t{a:08X}\t{body(s, a, end) - a}\tA\n')
+                    n += 1
+                    continue
+                if a in late and not starts[a]:     # a static initializer: constants may follow it
+                    end = min(end, body(s, a, end))
                 last = used[bisect.bisect_left(used, end) - 1]
                 size = last - a + (4 if last in s.data or not s.code[last] else 2)
                 out.write(f'{m}\t{a:08X}\t{min(size, end - a)}\t{"T" if starts[a] else "A"}\n')
@@ -354,6 +411,18 @@ def unused():
             at = end
     rows = [[f.module, f.addr, extra.pop((f.module, f.addr), f.size), 'T' if f.thumb else 'A'] for f in w.game.functions]
     rows += [[m, a, n, 'A'] for (m, a), n in extra.items()]
+    for m in dict.fromkeys(r[0] for r in rows):                 # code between two functions that only a pointer leads to
+        s, mine = w.game.sections[m], sorted(r for r in rows if r[0] == m)
+        for r, after in zip(mine, mine[1:]):
+            a, end = r[1] + r[2] + 3 & ~3, after[1]
+            while r[3] == 'A' and a < end:
+                if s.u32(a) >> 28 != 14 or a + 4 < end and middle(s, a) or not leaves(s, a, end):
+                    a += 4
+                    continue
+                to = body(s, a, end)
+                rows.append([m, a, to - a, 'A'])
+                extra[(m, a)] = to - a
+                a = to
     order = {m: i for i, m in enumerate(dict.fromkeys(r[0] for r in rows))}
     with open(FUNCTIONS, 'w', encoding='utf-8', newline='\n') as out:
         for m, a, n, mode in sorted(rows, key=lambda r: (order[r[0]], r[1])):

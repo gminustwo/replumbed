@@ -7,6 +7,14 @@ struct VecFx32Pair {        // the x and y of a VecFx32
     fx32 y;
 };
 
+struct FxRect {             // a box around a point
+    fx32 x;                 // from something's position to its middle
+    fx32 y;
+    fx32 halfWidth;
+    fx32 halfHeight;
+};
+CHECK_SIZEOF(FxRect, 0x10);
+
 struct Vec2s {
     s16 x;
     s16 y;
@@ -39,6 +47,9 @@ public:
 };
 CHECK_SIZEOF(Vec2, 0xC);
 
+Vec2 rotate(const Vec2& v, s16 angle);
+Vec2 rotate(fx32 x, fx32 y, s16 angle);
+
 class Vec3 : public VecFx32 {
 public:
     Vec3() {}
@@ -52,6 +63,7 @@ public:
     Vec3& operator*=(fx32 factor);
     bool operator==(const VecFx32& b) const;
     bool operator!=(const VecFx32& b) const;
+    void operator+=(const VecFx32& b) { VEC_Add(this, &b, this); }
     void operator-=(const Vec3& b) { VEC_Subtract(this, &b, this); }
 
     fx32 length() const { return VEC_Mag(this); }

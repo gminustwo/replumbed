@@ -85,7 +85,7 @@ void Actor::setDirectionalVelocity3D()
     velocity.z = FX_Mul(velH, FX_Cos(lastRotation.y));
 }
 
-void Actor::applyDirectionalVelocity(u16 rotation)
+void Actor::applyDirectionalVelocity(s16 rotation)
 {
     fx32 speed = MATH_ABS(velocity.x);
     Vec3 step(FX_Mul(speed, FX_Cos(rotation)), velocity.y + FX_Mul(speed, FX_Sin(rotation)), velocity.z);

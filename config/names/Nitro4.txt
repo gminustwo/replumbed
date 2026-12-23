@@ -1,0 +1,33 @@
+# The SDK's library code, arm9b 0206C0C4-02077FFF: MODULE ADDRESS NAME  # how it is known
+# The names are ours where the reference has none; TPi_, MBi_ and so on for what only the library itself uses.
+
+# Touch panel, microphone, power management, clock
+- 02096174 TPi_IsInitialized
+- 02096178 TPi_Work                                   # to 020961AF
+- 020961B0 MICi_IsInitialized
+- 020961B4 MICi_Work                                  # to 020961CF
+- 020961D0 PMi_IsInitialized
+- 020961D4 PMi_IsSleepAllowed
+- 020961D8 PMi_IsSleepOver
+- 020961DC PMi_PreSleepCallbacks
+- 020961E0 PMi_LCDPowerOffTime
+- 020961E4 PMi_PostSleepCallbacks
+- 020961E8 PMi_Work                                   # to 02096237
+
+# The game card
+- 02096260 CARDi_IsEnabled
+- 02096280 CARDi_Command
+- 020962E0 CARDi_Work                                 # to 020968FF: the thread's stack is its end
+- 02096900 CARDi_RomBase
+- 02096920 CARDi_RomReader
+arm9b 0206E908 CARDi_GetRomAccessor                   # gives CARDi_ReadCard's address; the reference has it as CARDi_ReadRomCore
+main 02000B6C CARDi_BackupVersion
+
+# The clock
+- 02096238 RTCi_IsInitialized
+- 0209623C RTCi_Work                                  # to 0209625F
+arm9b 0206D6DC RtcWaitBusy
+arm9b 0206D6F4 RtcGetResultCallback
+arm9b 0206D704 RtcBCD2HEX
+arm9b 0206D788 RtcCommonCallback                      # what RTC_Init gives to PXI_SetFifoRecvCallback
+arm9b 0206DE50 RtcSendPxiCommand

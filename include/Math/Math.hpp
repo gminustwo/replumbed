@@ -8,6 +8,9 @@
 
 namespace Math {
 
+inline fx32 atLeast(fx32 value, fx32 min) { return value < min ? min : value; }
+inline fx32 atMost(fx32 value, fx32 max) { return value > max ? max : value; }
+
 extern u32 frameCounter;
 extern u32 unusedCounter;
 extern const u16 atan2Table[1025];      // angles of the slopes 0 to 1
@@ -39,6 +42,7 @@ bool lerp(Vec3& value, const Vec3& target, fx32 step);
 bool inRange(s32 value, s32 a, s32 b);
 s32 distance(s16 a, s16 b);             // between two angles, the short way around
 s16 atan2(fx32 y, fx32 x);
+s32 arcSine(fx32 opposite, fx32 hypotenuse);     // the angle whose sine is their quotient
 s16 angleXZ(const Vec3& from, const Vec3& to);
 s32 sqrt64(s64 value);
 

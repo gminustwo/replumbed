@@ -2,6 +2,7 @@
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Graphics/Fader.hpp"
+#include "Graphics/TileText.hpp"
 #include "Net/Net.hpp"
 #include "Net/Wifi.hpp"
 #include "Nitro/Gx.hpp"
@@ -16,7 +17,6 @@ extern fx32 lbl_020894F8;
 extern u8 lbl_02089504[2];
 extern u8 lbl_0208950A;
 extern s32 lbl_0208AE58;            // the files of the MvsL menus are loaded
-void fn_02018AC0();
 void fn_02152BF0();                 // ov052: unloads the files of the MvsL menus
 
 #define FADE_FRAMES 32
@@ -85,13 +85,13 @@ void Scene::prepareFirstScene()
         nextSceneID = SCENE_BOOT;
     } else {
         App::initBoot();
-        fn_02018AC0();
+        TileText::initialize();
         lbl_020894F4 = FX32(1);
         lbl_020894F8 = FX32(1);
         Save::ReturnCode result = Save::readOptionSave(&Save::optionSave);
         if (result == Save::SUCCESS) {
             nextSceneID = SCENE_TITLE;
-            Game::controls = Save::optionSave.controls;
+            Game::controls[0] = Save::optionSave.controls;
             Game::setSoundMode((OptionSave::Sound)Save::optionSave.soundMode);
         } else {
             if (result == Save::BACKUP_BROKEN || result == Save::BOTH_BROKEN)
@@ -207,7 +207,7 @@ Scene::~Scene()
     if (softResetting) {
         if (Net::isConnected()) {
             if (Wifi::isChild() && !Wifi::isMultiBootChild())
-                Game::controls = Save::optionSave.controls;
+                Game::controls[0] = Save::optionSave.controls;
             Net::stopConnection();
         }
         FS::Cache::clear();

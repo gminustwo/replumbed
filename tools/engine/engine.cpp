@@ -45,7 +45,10 @@ static std::vector<Io> gIo;
 static std::vector<Write> gWrites;
 static std::vector<Passed> gPassed;
 static std::unordered_map<u32, u32> gFix; // word address (or FROM_...) -> value
-static u8 gStackSet[STACK_SIZE / 4];
+static u8 gStackSet[STACK_SIZE];                 // per byte
+static u32 gStackLow = STACK;                   // the lowest one used since the last reset
+static bool gUnset;                             // the run read stack that nothing had set
+static std::unordered_map<u32, u8> gWords;      // how many words of arguments functions take
 static u32 gStackFrom[STACK_SIZE / 4];
 static std::unordered_set<u32> gReturnsThis;    // constructors and destructors: the ABI has them return their object
 static std::unordered_map<u32, u8> gKind;       // functions whose result is narrower than a word: 1 bool, 2 u8, 3 s8, 4 u16, 5 s16
@@ -56,12 +59,22 @@ static u32 gArg[8], gArgs;                // the made-up pointers among the argu
 static u32 gSeed, gStatus, gBadAddr, gBadPc, gFixAt, gFixValue;
 static bool gLearning, gMock;
 static u32 gLo, gHi, gSelfLo, gSelfHi;
+struct Guard { u32 lo, hi, word; };
+static std::vector<Guard> gGuards;              // code that fills a function's own static table at the first call, and the word that tells
+static bool gQuiet;                             // it is running: what it writes isn't recorded with the other writes
+static std::vector<Write> gQuietWrites;
+static u32 gSkipped;                            // a function that does nothing when it is called
+struct Back { u32 lr, sp; };
+static std::vector<Back> gBools;                // running functions that return a bool
+static bool gOdd;                               // one returned something else than 0 and 1
+struct OnStack { u32 word[8]; };
+static std::vector<OnStack> gOnStack;           // the arguments of each call that go by the stack; 0x5AFE0004 is none
 static u8* gCover;
 static std::unordered_set<u32> gWritable;       // words of the modules' data that the game changes
 static bool gTrack;
 static std::vector<u8> gFeat;                   // per instruction of the function: 1 when it ran, 2 when its condition kept it from running
 static u32 gNew;                                // how much of that the last run added
-static u32 gObjects;                            // the arguments that are objects, by bit: never NULL
+static u32 gObjects;                            // the arguments that are objects, by bit: never NULL; 16 bits further: the ones to leave alone
 static u32 gCompared;                           // the constant of the last comparison: how many cases a switch has
 static u64 gDivNum, gDivDen, gSqrtIn;
 static u16 gDivCnt, gSqrtCnt;
@@ -102,6 +115,12 @@ static bool valid(u32 a)
            (a >= STACK && a < STACK + STACK_SIZE);
 }
 
+static bool guards(u32 a)
+{
+    for (auto& g : gGuards) if (g.word == a) return true;
+    return false;
+}
+
 static Page& page(u32 a)
 {
     u32 n = a >> 12;
@@ -123,6 +142,8 @@ static Page& page(u32 a)
         }
         if (base >= STACK && base < STACK + STACK_SIZE)
             v = 0;
+        else if (guards(base + i))
+            v = madeUp(base + i) & ~1u;
         else {
             auto f = gFix.empty() ? gFix.end() : gFix.find(base + i);
             v = f != gFix.end() ? f->second : madeUp(base + i);
@@ -223,6 +244,14 @@ static void ioWrite(u32 a, u32 size, u32 v)
     else if (a >= 0x040002B8 && a < 0x040002C0) put(gSqrtIn, a, size, v);
 }
 
+// A made-up pointer that happens to lead to the hardware's registers.
+static bool lostIo(int rn, int rm)
+{
+    if (rn < 0 || !gLearning || C.from[rn] >= JUNK || gFix.count(C.from[rn])) return false;
+    wantPointer(rn, rm);
+    return true;
+}
+
 static bool isStack(u32 a) { return a >= STACK && a < STACK + STACK_SIZE; }
 
 static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
@@ -234,25 +263,30 @@ static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
         stop(BAD_ADDRESS, a);
         return 0;
     }
+    if (isIo(a) && lostIo(rn, rm)) { stop(BAD_ADDRESS, a); return 0; }
     if (isIo(a)) {
         u32 w = ioRead(a) >> (a & 3) * 8;
         return size == 4 ? w : w & ((1u << size * 8) - 1);
     }
     Page& p = page(a);
     if (isStack(a)) {
-        u32 i = (a - STACK) / 4;
-        if (!gStackSet[i]) {
+        if (a < gStackLow) gStackLow = a & ~3u;
+        for (u32 b = a; b < a + size; b++) {
+            if (gStackSet[b - STACK]) continue;
             // Never written: a callee that only got logged may have been meant to fill it.
             const Passed* best = nullptr;
             for (auto& q : gPassed)
-                if (q.at <= (a & ~3u) && (a & ~3u) - q.at < 0x100 && (!best || q.at >= best->at)) best = &q;
+                if (q.at <= b && b - q.at < 0x100 && (!best || q.at >= best->at)) best = &q;
             if (best) {
-                u32 w = madeUp(best->key ^ ((a & ~3u) - best->at) * 0x10001);
-                memcpy(p.data + (a & 0xFFC), &w, 4);
-                gStackSet[i] = 1;
-                gStackFrom[i] = NONE;
-            } else if (gMock)
-                stop(UNSET_STACK, a);
+                u32 o = b - best->at;
+                p.data[b & 0xFFF] = u8(madeUp(best->key ^ (o & ~3u) * 0x10001) >> (o & 3) * 8);
+                gStackSet[b - STACK] = 1;
+                gStackFrom[(b - STACK) / 4] = NONE;
+            } else {
+                gUnset = true;
+                if (gMock && gLearning) stop(UNSET_STACK, a);       // clang may load what it won't use: in ours it's no mistake yet
+                break;
+            }
         }
     }
     u32 v = 0;
@@ -269,17 +303,18 @@ static void write(u32 a, u32 size, u32 v, int rn = -1, int rm = -1, u32 from = N
         stop(BAD_ADDRESS, a);
         return;
     }
+    if (isIo(a) && lostIo(rn, rm)) { stop(BAD_ADDRESS, a); return; }
     if (isIo(a)) { ioWrite(a, size, size == 4 ? v : v & ((1u << size * 8) - 1)); return; }
     Page& p = page(a);
     if (isStack(a)) {
-        u32 i = (a - STACK) / 4;
-        gStackSet[i] = 1;
-        gStackFrom[i] = size == 4 ? from : NONE;
-    } else if (!p.written[(a & 0xFFF) / 4]) {
-        p.written[(a & 0xFFF) / 4] = 1;
+        if (a < gStackLow) gStackLow = a & ~3u;
+        memset(gStackSet + (a - STACK), 1, size);
+        gStackFrom[(a - STACK) / 4] = size == 4 ? from : NONE;
+    } else if (p.written[(a & 0xFFF) / 4] != 1 && !(gQuiet && p.written[(a & 0xFFF) / 4])) {
+        p.written[(a & 0xFFF) / 4] = gQuiet ? 2 : 1;
         u32 old;
         memcpy(&old, p.data + (a & 0xFFC), 4);
-        gWrites.push_back({ a & ~3u, 0, old });
+        (gQuiet ? gQuietWrites : gWrites).push_back({ a & ~3u, 0, old });
     }
     memcpy(p.data + (a & 0xFFF), &v, size);
 }
@@ -293,7 +328,7 @@ static u32 sourceOf(u32 a)      // what a word loaded from this address came fro
     a &= ~3u;
     if (isStack(a)) return gStackFrom[(a - STACK) / 4];
     if (isIo(a) || (gImage[a >> 12] && (gImageHas[a >> 12] >> ((a & 0xFFF) / 128) & 1))) return NONE;
-    if (valid(a) && page(a).written[(a & 0xFFF) / 4]) return NONE;
+    if (valid(a) && (page(a).written[(a & 0xFFF) / 4] || guards(a))) return NONE;
     return a;
 }
 
@@ -340,8 +375,16 @@ static void answer(u32 target, u32 lr)
     u32 junk = 0;
     for (int i = 0; i < 4; i++) junk |= u32(C.from[i] == JUNK) << i;
     gCalls.push_back({ target, { C.r[0], C.r[1], C.r[2], C.r[3] }, junk });
+    auto words = gWords.find(target & ~1u);
+    OnStack more;
+    for (u32 i = 0; i < 8; i++) {
+        u32 a = C.r[13] + 4 * i;
+        bool there = words != gWords.end() && i + 4 < words->second && isStack(a + 3) && gStackSet[a - STACK];
+        more.word[i] = there ? *(u32*)(page(a).data + (a & 0xFFF)) : 0x5AFE0004;
+    }
+    gOnStack.push_back(more);
     for (int i = 0; i < 4; i++)
-        if (isStack(C.r[i])) gPassed.push_back({ C.r[i] & ~3u, mix(k * 8 + i, 0x77777777) });
+        if (isStack(C.r[i]) && C.from[i] != JUNK && (words == gWords.end() || i < words->second)) gPassed.push_back({ C.r[i], mix(k * 8 + i, 0x77777777) });
     for (int i = gReturnsThis.count(target & ~1u); i < 2; i++) {
         u32 key = FROM_CALL | k * 2 + i;
         auto f = gFix.find(key);
@@ -370,13 +413,23 @@ static void answer(u32 target, u32 lr)
 // The compiler's own helpers (division, floats) always run: clang calls them at other times.
 static bool isHelper(u32 a) { return a >= 0x0207D508 && a < 0x0207E528; }
 
+static std::vector<std::pair<u32, u32>> gOpen;       // helpers that run even when calls are only logged: what they call gets logged
+
+static bool isOpen(u32 a)
+{
+    for (auto& r : gOpen)
+        if (a == r.first || (a > r.first && a < r.second && C.r[15] >= r.first && C.r[15] < r.second + 8)) return true;
+    return false;
+}
+
 static bool isCode(u32 a) { return a >= 0x01FF8000 && a < 0x02800000; }
 
 static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for calls
 {
     if ((a & ~1u) == STOP) { C.r[15] = STOP; return; }
     u32 at = a & ~1u;
-    bool inside = isHelper(at) || isHelper(C.r[15]) || (at >= gLo && at < gHi) || (at >= gSelfLo && at < gSelfHi);
+    if (call && gSkipped && at == gSkipped) { C.r[15] = C.r[14] & ~1u; C.t = C.r[14] & 1; return; }
+    bool inside = gQuiet || isOpen(at) || isHelper(at) || isHelper(C.r[15]) || (at >= gLo && at < gHi) || (at >= gSelfLo && at < gSelfHi);
     if (at >= STUBS && at < STUBS + STUBS_SIZE) { answer(at, C.r[14]); return; }
     bool lost = reg >= 0 && reg < 14 && gLearning && C.from[reg] < JUNK;      // a made-up pointer
     if (lost || !isCode(at) || !(gImage[at >> 12] && (gImageHas[at >> 12] >> ((at & 0xFFF) / 128) & 1))) {
@@ -392,6 +445,10 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
         // A call, or a jump to another function at the end of this one.
         bool ret = !call && reg == 14;
         if (!ret) { answer(at | (a & 1), C.r[14]); return; }
+    }
+    if (call && gBools.size() < 100) {
+        auto kind = gKind.find(at);
+        if (kind != gKind.end() && kind->second == 1) gBools.push_back({ C.r[14] & ~1u, C.r[13] });
     }
     C.t = a & 1;
     C.r[15] = at;
@@ -847,6 +904,7 @@ static void want(const Src& s, u32 value, u64 key)
     u32 r = field(s, word);
     for (int i = 0; i < s.n; i++) r = forward(s.ops[i], r);
     if (!word && (s.at & ~31u) == FROM_ARG && gObjects >> (s.at & 31) & 1) return;
+    if ((s.at & ~15u) == FROM_ARG && gObjects >> (16 + (s.at & 15)) & 1) return;
     if (r == value && word != s.word) gWants.push_back({ key, s.at, word });
 }
 
@@ -994,9 +1052,12 @@ static bool settled(u32 pc)
 static void reset()
 {
     for (u32 n : gTouched) { free(gPage[n].data); free(gPage[n].written); gPage[n] = {}; }
-    gTouched.clear(); gCalls.clear(); gIo.clear(); gWrites.clear(); gPassed.clear();
-    memset(gStackSet, 0, sizeof gStackSet);
-    memset(gStackFrom, 0xFF, sizeof gStackFrom);
+    gTouched.clear(); gCalls.clear(); gIo.clear(); gWrites.clear(); gPassed.clear(); gQuietWrites.clear(); gOnStack.clear();
+    gQuiet = false;
+    memset(gStackSet + (gStackLow - STACK), 0, STACK + STACK_SIZE - gStackLow);
+    memset((u8*)gStackFrom + (gStackLow - STACK), 0xFF, STACK + STACK_SIZE - gStackLow);
+    gStackLow = STACK + STACK_SIZE;
+    gUnset = false; gOdd = false; gBools.clear();
     gStatus = 0; gFixAt = NONE;
     gDivNum = gDivDen = gSqrtIn = 0; gDivCnt = gSqrtCnt = 0;
 }
@@ -1032,7 +1093,15 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
     C.r[15] = entry & ~1u;
     while (C.r[15] != STOP) {
         if (!budget--) { stop(BUDGET, C.r[15]); break; }
-        u32 pc = C.r[15];
+        u32 pc = C.r[15], sp = C.r[13];
+        while (!gBools.empty() && pc == gBools.back().lr && sp == gBools.back().sp) {
+            gOdd |= u8(C.r[0]) > 1;
+            gBools.pop_back();
+        }
+        if (!gGuards.empty() && pc >= gLo && pc < gHi) {
+            gQuiet = false;
+            for (auto& g : gGuards) gQuiet |= pc >= g.lo && pc < g.hi;
+        }
         if (gCover && pc >= gLo && pc < gHi) {
             gCover[(pc - gLo) / 2] = 1;
             if (!C.t && (pc - gLo) / 4 < gFeat.size()) {
@@ -1055,12 +1124,17 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
                 arm(op);
         }
         if (gStatus) break;
+        if (C.r[13] > sp && isStack(sp) && isStack(C.r[13])) {           // what is below the stack pointer is gone
+            if (sp < gStackLow) gStackLow = sp & ~3u;
+            memset(gStackSet + (sp - STACK), 0, C.r[13] - sp);
+        }
     }
     if (!gStatus) {
         for (int i = 4; i < 12; i++) if (C.r[i] != 0x5AFE0000u + i) stop(BAD_CALL, i);
         if (C.r[13] != SP0) stop(BAD_CALL, 13);
     }
-    for (auto& w : gWrites) memcpy(&w.value, page(w.addr).data + (w.addr & 0xFFF), 4);
+    for (auto* list : { &gWrites, &gQuietWrites })
+        for (auto& w : *list) memcpy(&w.value, page(w.addr).data + (w.addr & 0xFFF), 4);
     return gStatus;
 }
 
@@ -1088,8 +1162,12 @@ __declspec(dllexport) void returnsThis(const u32* addrs, u32 count)
     gReturnsThis = std::unordered_set<u32>(addrs, addrs + count);
 }
 
+__declspec(dllexport) void alwaysRun(u32 start, u32 end) { if (start) gOpen.push_back({ start, end }); else gOpen.clear(); }
 __declspec(dllexport) void functionStarts(const u32* addrs, u32 count) { gStarts = std::unordered_set<u32>(addrs, addrs + count); }
 __declspec(dllexport) void resultKind(u32 addr, u32 kind) { if (addr) gKind[addr] = u8(kind); else { gKind.clear(); gStubKind = u8(kind); } }
+__declspec(dllexport) void argumentWords(u32 addr, u32 count) { if (addr) gWords[addr] = u8(count); else gWords.clear(); }
+__declspec(dllexport) u32 sawUnset() { return gUnset; }
+__declspec(dllexport) u32 sawOdd() { return gOdd; }
 __declspec(dllexport) void stubKind(u32 kind) { gStubKind = u8(kind); gStubCalled = false; }
 __declspec(dllexport) u32 stubCalled() { return gStubCalled; }
 
@@ -1180,5 +1258,10 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
 
 __declspec(dllexport) const Call* calls() { return gCalls.data(); }
 __declspec(dllexport) const Io* ios() { return gIo.data(); }
+__declspec(dllexport) const OnStack* onStack() { return gOnStack.data(); }
 __declspec(dllexport) const Write* writes() { return gWrites.data(); }
+__declspec(dllexport) const Write* quietWrites() { return gQuietWrites.data(); }
+__declspec(dllexport) u32 quietCount() { return u32(gQuietWrites.size()); }
+__declspec(dllexport) void skip(u32 addr) { gSkipped = addr; }
+__declspec(dllexport) void guarded(u32 lo, u32 hi, u32 word) { if (lo) gGuards.push_back({ lo, hi, word & ~3u }); else gGuards.clear(); }
 }

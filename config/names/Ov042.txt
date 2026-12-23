@@ -1,0 +1,28 @@
+# Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
+ov042 02146C60 _ZN17BulletBillSpawnerD1Ev  # object 0x3A: no name was known; its table, the profile's constructor and loadResources
+ov042 02146CBC _ZN17BulletBillSpawnerD0Ev
+ov042 02146D20 _ZN17BulletBillSpawner8onUpdateEv  # in its table, as onCreate
+ov042 02146D3C _ZN17BulletBillSpawner13leaveWithViewEv
+ov042 02146DD4 _ZN17BulletBillSpawner8onCreateEv
+ov042 02146E48 _ZN17BulletBillSpawner13diagonalStateEv
+ov042 02146F7C _ZN17BulletBillSpawner13straightStateEv
+ov042 021470B0 _ZN17BulletBillSpawner9mainStateEv
+ov042 021471C4 _ZN17BulletBillSpawner15spawnBulletBillERK6Player
+ov042 021472C4 _ZNK17BulletBillSpawner8isInZoneERK6Player
+ov042 02147334 _ZN17BulletBillSpawner15isPlayerInRangeEv
+ov042 021473FC _ZN17BulletBillSpawner11updateStateEv
+ov042 02147444 _ZN17BulletBillSpawner11switchStateERKMS_FbvE
+ov042 021474D0 _ZN17BulletBillSpawner13loadResourcesEv
+ov042 021474E8 _ZN17BulletBillSpawner9constructEv
+ov042 0214863C _ZN17BulletBillBlaster11updateShootEv  # returns whether it shot: mainState() looks at it
+ov042 021491F8 _ZN17BanzaiBillBlaster9constructEv
+ov042 02149228 _ZN17BulletBillBlaster9constructEv
+ov042 021517EC _ZN17BulletBillSpawner13spawnOffsetsXE
+ov042 0215180C _ZN17BulletBillSpawner13spawnOffsetsYE
+ov042 02151C38 _ZN17BulletBillSpawner7profileE
+ov042 02151C44 _ZTV17BulletBillSpawner
+ov042 02152800 _ZN17BulletBillSpawner16straightFunctionE  # set at the start, like the next two
+ov042 02152808 _ZN17BulletBillSpawner12mainFunctionE
+ov042 02152810 _ZN17BulletBillSpawner16diagonalFunctionE
+ov042 02152818 _ZN17BulletBillBlaster10sDestroyedE
+ov042 02152820 _ZN17BulletBillBlaster5sMainE
