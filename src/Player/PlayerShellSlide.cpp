@@ -163,7 +163,7 @@ void Player::shellJump()
     collisionFlag &= ~TOUCHES_GROUND;
     lastCollisionFlag &= ~TOUCHES_GROUND;
     velH += externalForceH;
-    colliderOffset = 0;
+    riddenCloudGUID = 0;
     physicsFlag &= ~PHYSICS_IGNORE_HORIZONTAL_KEYS;
 }
 

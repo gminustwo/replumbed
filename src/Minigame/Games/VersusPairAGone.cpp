@@ -824,8 +824,8 @@ void VersusPairAGone::restart(s32)
 s32 VersusPairAGone::onCreate()
 {
     setScreenGap(32);
-    loadCasinoBackground();
     loadCasinoBackgroundAbove();
+    loadCasinoBackground();
     void* tiles = FS::loadExtFile(FILE_CARD_TILES);
     u16* palette = (u16*)FS::loadExtFile(FILE_CARD_PALETTE);
     MI_UncompressLZ16(tiles, (void*)GXS_VRAM_OBJ);

@@ -55,7 +55,7 @@ public:
     Broozer() {}
     virtual s32 onCreate();
     virtual bool onPrepareResources();
-    virtual ~Broozer() {}
+    virtual ~Broozer();
     virtual bool updateMain();
     virtual bool updateDefeated();
     virtual void onEntityHit();

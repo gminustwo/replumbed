@@ -84,7 +84,7 @@ bool Player::groundPoundState(void* arg)
                     switchMainState(&Player::ledgeHangState, (void*)true);
                     return true;
                 }
-                if (poundGroundFrames == 0 && colliderOffset == 0) {
+                if (poundGroundFrames == 0 && riddenCloudGUID == 0) {
                     spawnGroundPoundLandParticles();
                     if (currentPowerup == POWERUP_MEGA) {
                         ViewShaker::start(ViewShaker::MEGA_GROUND_POUND, viewID, linkedPlayerID);

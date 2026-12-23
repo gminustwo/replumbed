@@ -50,11 +50,11 @@ public:
     s32 directions[SLIDE_COUNT];        // Direction
     s32 columns[SLIDE_COUNT];           // the slide each of them starts on
     s32 delays[SLIDE_COUNT];            // 0
-    u8 goesUp[SLIDE_COUNT];
+    bool goesUp[SLIDE_COUNT];
     s32 marioCount;                     // 1 or 2
     s32 state;                          // State
-    u8 won;                             // this console's team
-    u8 over;
+    bool won;                           // this console's team
+    bool over;
     Vec2 lineStarts[SLIDE_COUNT];       // each player's new line, from one slide to the next; -1: none
     Vec2 lineEnds[SLIDE_COUNT];
     Vec2 touchStarts[SLIDE_COUNT];      // -1: none
@@ -62,12 +62,12 @@ public:
     Vec2 lastDot;                       // for checksLine
     s32 bottom;                         // where the slides end
     s32 top;
-    u8 startFound[SLIDE_COUNT];         // the player's line has touched a slide
-    u8 endFound[SLIDE_COUNT];           // and another one
-    u8 drawsLine;                       // these three say what drawDot() does: draws a line for good,
-    u8 drawsBoard;                      // one that is there from the start,
-    u8 checksLine;                      // or only looks whether there is room for one
-    u8 blocked;                         // there isn't
+    bool startFound[SLIDE_COUNT];       // the player's line has touched a slide
+    bool endFound[SLIDE_COUNT];         // and another one
+    bool drawsLine;                     // these three say what drawDot() does: draws a line for good,
+    bool drawsBoard;                    // one that is there from the start,
+    bool checksLine;                    // or only looks whether there is room for one
+    bool blocked;                       // there isn't
     u8 lineNumber;                      // the next line's
     u8 (*drafts)[SLIDES_HEIGHT];        // Line, by x and y: what the players are drawing,
     u8 (*lines)[SLIDES_HEIGHT];         // and what is there
@@ -79,19 +79,19 @@ public:
     s32 unk2C4;                         // 1
     s32 plantTimers[SLIDE_COUNT][2];
     s32 plantFrames[SLIDE_COUNT][2];
-    u8 eaten[SLIDE_COUNT][2];           // the plant has got Mario
+    bool eaten[SLIDE_COUNT][2];         // the plant has got Mario
     s32 starTimer;
     s32 starFrame;
     u16 unk318;
     s32 timer;
     s32 startTimer;                     // counts down from 60; nobody looks at it
-    u8 rests[SLIDE_COUNT];              // the player's stylus doesn't move
+    bool rests[SLIDE_COUNT];            // the player's stylus doesn't move
     u32 drawSound;
     s32 unk32C;                         // counts down from 0
     s32 unk330;
     s32 arrowFrames[SLIDE_COUNT];       // how long the player has touched one of the arrows at the edges
-    u8 hurries[SLIDE_COUNT];            // each Mario: a player of the team that he comes to touches an arrow
-    u8 touchesArrow[SLIDE_COUNT];
+    bool hurries[SLIDE_COUNT];          // each Mario: a player of the team that he comes to touches an arrow
+    bool touchesArrow[SLIDE_COUNT];
     u8 sides[SLIDE_COUNT];              // Side, each player's
     s32 unk350;
     s32 lineColor;                      // for drawLine()
@@ -117,8 +117,8 @@ public:
     void clearDraft();                  // the player's, and removes it from the screen
     void updateArrows();
     void updateLines();
-    u8 isBlocked(const Vec2& from, const Vec2& to);
-    bool step(s32 mario, s32 direction);        // false: there is no line
+    bool isBlocked(const Vec2& from, const Vec2& to);
+    bool step(s32 mario, s32 direction);       // false: there is no line
     void moveMario(s32 mario);
     void restoreUpperScreen();          // what is there without the drafts, on the console's own upper screen
     void restoreLowerScreen();
@@ -136,6 +136,7 @@ public:
 private:
     void drawShownDot(s32 x, s32 y, s32 color, s32 size);
     void blockAt(s32 x, s32 row);
+    bool finishLine(s32 lastX, s32 lastY);
     void rejectLine();
     s32 getPitch(s32 mario) const;
     void move(s32 mario);

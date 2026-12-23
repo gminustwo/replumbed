@@ -224,7 +224,7 @@ inline void VersusMariosSlides::blockAt(s32 x, s32 row)
 void VersusMariosSlides::drawDot(s32 x, s32 y, s32 color, s32 size)
 {
     s32 row = getRow(y);
-    if (checksLine == true) {
+    if (checksLine) {
         blockAt(x, row);
         // A slanting step mustn't slip through a slanting line.
         if (x == lastDot.x - 1 && y == lastDot.y - 1) {
@@ -244,13 +244,13 @@ void VersusMariosSlides::drawDot(s32 x, s32 y, s32 color, s32 size)
         lastDot.y = y;
         return;
     }
-    if (drawsLine == true) {
+    if (drawsLine) {
         drawShownDot(x, y, color, 4);
         if (x >= 0 && x < SLIDES_WIDTH && y >= SLIDES_TOP && y < SLIDES_BOTTOM)
             lines[x][row] = lineNumber;
         return;
     }
-    if (endFound[player] == true) {
+    if (endFound[player]) {
         drawShownDot(x, y, color, 2);
         return;
     }
@@ -339,10 +339,107 @@ inline void VersusMariosSlides::rejectLine()
     lineEnds[player].y = -1;
 }
 
-// 0 <= from < to, both not included.
+// Between the two, neither of them included.
 static inline bool isWithin(s32 x, s32 from, s32 to)
 {
     return x > from && x < to;
+}
+
+// The stylus is off the screen; it was last at lastX and lastY. False: there is no new line.
+inline bool VersusMariosSlides::finishLine(s32 lastX, s32 lastY)
+{
+    const Vec2& first = touchStarts[player];
+    const Vec2& last = touches[player];
+    Vec2& start = lineStarts[player];
+    Vec2& end = lineEnds[player];
+
+    // A line that nearly goes from one slide to the next is good enough.
+    if (first.x != -1 && first.y != -1 && lastX != -1 && lastY != -1) {
+        if (!startFound[player]) {
+            if (MATH_ABS(lastX - first.x) >= 16 || MATH_ABS(lastY - first.y) >= 16) {
+                for (s32 left = FIRST_SLIDE_X; left < LAST_SLIDE_X; left += SLIDE_DISTANCE) {
+                    s32 middle = left + SLIDE_DISTANCE / 2;
+                    s32 right = left + SLIDE_DISTANCE;
+                    if (isWithin(lastX, left, middle) && isWithin(first.x, middle, right)) {
+                        start.x = right;
+                        start.y = first.y;
+                        end.x = left;
+                        end.y = last.y;
+                    } else if (isWithin(lastX, middle, right) && isWithin(first.x, left, middle)) {
+                        start.x = left;
+                        start.y = first.y;
+                        end.x = right;
+                        end.y = last.y;
+                    }
+                }
+                if (start.x >= 0 && end.x >= 0) {
+                    Vec2 from(start.x, start.y);
+                    Vec2 to(end.x, end.y);
+                    if (!isBlocked(from, to)) {
+                        startFound[player] = true;
+                        endFound[player] = true;
+                    }
+                }
+            }
+        } else if (!endFound[player]) {
+            s32 fromLast = lastX - start.x;
+            s32 fromFirst = first.x - start.x;
+            if (MATH_ABS(fromLast) >= MATH_ABS(fromFirst)) {
+                if (MATH_ABS(fromLast) >= SLIDE_DISTANCE / 2) {
+                    end.x = lastX < start.x ? start.x - SLIDE_DISTANCE : start.x + SLIDE_DISTANCE;
+                    start.y = end.y;
+                    end.y = last.y;
+                }
+            } else if (MATH_ABS(fromFirst) >= SLIDE_DISTANCE / 2) {
+                end.x = first.x < start.x ? start.x - SLIDE_DISTANCE : start.x + SLIDE_DISTANCE;
+                end.y = first.y;
+            }
+            if (start.x >= 0 && end.x >= 0) {
+                Vec2 from(start.x, start.y);
+                Vec2 to(end.x, end.y);
+                if (!isBlocked(from, to))
+                    endFound[player] = true;
+            }
+        }
+    }
+
+    if (!startFound[player] || !endFound[player]) {
+        rejectLine();
+        return false;
+    }
+    if (end.x == start.x) {                     // back to the same slide
+        restoreScreen();
+        for (s32 x = 0; x < SLIDES_WIDTH; x++) {
+            for (s32 row = 0; row < SLIDES_HEIGHT; row++)
+                drafts[x][row] = NO_LINE;
+        }
+        return true;
+    }
+
+    Vec2 from(start.x, start.y);
+    Vec2 to(end.x, end.y);
+    s32 way = from.x < to.x ? 1 : -1;
+    from.x += 2 * way;                          // not on the slides
+    to.x -= 2 * way;
+    if (isBlocked(from, to)) {
+        rejectLine();
+        return false;
+    }
+    // Another line mustn't begin at the same place on the other side of a slide.
+    if (lines[end.x + way][getRow(end.y)] != NO_LINE || lines[start.x - way][getRow(start.y)] != NO_LINE) {
+        rejectLine();
+        return false;
+    }
+    clearDraft();
+    drawsLine = true;
+    drawLine(from.x, from.y, to.x, to.y, lineColor, 1);
+    drawLine(from.x - way, from.y, from.x - way, from.y, lineColor, 1);
+    drawLine(to.x + way, to.y, to.x + way, to.y, lineColor, 1);
+    drawsLine = false;
+    saveScreen();
+    lineNumber++;
+    Sound::playGameSFX(Sound::SFX_MGT_AMIDA_LINE);
+    return true;
 }
 
 void VersusMariosSlides::updateLines()
@@ -351,138 +448,49 @@ void VersusMariosSlides::updateLines()
         return;
     for (s32 i = 0; i < Net::connectedConsoleCount; i++) {
         player = i;
-        Vec2& start = lineStarts[i];
-        Vec2& end = lineEnds[i];
         s32 lastX = touches[i].x;
         s32 lastY = touches[i].y;
-        if (Touch::consoles[i].down) {
-            s32 x = Touch::consoles[i].x;
-            s32 y = Touch::consoles[i].y;
-            if (sides[i] == UPPER) {
-                x = SLIDES_WIDTH - 1 - x;
-                y = 2 * MIDDLE_Y - y;
-            }
-            if (x < 0 || x >= SLIDES_WIDTH || y <= SLIDES_TOP || y >= SLIDES_BOTTOM || touchesArrow[i])
-                continue;
-            touches[i].x = x;
-            touches[i].y = y;
-            if (touchStarts[i].x == -1 || touchStarts[i].y == -1) {
-                touchStarts[i].x = x;
-                touchStarts[i].y = y;
-                Sound::playSFXAt(Sound::SFX_MGT_AMIDA_DRAW, touchStarts[i].x << 12);
-            }
-            if (lastX == -1 && lastY == -1)
-                continue;
-            if (lastX == touches[i].x && lastY == touches[i].y) {
-                rests[i] = true;
-                continue;
-            }
-            drawLine(lastX, lastY, touches[i].x, touches[i].y, lineColor, 1);
-            s32 sound = rests[i] == true ? Sound::SFX_MGT_AMIDA_DRAW_LV_1 : Sound::SFX_MGT_AMIDA_DRAW_LV;
-            drawSound = Sound::runSound(drawSound, Sound::SFX_ARCHIVE, sound, Sound::SET_PAN, 0, 0,
-                                        Sound::getPan(touches[i].x << 12), 0);
+        if (!Touch::consoles[i].down) {
+            if (Touch::consoles[i].changed && !finishLine(lastX, lastY))
+                return;
+            touches[i].x = -1;
+            touches[i].y = -1;
+            touchStarts[i].x = -1;
+            touchStarts[i].y = -1;
+            startFound[i] = false;
+            endFound[i] = false;
+            rests[i] = false;
             continue;
         }
-        if (!Touch::consoles[i].changed)
+        s32 x = Touch::consoles[i].x;
+        s32 y = Touch::consoles[i].y;
+        if (sides[i] == UPPER) {
+            x = SLIDES_WIDTH - 1 - x;
+            y = 2 * MIDDLE_Y - y;
+        }
+        if (x < 0 || x >= SLIDES_WIDTH || y <= SLIDES_TOP || y >= SLIDES_BOTTOM || touchesArrow[i])
             continue;
-
-        // The stylus is off the screen: a line that nearly goes from one slide to the next is good enough.
-        const Vec2& first = touchStarts[i];
-        if (first.x != -1 && first.y != -1 && lastX != -1 && lastY != -1) {
-            if (!startFound[i]) {
-                if (MATH_ABS(lastX - first.x) >= 16 || MATH_ABS(lastY - first.y) >= 16) {
-                    for (s32 left = FIRST_SLIDE_X; left < LAST_SLIDE_X; left += SLIDE_DISTANCE) {
-                        s32 middle = left + SLIDE_DISTANCE / 2;
-                        s32 right = left + SLIDE_DISTANCE;
-                        if (isWithin(lastX, left, middle) && isWithin(first.x, middle, right)) {
-                            start.x = right;
-                            start.y = first.y;
-                            end.x = left;
-                            end.y = touches[i].y;
-                        } else if (isWithin(lastX, middle, right) && isWithin(first.x, left, middle)) {
-                            start.x = left;
-                            start.y = first.y;
-                            end.x = right;
-                            end.y = touches[i].y;
-                        }
-                    }
-                    if (start.x >= 0 && end.x >= 0) {
-                        Vec2 from(start.x, start.y);
-                        Vec2 to(end.x, end.y);
-                        if (!isBlocked(from, to)) {
-                            startFound[i] = true;
-                            endFound[i] = true;
-                        }
-                    }
-                }
-            } else if (!endFound[i]) {
-                s32 fromLast = lastX - start.x;
-                s32 fromFirst = first.x - start.x;
-                if (MATH_ABS(fromLast) >= MATH_ABS(fromFirst)) {
-                    if (MATH_ABS(fromLast) >= SLIDE_DISTANCE / 2) {
-                        end.x = lastX < start.x ? start.x - SLIDE_DISTANCE : start.x + SLIDE_DISTANCE;
-                        start.y = end.y;
-                        end.y = touches[i].y;
-                    }
-                } else if (MATH_ABS(fromFirst) >= SLIDE_DISTANCE / 2) {
-                    end.x = first.x < start.x ? start.x - SLIDE_DISTANCE : start.x + SLIDE_DISTANCE;
-                    end.y = first.y;
-                }
-                if (start.x >= 0 && end.x >= 0) {
-                    Vec2 from(start.x, start.y);
-                    Vec2 to(end.x, end.y);
-                    if (!isBlocked(from, to))
-                        endFound[i] = true;
-                }
-            }
+        touches[i].x = x;
+        touches[i].y = y;
+        if (touchStarts[i].x == -1 || touchStarts[i].y == -1) {
+            touchStarts[i].x = x;
+            touchStarts[i].y = y;
+            Sound::playSFXAt(Sound::SFX_MGT_AMIDA_DRAW, touchStarts[i].x << 12);
         }
-
-        if (!startFound[i] || !endFound[i]) {
-            rejectLine();
-            return;
+        if (lastX == -1 && lastY == -1)
+            continue;
+        if (lastX == touches[i].x && lastY == touches[i].y) {
+            rests[i] = true;
+            continue;
         }
-        if (end.x == start.x) {                 // back to the same slide
-            restoreScreen();
-            for (s32 x = 0; x < SLIDES_WIDTH; x++) {
-                for (s32 row = 0; row < SLIDES_HEIGHT; row++)
-                    drafts[x][row] = NO_LINE;
-            }
-        } else {
-            Vec2 from(start.x, start.y);
-            Vec2 to(end.x, end.y);
-            s32 way = from.x < to.x ? 1 : -1;
-            from.x += 2 * way;                  // not on the slides
-            to.x -= 2 * way;
-            if (isBlocked(from, to) == true) {
-                rejectLine();
-                return;
-            }
-            // Another line mustn't begin at the same place on the other side of a slide.
-            if (lines[end.x + way][getRow(end.y)] != NO_LINE || lines[start.x - way][getRow(start.y)] != NO_LINE) {
-                rejectLine();
-                return;
-            }
-            clearDraft();
-            drawsLine = true;
-            drawLine(from.x, from.y, to.x, to.y, lineColor, 1);
-            drawLine(from.x - way, from.y, from.x - way, from.y, lineColor, 1);
-            drawLine(to.x + way, to.y, to.x + way, to.y, lineColor, 1);
-            drawsLine = false;
-            saveScreen();
-            lineNumber++;
-            Sound::playGameSFX(Sound::SFX_MGT_AMIDA_LINE);
-        }
-        touches[i].x = -1;
-        touches[i].y = -1;
-        touchStarts[i].x = -1;
-        touchStarts[i].y = -1;
-        startFound[i] = false;
-        endFound[i] = false;
-        rests[i] = false;
+        drawLine(lastX, lastY, touches[i].x, touches[i].y, lineColor, 1);
+        s32 sound = rests[i] ? Sound::SFX_MGT_AMIDA_DRAW_LV_1 : Sound::SFX_MGT_AMIDA_DRAW_LV;
+        drawSound = Sound::runSound(drawSound, Sound::SFX_ARCHIVE, sound, Sound::SET_PAN, 0, 0,
+                                    Sound::getPan(touches[i].x << 12), 0);
     }
 }
 
-u8 VersusMariosSlides::isBlocked(const Vec2& from, const Vec2& to)
+bool VersusMariosSlides::isBlocked(const Vec2& from, const Vec2& to)
 {
     blocked = false;
     checksLine = true;
@@ -587,7 +595,7 @@ inline void VersusMariosSlides::arrive(s32 mario, s32 side)
 
 inline void VersusMariosSlides::move(s32 mario)
 {
-    marios[mario].y += goesUp[mario] == true ? -1 : 1;
+    marios[mario].y += goesUp[mario] ? -1 : 1;
 }
 
 inline void VersusMariosSlides::enterSlide(s32 mario, s32 way, s32 direction, s32 pitch)
@@ -615,7 +623,7 @@ void VersusMariosSlides::moveMario(s32 mario)
         arrive(mario, LOWER);
         return;
     }
-    if (goesUp[mario] == true && marios[mario].y < top) {
+    if (goesUp[mario] && marios[mario].y < top) {
         arrive(mario, UPPER);
         return;
     }
@@ -631,7 +639,7 @@ void VersusMariosSlides::moveMario(s32 mario)
     }
 
     s32 pitch = getPitch(mario);
-    s32 onward = goesUp[mario] == true ? UP : DOWN;
+    s32 onward = goesUp[mario] ? UP : DOWN;
     switch (directions[mario]) {
     case UP_LEFT:
         if (isSlide(marios[mario].x - 1))
@@ -680,12 +688,14 @@ void VersusMariosSlides::moveMario(s32 mario)
 
 void VersusMariosSlides::restoreUpperScreen()
 {
-    MIi_CpuCopy16((u8*)G2_GetBG0CharPtr() + SAVED_DRAWING, G2_GetBG0CharPtr(), DRAWING_SIZE);
+    void* drawing = G2_GetBG0CharPtr();
+    MIi_CpuCopy16((u8*)G2_GetBG0CharPtr() + SAVED_DRAWING, drawing, DRAWING_SIZE);
 }
 
 void VersusMariosSlides::restoreLowerScreen()
 {
-    MIi_CpuCopy16((u8*)G2S_GetBG0CharPtr() + SAVED_DRAWING_SUB, G2S_GetBG0CharPtr(), DRAWING_SIZE);
+    void* drawing = G2S_GetBG0CharPtr();
+    MIi_CpuCopy16((u8*)G2S_GetBG0CharPtr() + SAVED_DRAWING_SUB, drawing, DRAWING_SIZE);
 }
 
 void VersusMariosSlides::restoreScreen()
@@ -705,12 +715,14 @@ void VersusMariosSlides::restoreScreen()
 
 void VersusMariosSlides::saveUpperScreen()
 {
-    MIi_CpuCopy16(G2_GetBG0CharPtr(), (u8*)G2_GetBG0CharPtr() + SAVED_DRAWING, DRAWING_SIZE);
+    void* copy = (u8*)G2_GetBG0CharPtr() + SAVED_DRAWING;
+    MIi_CpuCopy16(G2_GetBG0CharPtr(), copy, DRAWING_SIZE);
 }
 
 void VersusMariosSlides::saveLowerScreen()
 {
-    MIi_CpuCopy16(G2S_GetBG0CharPtr(), (u8*)G2S_GetBG0CharPtr() + SAVED_DRAWING_SUB, DRAWING_SIZE);
+    void* copy = (u8*)G2S_GetBG0CharPtr() + SAVED_DRAWING_SUB;
+    MIi_CpuCopy16(G2S_GetBG0CharPtr(), copy, DRAWING_SIZE);
 }
 
 void VersusMariosSlides::saveScreen()
@@ -937,12 +949,12 @@ s32 VersusMariosSlides::onUpdate()
     case PLAYING:
         updateArrows();
         updateLines();
-        if (over == true) {
+        if (over) {
             timer = END_FRAMES;
             state = ENDING;
         }
         for (s32 i = 0; i < marioCount; i++) {
-            progress[i] += hurries[i] == true ? HURRY_SPEED : speeds[i];
+            progress[i] += hurries[i] ? HURRY_SPEED : speeds[i];
             s32 pixels = progress[i] / PROGRESS_PER_PIXEL;
             progress[i] &= PROGRESS_PER_PIXEL - 1;
             for (s32 j = 0; j < pixels && state == PLAYING; j++)
@@ -957,7 +969,7 @@ s32 VersusMariosSlides::onUpdate()
         if (timer > 0)
             timer--;
         if (timer == 0) {
-            if (won == true)
+            if (won)
                 startEndSequence(VersusEndSequence::WIN);
             else
                 startEndSequence(VersusEndSequence::LOSE_2);

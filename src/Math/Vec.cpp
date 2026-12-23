@@ -1,5 +1,9 @@
 #include "Math/Math.hpp"
 
+const Vec3 zeroVec3(0, 0, 0);
+const Vec2 zeroVec2(0, 0);
+const Vec3s zeroVec3s(0, 0, 0);
+
 void Vec3::applyRotXZ(s16 angle)
 {
     fx32 sin = FX_Sin(angle), cos = FX_Cos(angle);

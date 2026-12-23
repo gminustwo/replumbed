@@ -43,6 +43,7 @@ public:
     // The same through the table, as the game does it even with a model that is a member.
     void draw(const VecFx32* scale) { render(scale); }
     void draw() { render(); }
+    void callNull() { null(); }
 };
 CHECK_SIZEOF(Model, 0x90);
 

@@ -75,6 +75,10 @@ inline bool Broozer::isPlayerNear() const
     return checkPlayersInRange(SIGHT_X, SIGHT_Y);
 }
 
+Broozer::~Broozer()
+{
+}
+
 bool Broozer::updateMain()
 {
     if (fogTimer != 0) {

@@ -5,9 +5,10 @@
 
 namespace Minigame {
 
-// Object 353, ov128: Which Wiggler? The upper screen shows a Wiggler; the player touches the one with the same body among
-// those on the lower screen. Each one that is found gives a star and five seconds, a wrong one costs ten and makes the
-// others wake up or get angry. The levels before UNLIMITED_LEVEL have a fixed arrangement and number, then both are random.
+// Object 353, ov128: Which Wiggler? The upper screen shows a Wiggler; the player touches the one with the same body
+// among those on the lower screen. Each one that is found gives a star and five seconds, a wrong one costs ten and makes
+// the others wake up or get angry. The levels before UNLIMITED_LEVEL have a fixed arrangement and number, then both are
+// random.
 class WhichWiggler : public OnePlayerGame {
 public:
     typedef void (WhichWiggler::*StateFunction)();
@@ -21,7 +22,7 @@ public:
         LOSS_COUNT = 16
     };
 
-    // "+5" where the right one was found. It rises and waits; when it is gone, the seconds are added one after the other.
+    // "+5" where the right one was found. It rises and waits; when it is gone, the seconds are added one by one.
     struct TimeBonus {
         enum Step { RISES, STAYS, ADDS_SECONDS };
 
@@ -98,7 +99,7 @@ public:
     static Object* create();
 
     static s32 startCoins;                      // they are neither shown nor saved
-    static s32 unused105D20;                    // counts up while a game runs
+    static s16 unused105D20;                    // counts up while a game runs
     static TimeBonus timeBonuses[1];
     static TimeLoss timeLosses[LOSS_COUNT];
 

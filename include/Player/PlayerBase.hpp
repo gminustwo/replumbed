@@ -42,8 +42,8 @@ enum PlayerDamageType {
 class SpinState {
 public:
     Vec3 position;
-    s32 offset;
-    s32 sideVelocity;
+    fx32 exitVelocity;          // to the side, when it lets go
+    fx32 radius;                // how far from its middle the player is
     u16 rotationTimer;
     u16 unk1E;
     bool spinning;

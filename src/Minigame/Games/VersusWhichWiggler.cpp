@@ -62,7 +62,8 @@ void VersusWhichWiggler::MinusPoint::update()
 
 void VersusWhichWiggler::MinusPoint::setup(Vec2 position_, s16 player_)
 {
-    position = position_;
+    position.x = position_.x;
+    position.y = position_.y;
     target = position;
     target.y += FX32(16);
     player = player_;
@@ -96,7 +97,8 @@ void VersusWhichWiggler::PlusPoint::update()
 
 void VersusWhichWiggler::PlusPoint::setup(Vec2 position_, s16 player_)
 {
-    position = position_;
+    position.x = position_.x;
+    position.y = position_.y;
     target = position;
     target.y -= FX32(16);
     player = player_;
@@ -295,8 +297,9 @@ void VersusWhichWiggler::setupLevel()
             count += getExtraWigglers();
         VersusWiggler::count = count;
     } else {
-        VersusWiggler::arrangement = VersusWiggler::getRandomArrangement();
-        if (VersusWiggler::arrangement == VersusWiggler::IN_ROWS)
+        s32 arrangement = VersusWiggler::getRandomArrangement();
+        VersusWiggler::arrangement = arrangement;
+        if (arrangement == VersusWiggler::IN_ROWS)
             VersusWiggler::count = MAX_PUZZLE_WIGGLERS;
         else
             VersusWiggler::count = getRandomNumber(2) + 3 + getExtraWigglers();

@@ -89,6 +89,7 @@ public:
         fx32 grabY;
         fx32 scale;                     // how far its pixels are apart
         u16 soundPause;                 // frames until it is heard again
+        u16 unk26;
         u8 active;
         u8 visible;
         u8 state;                       // TrampolineState

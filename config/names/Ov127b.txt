@@ -740,7 +740,7 @@ ov127 020B1C18 _ZN8MinigameL12maxFallSpeedE
 ov127 020B1C1C _ZN8MinigameL7gravityE
 ov127 020B1C20 _ZN8MinigameL10sideFactorE
 ov127 020B1C94 _ZN8MinigameL14jumpAnimationsE
-ov127 020B8754 _ZN8MinigameL13arrowsVisibleE
+ov127 020B8754 _ZN8Minigame13arrowsVisibleE
 ov127 020B8758 _ZN8MinigameL10arrowPhaseE
 ov127 020B875C _ZN8MinigameL14startFormationE
 ov127 020B8760 _ZN8MinigameL14jump2AnimationE
@@ -758,3 +758,6 @@ ov127 020B87A4 _ZN8MinigameL8missFileE
 ov127 020B87AC _ZN8MinigameL14marioModelFileE
 ov127 020B87B4 _ZN8MinigameL8jumpFileE
 ov127 020B87BC _ZN8MinigameL9jump2FileE
+ov127 020B8818 _ZN8Minigame9MissMarksL9missCountE
+ov127 020B881C _ZN8Minigame9MissMarksL14customPicturesE
+ov127 020B882C _ZN8Minigame9MissMarksL5marksE

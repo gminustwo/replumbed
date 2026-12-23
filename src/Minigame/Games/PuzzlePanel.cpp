@@ -59,7 +59,7 @@ static GXOamAttr panelDust1[] = {
     SPRITE(-16, 3, SPRITE_8X8, 121, 2),
     SPRITE(9, 1, SPRITE_8X8, 153, 2),
     SPRITE(-8, -8, SPRITE_16X16, 122, 2),
-    LAST_SPRITE(5, -18, SPRITE_16X16 + SPRITE_FLIP_H + SPRITE_FLIP_V, 186, 2)
+    LAST_SPRITE(5, -18, SPRITE_16X16 | SPRITE_FLIP_H | SPRITE_FLIP_V, 186, 2)
 };
 
 static GXOamAttr panelDust2[] = {
@@ -94,25 +94,25 @@ static GXOamAttr* panelDustPictures[6] = {
 };
 
 static GXOamAttr hearts0[] = {
-    LAST_SPRITE(-16, -32, SPRITE_32X64 + SPRITE_FLIP_H, 28, 0)
+    LAST_SPRITE(-16, -32, SPRITE_32X64 | SPRITE_FLIP_H, 28, 0)
 };
 
 static GXOamAttr hearts1[] = {
     SPRITE(-7, -31, SPRITE_16X16, 22, 0),
-    LAST_SPRITE(-16, -32, SPRITE_32X64 + SPRITE_FLIP_H, 28, 0)
+    LAST_SPRITE(-16, -32, SPRITE_32X64 | SPRITE_FLIP_H, 28, 0)
 };
 
 static GXOamAttr hearts2[] = {
     SPRITE(-7, -16, SPRITE_16X16, 22, 0),
     SPRITE(-7, -31, SPRITE_16X16, 22, 0),
-    LAST_SPRITE(-16, -32, SPRITE_32X64 + SPRITE_FLIP_H, 28, 0)
+    LAST_SPRITE(-16, -32, SPRITE_32X64 | SPRITE_FLIP_H, 28, 0)
 };
 
 static GXOamAttr hearts3[] = {
     SPRITE(-7, -1, SPRITE_16X16, 22, 0),
     SPRITE(-7, -16, SPRITE_16X16, 22, 0),
     SPRITE(-7, -31, SPRITE_16X16, 22, 0),
-    LAST_SPRITE(-16, -32, SPRITE_32X64 + SPRITE_FLIP_H, 28, 0)
+    LAST_SPRITE(-16, -32, SPRITE_32X64 | SPRITE_FLIP_H, 28, 0)
 };
 
 // The sphinx thinks of the hearts that are left.

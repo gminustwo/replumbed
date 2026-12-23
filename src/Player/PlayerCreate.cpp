@@ -226,7 +226,7 @@ void Player::reset()
     sidesPushed = 0;
     groundPoundTimer = 0;
     groundPoundFlag = false;
-    colliderOffset = 0;
+    riddenCloudGUID = 0;
     velocity.x = 0;
     velocity.y = 0;
     velocity.z = 0;

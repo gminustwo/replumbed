@@ -53,6 +53,10 @@ public:
     static void resetPositions();       // of the texts and buttons
     static void moveTextsUp();          // those of the games with coins: to the lower end of the upper screen
     static void setNextBanner(s32 kind);        // Banner::Kind: takes the place of the next text
+    static void setClearPosition(s32 x, s32 y) { clearX = x; clearY = y; }
+    static void setGameOverPosition(s32 x, s32 y) { gameOverX = x; gameOverY = y; }     // of "Time's Up" too
+    static void setRecordPosition(s32 x, s32 y) { recordX = x; recordY = y; }           // "High Score" at the list; y < 0: on
+                                                                                        // the upper screen, without the gap
     static void setPerfect();           // "Perfect!"
 
     // The steps.
@@ -85,7 +89,7 @@ public:
     void updateShowPoints();
     void drawPoints();
     void startButtons();
-    void startButtonsNow();
+    void startButtons2();
     void updateButtons();
     void updatePlayAgain();             // the screens fade out, then the game begins again
     void startHighScoreTime();
@@ -102,11 +106,24 @@ public:
     void startClearAll();
     void updateClearAll();
 
+    // Where some of the texts are, for showBanner(ON_BOTH).
+    static s32 recordY;
+    static s32 clearX;
+    static s32 clearY;
+    static s32 recordX;
+    static s32 gameOverY;
+    static s32 gameOverX;
+
 private:
-    bool isGameDone() const;            // the game goes on with the sequence
+    bool isGameDone() const;            // the game lets the sequence go on
     void finish();                      // begins the next game
+    void finishWithMusic();
     void fadeOut();
+    void pollButtons();
+    void updateBeforeScores();
 };
 CHECK_SIZEOF(EndSequence, 0x28);
+
+inline bool isSet(const EndSequence::Function& function) { return *(const u32*)&function != 0; }
 
 }

@@ -57,6 +57,7 @@ public:
     fx32 rightBracketY;                 // not used
     s32 bracketAlign;                   // the score's
     u16 bracketTimer;
+    u16 unkEA;
     bool bracketsVisible;
     u8 bracketLook;                     // white or yellow, by turns
     bool scoreOnly;                     // the brackets are around the score, not the name

@@ -32,7 +32,7 @@ public:
     StateFunction updateFunction;
     Vec3 scale;
     Vec3 position;
-    Vec3 direction;                     // to the next point, length 1
+    Vec3 direction;                     // from the next point to him, length 1
     s32 point;                          // of the path, where he goes to
     s32 pathID;
     Vec3s rotation;
@@ -59,6 +59,8 @@ public:
     void updateWait();
 
     static void onNodeDrawn(NNSG3dRS* rs);
+
+    bool isInState(StateFunction function) const { return updateFunction == function; }
 };
 CHECK_SIZEOF(CasinoToad, 0x154);
 

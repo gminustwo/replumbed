@@ -122,8 +122,8 @@ public:
 };
 CHECK_SIZEOF(PlayerPoints, 0x54);
 
-// The rules of the chosen game, while its archives are loaded. In multiplayer what it is worth can still be changed, for one
-// player the records are shown.
+// The rules of the chosen game, while its archives are loaded. In multiplayer what it is worth can still be changed,
+// for one player the records are shown.
 class GameIntroScene : public Scene {
 public:
     BackButton backButton;

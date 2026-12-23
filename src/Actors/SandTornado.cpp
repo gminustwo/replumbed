@@ -123,14 +123,14 @@ void SandTornado::touchCallback(ActiveCollider& self, ActiveCollider& other)
     if (!player.isControllable() && player.constrainedMovement != PlayerBase::CONSTRAINED_TORNADO)
         return;
 
-    // Seen from the side: spin.sideVelocity is how far the circle goes to the left and right.
+    // Seen from the side: spin.radius is how far the circle goes to the left and right.
     const Vec3& place = self.owner->position;
     SpinState& spin = player.spinState;
     spin.enable = true;
     if (!spin.spinning) {
         fx32 distance = player.position.x - place.x;
         spin.spinning = true;
-        spin.sideVelocity = distance;
+        spin.radius = distance;
         spin.rotationTimer = 0;
         spin.unk1E = RISE_DELAY;
         spin.position = place;
@@ -138,11 +138,11 @@ void SandTornado::touchCallback(ActiveCollider& self, ActiveCollider& other)
         player.doTornadoWhirl();
     } else {
         spin.rotationTimer += 0x800;
-        Math::lerpFx32(spin.sideVelocity, 0, FX32(0.5), FX32(0.0625), FX32(2));
+        Math::lerpFx32(spin.radius, 0, FX32(0.5), FX32(0.0625), FX32(2));
     }
     fx32 lastX = player.position.x;
-    player.position.x = place.x + FX_Mul(spin.sideVelocity, FX_Cos(spin.rotationTimer));
-    spin.offset = player.position.x - lastX < 0 ? -EXIT_VELOCITY : EXIT_VELOCITY;
+    player.position.x = place.x + FX_Mul(spin.radius, FX_Cos(spin.rotationTimer));
+    spin.exitVelocity = player.position.x - lastX < 0 ? -EXIT_VELOCITY : EXIT_VELOCITY;
     if (Math::tick(spin.unk1E) == 0)
         player.velocity.y = RISE_VELOCITY;
 }

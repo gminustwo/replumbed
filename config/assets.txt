@@ -30,3 +30,7 @@ ov129 021151D0 144 _ZN8Minigame18lowerLeftRoomTilesE
 ov129 02115260 144 _ZN8Minigame19upperRightRoomTilesE
 ov129 021152F0 144 _ZN8Minigame19lowerRightRoomTilesE
 ov129 02115380 144 _ZN8Minigame18upperLeftRoomTilesE
+ov129 021154B4 32 _ZN8Minigame19moltenMetalPalette0E
+ov129 021154D4 32 _ZN8Minigame19moltenMetalPalette1E
+ov129 021154F4 32 _ZN8Minigame19moltenMetalPalette2E
+ov129 02115514 32 _ZN8Minigame19moltenMetalPalette3E

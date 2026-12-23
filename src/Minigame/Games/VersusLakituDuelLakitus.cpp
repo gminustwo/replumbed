@@ -117,10 +117,10 @@ void VersusLakituDuel::updateWave(s32 index)
     s32 x = lakitu.x >> 12;
     if (lakitu.toRight) {
         if (x >= RIGHT_END)
-            lakitu.state = LAKITU_TURNS;
+            lakitu.state = LAKITU_DONE;
     } else {
         if (x <= LEFT_END)
-            lakitu.state = LAKITU_TURNS;
+            lakitu.state = LAKITU_DONE;
     }
 }
 
@@ -185,7 +185,7 @@ void VersusLakituDuel::updateCircle(s32 index)
     if (lakitu.angle == startAngle) {
         lakitu.turns--;
         if (lakitu.turns == 0)
-            lakitu.state = LAKITU_TURNS;
+            lakitu.state = LAKITU_DONE;
     }
 }
 

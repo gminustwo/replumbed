@@ -472,7 +472,8 @@ void BobombReverse::Piece::update()
             position.x = target.x;
             position.y = target.y;
         } else {
-            Vec2 step = target.sub(position);
+            Vec2 step;
+            step = target.sub(position);
             if (step.normalizeSafe()) {
                 step *= PIECE_SPEED;
                 position.x += step.x;

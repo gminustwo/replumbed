@@ -7,10 +7,10 @@
 namespace Minigame {
 namespace BlowDetector {
 
-enum Strictness {                       // what else may count as blowing
-    STRICT,
-    NORMAL,
-    LOOSE
+enum Strictness {
+    LOOSE,                              // also quiet blowing, and one frame sooner
+    NORMAL,                             // from the start
+    STRICT
 };
 
 void setup();                           // for the recording of Microphone::setup(); it is on then

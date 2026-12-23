@@ -64,7 +64,7 @@ static fx32 maxFallSpeed = FX32(-2.25);
 static fx32 gravity = 0xE0;
 static fx32 sideFactor = FX32(0.125);       // for each pixel between the stylus and his middle
 
-static bool arrowsVisible;
+bool arrowsVisible;
 static u16 arrowPhase;
 static s32 startFormation;
 static s32 level;
@@ -388,9 +388,9 @@ void JumpingMario::updateFall()
         velocity.x = sideFactor * side;
         jump = jump == JUMP_1 ? JUMP_2 : JUMP_1;
         playJump(*this);
-        Particle::Handler::createParticle(0, position);
-        Particle::Handler::createParticle(1, stylus);
-        Particle::Handler::createParticle(2, stylus);
+        Particle::Handler::createParticle(0, Vec3(position));
+        Particle::Handler::createParticle(1, Vec3(stylus));
+        Particle::Handler::createParticle(2, Vec3(stylus));
         playVoice3D(0, jump, position.x);
         Sound::playSFXAt(Sound::SFX_MGS_MPUSH, screenPosition.x << 12);
         rise();

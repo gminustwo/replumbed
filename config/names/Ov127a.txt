@@ -159,7 +159,7 @@ ov127 0209E8BC _ZN8Minigame11CasinoLuigi4drawEv
 ov127 0209EB84 _ZN8Minigame11CasinoLuigi6updateEv
 ov127 0209EC2C _ZN8Minigame11CasinoLuigi6createEv
 ov127 0209EEA8 _ZN8Minigame11CasinoLuigi8hideNodeEP9NNSG3dRS_
-ov127 0209EED8 _ZN8Minigame11CasinoLuigi15onNodeDescribedEP9NNSG3dRS_
+ov127 0209EED8 _ZN8Minigame11CasinoLuigi6onNodeEP9NNSG3dRS_
 ov127 0209EEF0 _ZN8Minigame11CasinoLuigiD1Ev
 ov127 0209F010 _ZN8Minigame11CasinoLuigiC1Ev
 ov127 0209F160 _ZN8Minigame10CasinoToad6ShadowD0Ev
@@ -335,3 +335,19 @@ ov127 020B1CD4 _ZN8MinigameL16largeStarPictureE
 ov127 020B6FC4 _ZN8MinigameL20sparkUpdateFunctionsE
 ov127 020B6FD4 _ZN8MinigameL18sparkDrawFunctionsE
 ov127 020B6FE4 _ZZN8Minigame5Spark8drawStarEvE8pictures
+
+# the main program's
+main 0208B748 zeroVec3
+main 0208B764 zeroVec2
+main 0208B77C zeroVec3s
+
+ov127 020A6D0C _ZN8MinigameL12kPlayerPlaceE
+ov127 020B1A3C _ZN8MinigameL9toadPathsE
+ov127 020B1AA4 _ZN8MinigameL11toadForwardE
+ov127 020B1AD4 _ZN8MinigameL12toadBackwardE
+ov127 020B1A80 _ZN8MinigameL16toadStraightLeftE
+ov127 020B1A5C _ZN8MinigameL17toadStraightRightE
+ov127 020A6D18 _ZN8MinigameL9lampTimesE
+ov127 020A6DD0 _ZN8MinigameL12kPetalNormalE
+ov127 020A6DDC _ZN8MinigameL12kYoshiMatrixE
+ov127 020B8620 _ZZN8Minigame11FlowerPetal5startERK4Vec3S3_E2up

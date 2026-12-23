@@ -125,4 +125,6 @@ public:
 };
 CHECK_SIZEOF(VersusEndSequence, 0x34);
 
+inline bool isSet(const VersusEndSequence::Function& function) { return *(const u32*)&function != 0; }
+
 }

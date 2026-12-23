@@ -5,7 +5,8 @@
 
 namespace Minigame {
 
-// The developers' list of the multiplayer games, by their own names. Only DebugMenuScene's "ROM VS FAKE CHILD" leads here.
+// The developers' list of the multiplayer games, by their own names. Only "ROM VS FAKE CHILD" in DebugMenuScene leads
+// here, through the lobby.
 class TestMenuScene : public ListMenuScene {
 public:
     enum { ITEM_COUNT = 27 };

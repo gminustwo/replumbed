@@ -5,6 +5,7 @@
 enum SceneID {
     SCENE_BOOT = 0,
     SCENE_MULTIBOOT_CHILD = 1,
+    SCENE_STAGE_SELECT = 2,         // the developers' menu
     SCENE_STAGE = 3,
     SCENE_TITLE = 4,
     SCENE_VS_MENU = 5,              // Mario vs. Luigi
@@ -16,6 +17,8 @@ enum SceneID {
     SCENE_STAGE_INTRO = 13,         // before a stage
     SCENE_GAME_OVER = 14,
     SCENE_VS_INTRO = 15,            // before a course of it
+    SCENE_SOUND_TEST = 0x10,        // the developers' too
+    SCENE_KEY_CONFIG = 0x11,
     SCENE_MINIGAMES = 0x146,        // another program: the console starts again
     SCENE_NONE = 0x181              // no scene waits
 };

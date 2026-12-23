@@ -112,4 +112,8 @@ public:
 };
 CHECK_SIZEOF(Bettor, 0x74);
 
+extern GXOamAttr* raiseButtonPictures[3];               // "BET!" in two colors, and what is behind both
+extern GXOamAttr* foldButtonPicture;
+extern GXOamAttr* japaneseHoldButtonPicture;            // instead of smallDrawButtonPictures
+
 }

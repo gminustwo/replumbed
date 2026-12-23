@@ -69,7 +69,7 @@ bool Player::tornadoWhirlState(void* arg)
             jumpLockHorizontalTimer = 30;
             playSFXUnique(SFX_JUMP_OUT, &position);
             fx32 limit = constants->dashThreshold;
-            fx32 speed = spinState.offset;
+            fx32 speed = spinState.exitVelocity;
             if (speed < -limit)
                 speed = -limit;
             else if (speed > limit)

@@ -18,6 +18,7 @@ namespace Minigame {
 
 #define DUEL_SCREEN_GAP 32              // pixels
 #define DUEL_RIVER_Y (-DUEL_SCREEN_GAP / 2)
+#define DUEL_BAND_SIZE 0x6000           // bytes: a screen of 32 x 24 tiles
 #define DUEL_BONUS_POINTS 1000          // for a star
 #define DUEL_LATE_SECONDS 30            // from then on the Lakitus are faster
 #define DUEL_LAST_SECONDS 20
@@ -51,11 +52,12 @@ public:
         LAKITU_KIND_COUNT
     };
 
-    enum LakituState {                  // of all kinds; the third one is leaving in a circle, gone in a wave
+    enum LakituState {
         LAKITU_STARTS,
         LAKITU_MOVES,
         LAKITU_TURNS,                   // to and fro: waits at the edge
-        LAKITU_LEAVES
+        LAKITU_LEAVES,                  // to and fro
+        LAKITU_DONE = 2                 // the others: leaves
     };
 
     enum ItemState {
@@ -370,6 +372,13 @@ private:
     }
 
     static void moveInCircle(Lakitu& lakitu);
+    static void* getBandTiles(bool own) { return own ? G2S_GetBG2CharPtr() : G2_GetBG2CharPtr(); }
+
+    static void clearBand(s32 player)
+    {
+        MI_CpuClear16(getBandTiles(Net::localAid == 0 ? player == 0 : player != 0), DUEL_BAND_SIZE);
+    }
+
     void playStarSound(s32 index);      // for as long as a Lakitu carries one
 };
 CHECK_SIZEOF(VersusLakituDuel, 0x208C);

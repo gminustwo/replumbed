@@ -76,8 +76,11 @@ public:
     static void setupCamera(Camera* camera);        // in front of the table
 
     void resetMatrices();
-    void hideNode(NNSG3dRS* rs);
-    static void onNodeDescribed(NNSG3dRS* rs);
+    void hideNode(NNSG3dRS* rs);        // if it isn't in visibleNodes
+    static void onNode(NNSG3dRS* rs);
+
+    void playAnimation(const DataFile& file, FrameCtrl::Type type) { model.pushAnimation(file.data, 0, 0, type, FX32(0.5), 0); }
+    bool isPlaying(const DataFile& file) const { return model.currentAnimation == NNS_G3dGetAnmByIdx(file.data, 0); }
 
     // States.
     void updateWait();
@@ -86,6 +89,8 @@ public:
     void updateDealMore();
     void updateWin();
     void updateLose();
+
+    bool isInState(StateFunction function) const { return updateFunction == function; }
 };
 CHECK_SIZEOF(CasinoLuigi, 0x370);
 

@@ -543,11 +543,11 @@ s32 Coincentration::onCreate()
     return 1;
 }
 
-static const u32 archives[] = { FS::Archive::ARCHIVE_VS_WRECKING_CREW, FS::Archive::ARCHIVE_END };
+static const u32 coincentrationArchives[] = { FS::Archive::ARCHIVE_VS_WRECKING_CREW, FS::Archive::ARCHIVE_END };
 
 GameProfile coincentrationProfile = {
     Coincentration::create, SCENE_COINCENTRATION, SCENE_COINCENTRATION, GameScene::MUSIC_STARTS_OVER,
-    Sound::BGM_MINICOIN, archives
+    Sound::BGM_MINICOIN, coincentrationArchives
 };
 
 Object* Coincentration::create()

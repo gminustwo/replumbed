@@ -20,7 +20,7 @@ public:
     void start(s32 starter);            // VersusGame::firstPlayer
     void update();
     void draw();
-    bool isDone() const { return timer == -1; }
+    bool isDone() const { return timer < 0; }
 };
 CHECK_SIZEOF(StarterRoulette, 0x14);
 

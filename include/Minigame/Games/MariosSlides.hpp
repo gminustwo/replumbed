@@ -15,7 +15,9 @@ public:
         WIDTH = 256,
         HEIGHT = 344,                   // of the picture on both screens; the space between them counts
         TOP = -192,                     // y of its first row: 0 is the upper edge of the lower screen
-        MAX_GLITTER = 128
+        MAX_GLITTER = 128,
+        ROUNDS_PER_LEVEL = 5,
+        LEVEL_COUNT = 10
     };
 
     enum State {                        // state
@@ -114,7 +116,7 @@ public:
     s32 bannerTimer;                    // of "Level"
     u8 rests;                           // the stylus has been still since the new line began
     u32 drawSound;
-    s32 starTimer;                      // how long the stars fly; a touch ends it
+    s32 boardTimer;                     // OVER: how long everything is still to be seen after a loss
     s32 level;
     s32 arrowFrames;                    // how long the player has touched one of the arrows at the edges
     u8 hurries;                         // they do, so the Marios are fast
@@ -151,13 +153,22 @@ public:
     void startLevel();
     void draw();
 
+    static const Level levels[LEVEL_COUNT];
+
 private:
+    void clearDots(u8 (*dots)[HEIGHT])
+    {
+        for (s32 x = 0; x < WIDTH; x++) {
+            for (s32 row = 0; row < HEIGHT; row++)
+                dots[x][row] = NO_LINE;
+        }
+    }
+
     bool isOccupied(s32 x, s32 y) const;
     void rejectLine();
     s32 getPitch(s32 mario) const;
     void leaveLine(s32 mario, s32 way, s32 pitch);
     void follow(s32 mario, s32 way1, s32 way2, s32 way3, s32 way4, s32 way5, s32 back);
-    void clearDots(u8 (*dots)[HEIGHT]);
     void findLine(s32 lastX, s32 lastY);
     bool addLine();
     void finishRound();

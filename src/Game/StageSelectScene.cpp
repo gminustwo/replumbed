@@ -34,27 +34,27 @@ const u8 StageSelectScene::loadFlagSets[3] = {
     0, Game::LOAD_WITH_OBJECTS, Game::LOAD_WITH_OBJECTS | Game::LOAD_ALL_OBJECTS
 };
 const StageSelectScene::SceneEntry StageSelectScene::sceneEntries[SCENE_ENTRY_COUNT] = {
-    { "KINOK", 9, 9, 0xA000 },
-    { "KINO2", 9, 9, 0xC000 },
-    { "KINO3", 9, 9, 0xA001 },
+    { "KINOK", SCENE_WORLD_MAP, SCENE_WORLD_MAP, 0xA000 },
+    { "KINO2", SCENE_WORLD_MAP, SCENE_WORLD_MAP, 0xC000 },
+    { "KINO3", SCENE_WORLD_MAP, SCENE_WORLD_MAP, 0xA001 },
     { "WORLD", 8, 8, 0 },
     { "SAVE", 7, 7, 0 },
-    { "TITLE", 4, 4, 0 },
-    { "ENDIN", 12, 12, 0 },
-    { "CRSIN", 13, 13, 0 },
-    { "GOVER", 14, 14, 0 },
-    { "KEY", 17, 17, 0 },
-    { "SOUND", 16, 16, 0 },
-    { "ENTRY", 6, 6, 0 },
-    { "ERROR", 11, 11, 0 },
-    { "MGVS", 0x146, 0x146, 0 }
+    { "TITLE", SCENE_TITLE, SCENE_TITLE, 0 },
+    { "ENDIN", SCENE_ENDING, SCENE_ENDING, 0 },
+    { "CRSIN", SCENE_STAGE_INTRO, SCENE_STAGE_INTRO, 0 },
+    { "GOVER", SCENE_GAME_OVER, SCENE_GAME_OVER, 0 },
+    { "KEY", SCENE_KEY_CONFIG, SCENE_KEY_CONFIG, 0 },
+    { "SOUND", SCENE_SOUND_TEST, SCENE_SOUND_TEST, 0 },
+    { "ENTRY", SCENE_VS_CONNECT, SCENE_VS_CONNECT, 0 },
+    { "ERROR", SCENE_FILE_CORRUPTED, SCENE_FILE_CORRUPTED, 0 },
+    { "MGVS", SCENE_MINIGAMES, SCENE_MINIGAMES, 0 }
 };
 
 const u8 StageSelectScene::playerMasks[PLAYERS_COUNT - 1] = { 1, 1, 3 };
 const u8 StageSelectScene::playerCharacters[PLAYERS_COUNT - 1][2] = {
     { MARIO, MARIO }, { LUIGI, MARIO }, { MARIO, LUIGI }
 };
-const ObjectProfile StageSelectScene::profile = { StageSelectScene::construct, 2, 9 };
+const ObjectProfile StageSelectScene::profile = { StageSelectScene::construct, SCENE_STAGE_SELECT, 9 };
 
 static inline u16 getRepeatedKeys() { return Input::getRepeatedKeys(0); }
 

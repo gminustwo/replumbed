@@ -69,7 +69,7 @@ bool Player::defaultTransitState(void* arg)
         Stage::onPlayerCameIn();
         return false;
     case STEP_END:
-        colliderOffset = 0;
+        riddenCloudGUID = 0;
         physicsFlag &= ~PHYSICS_IGNORE_HORIZONTAL_KEYS;
         return false;
     }

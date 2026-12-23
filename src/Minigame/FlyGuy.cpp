@@ -386,9 +386,10 @@ void FlyGuy::startRisingLine()
     // First to the end that is further away.
     Vec3 upper(setup.maxX, setup.maxY, 0);
     Vec3 lower(setup.minX, setup.minY, 0);
-    fx32 upperDistance = Vec3::sub(upper, position).length();
-    fx32 lowerDistance = Vec3::sub(lower, position).length();
-    if (lowerDistance < upperDistance)
+    Vec3 toUpper = Vec3::sub(upper, position);
+    fx32 upperDistance = toUpper.length();
+    Vec3 toLower = Vec3::sub(lower, position);
+    if (toLower.length() < upperDistance)
         target = upper;
     else
         target = lower;
@@ -416,9 +417,10 @@ void FlyGuy::startFallingLine()
 
     Vec3 upper(setup.minX, setup.maxY, 0);
     Vec3 lower(setup.maxX, setup.minY, 0);
-    fx32 upperDistance = Vec3::sub(upper, position).length();
-    fx32 lowerDistance = Vec3::sub(lower, position).length();
-    if (lowerDistance < upperDistance)
+    Vec3 toUpper = Vec3::sub(upper, position);
+    fx32 upperDistance = toUpper.length();
+    Vec3 toLower = Vec3::sub(lower, position);
+    if (toLower.length() < upperDistance)
         target = upper;
     else
         target = lower;
@@ -465,9 +467,12 @@ void FlyGuy::startTriangle()
     Vec3 left(setup.minX, setup.maxY, 0);
     Vec3 right(setup.maxX, setup.maxY, 0);
     Vec3 bottom((setup.minX + setup.maxX) >> 1, setup.minY, 0);
-    fx32 leftDistance = Vec3::sub(left, position).length();
-    fx32 rightDistance = Vec3::sub(right, position).length();
-    fx32 bottomDistance = Vec3::sub(bottom, position).length();
+    Vec3 toLeft = Vec3::sub(left, position);
+    fx32 leftDistance = toLeft.length();
+    Vec3 toRight = Vec3::sub(right, position);
+    fx32 rightDistance = toRight.length();
+    Vec3 toBottom = Vec3::sub(bottom, position);
+    fx32 bottomDistance = toBottom.length();
     if (bottomDistance < rightDistance && bottomDistance < leftDistance)
         target = bottom;
     else if (rightDistance < leftDistance)

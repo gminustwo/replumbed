@@ -146,7 +146,7 @@ bool Player::crouchJump()
     collisionFlag &= ~TOUCHES_GROUND;
     subActionFlag |= SUB_ACTION_AIRBORNE;
     applyJumpExternalForce();
-    colliderOffset = 0;
+    riddenCloudGUID = 0;
     physicsFlag &= ~PHYSICS_IGNORE_HORIZONTAL_KEYS;
     return false;
 }

@@ -36,14 +36,15 @@ namespace Minigame {
 #define SLEEPERS_NUMBER_X FX32(40)              // how much further to the left a number is, not to cover them
 
 s32 WhichWiggler::startCoins = 10;
-s32 WhichWiggler::unused105D20;
+s16 WhichWiggler::unused105D20;
 WhichWiggler::TimeBonus WhichWiggler::timeBonuses[1];
 WhichWiggler::TimeLoss WhichWiggler::timeLosses[LOSS_COUNT];
 
 // By level.
 static const u16 arrangements[WhichWiggler::UNLIMITED_LEVEL] = {
-    PuzzleWiggler::ASLEEP_IN_ROWS, PuzzleWiggler::ASLEEP_IN_ROWS, PuzzleWiggler::ASLEEP_IN_ROWS, PuzzleWiggler::CROSSING,
-    PuzzleWiggler::CROSSING, PuzzleWiggler::WANDERING, PuzzleWiggler::WANDERING, PuzzleWiggler::WANDERING,
+    PuzzleWiggler::ASLEEP_IN_ROWS, PuzzleWiggler::ASLEEP_IN_ROWS, PuzzleWiggler::ASLEEP_IN_ROWS,
+    PuzzleWiggler::CROSSING, PuzzleWiggler::CROSSING,
+    PuzzleWiggler::WANDERING, PuzzleWiggler::WANDERING, PuzzleWiggler::WANDERING,
     PuzzleWiggler::IN_ROWS, PuzzleWiggler::IN_ROWS
 };
 static const s32 counts[WhichWiggler::UNLIMITED_LEVEL] = { 3, 4, 5, 4, 6, 3, 4, 5, 15, 15 };
@@ -254,7 +255,7 @@ s32 WhichWiggler::onRender()
 
 s32 WhichWiggler::onUpdate()
 {
-    unused105D20 += FX32(0.5);
+    unused105D20 += 0x800;
     (this->*updateFunction)();
     for (s32 i = 0; i < PuzzleWiggler::count; i++)
         wigglers[i].update();
@@ -501,11 +502,11 @@ void WhichWiggler::loadBackgrounds()
     FS::unloadFile(palette);
 }
 
-static const u32 archives[] = { FS::Archive::ARCHIVE_HANASAGASE, FS::Archive::ARCHIVE_END };
+static const u32 whichWigglerArchives[] = { FS::Archive::ARCHIVE_HANASAGASE, FS::Archive::ARCHIVE_END };
 
 GameProfile whichWigglerProfile = {
     WhichWiggler::create, SCENE_WHICH_WIGGLER, SCENE_WHICH_WIGGLER, GameScene::MUSIC_GOES_ON, Sound::BGM_MINIPUKKUN,
-    archives
+    whichWigglerArchives
 };
 
 Object* WhichWiggler::create()

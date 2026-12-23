@@ -12,7 +12,7 @@
 
 void Player::releaseHorizontalKeys()
 {
-    colliderOffset = 0;
+    riddenCloudGUID = 0;
     physicsFlag &= ~PHYSICS_IGNORE_HORIZONTAL_KEYS;
 }
 
