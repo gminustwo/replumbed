@@ -1,4 +1,5 @@
-// Runs the game without a window and writes pictures of both screens: boot_test game.elf rom out_dir frames [every] [keys...]
+// Runs the game without a window and writes pictures of both screens:
+// boot_test game.elf|original rom out_dir frames [every] [keys...]
 // Keys: "300:A", "400-420:RIGHT+B". For work on pc/host and pc/game.
 #include <cstdio>
 #include <cstdlib>
@@ -85,11 +86,13 @@ int main(int argc, char** argv)
         if (fread(rom.data(), 1, rom.size(), f) != rom.size()) rom.clear();
         fclose(f);
     }
-    if (!game::Load(argv[1], rom.data(), rom.size(), why)) { fprintf(stderr, "%s\n", why.c_str()); return 1; }
+    // "original": the ROM's own program, in melonDS's interpreter, to compare with.
+    const bool original = strcmp(argv[1], "original") == 0;
+    if (!original && !game::Load(argv[1], rom.data(), rom.size(), why)) { fprintf(stderr, "%s\n", why.c_str()); return 1; }
     NDSArgs args;
     args.JIT = std::nullopt;
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
-    game::Attach(*nds);
+    if (!original) game::Attach(*nds);
     NDSCart::NDSCartArgs cartArgs{};
     auto copy = std::make_unique<u8[]>(rom.size());
     memcpy(copy.get(), rom.data(), rom.size());
@@ -100,7 +103,7 @@ int main(int argc, char** argv)
     {
         nds->Reset();
         nds->SetupDirectBoot("game.nds");
-        game::Start(parameter);
+        if (!original) game::Start(parameter);
         nds->Start();
     };
     boot(0);
