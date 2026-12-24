@@ -37,6 +37,8 @@ GameState ReadState()
     {
         const uint32_t object = game::At<uint32_t>(minigameScene);
         s.scene = object ? game::At<uint16_t>(object + kObjectId) : (uint16_t)Scene::MinigameMenu;
+        // (while one gives way to the next)
+        if (s.scene < (uint16_t)Scene::MinigameMenu || s.scene >= (uint16_t)Scene::Invalid) s.scene = (uint16_t)Scene::MinigameMenu;
         s.bothScreens = s.menu = true;
         s.touchBack = s.scene > kFirstMenu && s.scene < kFirstMinigame;
         return s;
