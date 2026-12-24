@@ -32,6 +32,7 @@ struct Model
     std::string where;              // where the game is now
     std::vector<SDL_GameController*> pads;
     std::vector<std::string> texturePacks;   // in user/textures, by name
+    std::vector<std::string> elementPacks;   // in user/elements
     std::vector<std::string> modelPacks;     // in user/models, by name
 };
 

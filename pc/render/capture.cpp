@@ -322,6 +322,7 @@ void Capture::DrawSprites(u32 line, GPU2D::Unit* unit)
     else memset(e.owners, 0, sizeof e.owners);
     Building.hudDrawn = game::GetValue(PC_OUT_HUD_DRAWN);
     Building.hudSlide = (int)game::GetValue(PC_OUT_HUD_SLIDE);
+    for (int i = 0; i < 3; i++) Building.loops[i] = game::GetValue(PC_OUT_LOOPS) >> (8 * i) & 255;
     memcpy(e.palette + 512, &GPU.Palette[n ? 0x600 : 0x200], 512);
 
     // The census of the sprites.

@@ -32,6 +32,6 @@ const char* HudPlaceKey(int place);         // "top-left"
 HudSettings ReadHudSettings(const std::map<std::string, std::string>& settings);
 
 // Where the pieces are now: drawn has a bit for each the game drew (Frame::hudDrawn), width is the view's in DS pixels, away how
-// far they are out of the picture (0: not, 1: all of them).
-std::vector<render::HudPiece> LayoutHud(const HudSettings& s, uint32_t drawn, bool itemStored, float width, float away);
+// far they are out of the picture (0: not, 1: all of them), elements whether a pack draws them (HdTextures::HasElements).
+std::vector<render::HudPiece> LayoutHud(const HudSettings& s, uint32_t drawn, bool itemStored, float width, float away, bool elements);
 }

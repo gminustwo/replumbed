@@ -7,6 +7,9 @@
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum { OBJECT_GOAL_FLAG = 0xEC };
 
@@ -86,6 +89,9 @@ s32 GoalFlag::onRender()
     Vec3s modelRotation(rotation);
     StageActor::wrapPosition(modelPosition, &modelRotation, true);
     MTX::setTranslation(Game::modelMatrix, modelPosition.x, modelPosition.y, modelPosition.z);
+#ifdef NSMB_PC
+    PC_modelVariant = Game::getPlayerCharacter(Game::localPlayerID) == LUIGI;
+#endif
     model.drawAt(Game::modelMatrix, &scale);
     return 1;
 }

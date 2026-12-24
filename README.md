@@ -77,6 +77,7 @@ and levels are read from it. Windows only so far.
 - A launcher, a menu over the game (F1, Esc, or Back + Start), and 8 save states.
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
 - Enemy models from the player's own New Super Mario Bros. U Deluxe: see [Enemy models](#enemy-models).
+- The coins, blocks, items and HUD of that game too: see [Coins, blocks and HUD](#coins-blocks-and-hud).
 
 Build it in MSYS2's UCRT64 shell (gcc, clang, lld, cmake, ninja, SDL2, zlib, and a Python 3):
 
@@ -143,7 +144,28 @@ and the extracted files (the folder with `Model` and `Pack` in it) of your own c
 python tools/models/make_pack.py orig/baserom.nds ROMFS NAME.nsmbmodels
 ```
 
-`tools/models/enemies.py` says which model stands in for which, and what each joint carries.
+`tools/models/enemies.py` says which model stands in for which, and what each joint carries. The pack also has the objects that
+go with the coins and blocks (`tools/models/objects.py`): star coins, winged blocks, the goal's and the castle's flags, barrels.
+
+### Coins, blocks and HUD
+
+An elements pack, `user/elements/NAME.nsmbhd`, has New Super Mario Bros. U Deluxe's look for the coins, the ? blocks, bricks and
+other blocks, the items, switches and points, the goal pole, and the HUD: its digits and letters, Mario's and Luigi's faces, the
+coin, the clock and the star coins. "Coins, blocks and HUD" on the menu's DISPLAY page chooses it or the game's own look; the
+3D objects follow it, and come from the model pack. Coins turn and blocks shine as smoothly as the display allows, in step with
+the game's. It works with a texture pack or without one, and wins where both have a picture. The HUD's pieces stay movable.
+
+Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do the
+terrain, the backgrounds and Mario.
+
+As with the models, no pack is part of this repo. To make one, with Python 3 (`numpy`, `Pillow`, `zstandard`), from your ROM and
+the extracted files of your own copy (the folder with `Font`, `Model`, `Pack` and `Unit` in it):
+
+```sh
+python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png]
+```
+
+`SHEET.png` shows every picture of the DS's beside its new one. What becomes what is in the tables of `tools/elements/make.py`.
 
 ## About the game's code
 

@@ -231,3 +231,21 @@ def shape(d, at, now, who, mat, stack, owner, pos_scale, out):
             elif op == 0x40:
                 kind = a[0] & 3
                 run.clear()
+
+
+def textures(d):
+    """The textures of a file: (parameters as the DS has them, the data, the file's colors), of the formats 2 to 4 (4, 16 or 256
+    colors)."""
+    at = d.find(b'TEX0')
+    short, long_ = (lambda o: struct.unpack_from('<H', d, o)[0]), (lambda o: struct.unpack_from('<I', d, o)[0])
+    colors = np.frombuffer(d, '<u2', short(at + 0x30) * 4, at + long_(at + 0x38))
+    dict_ = at + short(at + 0x0E)
+    entries = dict_ + short(dict_ + 6)
+    out = []
+    for i in range(d[dict_ + 1]):
+        param = long_(entries + 4 + i * short(entries))
+        bits = {2: 2, 3: 4, 4: 8}.get(param >> 26 & 7)
+        if bits:
+            first = at + long_(at + 0x14) + (param & 0xFFFF) * 8
+            out.append((param, d[first:first + (8 << (param >> 20 & 7)) * (8 << (param >> 23 & 7)) * bits // 8], colors))
+    return out

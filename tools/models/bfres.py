@@ -57,8 +57,8 @@ def sarc(d):
     return out
 
 
-FORMATS = {0x0B: 'RGBA8', 0x1A: 'BC1', 0x1B: 'BC2', 0x1C: 'BC3', 0x1D: 'BC4', 0x1E: 'BC5', 0x20: 'BC7'}
-BLOCK = {'RGBA8': (1, 4), 'BC1': (4, 8), 'BC2': (4, 16), 'BC3': (4, 16), 'BC4': (4, 8), 'BC5': (4, 16), 'BC7': (4, 16)}
+FORMATS = {0x02: 'R8', 0x09: 'RG8', 0x0B: 'RGBA8', 0x1A: 'BC1', 0x1B: 'BC2', 0x1C: 'BC3', 0x1D: 'BC4', 0x1E: 'BC5', 0x20: 'BC7', 0x2D: 'ASTC'}
+BLOCK = {'R8': (1, 1), 'RG8': (1, 2), 'RGBA8': (1, 4), 'BC1': (4, 8), 'BC2': (4, 16), 'BC3': (4, 16), 'BC4': (4, 8), 'BC5': (4, 16), 'BC7': (4, 16), 'ASTC': (4, 16)}
 
 
 def linear(d, width, height, size, block_height):

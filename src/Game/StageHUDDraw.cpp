@@ -65,6 +65,9 @@
 #define CHALLENGE_DISABLED_PALETTE 2
 #define STAR_COIN_BRIGHT_PALETTE 10
 #define STAR_COIN_BRIGHT_FRAMES 11      // of the first beat
+#ifdef NSMB_PC
+#define STAR_COIN_MISSING_PALETTE 9     // after its own: of one color, and the program's picture for it is an outline
+#endif
 #define ITEM_GONE_Y -GX_LCD_HEIGHT
 
 
@@ -431,6 +434,10 @@ void StageHUD::renderStarCoins()
             UI::drawSub(OBJECT_STAR_COINS + i, StagePictures::starCoin, OAM::FLAGS_NONE, palette, 0, &starCoinScale[i], 0,
                         NULL, OAM::SETTINGS_NONE, -OptionsMenu::hudX, 0);
         }
+#ifdef NSMB_PC
+        else if (PC_value(PC_ELEMENTS) && !hasStarCoin(i))
+            UI::drawSub(OBJECT_STAR_COINS + i, StagePictures::starCoin, STAR_COIN_MISSING_PALETTE, -OptionsMenu::hudX, 0);
+#endif
     }
     for (s32 i = 0; i < STAR_COIN_COUNT; i++) {
         if (newStarCoins & 1 << i) {

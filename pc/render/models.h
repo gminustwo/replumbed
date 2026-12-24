@@ -19,8 +19,9 @@ namespace render
 class Models
 {
 public:
-    // Both need the OpenGL context of the renderer.
-    bool Open(const std::string& path, std::string& why);
+    // Both need the OpenGL context of the renderer. enemies, objects: which of the pack's are used; objects are star coins, flags
+    // and such, which go with the coins, blocks and HUD (render/hdtex.h).
+    bool Open(const std::string& path, bool enemies, bool objects, std::string& why);
     void Close();
     bool IsOpen() const { return Program != 0; }
     int Count() const { return (int)List.size(); }

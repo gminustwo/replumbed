@@ -1,5 +1,8 @@
 // ov010
 #include "Game/AnimatedTiles.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 const u8 AnimatedTiles::brickDurations[FRAME_COUNT] = { 50, 6, 6, 6 };
 const u8 AnimatedTiles::questionBlockDurations[FRAME_COUNT] = { 12, 8, 8, 8 };
@@ -43,6 +46,16 @@ bool AnimatedTiles::update()
             brickFrame = 0;
         brickTimer = brickDurations[brickFrame];
     }
+#ifdef NSMB_PC
+    // For pictures with more steps than the DS's four. A coin looks the same after half a turn; a ? block stands still for its
+    // first frame, a brick until it is about to shine.
+    static const u8 questionStarts[FRAME_COUNT] = { 0, 12, 20, 28 };
+    static const u8 brickStarts[FRAME_COUNT] = { 0, 50, 56, 62 };
+    s32 coin = ((coinTimer + 63) & 31) * 8;
+    s32 question = (questionStarts[questionBlockFrame] + questionBlockDurations[questionBlockFrame] - questionBlockTimer - 12) * 256 / 24;
+    s32 brick = (brickStarts[brickFrame] + brickDurations[brickFrame] - brickTimer - 36) * 256 / 32;
+    PC_shared.values[PC_OUT_LOOPS] = coin | (question < 0 ? 0 : question) << 8 | (brick < 0 ? 0 : brick) << 16;
+#endif
     return true;
 }
 

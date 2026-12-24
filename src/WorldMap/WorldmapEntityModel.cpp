@@ -3,6 +3,9 @@
 #include "Game/Game.hpp"
 #include "Math/Matrix.hpp"
 #include "System/Cache.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_HAMMER_BRO_ANIMATION = 0x513,
@@ -66,6 +69,9 @@ void WorldmapEntityModel::render(const MtxFx43& matrix, const Vec3* scale, const
 {
     if (paletteOffsets[type] != OWN_PALETTE)
         body.getMaterialData(0)->texPlttBase = paletteBase + paletteOffsets[type];
+#ifdef NSMB_PC
+    PC_modelVariant = type == WorldmapActor::FLYING_BLOCK;      // the red one
+#endif
     body.drawAt(matrix, scale);
 
     switch (type) {

@@ -37,19 +37,20 @@ const Source kSources[PC_HUD_PIECE_COUNT] = {
 const char* const kPlaces[HudPlaceCount] = {"top-left", "top", "top-right", "bottom-left", "bottom", "bottom-right"};
 const float kMarginX = 10.0f, kMarginY = 4.0f, kGap = 3.0f;
 const float kMegaMeterHeight = 22.0f;       // of the game's own, at the top's middle
+const float kStretch = 1.25f;               // the counters' digits with elements, which are wider (tools/elements/make.py: STRETCH)
 
 float ProgressScale(float width) { return std::clamp(width * 0.32f, 108.0f, 150.0f) / 238.0f; }
 
 // A piece, without the corners of its rectangle that hold parts of others: the score's slants over the star coins'.
 void Add(std::vector<render::HudPiece>& out, const render::HudPiece& p)
 {
-    if (p.piece != PC_HUD_SCORE && p.piece != PC_HUD_STAR_COINS)
+    if ((p.piece != PC_HUD_SCORE && p.piece != PC_HUD_STAR_COINS) || p.layers == kSprites)
     {
         out.push_back(p);
         return;
     }
     const bool score = p.piece == PC_HUD_SCORE;
-    const float at = score ? 100.0f : 74.0f, k = p.w / p.sw;    // where it is cut, on the DS's screen
+    const float at = score ? 100.0f : 74.0f, k = p.w / p.sw, ky = p.h / p.sh;    // where it is cut, on the DS's screen
     render::HudPiece l = p, r = p;
     l.sw = at - p.sx;
     r.sx = at;
@@ -59,9 +60,9 @@ void Add(std::vector<render::HudPiece>& out, const render::HudPiece& p)
     for (render::HudPiece* q : {&l, &r})
     {
         q->x = p.x + (q->sx - p.sx) * k;
-        q->y = p.y + (q->sy - p.sy) * k;
+        q->y = p.y + (q->sy - p.sy) * ky;
         q->w = q->sw * k;
-        q->h = q->sh * k;
+        q->h = q->sh * ky;
         out.push_back(*q);
     }
 }
@@ -100,7 +101,7 @@ HudSettings ReadHudSettings(const std::map<std::string, std::string>& settings)
     return s;
 }
 
-std::vector<render::HudPiece> LayoutHud(const HudSettings& s, uint32_t drawn, bool itemStored, float width, float away)
+std::vector<render::HudPiece> LayoutHud(const HudSettings& s, uint32_t drawn, bool itemStored, float width, float away, bool elements)
 {
     std::vector<render::HudPiece> out;
     if (!s.show || away >= 1.0f) return out;
@@ -129,6 +130,9 @@ std::vector<render::HudPiece> LayoutHud(const HudSettings& s, uint32_t drawn, bo
         const float k = s.scale * (i == PC_HUD_PROGRESS ? ProgressScale(width - 2 * inset) : q.scale);
         p.w = q.w * k;
         p.h = q.h * k;
+        if (elements && (render::kWideCounters >> i & 1)) p.w *= kStretch;
+        // (the elements have nothing behind the counters, and an outline for a star coin that is missing)
+        if (elements && i != PC_HUD_PROGRESS) p.layers = kSprites;
     }
 
     // The lives beside the time (nearer the middle), where there is room for both.

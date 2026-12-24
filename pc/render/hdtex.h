@@ -7,7 +7,8 @@
 // fade, a tint, another world's palette) the nearest of those is drawn through the color change
 // that makes its colors the ones in use (Transform).
 //
-// The pack is made from the player's own game by tools/textures (its files are described there).
+// The pack is made from the player's own game by tools/textures (its files are described there). A second one can go before
+// it: other pictures for the coins, the blocks, the items and the HUD (tools/elements), some of which move.
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #pragma once
@@ -17,6 +18,9 @@
 
 namespace render
 {
+// The pieces of a level's HUD (PCHudPiece) that are drawn wider with elements (screen/hud.cpp), which have pictures made for it.
+constexpr uint32_t kWideCounters = 1u << 0 | 1u << 1 | 1u << 4 | 1u << 5;     // coins, time, lives, score
+
 struct EngineState;
 struct Frame;
 struct Frame3D;
@@ -28,10 +32,12 @@ public:
     HdTextures();
     ~HdTextures();
 
-    // Opens a pack (needs the OpenGL context). inMemory: the whole file is read now rather than each picture when it is first drawn.
-    bool Open(const std::string& path, bool inMemory, std::string& why);
+    // Opens a pack, the elements' or both ("": none; needs the OpenGL context). inMemory: the whole first file is read now rather
+    // than each picture when it is first drawn.
+    bool Open(const std::string& path, const std::string& elements, bool inMemory, std::string& why);
     void Close();
     bool IsOpen() const;
+    bool HasElements() const;
     // (making a pack) every state of the 2D engines and every 3D texture with a picture that is in neither the pack nor an
     // earlier one of these goes into this folder.
     void SetDump(const std::string& dir);
