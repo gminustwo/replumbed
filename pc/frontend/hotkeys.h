@@ -30,8 +30,8 @@ void Store(std::map<std::string, std::string>& settings);
 void ResetDefaults();
 
 // Once a pass (main thread): the actions whose shortcut went down on a controller. While the
-// menu is open only the menu's own shortcut fires (it closes it).
-std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpen, double now);
+// menu is open only the menu's own shortcut (it closes it) and the graphics' fire, on the start screen none.
+std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpen, double now, bool startScreen = false);
 // This controller's buttons are held back from the game now.
 bool Muted(SDL_GameController* pad);
 // Back is part of a shortcut (it plays the DS's Select only as a tap), and the tap's Select now.

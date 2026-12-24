@@ -135,7 +135,7 @@ class Maker:
         self.files = {}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
-            if name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd'):
+            if name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd'):
                 self.files[name] = rom.unpack(data)
         self.d = Deluxe(romfs)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
@@ -549,7 +549,7 @@ def start(rom_path, romfs, logo):
     """The pictures up to the file select: they need nothing of the others, so they are made beside them."""
     m = Maker(rom_path, romfs, False)
     title.add(m, rom_path, logo)
-    return m.items, m.shown
+    return m.items, m.shown, m.warnings
 
 
 def main():
@@ -567,11 +567,12 @@ def main():
         m.things()
         m.counters()
         m.hud()
-        items, shown = others.result()
+        items, shown, warnings = others.result()
     for key, variants in items.items():
         have = m.items.setdefault(key, {})
         have.update((c, v) for c, v in variants.items() if c not in have)
     m.shown += shown
+    m.warnings += warnings
     m.write(args[2])
     if len(args) > 3:
         m.sheet(args[3])

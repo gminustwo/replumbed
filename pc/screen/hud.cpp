@@ -532,6 +532,135 @@ std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame
     return l.out;
 }
 
+namespace
+{
+// The owners MarkWindow gives, after MapPiece's.
+enum WindowPiece { WindowBox = 72, WindowText, WindowArrowLeft, WindowArrowRight, WindowButton };
+const float kWindowY = 96.0f;                           // its middle
+const int kTextTile = 0x3A3;                            // the texts' first tile (TextBox.cpp: RIGHT_OPTION_VRAM), to the last one
+
+struct Window
+{
+    bool there = false, text = false;
+    float middle = 128.0f, scale = 1.0f;
+    MapSprite arrow[2], button;
+};
+
+Window ReadWindow(const render::Frame& frame)
+{
+    Window w;
+    const render::EngineState& e = frame.engine[0];
+    for (int i = 0; i < 128; i++)
+    {
+        const int piece = (int)(e.owners[i].owner - PC_OWNER_HUD);
+        if (piece < WindowBox || piece > WindowButton) continue;
+        const MapSprite s = ReadSprite((const uint16_t*)e.oam, i);
+        w.middle = e.owners[i].x;
+        if (piece == WindowBox) w.there = true, w.scale = s.scale;
+        else if (piece == WindowText) w.text = true;
+        else if (piece == WindowButton) w.button = s;
+        else w.arrow[piece - WindowArrowLeft] = s;
+    }
+    return w;
+}
+}
+
+void MarkWindow(render::Frame& frame)
+{
+    if (!frame.hud) return;
+    render::EngineState& e = frame.engine[0];
+    // TextBox draws its sprites around the screen's middle: the window's 28 all at one place, 32 pixels large, the texts' in the
+    // last ones of the sprites' tiles, the arrows and the A button at theirs.
+    MapSprite sprites[128];
+    int found[128] = {}, boxes = 0, middle = 0;
+    for (int i = 0; i < 128; i++)
+    {
+        const game::SpriteOwner& o = e.owners[i];
+        const MapSprite& s = sprites[i] = ReadSprite((const uint16_t*)e.oam, i);
+        if (!s.there || o.owner >= PC_OWNER_HUD || s.tile >> 12) continue;
+        if (o.y == (int)kWindowY && o.x >= 128 && s.w == 32 && s.h == 32) found[i] = WindowBox, boxes++, middle = o.x;
+        else if (s.tile >= kTextTile && o.y >= 0x30 && o.y <= 0x7E) found[i] = WindowText;
+    }
+    if (boxes && boxes != 28) return;
+    for (int i = 0; i < 128 && !middle; i++)        // (64 pixels high: of the text; 16: of an answer below it)
+        if (found[i] == WindowText && sprites[i].h == 64) middle = e.owners[i].x + 112;
+    // The arrows, on both sides of a line or of an answer. (They are there a frame before the text is.)
+    const int center = middle ? middle : 128 + (int)std::lround((frame.topWidth - 256.0f) / 2.0f);
+    for (int i = 0; i < 128; i++)
+    {
+        const auto arrow = [&](int k, bool right) {
+            const game::SpriteOwner& o = e.owners[k];
+            return sprites[k].there && !found[k] && o.owner < PC_OWNER_HUD && sprites[k].tile >> 12 == 0 && sprites[k].w == 8 && sprites[k].h == 16 &&
+                   o.y >= 0x37 && o.y <= 0x90 && ((((const uint16_t*)e.oam)[k * 4 + 1] & 0x1000) != 0) == right;
+        };
+        if (!arrow(i, false)) continue;
+        for (int k = 0; k < 128; k++)
+        {
+            const int both = e.owners[i].x + e.owners[k].x - 2 * center;
+            if (e.owners[k].y != e.owners[i].y || (both && std::abs(both) != 2 * 48) || !arrow(k, true)) continue;
+            found[i] = WindowArrowLeft, found[k] = WindowArrowRight;
+            middle = center;
+            break;
+        }
+    }
+    if (!middle) return;
+    for (int i = 0; i < 128; i++)
+    {
+        game::SpriteOwner& o = e.owners[i];
+        const MapSprite& s = sprites[i];
+        if (s.there && !found[i] && o.owner < PC_OWNER_HUD && s.tile >> 12 == 0 && s.w == 16 && s.h == 16 && o.y == 0x87 && o.x == middle + 0x5C)
+            found[i] = WindowButton;
+        // (picture: a number that is the same in every frame)
+        if (found[i]) o = {PC_OWNER_HUD | (uint32_t)found[i], (int16_t)middle, 0, found[i] == WindowText ? (uint32_t)s.tile : (uint32_t)i};
+    }
+}
+
+std::vector<HudPiece> LayoutWindow(const render::Frame* before, const render::Frame& frame, float alpha, bool ownTexts)
+{
+    std::vector<HudPiece> out;
+    const Window now = ReadWindow(frame);
+    if (now.there)
+    {
+        // As the map's, which is a model: 230 by 114 pixels.
+        float scale = now.scale;
+        if (before && before->number + 1 == frame.number)
+        {
+            const Window was = ReadWindow(*before);
+            const float from = was.there ? was.scale : 0.0f;
+            scale = from + (scale - from) * alpha;
+        }
+        HudPiece p;
+        p.kind = HudPiece::Box;
+        p.w = 230 * scale, p.h = 114 * scale;
+        p.x = now.middle - p.w / 2, p.y = kWindowY - p.h / 2;
+        p.radius = 6.5f * scale;
+        p.border = 2.2f * scale;
+        p.color = 0x000000, p.edge = 0xFFFFFF;
+        p.sprites = 0.58f;
+        out.push_back(p);
+    }
+    const auto own = [&](int piece, float x, float y, float w, float h, float aside) {
+        HudPiece p;
+        p.screen = 0;
+        p.piece = piece;
+        p.sx = x, p.sy = y, p.sw = p.w = w, p.sh = p.h = h;
+        p.x = x + aside, p.y = y;
+        out.push_back(p);
+    };
+    if (now.text) own(WindowText, now.middle - 112, kWindowY - 48, 224, 96, 0);
+    for (int i = 0; i < 2; i++)
+    {
+        const MapSprite& s = now.arrow[i];
+        if (!s.there || !now.text) continue;
+        // (further out, where the line between them is wider)
+        const float text = i ? s.x - now.middle : now.middle - s.x - s.w;
+        const float aside = ownTexts ? std::min(std::fabs(text) * 0.12f, 3.5f) : 0.0f;
+        own(WindowArrowLeft + i, s.x, s.y, s.w, s.h, i ? aside : -aside);
+    }
+    if (now.button.there) own(WindowButton, now.button.x, now.button.y, now.button.w, now.button.h, 0);
+    return out;
+}
+
 std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away)
 {
     // (all of it comes and goes with the DS's upper screen's counters)

@@ -1595,7 +1595,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         items.insert(items.end(), {p.x, p.y, p.w, p.h});
         if (p.kind == HudPiece::Box) color(p.rimColor, 1.0f);
         else items.insert(items.end(), {p.sx, p.sy, p.sw, p.sh});
-        color(p.color, p.sprites * HudOpacity);
+        color(p.color, p.sprites);
         color(p.edge, p.light);
         items.insert(items.end(), {(float)p.kind, p.radius, p.border, p.rim});
     }
@@ -1642,7 +1642,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         glUniform4f(glGetUniformLocation(Drawing, "uPieceFrom"), p.sx, p.sy, p.sw, p.sh);
         glUniform4f(glGetUniformLocation(Drawing, "uPieceTo"), p.x * sx, p.y * sy, p.w * sx, p.h * sy);
         glUniform1ui(glGetUniformLocation(Drawing, "uPiece"), (unsigned)p.piece);
-        glUniform2f(glGetUniformLocation(Drawing, "uOpacity"), p.sprites * HudOpacity, p.ground * HudOpacity);
+        glUniform2f(glGetUniformLocation(Drawing, "uOpacity"), p.sprites, p.ground);
         glUniform2f(glGetUniformLocation(Drawing, "uTopScale"), sx, sy);
         glUniform1f(glGetUniformLocation(Drawing, "uTopWide"), wide[top]);
         if (HdActive()) glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(sy * p.h / p.sh));

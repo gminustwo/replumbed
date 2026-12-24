@@ -75,9 +75,9 @@ class Font:
             p += size
         self.map = {c: g for c, g in self.map.items() if g != 0xFFFF}
 
-    def draw(self, text, w=256, h=32, y=8, color=13):
-        """A line in the middle, as FontRenderer draws it: its shadow, 1 pixel lower, twice, and then the letters."""
-        px = np.zeros((h, w), np.uint8)
+    def draw(self, text, w=256, h=32, y=8, color=13, px=None):
+        """A line in the middle, as FontRenderer draws it: its shadow, 1 pixel lower, twice, and then the letters. (px: into it.)"""
+        px = np.zeros((h, w), np.uint8) if px is None else px
         width = sum(self.widths[self.map[ord(c)]][2] + 1 for c in text)
         for dx, dy, light in ((0, 1, 2), (1, 1, 2), (0, 0, 3)):
             x = (w - width + 1) // 2 + dx
@@ -91,6 +91,35 @@ class Font:
                         px[y + dy + r, x + left + k] = color + light - 1
                 x += step + 1
         return px
+
+
+def lines(d, number):
+    """The texts of a message file as lines, each with its color: 0 to 2 (FontString::paletteIndices). number: what the game puts
+    in place of one."""
+    n, size = struct.unpack_from('<HH', d, 0x28)
+    texts, out = d.find(b'DAT1') + 8, []
+    for i in range(n):
+        at, color = texts + struct.unpack_from('<I', d, 0x30 + i * size)[0], 0
+        out.append([['', 0]])
+        while True:
+            c, = struct.unpack_from('<H', d, at)
+            if c == 0:
+                break
+            if c == 0x1A:                       # an escape sequence: its bytes, its group, its tag and its parameter
+                length, group, tag, what = struct.unpack_from('<BBHH', d, at + 2)
+                if group == 0xFF:
+                    color = what
+                else:
+                    out[-1][-1][0] += number
+                at += length
+            elif c == 10:
+                out[-1].append(['', color])
+            else:
+                if not out[-1][-1][0]:
+                    out[-1][-1][1] = color
+                out[-1][-1][0] += chr(c)
+            at += 2 if c != 0x1A else 0
+    return out
 
 
 def messages(d):
@@ -477,6 +506,49 @@ class Title:
         a = self.m.fit(a, ds.shape[1::-1], box, fill=True)
         whole[:, (box[0] - 1) * S:] = a[:, (box[0] - 1) * S:]
 
+    # -- the windows with texts over a level and the map: the pause menus, the questions --
+    def dialogs(self):
+        """The game writes them into sprites (TextBox): 224 by 96 pixels for a text, 64 by 16 for each answer."""
+        window = [(0, 0, 64, 64), (64, 0, 64, 64), (128, 0, 64, 64), (192, 0, 32, 64),
+                  (0, 64, 64, 32), (64, 64, 64, 32), (128, 64, 64, 32), (192, 64, 32, 32)]
+        answer = [(0, 0, 32, 16), (32, 0, 32, 16)]
+        fonts = [f for _, f in rom.narc('', self.code['_ZN2FS7Archive19messageCommonBinaryE'])]
+        font, done = Font(rom.unpack(fonts[3][4:])), set()
+        palette = self.m.palette('UI_O_1P_game_in_o_ud_ncl.bin', 0, 16)     # (the map's has the same for texts)
+        f = self.d.font('MarioFontOutline_86')
+        for file, number in (('course.bmg', '5'), ('game.bmg', '20')):
+            for i, text in enumerate(lines(self.m.files[file], number)):
+                w, h, parts = (64, 16, answer) if i < 2 else (224, 96, window)
+                if str((text, w)) in done or i in (2, 3, 4) or (file, i) == ('course.bmg', 5):      # (the menus' lines, one by one)
+                    continue
+                done.add(str((text, w)))
+                px = np.zeros((h, w), np.uint8)
+                for k, (t, color) in enumerate(text):
+                    font.draw(t, w, h, k * 19, 11 if color == 2 else 13, px)
+                inside = np.zeros((h * S, w * S), bool)         # the sprites that the DS's text is in: there are no others to draw in
+                for x, y, pw, ph in parts:
+                    inside[y * S:(y + ph) * S, x * S:(x + pw) * S] = px[y:y + ph, x:x + pw].any()
+                high = min(15.5, (w - 14) * f.h / max(sum(f.widths[f.map[ord(c)]][2] for c in t) for t, _ in text))
+                while True:
+                    whole = np.zeros((h * S, w * S, 4), np.float32)
+                    for k, (t, color) in enumerate(text):
+                        fill = common.rgb(palette[(13 if color == 2 else 15):][:1])[0]
+                        a = self.line(t, 'MarioFontOutline_86', fill, (24, 24, 24), high * S)
+                        xs = np.nonzero((a[..., 3] > 8).any(0))[0]
+                        y, x = round((k * 19 + 8) * S - a.shape[0] / 2), (w * S - (xs.max() + 1 - xs.min())) // 2
+                        a = a[max(-y, 0):, xs.min():xs.max() + 1][:h * S - max(y, 0)]
+                        y = max(y, 0)
+                        to = whole[y:y + a.shape[0], x:x + a.shape[1]]
+                        to[:] = np.where(a[..., 3:] >= to[..., 3:], a, to)
+                    if not (whole[..., 3] > 8)[~inside].any():
+                        break
+                    high -= 0.25
+                for x, y, pw, ph in parts:
+                    part = px[y:y + ph, x:x + pw]
+                    if part.any():
+                        self.m.add(common.sprite_key(part), 2, pw, ph, part, palette, [whole[y * S:(y + ph) * S, x * S:(x + pw) * S]])
+                self.m.shown.append((common.rgb(palette[px]), px > 0, whole, '%s %d' % (file, i)))
+
     # -- the file select --
     def files(self, message_file):
         # The words, each of one sprite or two (the pictures have every sprite twice, the second for a shadow).
@@ -550,4 +622,5 @@ def add(m, rom_path, logo=None):
     t.copyright()
     if logo:
         t.title_logo()
+    t.dialogs()
     t.files(m.files['data.bmg'])

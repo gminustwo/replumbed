@@ -56,6 +56,12 @@ bool OnMapFrame(const render::Frame& frame);
 void MarkMapCounters(render::Frame& frame);
 std::vector<render::HudPiece> LayoutMap(const render::Frame* before, const render::Frame& frame, float alpha, bool sheet);
 
+// The windows with texts: a level's pause menu, the map's, the questions both ask (TextBox). MarkWindow gives their sprites their
+// owner, as MarkMapCounters does; the level's own window, all black on the DS, is drawn as the map's: see-through. ownTexts: a pack
+// has the texts, in letters wider than the DS's.
+void MarkWindow(render::Frame& frame);
+std::vector<render::HudPiece> LayoutWindow(const render::Frame* before, const render::Frame& frame, float alpha, bool ownTexts);
+
 // Where everything is now: width is the view's in DS pixels, away how far the pieces are out of the picture (0: not, 1: all).
 std::vector<render::HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away);
 }

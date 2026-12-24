@@ -159,7 +159,7 @@ void ReadNav(const Model& m, double now)
     set(Left, key(ImGuiKey_LeftArrow, true));
     set(Right, key(ImGuiKey_RightArrow, true));
     set(Accept, key(ImGuiKey_Enter, false) || key(ImGuiKey_KeypadEnter, false) || key(ImGuiKey_Space, false));
-    set(Back, key(ImGuiKey_Escape, false) || key(ImGuiKey_Backspace, false) || (!launcher && key(ImGuiKey_F1, false)));
+    set(Back, key(ImGuiKey_Escape, false) || key(ImGuiKey_Backspace, false));     // (F1: the program's own)
     set(TabPrev, key(ImGuiKey_Q, false) || key(ImGuiKey_PageUp, false) || (key(ImGuiKey_Tab, false) && ImGui::GetIO().KeyShift));
     set(TabNext, key(ImGuiKey_E, false) || key(ImGuiKey_PageDown, false) || (key(ImGuiKey_Tab, false) && !ImGui::GetIO().KeyShift));
     if (kb) usingPad = false, cursor = true;

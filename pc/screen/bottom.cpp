@@ -18,7 +18,7 @@ const uint32_t kKeyB = 1u << 1, kKeySelect = 1u << 2, kKeyItem = 1u << 12;     /
 const uint32_t kItemX = 216, kItemY = 152;
 const int kTapFrames = 4;
 
-std::atomic<bool> panelOpen{false}, onMap{false}, levelHud{false};
+std::atomic<bool> panelOpen{false}, onMap{false}, hudLate{false};
 std::atomic<int> storedItem{0};
 uint32_t prevKeys = 0;
 uint32_t heldBack = 0;   // keys that closed or opened the panel: kept from the game until let go
@@ -78,12 +78,12 @@ void BottomAfterFrame(const GameState& s)
 {
     const Scene scene = (Scene)s.scene;
     onMap = scene == Scene::Worldmap && !s.bottomMenu;
-    levelHud = scene == Scene::Stage && !s.bottomMenu;
-    storedItem = levelHud.load() ? game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE") : 0;
+    hudLate = s.hudLate;
+    storedItem = scene == Scene::Stage ? game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE") : 0;
 }
 
 bool MapPanelOpen() { return panelOpen; }
 bool OnMap() { return onMap; }
-bool LevelHud() { return levelHud; }
+bool HudLate() { return hudLate; }
 int StoredItem() { return storedItem; }
 }
