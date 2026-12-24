@@ -44,6 +44,7 @@ struct Model
     std::string ask;                // the game waits to hear how to play together: this ("": it doesn't)
     link::OnlineView online;        // a room, or the way to one
     bool looksForOther = false;     // connecting for Mario vs. Luigi: the other player isn't there yet
+    bool lost = false;              // ... or isn't anymore: only the message is on the screen
     std::string message;            // connecting for Mario vs. Luigi: what the game says
 };
 

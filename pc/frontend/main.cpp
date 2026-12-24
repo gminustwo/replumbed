@@ -2238,7 +2238,7 @@ int main(int argc, char** argv)
         theCapture->SetTopShift(nsmb::FrameShift());
         theCapture->SetNarrowLayers(nsmb::NarrowLayers());
         // In a level: its whole terrain for the renderer (screen/level.cpp).
-        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage;
+        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage && !gs.stopped;
         const int wasBG = levelLayer.bg;
         static render::LevelLayer lastRead;
         if (opt.logTileChanges && levelLayer.bg >= 0) lastRead = levelLayer;
@@ -3610,7 +3610,8 @@ int main(int argc, char** argv)
             shownH = h;
             uiModel.prompt = shown[0] ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
             uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4 || playGL->Shown()->message == PC_MESSAGE_GATHERING);
-            uiModel.message = playGL->HasHudSheet() && playGL->Shown() && playGL->HudFrame() && (playGL->Shown()->hudDrawn >> PC_HUD_MESSAGE & 1) ? ConnectText(playGL->Shown()->message) : "";
+            uiModel.lost = playGL->HasHudSheet() && playGL->Shown() && playGL->Shown()->message == PC_MESSAGE_INTERRUPTED;
+            uiModel.message = uiModel.lost ? ConnectText(PC_MESSAGE_INTERRUPTED) : playGL->HasHudSheet() && playGL->Shown() && playGL->HudFrame() && (playGL->Shown()->hudDrawn >> PC_HUD_MESSAGE & 1) ? ConnectText(playGL->Shown()->message) : "";
             if (uiModel.prompt == nsmb::TitlePrompt::Waiting && playGL->Shown())
             {
                 // (not before the title has come out of the black)

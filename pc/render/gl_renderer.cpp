@@ -8,6 +8,7 @@
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "gl_renderer.h"
+#include "PC/Link.hpp"
 #include "PC/Values.hpp"
 
 #include <algorithm>
@@ -1707,7 +1708,7 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
     // (a moved 2D picture: the 3D layer centered on it)
     const float shift = e.screen == WideScreen() ? TopShift : 0.0f;
     glUniform1f(glGetUniformLocation(Drawing, "uShift"), shift);
-    glUniform1ui(glGetUniformLocation(Drawing, "uNarrow"), e.screen == Focus() && Current ? Current->narrowLayers : 0u);
+    glUniform1ui(glGetUniformLocation(Drawing, "uNarrow"), e.screen == Focus() && Current ? Current->narrowLayers | (Current->message == PC_MESSAGE_INTERRUPTED && HasHudSheet() ? 0x100000u : 0u) : 0u);    // (the program writes that one)
     glUniform1f(glGetUniformLocation(Drawing, "u3DShift"), shift > 0.0f ? shift - (wide3D - 256.0f) / 2.0f : 0.0f);
     glUniform1ui(glGetUniformLocation(Drawing, "uBGMask"), e.bgVramMask);
     glUniform1ui(glGetUniformLocation(Drawing, "uOBJMask"), e.objVramMask);

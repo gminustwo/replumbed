@@ -3,6 +3,7 @@
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "state.h"
 
+#include "PC/Link.hpp"
 #include "PC/Values.hpp"
 #include "game_host.h"
 
@@ -41,6 +42,12 @@ GameState ReadState()
         if (s.scene < (uint16_t)Scene::MinigameMenu || s.scene >= (uint16_t)Scene::Invalid) s.scene = (uint16_t)Scene::MinigameMenu;
         s.bothScreens = s.menu = true;
         s.touchBack = s.scene > kFirstMenu && s.scene < kFirstMinigame;
+        return s;
+    }
+    static const uint32_t message = game::Symbol("PC_message");
+    if (game::At<uint32_t>(message) == PC_MESSAGE_INTERRUPTED)
+    {
+        s.stopped = s.menu = true;
         return s;
     }
     const uint32_t left = game::At<uint16_t>(subSlotsLeft);

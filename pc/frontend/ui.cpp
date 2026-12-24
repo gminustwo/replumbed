@@ -1883,7 +1883,7 @@ void DrawGameMessage(ImDrawList* dl, const Model& m)
 {
     if (m.message.empty() || m.pictureH <= 0) return;
     const float k = m.pictureH / 720.0f, px = 40 * k, w = std::max(look::Measure(px, m.message.c_str()).x + 90 * k, 560 * k), h = 96 * k;
-    const ImVec2 a(m.pictureX - w / 2, m.pictureY + 78 * k), b(a.x + w, a.y + h);
+    const ImVec2 a(m.pictureX - w / 2, m.pictureY + (m.lost ? 312 : 78) * k), b(a.x + w, a.y + h);
     dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 255), 14 * k);
     dl->AddRectFilled(ImVec2(a.x + 5 * k, a.y + 5 * k), ImVec2(b.x - 5 * k, b.y - 5 * k), IM_COL32(16, 18, 24, 255), 10 * k);
     if (!look::Outlined(dl, px, 0, ImVec2(m.pictureX, (a.y + b.y) / 2), IM_COL32(255, 255, 255, 255), m.message.c_str()))

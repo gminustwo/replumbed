@@ -83,6 +83,7 @@ src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene8onCreateEv 0x6ce
 src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene13updateParentsEv 0x5b8
 src/Graphics/FontCache.cpp _ZN13NicknameCache17stringifyNicknameEv 0x12a
 src/Graphics/MenuText.cpp _ZN8MenuText14setResultTextsEllll 0x1b8
+src/Graphics/StopScreen.cpp _ZN10StopScreen19showConnectionErrorEv 0x51
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

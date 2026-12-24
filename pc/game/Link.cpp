@@ -99,9 +99,12 @@ void PC_sumMatch()
     PC_matchSum = 0;
     PC_matchPartCount = 0;
     if (App::bootTarget == App::BOOT_MINIGAMES) {
-        // (they have only the numbers by chance in common)
+        // (they have only the numbers by chance in common,
+        // from when the game has made them the same)
+        static u32 frames;
         const Minigame::Scene* scene = Minigame::Scene::currentScene;
-        if (scene != NULL && scene->id >= Minigame::SCENE_VS_WHICH_WIGGLER)
+        frames = scene != NULL && scene->id >= Minigame::SCENE_VS_WHICH_WIGGLER ? frames + 1 : 0;
+        if (frames > 30)
             PC_matchSum = mix(mix(0x811C9DC5, Net::random.value), Net::randomCallCount) | 1;
         return;
     }
