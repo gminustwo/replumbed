@@ -26,7 +26,10 @@ public:
     bool IsOpen() const { return Program != 0; }
     int Count() const { return (int)List.size(); }
     // What the game has to know (PC_MODELS in include/PC/Values.hpp).
-    uint32_t ForTheGame() const { return IsOpen() ? 0x80000000u | Pictures : 0; }
+    uint32_t ForTheGame() const { return IsOpen() ? 0x80000000u | (Original ? 0 : Pictures) : 0; }
+    // The DS's own models, with the pack kept ready. (The game still draws what it draws with models alone for the frames that it
+    // has made already: those stay until its next ones, which have ForTheGame's pictures.)
+    void SetOriginal(bool on) { Original = on; NowNumber = ~0ull; }
 
     // As Scene3D::Pair. Afterwards Hidden says which of the frame's polygons are not to be drawn (one for each it was sent).
     void Pair(const Frame3D* before, const Frame3D& now, float scrollX, float scrollY);
@@ -90,6 +93,7 @@ private:
     std::vector<unsigned> Textures;
     std::unordered_map<uint64_t, int> Bindings;
     uint32_t Pictures = 0;
+    bool Original = false;
     std::vector<Thing> Now, Before;
     const Frame3D* Frame = nullptr;
     uint64_t NowNumber = ~0ull;

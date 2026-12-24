@@ -191,6 +191,13 @@ uint32_t PadBits(SDL_GameController* pad, float deadzone, bool menu, bool rightA
     return k;
 }
 
+bool Plays(int input)
+{
+    for (const Inputs& on : padOf)
+        if (Has(on, input)) return true;
+    return input == SDL_CONTROLLER_BUTTON_START;
+}
+
 uint32_t BackBits()
 {
     uint32_t k = 0;

@@ -113,7 +113,12 @@ public:
     bool SetHd(bool on, std::string& why);
     // Models to draw in place of the DS's (models.h): opened and closed through this.
     Models& OtherModels() { return Enemies; }
-    bool HdActive() const { return HdOn && Pack.IsOpen(); }
+    bool HdActive() const { return HdOn && !Original && Pack.IsOpen(); }
+    // The game's own look, both packs kept ready: the other look is there at once. (The frame shown has to be uploaded again, and
+    // the game told OtherModels().ForTheGame().)
+    void SetOriginal(bool on) { Original = on; Enemies.SetOriginal(on); }
+    // The elements' pictures are in use for the HUD.
+    bool HasHudSheet() const { return HdActive() && Pack.HudSheet() != 0; }
     bool High3DActive() const { return High3D && Hi3D != nullptr; }
     // What the GPU drew for a screen, as melonDS's pictures are (BGRA, top row first); tests.
     void Read(int screen, std::vector<uint32_t>& bgra);
@@ -137,7 +142,7 @@ private:
     // (how much smaller than its 8 pixels to one of the DS's the pack is drawn, as a level of its smaller copies)
     static float HdLod(float scale) { return scale >= 8.0f ? 0.0f : scale <= 1.0f ? 3.0f : 3.0f - std::log2(scale); }
     HdTextures Pack;
-    bool HdOn = false;
+    bool HdOn = false, Original = false;
     Models Enemies;
     unsigned HdProgram = 0, Drawing = 0;    // (Drawing: the one BindEngine bound)
     unsigned Program = 0, Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};

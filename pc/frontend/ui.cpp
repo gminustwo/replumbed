@@ -377,6 +377,7 @@ std::vector<Row> VideoRows(const Model& m)
     if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, "Screen", m.displayInfo));
     if (m.texturePacks.empty() && m.elementPacks.empty() && m.modelPacks.empty()) return rows;
     rows.push_back(Make(Row::Heading, "Graphics"));
+    rows.push_back(SwitchRow("HD graphics", "display.hd", true));
     if (!m.texturePacks.empty())
     {
         rows.push_back(packRow("Textures", "display.textures", m.texturePacks));

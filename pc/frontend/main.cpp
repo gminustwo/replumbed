@@ -2512,6 +2512,16 @@ int main(int argc, char** argv)
         lookChanged = true;
     };
     applyModels();
+    // HD graphics (the packs) or the game's own, at once: both stay ready.
+    auto applyLook = [&]() {
+        if (!playGL) return;
+        const bool hd = setting("display.hd", "1") == "1";
+        playGL->SetOriginal(!hd);
+        game::SetValue(PC_MODELS, playGL->OtherModels().ForTheGame());
+        lookChanged = true;
+        fprintf(stderr, "graphics: %s\n", hd ? "HD (the packs in use)" : "the game's own (HD graphics are off)");
+    };
+    applyLook();
     auto applyLive = [&](const std::string& key) {
         saveSettings();
         fprintf(stderr, "settings: changed in the menu: %s -> %s\n", key.c_str(), setting(key.c_str(), "(the default)").c_str());
@@ -2537,6 +2547,7 @@ int main(int argc, char** argv)
             if (playGL && had != playGL->Textures().HasElements()) applyModels();
         }
         else if (key == "display.models") applyModels();
+        else if (key == "display.hd") applyLook();
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
         else if (key == "input.menu_buttons" && !menuButtonsGiven) opt.menuButtons = setting("input.menu_buttons", "auto");
@@ -2753,6 +2764,12 @@ int main(int argc, char** argv)
                     case hotkeys::NextSlot: changeSlot(1); break;
                     case hotkeys::PrevSlot: changeSlot(-1); break;
                     case hotkeys::Menu: setMenu(!ui::IsOpen()); break;
+                    case hotkeys::Look:
+                        if (setting("display.hd", "1") == "1") settings["display.hd"] = "0";
+                        else settings.erase("display.hd");
+                        saveSettings();
+                        applyLook();
+                        break;
                     default: break;
                     }
                 std::vector<std::string> messages;
@@ -2987,12 +3004,12 @@ int main(int argc, char** argv)
                 const bool on = hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
                 const bool map = on && nsmb::OnMapFrame(*playGL->Shown());
-                if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->Textures().HudSheet() != 0);
+                if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet());
                 else if (on)
                 {
                     nsmb::HudState now = nsmb::ReadHudState(playGL->ShownBefore(), *playGL->Shown(), alpha);
                     now.item = nsmb::StoredItem() != 0;
-                    now.sheet = playGL->Textures().HudSheet() != 0;
+                    now.sheet = playGL->HasHudSheet();
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
                     pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
                 }
