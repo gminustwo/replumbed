@@ -24,6 +24,6 @@ void BottomAfterFrame(const GameState& s);
 // For the window (the main thread):
 bool MapPanelOpen();   // the overview is wanted on screen
 bool OnMap();          // the world map, its overview not taken over by a menu of its own
-bool LevelHud();       // in a level, with the top screen shown
+bool HudLate();        // the frame after the last BottomAfterFrame has only a part of a level's HUD: none of it is shown
 int StoredItem();      // the stored item (0: none)
 }

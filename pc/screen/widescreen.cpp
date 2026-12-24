@@ -91,7 +91,6 @@ void AfterFrame(const GameState& gs)
     else if (frames != cameraFrames) cameraRan = true;
     cameraFrames = frames;
     const bool drawn = level && cameraRan;
-    const bool inLevel = drawn && !gs.paused;           // (the pause menu is drawn for the DS's 256 pixels)
 
     // The world map: the frame just drawn had the shape set before it.
     const bool map = gs.scene == (uint16_t)Scene::Worldmap;
@@ -102,14 +101,17 @@ void AfterFrame(const GameState& gs)
     const bool title = gs.scene == (uint16_t)Scene::TitleScreen && wide;
     const int32_t titleSeen = (int32_t)game::GetValue(PC_OUT_TITLE_WIDTH);
     const float titleWidth = title && titleSeen > 0x100000 ? titleSeen / 4096.0f : 256.0f;
-    frameShift = title ? (width - 256.0f) / 2.0f : 0.0f;
-    frameViewWidth = inLevel || title ? width : mapWidth;
+    // (a level's and the map's options are on the lower screen, in the middle as the title's menus are)
+    const bool options = (level || map) && gs.bottomMenu && wide;
+    frameShift = title || options ? (width - 256.0f) / 2.0f : 0.0f;
+    frameViewWidth = drawn || title || options ? width : mapWidth;
     frameGameWidth = drawn ? width : title ? titleWidth : mapWidth;
-    SetTitleValues(frameShift, (titleWidth - 256.0f) / 2.0f, title && gs.bottomMenu);
+    SetTitleValues(title ? frameShift : 0.0f, (titleWidth - 256.0f) / 2.0f, title && gs.bottomMenu);
+    if (options) game::SetValue(PC_SPRITE_RIGHT_SUB, 256 + (uint32_t)std::ceil(frameShift));      // (they come from the right)
     // Sprites are kept up to the screen's right end (on the title, the picture is moved).
-    game::SetValue(PC_SPRITE_RIGHT, (uint32_t)std::ceil(width - frameShift));
-    game::SetValue(PC_TEXT_SHIFT, map && wide ? (uint32_t)std::lround((width - 256.0f) / 2.0f) : 0);
-    game::SetValue(PC_HUD_EXTRA, (inLevel || map) && wide ? (uint32_t)std::lround(width - 256.0f) : 0);
+    game::SetValue(PC_SPRITE_RIGHT, (uint32_t)std::ceil(title ? width - frameShift : width));
+    game::SetValue(PC_TEXT_SHIFT, (drawn || map) && wide ? (uint32_t)std::lround((width - 256.0f) / 2.0f) : 0);
+    game::SetValue(PC_HUD_EXTRA, (drawn || map) && wide ? (uint32_t)std::lround(width - 256.0f) : 0);
 }
 
 // What a save state keeps of this file: what the frame on the screen was drawn for.

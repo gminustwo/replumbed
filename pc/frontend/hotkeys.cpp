@@ -191,7 +191,7 @@ bool BackIsModifier()
 
 bool SelectTapped(double now) { return now < selectUntil; }
 
-std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpen, double now)
+std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpen, double now, bool startScreen)
 {
     std::vector<int> fired;
     std::vector<Set> held;
@@ -236,7 +236,7 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
     for (int a = 0; a < Count; a++)
     {
         if (!sat[a] || was[a]) continue;
-        if (menuOpen && a != Menu) continue;
+        if (startScreen || (menuOpen && a != Menu && a != Look)) continue;
         const bool alone = combos[a].size() == 1;
         if (alone && controls::Plays(combos[a][0])) continue;       // (the game's since)
         bool covered = false;   // (a larger shortcut holding this one is down too: that one counts)

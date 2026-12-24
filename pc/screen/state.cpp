@@ -34,13 +34,15 @@ GameState ReadState()
             s.titleMenuPhase = (uint8_t)(v >> 8);
         }
     }
-    // The world map's options (from its pause menu) are on the bottom screen only.
-    if (scene == Scene::Worldmap && game::At<uint8_t>(optionsStep) != 0) s.bottomMenu = true;
     // The pause menu of a level (on the upper screen) stops the actors with bit 7.
     s.paused = scene == Scene::Stage && (game::At<uint8_t>(actorFreezeFlag) & 0x80) != 0;
-    // Its options are on the bottom screen, once the rest there has left (step 1) and until it comes back (10).
+    // Its options and those of the world map's are on the bottom screen, once the rest there has left (step 1; the map's is still to
+    // be seen in step 2) and until it comes back (10; the frame after that still lacks most of a level's HUD).
+    static uint8_t lastStep = 0;
     const uint8_t step = game::At<uint8_t>(optionsStep);
-    if (s.paused && step > 1 && step < 10) s.bottomMenu = true;
+    if ((s.paused || scene == Scene::Worldmap) && step > (s.paused ? 1 : 2) && step < 10) s.bottomMenu = true;
+    s.hudLate = s.paused && step == 10 && lastStep == 9;
+    lastStep = step;
     s.menu = s.bottomMenu || s.paused || scene == Scene::Worldmap;
     return s;
 }

@@ -90,11 +90,10 @@ public:
     unsigned ScreenFbo(int screen) const { return E[0].screen == screen ? E[0].fbo : E[1].fbo; }
     // A level's HUD in pieces (screen/hud.h), for the next Draw: the sprites of the game's HUD are left out of the top
     // screen where the game has them, and these are drawn on it, under the game's own fades and wipes. Off: as the game has it.
-    void SetHud(bool on, std::vector<HudPiece> pieces, float opacity)
+    void SetHud(bool on, std::vector<HudPiece> pieces)
     {
         HudOn = on;
         HudPieces = std::move(pieces);
-        HudOpacity = opacity;
     }
     // What of the HUD the frame drawn has, and how far it is out of the picture (0: not, 1: all of it).
     bool HudFrame() const { return Current && Current->hud && !E[0].fallback && !E[1].fallback; }
@@ -149,7 +148,6 @@ private:
     unsigned ScreenTex[2] = {0, 0};         // by engine (each engine's render target)
     bool HudOn = false;                     // (SetHud)
     std::vector<HudPiece> HudPieces;
-    float HudOpacity = 1.0f;
     unsigned HudProgram = 0, HudItems = 0, HudItemsTex = 0;
     unsigned ScreenByScreen[2] = {0, 0};    // by screen (top, bottom)
     int CurW[2] = {0, 0}, CurH = 0;   // (CurW by engine)

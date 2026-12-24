@@ -73,15 +73,17 @@ and levels are read from it. Windows only so far.
 - A level's HUD is arranged as New Super Mario Bros. U Deluxe's: lives, star coins and coins at the top left, score and time at
   the top right. Its parts can be moved, sized, faded and hidden one by one (the settings' HUD page).
 - The game saves by itself after every level completed (the settings' Gameplay page turns it off).
-- The view is as wide as the window, up to 21:9, in levels, on the world map, on the title screen and in the intro.
+- The view is as wide as the window, up to 21:9, in levels, on the world map, in the pause menus, on the title screen and in the
+  intro.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.
 - A start screen with Play, the game's files and the settings; the settings over the game (F1, Esc, or Back + Start), from which
   it also goes back to the start screen; and 8 save states. All of it works with a controller, the keyboard and the mouse.
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
 - Enemy models from the player's own New Super Mario Bros. U Deluxe: see [Enemy models](#enemy-models).
 - The coins, blocks, items and HUD of that game too: see [Coins, blocks and HUD](#coins-blocks-and-hud).
-- The left stick's button (L3) switches at once between all of these and the game's own graphics, also in the middle of a level
-  (the settings' Video page: HD graphics; the Controls page changes the button).
+- The left stick's button (L3) or Shift + F1 switches at once between all of these and the game's own graphics, also in the middle
+  of a level (the settings' Video page: HD graphics; the Controls page changes the button). Only the artwork changes: the layout,
+  the resolution and the wide view stay.
 
 Build it in MSYS2's UCRT64 shell (gcc, clang, lld, cmake, ninja, SDL2, zlib, and a Python 3):
 
@@ -161,7 +163,7 @@ the game's. It works with a texture pack or without one, and wins where both hav
 a sheet of that game's digits and icons (`tools/elements/hud.py`, `pc/screen/hud.cpp`); with the game's own look its places are
 the same. So are the world map's star coins and their number.
 
-The pack also has that game's lettering: for the file select's words (`tools/elements/menu.py`) and for the port's settings, which
+The pack also has that game's lettering: for the words of the file select, the pause menus and the game's questions (`tools/elements/menu.py`) and for the port's settings, which
 use Inter without a pack. The title's logo and the "© 2006 Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at
 the start (`tools/elements/nintendo.py`), which Deluxe doesn't have, are drawn anew, sharp, in the DS's places and colors.
 

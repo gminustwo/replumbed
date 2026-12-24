@@ -844,7 +844,11 @@ std::unique_ptr<NDS> MakeConsole(const std::vector<u8>& rom, const std::vector<u
     {
         auto cap = std::make_unique<render::Capture>(nds->GPU);
         theCapture = cap.get();
-        cap->SetFinish(nsmb::MarkMapCounters);
+        cap->SetFinish([](render::Frame& f) {
+            nsmb::MarkMapCounters(f);
+            nsmb::MarkWindow(f);
+            if (nsmb::HudLate()) f.hudDrawn &= ~(1u << PC_HUD_IN_PLAY);
+        });
         nds->GPU.SetRenderer2D(std::move(cap));
         // The 3D scenes too (melonDS's threaded software 3D renderer inside), for the GPU's 3D layer.
         auto soft3d = std::make_unique<SoftRenderer>();
@@ -1525,7 +1529,7 @@ int main(int argc, char** argv)
                 }
             }
             m.pads = pads;
-            hotkeys::Tick(pads, true, Now());       // (a shortcut being changed; none does anything here)
+            hotkeys::Tick(pads, true, Now(), true);     // (a shortcut being changed)
             {
                 SDL_DisplayMode dm{};
                 if (SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &dm) == 0)
@@ -2124,8 +2128,7 @@ int main(int argc, char** argv)
                     fprintf(stderr, "save: the game saved by itself, on the map after a level, frame %ld\n", frame + 1);
                     gameMessage("Game saved");
                 }
-                // Levels and the world map show the wide view, but for a level's pause menu (drawn
-                // for the DS's 256 pixels).
+                // Levels and the world map show the wide view.
                 nsmb::AfterFrame(gs);
                 if (gs.scene != lastSceneId)
                 {
@@ -2186,7 +2189,7 @@ int main(int argc, char** argv)
                     theCapture->SetLevelLayer(levelLayerShown);
                     levelLayerShown = levelLayer;
                     theCapture->SetBottomFocus(gs.bottomMenu);
-                    theCapture->SetHud((nsmb::LevelHud() && !gs.paused) || nsmb::OnMap());
+                    theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap);
                 }
             }
             if (!opt.peek.empty() && frame + 1 >= opt.peekFrom && (frame + 1) % opt.peekEvery == 0)
@@ -2388,7 +2391,7 @@ int main(int argc, char** argv)
     bool blockKeys = false;
     GLuint shownFbo = 0;          // the screen last drawn (for a save state's picture)
     int shownW = 0, shownH = 0;
-    auto setMenu = [&](bool openIt) {
+    auto setMenu = [&](bool openIt, const char* by) {
         if (!ui::Ready() || openIt == ui::IsOpen()) return;
         if (openIt)
         {
@@ -2396,14 +2399,14 @@ int main(int argc, char** argv)
             gamePaused = true;
             in = Input();
             if (audio) SDL_ClearQueuedAudio(audio);
-            fprintf(stderr, "menu: opened, the game waits (frame %ld, %s)\n", frameMirror.load(), sceneNow().c_str());
+            fprintf(stderr, "menu: opened (%s), the game waits (frame %ld, %s)\n", by, frameMirror.load(), sceneNow().c_str());
         }
         else
         {
             ui::Close();
             gamePaused = false;
             blockKeys = true;
-            fprintf(stderr, "menu: closed, the game goes on (frame %ld)\n", frameMirror.load());
+            fprintf(stderr, "menu: closed (%s), the game goes on (frame %ld)\n", by, frameMirror.load());
         }
     };
     auto askState = [&](bool save, int slot) {
@@ -2522,6 +2525,26 @@ int main(int argc, char** argv)
         fprintf(stderr, "graphics: %s\n", hd ? "HD (the packs in use)" : "the game's own (HD graphics are off)");
     };
     applyLook();
+    // HD graphics on and off: the left stick's click, or Shift + F1 (what Steam's controller layout for DS games makes of that
+    // click). A click that arrives as both counts once.
+    double lookAt = -1.0;
+    const char* lookBy = "";
+    auto switchLook = [&](const char* by) {
+        const double now = Now();
+        if (now - lookAt < 0.3 && strcmp(by, lookBy)) return;
+        lookAt = now, lookBy = by;
+        fprintf(stderr, "input: HD graphics on/off (%s)\n", by);
+        if (setting("display.hd", "1") == "1") settings["display.hd"] = "0";
+        else settings.erase("display.hd");
+        saveSettings();
+        applyLook();
+    };
+    // F1 opens and closes the menu, with Shift it is the switch above. Steam sends the two keys one after the other, so F1
+    // alone waits a moment for the other.
+    const double kF1Waits = 0.05;
+    double f1At = -1.0;             // when it went down (-1: it isn't waiting)
+    bool shiftHeld = false;
+    auto shiftDown = [&]() { return shiftHeld || (!opt.hidden && (GetAsyncKeyState(VK_SHIFT) & 0x8000)); };
     auto applyLive = [&](const std::string& key) {
         saveSettings();
         fprintf(stderr, "settings: changed in the menu: %s -> %s\n", key.c_str(), setting(key.c_str(), "(the default)").c_str());
@@ -2677,13 +2700,19 @@ int main(int argc, char** argv)
                 {
                     const SDL_Scancode sc = e.key.keysym.scancode;
                     const bool press = e.type == SDL_KEYDOWN && !e.key.repeat && (!opt.hidden || !opt.uiScript.empty());
-                    if (press && (sc == SDL_SCANCODE_F1 || sc == SDL_SCANCODE_ESCAPE))
+                    if (sc == SDL_SCANCODE_LSHIFT || sc == SDL_SCANCODE_RSHIFT) shiftHeld = e.type == SDL_KEYDOWN;
+                    if (press && ui::Ready() && (sc == SDL_SCANCODE_F1 || (shiftHeld && f1At >= 0.0)))
+                    {
+                        if (shiftDown()) f1At = -1.0, switchLook("Shift + F1");
+                        else f1At = Now();      // (the menu, below)
+                        break;
+                    }
+                    if (press && sc == SDL_SCANCODE_ESCAPE)
                     {
                         // The menu; without one (no GPU renderer), Esc closes the program as before.
-                        if (!ui::Ready()) quit = quit || sc == SDL_SCANCODE_ESCAPE;
-                        else if (!ui::IsOpen()) setMenu(true);
-                        else if (sc == SDL_SCANCODE_F1) setMenu(false);
-                        break;   // (Esc in the menu is its own Back)
+                        if (!ui::Ready()) quit = true;
+                        else setMenu(true, "Esc");      // (Esc in the menu is its own Back)
+                        break;
                     }
                     if (press && (sc == SDL_SCANCODE_F11 || (sc == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT))))
                     {
@@ -2756,6 +2785,12 @@ int main(int argc, char** argv)
             if (opt.hidden && opt.uiScript.empty()) in = Input();   // tests never read the keyboard or mouse
             if (ui::Ready())
             {
+                if (f1At >= 0.0 && (shiftDown() || Now() - f1At > kF1Waits))
+                {
+                    f1At = -1.0;
+                    if (shiftDown()) switchLook("Shift + F1");
+                    else setMenu(!ui::IsOpen(), "F1");
+                }
                 for (int a : hotkeys::Tick(pads, ui::IsOpen(), Now()))
                     switch (a)
                     {
@@ -2763,13 +2798,8 @@ int main(int argc, char** argv)
                     case hotkeys::LoadState: askState(false, ui::Slot()); break;
                     case hotkeys::NextSlot: changeSlot(1); break;
                     case hotkeys::PrevSlot: changeSlot(-1); break;
-                    case hotkeys::Menu: setMenu(!ui::IsOpen()); break;
-                    case hotkeys::Look:
-                        if (setting("display.hd", "1") == "1") settings["display.hd"] = "0";
-                        else settings.erase("display.hd");
-                        saveSettings();
-                        applyLook();
-                        break;
+                    case hotkeys::Menu: setMenu(!ui::IsOpen(), "the shortcut"); break;
+                    case hotkeys::Look: switchLook("the shortcut"); break;
                     default: break;
                     }
                 std::vector<std::string> messages;
@@ -2788,13 +2818,13 @@ int main(int argc, char** argv)
                 for (const ui::Request& r : ui::Take())
                     switch (r.act)
                     {
-                    case ui::Act::Resume: setMenu(false); break;
+                    case ui::Act::Resume: setMenu(false, "in it"); break;
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
                     case ui::Act::SaveState: askState(true, r.slot); break;
                     case ui::Act::LoadState:
                         askState(false, r.slot);
-                        setMenu(false);
+                        setMenu(false, "a state is loaded");
                         break;
                     case ui::Act::OpenUserFolder: ui::OpenFolder(host::UserDir); break;
                     case ui::Act::SettingChanged: applyLive(r.key); break;
@@ -2824,7 +2854,7 @@ int main(int argc, char** argv)
             uiShotPass = 0;
             askState(true, 2);   // (a state with the window's picture, shown on the states page)
             ui::SetSlot(2);
-            setMenu(true);
+            setMenu(true, "a test");
             ui::ShowPage(0);
         }
         if (gamePaused.load())
@@ -3013,7 +3043,12 @@ int main(int argc, char** argv)
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
                     pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
                 }
-                playGL->SetHud(on, std::move(pieces), map ? 1.0f : hudSettings.opacity);
+                if (!map)
+                    for (render::HudPiece& p : pieces) p.sprites *= hudSettings.opacity, p.ground *= hudSettings.opacity;
+                if (on)
+                    for (render::HudPiece& p : nsmb::LayoutWindow(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet()))
+                        pieces.push_back(p);
+                playGL->SetHud(on, std::move(pieces));
             }
             playGL->Draw(scale, alpha);
             glEndQuery(GL_TIME_ELAPSED);
