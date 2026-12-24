@@ -298,6 +298,7 @@ void Capture::DrawScanline(u32 line, GPU2D::Unit* unit)
         Building.level = Level;
         Building.bottomFocus = BottomFocus;
         Building.hud = Hud;
+        if (Finish) Finish(Building);
         Seen[0] |= Building.features[0];
         Seen[1] |= Building.features[1];
         std::lock_guard<std::mutex> lock(Lock);

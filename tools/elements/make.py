@@ -1,14 +1,16 @@
 """The elements pack: New Super Mario Bros. U Deluxe's coins, blocks, items and HUD in place of the DS game's pictures of them.
 
-    python tools/elements/make.py ROM ROMFS PACK.nsmbhd [SHEET.png]
+    python tools/elements/make.py ROM ROMFS PACK.nsmbhd [SHEET.png] [--logo LOGO.png]
 
 ROM is the player's own New Super Mario Bros., ROMFS the extracted files of the player's own New Super Mario Bros. U Deluxe.
-SHEET shows each picture of the DS's beside its new one.
+SHEET shows each picture of the DS's beside its new one. LOGO is a large picture of New Super Mario Bros.' logo, transparent around
+it, for the title; without one that keeps the DS's.
 
 TABLES (below) say which picture of which of the ROM's files is what; the program finds them by their contents, as it does a
 texture pack's (pc/render/hdtex.cpp, which describes the file). A picture 8 DS pixels wide becomes 64 pixels wide.
 
-A level's HUD is put together from a sheet of its own (hud.py). Elsewhere Deluxe's digits have to fit in the DS's place.
+A level's HUD is put together from a sheet of its own (hud.py). Elsewhere Deluxe's digits have to fit in the DS's place. title.py has
+the pictures from the start to the file select, menu.py the lettering of the program's own menus.
 """
 import collections
 import os
@@ -25,8 +27,10 @@ sys.path[:0] = [HERE, os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '
 import common
 import hud
 import make_pack
+import menu
 import nsbmd
 import rom
+import title
 from deluxe import Deluxe
 
 S = 8                                   # new pixels to a DS pixel
@@ -123,14 +127,15 @@ def coin(job):
 
 
 class Maker:
-    def __init__(self, rom_path, romfs):
-        with ProcessPoolExecutor(8) as ex:
-            parts = list(ex.map(coin, [(romfs, m, range(i, i + 8)) for m in ('obj_coin', 'obj_coin_red') for i in range(0, COIN_FRAMES, 8)]))
-        self.coins = sum(parts[:4], []), sum(parts[4:], [])
+    def __init__(self, rom_path, romfs, coins=True):
+        if coins:
+            with ProcessPoolExecutor(8) as ex:
+                parts = list(ex.map(coin, [(romfs, m, range(i, i + 8)) for m in ('obj_coin', 'obj_coin_red') for i in range(0, COIN_FRAMES, 8)]))
+            self.coins = sum(parts[:4], []), sum(parts[4:], [])
         self.files = {}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
-            if name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin')) or name.startswith('I_hatena_') and name.endswith('.nsbmd'):
+            if name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd'):
                 self.files[name] = rom.unpack(data)
         self.d = Deluxe(romfs)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
@@ -467,7 +472,8 @@ class Maker:
         star = d.icon('CourseSelectScene', 'StarCoinIcon_00')
         self.sprite((DOWN, 436), (32, 32), ((GAME, 5),), icon(star, (32, 32)))
         self.sprite((MAP, 168), (32, 32), ((SELECT, 2),), icon(star, (32, 32)))
-        self.sprite((MAP, 352), (16, 16), ((SELECT, 2),), icon(star, (16, 16), 1.35))
+        self.sprite((MAP, 164), (16, 16), ((SELECT, 2),), icon(star, (16, 16), 1.35))
+        self.sprite((MAP, 352), (16, 16), ((SELECT, 2),), icon(d.icon('GameScene', 'StarCoinBase_64x64'), (16, 16), 1.35))
         # Deluxe has nothing behind its text.
         blank = lambda box: [np.zeros((16 * S, 32 * S, 4), np.float32)]
         for name, first, last, p in ((MAP, 140, 156, (SELECT, 3)), (DEMO, 124, 156, (INTRO, 0))):
@@ -513,6 +519,7 @@ class Maker:
             head = struct.pack('<I', len(pictures)) + b''.join(struct.pack('<QI', *p) for p in pictures) + struct.pack('<I', len(self.items))
             at, index = o.tell(), z.compress(head + bytes(index))
             o.write(index)
+            menu.append(o, self.d)
             o.seek(8)
             o.write(struct.pack('<QQ', at, len(index)))
         os.replace(path + '.part', path)
@@ -538,17 +545,36 @@ class Maker:
         im.crop((0, 0, 2040, min(y + row + 14, 4000))).save(path)
 
 
+def start(rom_path, romfs, logo):
+    """The pictures up to the file select: they need nothing of the others, so they are made beside them."""
+    m = Maker(rom_path, romfs, False)
+    title.add(m, rom_path, logo)
+    return m.items, m.shown
+
+
 def main():
-    if len(sys.argv) < 4:
+    args, logo = sys.argv[1:], None
+    if '--logo' in args:
+        i = args.index('--logo')
+        logo = args[i + 1]
+        del args[i:i + 2]
+    if len(args) < 3:
         sys.exit(__doc__)
-    m = Maker(sys.argv[1], sys.argv[2])
-    m.blocks()
-    m.things()
-    m.counters()
-    m.hud()
-    m.write(sys.argv[3])
-    if len(sys.argv) > 4:
-        m.sheet(sys.argv[4])
+    with ProcessPoolExecutor(1) as ex:
+        others = ex.submit(start, args[0], args[1], logo)
+        m = Maker(args[0], args[1])
+        m.blocks()
+        m.things()
+        m.counters()
+        m.hud()
+        items, shown = others.result()
+    for key, variants in items.items():
+        have = m.items.setdefault(key, {})
+        have.update((c, v) for c, v in variants.items() if c not in have)
+    m.shown += shown
+    m.write(args[2])
+    if len(args) > 3:
+        m.sheet(args[3])
 
 
 if __name__ == '__main__':

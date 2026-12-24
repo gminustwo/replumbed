@@ -935,7 +935,10 @@ void main()
             vec2 side = normalize(vec2(size.y, size.x / 2.0));
             d = max(-vAt.y, dot(vec2(abs(vAt.x - size.x / 2.0) - size.x / 2.0, vAt.y), side));
         }
-        c = vec4(mix(edge.rgb, color.rgb, border > 0.0 ? clamp(0.5 - d - border, 0.0, 1.0) : 1.0), 1.0) * clamp(0.5 - d, 0.0, 1.0);
+        c = vec4(mix(edge.rgb, color.rgb, border > 0.0 ? clamp(0.5 - d - border, 0.0, 1.0) : 1.0), 1.0);
+        float rim = how.w * uTopScale.y;
+        if (rim > 0.0) c.rgb = mix(texelFetch(uItems, vItem + 1).rgb, c.rgb, clamp(0.5 - d - rim, 0.0, 1.0));
+        c *= clamp(0.5 - d, 0.0, 1.0);
     }
     c *= opacity;
     uint mb = T(20) >> 16;
@@ -1589,10 +1592,12 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
             for (int s = 16; s >= 0; s -= 8) items.push_back((c >> s & 255) / 255.0f);
             items.push_back(a);
         };
-        items.insert(items.end(), {p.x, p.y, p.w, p.h, p.sx, p.sy, p.sw, p.sh});
+        items.insert(items.end(), {p.x, p.y, p.w, p.h});
+        if (p.kind == HudPiece::Box) color(p.rimColor, 1.0f);
+        else items.insert(items.end(), {p.sx, p.sy, p.sw, p.sh});
         color(p.color, p.sprites * HudOpacity);
         color(p.edge, p.light);
-        items.insert(items.end(), {(float)p.kind, p.radius, p.border, 0.0f});
+        items.insert(items.end(), {(float)p.kind, p.radius, p.border, p.rim});
     }
     Fill(HudItems, items.data(), items.size() * sizeof(float));
 

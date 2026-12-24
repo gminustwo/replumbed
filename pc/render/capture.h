@@ -201,6 +201,8 @@ public:
     void SetLevelLayer(const LevelLayer& l) { Level = l; }
     void SetBottomFocus(bool on) { BottomFocus = on; }
     void SetHud(bool on) { Hud = on; }
+    // Called with every complete frame before it is handed over (on the game's thread).
+    void SetFinish(void (*f)(Frame&)) { Finish = f; }
     // Every feature an engine used since the last call (the census), cleared by reading it.
     uint64_t TakeFeatures(int engine) { return Seen[engine].exchange(0); }
 
@@ -222,5 +224,6 @@ private:
     LevelLayer Level;
     std::atomic<bool> BottomFocus{false};
     std::atomic<bool> Hud{false};
+    void (*Finish)(Frame&) = nullptr;
 };
 }
