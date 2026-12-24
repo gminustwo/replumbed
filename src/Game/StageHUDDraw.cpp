@@ -18,8 +18,10 @@
 #ifdef NSMB_PC
 #include "PC/View.hpp"
 #define HUD_PIECE(piece) PCHud hudPiece(piece)
+#define HUD_FLAG() PCHud hudFlag(PC_HUD_FLAG)
 #else
 #define HUD_PIECE(piece) (void)0
+#define HUD_FLAG() (void)0
 #endif
 
 #define SFX_STAR_COIN_SHOWN 0x124
@@ -65,9 +67,6 @@
 #define CHALLENGE_DISABLED_PALETTE 2
 #define STAR_COIN_BRIGHT_PALETTE 10
 #define STAR_COIN_BRIGHT_FRAMES 11      // of the first beat
-#ifdef NSMB_PC
-#define STAR_COIN_MISSING_PALETTE 9     // after its own: of one color, and the program's picture for it is an outline
-#endif
 #define ITEM_GONE_Y -GX_LCD_HEIGHT
 
 
@@ -415,6 +414,9 @@ void StageHUD::renderItem(s32 playerID)
                     itemAngles[playerID], NULL, OAM::SETTINGS_NONE, x, y + itemOffsetY[playerID]);
 
     s32 mode = Game::isVS() ? 1 : 0;
+#ifdef NSMB_PC
+    if (!PC_value(PC_HUD_PIECES))       // (the program draws the circle)
+#endif
     UI::drawSub(frameObjects[mode], framePictures[mode], 0, x, y);
     if (Stage::challengeMode != CHALLENGE_NONE)
         UI::drawSub(OBJECT_CHALLENGE, StagePictures::challenge,
@@ -426,6 +428,9 @@ void StageHUD::renderStarCoins()
     if (Game::mapFlags & Game::MAP_TOAD_HOUSE)
         return;
     HUD_PIECE(PC_HUD_STAR_COINS);
+#ifdef NSMB_PC
+    u32 shown = 0;
+#endif
     for (s32 i = 0; i < STAR_COIN_COUNT; i++) {
         if (hasStarCoin(i) && starCoinFrames[i] != STAR_COIN_ABSENT) {
             u8 palette = 0;
@@ -433,12 +438,14 @@ void StageHUD::renderStarCoins()
                 palette = STAR_COIN_BRIGHT_PALETTE;
             UI::drawSub(OBJECT_STAR_COINS + i, StagePictures::starCoin, OAM::FLAGS_NONE, palette, 0, &starCoinScale[i], 0,
                         NULL, OAM::SETTINGS_NONE, -OptionsMenu::hudX, 0);
-        }
 #ifdef NSMB_PC
-        else if (PC_value(PC_ELEMENTS) && !hasStarCoin(i))
-            UI::drawSub(OBJECT_STAR_COINS + i, StagePictures::starCoin, STAR_COIN_MISSING_PALETTE, -OptionsMenu::hudX, 0);
+            shown |= (0x100 | (palette != 0 ? 0x200 : 0) | PC_clamp(starCoinScale[i].x >> 5, 0, 0xFF)) << 10 * i;
 #endif
+        }
     }
+#ifdef NSMB_PC
+    PC_shared.values[PC_OUT_HUD_STAR_COINS] = shown;
+#endif
     for (s32 i = 0; i < STAR_COIN_COUNT; i++) {
         if (newStarCoins & 1 << i) {
             starCoinFrames[i] = 1;
@@ -451,12 +458,18 @@ void StageHUD::renderStarCoins()
 void StageHUD::renderScore()
 {
     HUD_PIECE(PC_HUD_SCORE);
+#ifdef NSMB_PC
+    PC_shared.values[PC_OUT_HUD_SCORE] = Game::getPlayerScore(Game::localPlayerID);
+#endif
     UI::drawSub(OBJECT_SCORE, StagePictures::score, 0, -OptionsMenu::hudX, 0);
 }
 
 void StageHUD::renderLives()
 {
     HUD_PIECE(PC_HUD_LIVES);
+#ifdef NSMB_PC
+    PC_shared.values[PC_OUT_HUD_LIVES] = Game::getPlayerLives(Game::localPlayerID) | (Game::luigiMode ? 0x10000 : 0);
+#endif
     UI::drawSub(OBJECT_LIVES, livesPictures[Game::luigiMode], 0, -OptionsMenu::hudX, 0);
 }
 
@@ -475,11 +488,26 @@ void StageHUD::renderProgress()
         blink = PLAYER_DEAD_BLINK;
     if (x > STRIP_WIDTH)
         x = STRIP_WIDTH;
+#ifdef NSMB_PC
+    fx32 progress = ProgressBarObject::playerProgress[0] >= 0 ? ProgressBarObject::playerProgress[0] : lastProgress[0];
+    u32 shown = PC_clamp(progress, 0, FX32(1));
+    if (blink & Game::sceneTimer)
+        shown |= 0x10000;
+    if (Game::currentWorldNode == NODE_TOWER || Game::currentWorldNode == NODE_FORTRESS ||
+        Game::currentWorldNode == NODE_TOWER2 || Game::currentWorldNode == NODE_CASTLE)
+        shown |= 0x20000;
+    PC_shared.values[PC_OUT_HUD_PROGRESS] = shown;
+#endif
     if (blink & Game::sceneTimer)
         UI::drawSub(OBJECT_HEAD, headPictures[Game::luigiMode], 0, x - OptionsMenu::hudX, 6);
 
     if (!Game::getStageCheckpoint())
         return;
+    HUD_FLAG();
+#ifdef NSMB_PC
+    PC_shared.values[PC_OUT_HUD_FLAG] = PC_clamp(Game::progressBarPosition, 0, FX32(1)) |
+        (flagState == FLAG_FALLS ? PC_clamp((FLAG_GROUND >> 12) - flagPixelY, 0, 0xFF) << 16 : 0);
+#endif
     x = toStrip(Game::progressBarPosition, STRIP_WIDTH);
     switch (flagState) {
     case FLAG_ABSENT:
@@ -506,7 +534,6 @@ void StageHUD::renderProgress()
 
 void StageHUD::renderStageNumber()
 {
-    HUD_PIECE(PC_HUD_WORLD);
     if (Game::currentWorldNode == NODE_TOWER2) {
         UI::drawSub(OBJECT_WIDE_WORLD_NUMBER, nodePictures[Save::mainSave.currentWorld + 1], 0, -OptionsMenu::hudX, 0);
         UI::drawSub(OBJECT_WIDE_STAGE_NUMBER, nodePictures[Game::currentWorldNode], 0, -OptionsMenu::hudX, 0);
@@ -523,6 +550,9 @@ void StageHUD::renderSinglePlayer(s32 playerID)
     if (OptionsMenu::step >= OptionsMenu::LOADING && OptionsMenu::step <= OptionsMenu::RESTORING)
         return;
     renderItem(playerID);
+#ifdef NSMB_PC
+    if (!PC_value(PC_HUD_PIECES))       // (it isn't among the program's pieces)
+#endif
     renderStageNumber();
     if (Game::currentWorldNode != NODE_GHOST_HOUSE && Game::currentWorldNode != NODE_WARP_CANNON &&
         !(Game::mapFlags & Game::MAP_TOAD_HOUSE))

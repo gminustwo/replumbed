@@ -303,7 +303,7 @@ bool navHeld[NavCount];
 double navNext[NavCount];
 bool padBlocked = false;      // buttons held when the menu opened: nothing until all are let go
 int keysSkip = 0;             // the key that opened the menu (Esc) is not also its Back
-bool usingPad = false;        // the last input was a controller's (the hints show its buttons)
+bool usingPad = false;        // the last input was a controller's
 SDL_GameController* hintPad = nullptr;
 double lastMouse = -100.0;
 bool cursorShown = true;
@@ -424,7 +424,8 @@ void Set(const char* key, const std::string& value, const char* def)
 struct Row
 {
     enum Kind { Heading, Button, Toggle, Choice, Slider, Info, Progress, Binding } kind = Button;
-    std::string label, value, help;
+    std::string label, value;
+    std::string problem;              // what is wrong with it, under the rows while it is selected
     std::string value2;               // Binding: the key (value: the controller's button)
     bool waiting = false;             // Binding: for the new one
     bool enabled = true;
@@ -492,34 +493,33 @@ int SlotNow()
     return std::clamp(s, 1, states::kSlots);
 }
 
-Row Make(Row::Kind k, std::string label, std::string value = {}, std::string help = {})
+Row Make(Row::Kind k, std::string label, std::string value = {})
 {
     Row r;
     r.kind = k;
     r.label = std::move(label);
     r.value = std::move(value);
-    r.help = std::move(help);
     return r;
 }
 
-Row ToggleRow(const char* label, const char* key, bool def, std::string help)
+Row ToggleRow(const char* label, const char* key, bool def)
 {
     const bool on = Get(key, def ? "1" : "0") == "1";
-    Row r = Make(Row::Toggle, label, on ? "ON" : "OFF", std::move(help));
+    Row r = Make(Row::Toggle, label, on ? "ON" : "OFF");
     const std::string k = key;
     r.activate = [k, on, def] { Set(k.c_str(), on ? "0" : "1", def ? "1" : "0"); };
     r.step = [r](int) { r.activate(); };
     return r;
 }
 
-Row ChoiceRow(const char* label, const char* key, const std::vector<std::pair<std::string, std::string>>& values, std::string help)
+Row ChoiceRow(const char* label, const char* key, const std::vector<std::pair<std::string, std::string>>& values)
 {
     // values: (setting, label); the first is the default
     const std::string now = Get(key, values[0].first.c_str());
     int at = 0;
     for (size_t i = 0; i < values.size(); i++)
         if (values[i].first == now) at = (int)i;
-    Row r = Make(Row::Choice, label, values[at].second, std::move(help));
+    Row r = Make(Row::Choice, label, values[at].second);
     const std::string k = key, def = values[0].first;
     auto vals = values;
     r.step = [k, def, vals, at](int d) {
@@ -546,8 +546,6 @@ std::vector<Row> GameRows(const Model& m)
         Row play = Make(Row::Button, "Play");
         play.big = true;
         if (!romOk) play.value = "CHOOSE THE GAME'S ROM FIRST";
-        play.help = !romOk ? "The game needs your own copy of New Super Mario Bros. (USA), a .nds file: choose it below, or drop it on this window."
-                           : "Starts the game.";
         play.activate = [romOk] { requests.push_back({romOk ? Act::Play : Act::ChooseRom}); };
         rows.push_back(play);
         rows.push_back(Make(Row::Heading, "THE GAME"));
@@ -557,33 +555,24 @@ std::vector<Row> GameRows(const Model& m)
         if (slash != std::string::npos) name = name.substr(slash + 1);
         rom.value = m.romPath.empty() ? "NOT CHOSEN" : name;
         rom.valueColor = m.romPath.empty() ? kGoldLight : m.romProblem.empty() ? kGood : kBad;
-        rom.help = m.romPath.empty() ? "Choose your New Super Mario Bros. (USA) ROM (.nds). You can also drop it on this window, or put it beside the program."
-                   : !m.romProblem.empty() ? m.romProblem + " (" + m.romPath + ")"
-                                           : "New Super Mario Bros. (USA), as expected: " + m.romPath + ". Choose another one here.";
+        if (!m.romPath.empty()) rom.problem = m.romProblem;
         rom.activate = [] { requests.push_back({Act::ChooseRom}); };
         rows.push_back(rom);
         rows.push_back(Make(Row::Heading, "STARTING"));
     }
     else
     {
-        Row resume = Make(Row::Button, "Resume", "", "Back to the game.");
+        Row resume = Make(Row::Button, "Resume");
         resume.big = true;
         resume.activate = [] { requests.push_back({Act::Resume}); };
         rows.push_back(resume);
     }
-    rows.push_back(ToggleRow("Autosave", "game.autosave", true,
-                             "On: the game saves into your file by itself after every completed level, and wherever else the map would ask "
-                             "whether to save. Off: as on the DS, only when it asks, or from the map's menu once the story is over."));
-    rows.push_back(ToggleRow("Skip the launcher", "launcher.skip", false,
-                             "On: the program starts the game at once, without this launcher (once a ROM is chosen). "
-                             "Turn it off again here in the game's menu, or start the program with --launcher."));
-    Row folder = Make(Row::Button, "Open the user folder", "SAVES, SETTINGS, LOGS",
-                      "Opens the user folder beside the program: your saves, save states, settings and the logs to attach to a bug report.");
+    rows.push_back(ToggleRow("Autosave", "game.autosave", true));
+    rows.push_back(ToggleRow("Skip the launcher", "launcher.skip", false));
+    Row folder = Make(Row::Button, "Open the user folder", "SAVES, SETTINGS, LOGS");
     folder.activate = [] { requests.push_back({Act::OpenUserFolder}); };
     rows.push_back(folder);
-    Row quit = Make(Row::Button, m.inGame ? "Quit the game" : "Quit", quitArmed ? "CHOOSE AGAIN TO QUIT" : "",
-                    m.inGame ? "Closes the program. What the game saved itself is kept; progress since then is not (save a state first)."
-                             : "Closes the program.");
+    Row quit = Make(Row::Button, m.inGame ? "Quit the game" : "Quit", quitArmed ? "CHOOSE AGAIN TO QUIT" : "");
     quit.valueColor = kGoldLight;
     quit.activate = [inGame = m.inGame] {
         if (inGame && !quitArmed) quitArmed = true;
@@ -599,27 +588,25 @@ std::vector<Row> StateRows(const Model& m)
     std::vector<Row> rows;
     const int slot = SlotNow();
     const states::Info& info = slots[slot].info;
-    Row s = Make(Row::Choice, "Slot", "SLOT " + std::to_string(slot) + "   " + (info.used ? info.when : "EMPTY"),
-                 "The slot the menu and the shortcuts save to and load from (8 slots). Left / right changes it.");
+    Row s = Make(Row::Choice, "Slot", "SLOT " + std::to_string(slot) + "   " + (info.used ? info.when : "EMPTY"));
     s.step = [slot](int d) { SetSlot((slot - 1 + d + states::kSlots) % states::kSlots + 1); };
     s.activate = [s] { s.step(1); };
     rows.push_back(s);
     if (m.inGame)
     {
-        Row save = Make(Row::Button, "Save state", info.used ? "REPLACES SLOT " + std::to_string(slot) : "INTO SLOT " + std::to_string(slot),
-                        "Saves the game as it is right now into the slot.");
+        Row save = Make(Row::Button, "Save state", info.used ? "REPLACES SLOT " + std::to_string(slot) : "INTO SLOT " + std::to_string(slot));
         save.activate = [slot] { requests.push_back({Act::SaveState, slot}); };
         rows.push_back(save);
-        Row load = Make(Row::Button, "Load state", info.usable ? "" : info.used ? "CANNOT BE LOADED" : "EMPTY",
-                        info.used && !info.usable ? info.why : "Puts the game back the way it was saved in the slot. The game's own save file is not changed.");
+        Row load = Make(Row::Button, "Load state", info.usable ? "" : info.used ? "CANNOT BE LOADED" : "EMPTY");
+        if (info.used && !info.usable) load.problem = info.why;
         load.enabled = info.usable;
         load.activate = [slot] { requests.push_back({Act::LoadState, slot}); };
         rows.push_back(load);
     }
     else
     {
-        Row play = Make(Row::Button, "Play from this state", info.usable ? "" : info.used ? "CANNOT BE LOADED" : "EMPTY",
-                        info.used && !info.usable ? info.why : "Starts the game and puts it back the way it was saved in the slot.");
+        Row play = Make(Row::Button, "Play from this state", info.usable ? "" : info.used ? "CANNOT BE LOADED" : "EMPTY");
+        if (info.used && !info.usable) play.problem = info.why;
         play.enabled = info.usable && m.romProblem.empty() && !m.romPath.empty();
         play.activate = [slot] { requests.push_back({Act::PlayFromState, slot}); };
         rows.push_back(play);
@@ -630,57 +617,40 @@ std::vector<Row> StateRows(const Model& m)
         if (!info.where.empty()) rows.push_back(Make(Row::Info, "Where", info.where));
         rows.push_back(Make(Row::Info, "By", info.version.empty() ? "?" : info.version));
     }
-    rows.push_back(Make(Row::Heading, "SHORTCUTS"));
-    SDL_GameController* pad = hintPad ? hintPad : m.pads.empty() ? nullptr : m.pads[0];
-    rows.push_back(Make(Row::Info, "Controller", hotkeys::Label(hotkeys::SaveState, pad) + " saves, " +
-                                                     hotkeys::Label(hotkeys::LoadState, pad) + " loads"));
-    rows.push_back(Make(Row::Info, "Keyboard", "F5 saves, F7 loads, F6 the slot"));
     return rows;
 }
 
 std::vector<Row> DisplayRows(const Model& m)
 {
     std::vector<Row> rows;
-    std::string shapeHelp = "How wide the game's view is. The window's: as wide as the window, up to 21:9. Wider than 4:3, levels, "
-                            "the world map and the title screen show more; the game's other menus stay 4:3 in the middle.";
-
     rows.push_back(ChoiceRow("Screen shape", "display.aspect",
-                             {{"auto", "THE WINDOW'S"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (THE DS'S)"}}, shapeHelp));
-    Row fs = ToggleRow("Fullscreen", "display.fullscreen", false, "Borderless fullscreen on the display the window is on. Also F11 or Alt+Enter.");
+                             {{"auto", "THE WINDOW'S"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (THE DS'S)"}}));
+    Row fs = ToggleRow("Fullscreen", "display.fullscreen", false);
     rows.push_back(fs);
-    const std::string later = m.inGame ? " Takes effect the next time the game starts." : "";
     rows.push_back(ChoiceRow("Frame rate", "display.fps",
                              {{"", "THE DISPLAY'S (" + std::to_string(m.displayHz) + ")"}, {"60", "60"}, {"90", "90"}, {"120", "120"},
-                              {"144", "144"}, {"native", "THE GAME'S OWN (59.8)"}},
-                             "Pictures a second. Above the game's own 59.8, pictures are drawn between the game's frames, so motion is "
-                             "smooth at your display's refresh rate." + later));
-    rows.push_back(ToggleRow("V-Sync", "display.vsync", true,
-                             "On: each picture waits for the display (no tearing). Off: a timer paces them (lower latency, may tear)." + later));
+                              {"144", "144"}, {"native", "THE GAME'S OWN (59.8)"}}));
+    rows.push_back(ToggleRow("V-Sync", "display.vsync", true));
     if (!m.texturePacks.empty())
     {
         // ("auto": the first there is)
         std::vector<std::pair<std::string, std::string>> packs = {{"auto", Upper(m.texturePacks[0])}, {"off", "THE GAME'S OWN"}};
         for (size_t i = 1; i < m.texturePacks.size(); i++) packs.push_back({m.texturePacks[i], Upper(m.texturePacks[i])});
-        rows.push_back(ChoiceRow("Textures", "display.textures", packs,
-                                 "The texture pack to draw the game with, from the textures folder in the user folder, or the game's own pictures."));
+        rows.push_back(ChoiceRow("Textures", "display.textures", packs));
         if (Get("display.textures", "auto") != "off")
-            rows.push_back(ToggleRow("Textures in memory", "display.textures_in_memory", false,
-                                     "On: the whole pack is read when the game starts, for a slow disk. Off: each picture when it is first needed."));
+            rows.push_back(ToggleRow("Textures in memory", "display.textures_in_memory", false));
     }
     if (!m.elementPacks.empty())
     {
         std::vector<std::pair<std::string, std::string>> packs = {{"auto", Upper(m.elementPacks[0])}, {"off", "THE GAME'S OWN"}};
         for (size_t i = 1; i < m.elementPacks.size(); i++) packs.push_back({m.elementPacks[i], Upper(m.elementPacks[i])});
-        rows.push_back(ChoiceRow("Coins, blocks and HUD", "display.elements", packs,
-                                 "What to draw the coins, the blocks, the items and the HUD with: a pack from the elements folder in the user "
-                                 "folder, or the game's own look."));
+        rows.push_back(ChoiceRow("Coins, blocks and HUD", "display.elements", packs));
     }
     if (!m.modelPacks.empty())
     {
         std::vector<std::pair<std::string, std::string>> packs = {{"auto", Upper(m.modelPacks[0])}, {"off", "THE GAME'S OWN"}};
         for (size_t i = 1; i < m.modelPacks.size(); i++) packs.push_back({m.modelPacks[i], Upper(m.modelPacks[i])});
-        rows.push_back(ChoiceRow("Enemies", "display.models", packs,
-                                 "The model pack to draw the enemies with, from the models folder in the user folder, or the game's own models."));
+        rows.push_back(ChoiceRow("Enemies", "display.models", packs));
     }
     if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, "Display", m.displayInfo));
     return rows;
@@ -690,11 +660,11 @@ std::vector<Row> AudioRows(const Model&)
 {
     std::vector<Row> rows;
     const int vol = std::clamp(atoi(Get("audio.volume", "100").c_str()), 0, 100);
-    Row v = Make(Row::Slider, "Volume", std::to_string(vol) + "%", "The game's sound and music.");
+    Row v = Make(Row::Slider, "Volume", std::to_string(vol) + "%");
     v.fraction = vol / 100.0f;
     v.step = [vol](int d) { Set("audio.volume", std::to_string(std::clamp(vol + d * 5, 0, 100)), "100"); };
     rows.push_back(v);
-    rows.push_back(ToggleRow("Mute", "audio.mute", false, "No sound at all."));
+    rows.push_back(ToggleRow("Mute", "audio.mute", false));
     return rows;
 }
 
@@ -721,30 +691,24 @@ void PlacePiece(int piece, int place)
 std::vector<Row> HudRows(const Model&)
 {
     std::vector<Row> rows;
-    Row move = Make(Row::Button, "Move the pieces", grid.active ? "" : "CHOOSE",
-                    grid.carrying ? "Choose where it goes: a corner, the middle of the top or bottom, or the tray under the picture, which leaves "
-                                    "it out. Back puts it back."
-                    : grid.active ? "Choose a piece to pick it up. Back returns to the list."
-                                  : "Where each part of the HUD is in levels: the top screen's counters and what the DS shows on its bottom screen. "
-                                    "Choose this, or click a piece in the picture.");
+    Row move = Make(Row::Button, "Move the pieces", grid.active ? "" : "CHOOSE");
     move.activate = [] { grid.active = true; grid.carrying = false; };
     rows.push_back(move);
-    rows.push_back(ToggleRow("Show the HUD", "hud.show", true, "Off: nothing over the level at all."));
+    rows.push_back(ToggleRow("Show the HUD", "hud.show", true));
     const int size = std::clamp(atoi(Get("hud.size", "100").c_str()), 50, 200);
-    Row s = Make(Row::Slider, "Size", std::to_string(size) + "%", "How large the pieces are.");
+    Row s = Make(Row::Slider, "Size", std::to_string(size) + "%");
     s.fraction = (size - 50) / 150.0f;
     s.steps = 15;
     s.step = [size](int d) { Set("hud.size", std::to_string(std::clamp(size + d * 10, 50, 200)), "100"); };
     rows.push_back(s);
     const int opacity = std::clamp(atoi(Get("hud.opacity", "100").c_str()), 10, 100);
-    Row o = Make(Row::Slider, "Opacity", std::to_string(opacity) + "%", "How solid the pieces are: less lets the level show through them.");
+    Row o = Make(Row::Slider, "Opacity", std::to_string(opacity) + "%");
     o.fraction = (opacity - 10) / 90.0f;
     o.steps = 9;
     o.step = [opacity](int d) { Set("hud.opacity", std::to_string(std::clamp(opacity + d * 10, 10, 100)), "100"); };
     rows.push_back(o);
-    rows.push_back(ToggleRow("Within 16:9", "hud.within_16_9", false,
-                             "On a screen wider than 16:9: keeps the pieces no further out than on a 16:9 one, nearer the middle."));
-    Row reset = Make(Row::Button, "Standard places", "PUT BACK", "Every piece where it is at first.");
+    rows.push_back(ToggleRow("Within 16:9", "hud.within_16_9", false));
+    Row reset = Make(Row::Button, "Standard places", "PUT BACK");
     reset.activate = [] {
         for (int i = 0; i < PC_HUD_PIECE_COUNT; i++) PlacePiece(i, nsmb::HudDefaultPlace(i));
         Toast("The HUD's standard places are back");
@@ -773,12 +737,6 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
     dl->AddRectFilled(ImVec2(va.x, ground), vb, IM_COL32(214, 112, 40, 255));
     dl->AddRectFilled(ImVec2(va.x, ground), ImVec2(vb.x, ground + 8 * S), kGreen);
     dl->PopClipRect();
-    if (grid.carrying)
-    {
-        const char* text = "Where does it go?";
-        const ImVec2 ts = Measure(fBody, text);
-        Text(dl, fBody, ImVec2((va.x + vb.x - ts.x) / 2, (va.y + vb.y - ts.y) / 2), kWhite, text);
-    }
 
     // The places, and where each piece's label is in them.
     ImVec2 pa[nsmb::HudPlaceCount + 1], pb[nsmb::HudPlaceCount + 1];    // (the last one: the tray)
@@ -798,9 +756,9 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
     ImVec2 ca[PC_HUD_PIECE_COUNT], cb[PC_HUD_PIECE_COUNT];
     int stacked[nsmb::HudPlaceCount] = {}, trayed = 0;
     const float trayW = (tb.x - ta.x - hiddenW - gap * 4) / 4;
-    for (int i = 0; i < PC_HUD_PIECE_COUNT; i++)
+    for (int n = 0; n < PC_HUD_PIECE_COUNT; n++)
     {
-        const int p = now.place[i];
+        const int i = nsmb::HudOrder(n), p = now.place[i];
         if (p < 0)
         {
             ca[i] = ImVec2(ta.x + hiddenW + (trayed % 4) * (trayW + gap), ta.y + gap + (trayed / 4) * (chipH + gap));
@@ -812,7 +770,8 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
         int count = 0;
         for (int k = 0; k < PC_HUD_PIECE_COUNT; k++) count += now.place[k] == p;
         const float step = std::min(chipH + gap * 0.6f, (ph - gap - chipH) / std::max(1, count - 1));
-        const float at = gap * 0.6f + stacked[p]++ * step;
+        const float at = gap * 0.6f + (p < 3 ? stacked[p] : count - 1 - stacked[p]) * step;
+        stacked[p]++;
         const float y = p < 3 ? pa[p].y + at : pb[p].y - at - chipH;
         ca[i] = ImVec2(pa[p].x + gap * 0.6f, y);
         cb[i] = ImVec2(pb[p].x - gap * 0.6f, y + chipH);
@@ -921,10 +880,7 @@ std::vector<Row> ControlRows(const Model& m, double now)
     rows.push_back(head);
     for (int a : controls::Order())
     {
-        Row r = Make(Row::Binding, controls::Name(a), controls::PadLabel(a, pad),
-                     a == controls::Item ? "Uses the item stored on the bottom screen, as a touch on it does on the DS. Choose it, then press the new button."
-                                         : "Choose it, then press the new button (or key). If something else is on it, that one gets this one's old button. "
-                                           "In menus A accepts and B goes back whatever they do here, and the left stick always moves.");
+        Row r = Make(Row::Binding, controls::Name(a), controls::PadLabel(a, pad));
         r.value2 = controls::KeyLabel(a);
         if (controls::CaptureAction() == a)
         {
@@ -941,7 +897,7 @@ std::vector<Row> ControlRows(const Model& m, double now)
         r.step = [](int d) { bindingColumn = d < 0 ? 0 : 1; };
         rows.push_back(r);
     }
-    Row standard = Make(Row::Button, "Standard buttons", "PUT BACK", "The DS's layout: A right, B bottom, X top, Y left, the triggers as L and R, Back for the stored item; and the first keys.");
+    Row standard = Make(Row::Button, "Standard buttons", "PUT BACK");
     standard.activate = [] {
         controls::ResetDefaults();
         if (settings) controls::Store(*settings);
@@ -950,24 +906,20 @@ std::vector<Row> ControlRows(const Model& m, double now)
     };
     rows.push_back(standard);
     rows.push_back(ChoiceRow("Menu buttons", "input.menu_buttons",
-                             {{"auto", "A ACCEPTS, B GOES BACK"}, {"original", "THE DS'S (RIGHT BUTTON ACCEPTS)"}},
-                             "In menus (the game's and this one): on controllers other than Nintendo's, the bottom button (A, Cross) "
-                             "accepts and the right one (B, Circle) goes back."));
+                             {{"auto", "A ACCEPTS, B GOES BACK"}, {"original", "THE DS'S (RIGHT BUTTON ACCEPTS)"}}));
     rows.push_back(Make(Row::Heading, "CONTROLLER SHORTCUTS"));
     for (int a = 0; a < hotkeys::Count; a++)
     {
         const bool capturing = hotkeys::CaptureAction() == a;
         char left[64];
         snprintf(left, sizeof left, "HOLD THE NEW BUTTONS... %d", (int)std::ceil(hotkeys::CaptureLeft(now)));
-        Row r = Make(Row::Button, hotkeys::Name(a), capturing ? std::string(left) : hotkeys::Label(a, pad),
-                     "Choose it, then hold the buttons for this shortcut together: after 5 seconds, what is held is the new one "
-                     "(two buttons or more). Back plays the DS's Select when it is tapped on its own.");
+        Row r = Make(Row::Button, hotkeys::Name(a), capturing ? std::string(left) : hotkeys::Label(a, pad));
         r.valueColor = capturing ? kGoldLight : kWhite;
         r.enabled = !m.pads.empty();
         r.activate = [a] { hotkeys::CaptureStart(a, Clock()); };
         rows.push_back(r);
     }
-    Row reset = Make(Row::Button, "Standard shortcuts", "PUT BACK", "Back + RB saves, Back + LB loads, Back + d-pad right / left changes the slot, Back + Start opens the menu.");
+    Row reset = Make(Row::Button, "Standard shortcuts", "PUT BACK");
     reset.activate = [] {
         hotkeys::ResetDefaults();
         if (settings) hotkeys::Store(*settings);
@@ -981,11 +933,6 @@ std::vector<Row> ControlRows(const Model& m, double now)
         const char* name = SDL_GameControllerName(p);
         rows.push_back(Make(Row::Info, "Controller", name ? name : "?"));
     }
-    rows.push_back(Make(Row::Heading, "KEYBOARD"));
-    rows.push_back(Make(Row::Info, "Menu", "F1 or Esc"));
-    rows.push_back(Make(Row::Info, "Save states", "F5 saves, F7 loads, F6 / Shift+F6 the slot"));
-    rows.push_back(Make(Row::Info, "Fullscreen", "F11 or Alt+Enter"));
-    rows.push_back(Make(Row::Info, "A marker in the log", "F8 (for bug reports)"));
     return rows;
 }
 
@@ -997,71 +944,6 @@ struct Toast_
     double start, until;
 };
 std::vector<Toast_> toasts;
-std::string hintText;   // (Hint)
-float hintAlpha = 0.0f;
-
-// A short line at the bottom center (a button's use in the game: Hint).
-void DrawHint(ImDrawList* dl, ImVec2 size)
-{
-    if (open || hintText.empty() || hintAlpha <= 0.0f) return;
-    const float a = std::min(hintAlpha, 1.0f);
-    const ImVec2 ts = Measure(fSmall, hintText.c_str());
-    const float w = ts.x + 40 * S, h = ts.y + 16 * S;
-    const ImVec2 pa((size.x - w) / 2, size.y - h - 24 * S), pb(pa.x + w, pa.y + h);
-    Box(dl, pa, pb, Alpha(kGoldLight, a), Alpha(kGold, a), Alpha(kBrown, a), h * 0.3f, 2 * S);
-    Text(dl, fSmall, ImVec2(pa.x + 20 * S, pa.y + 8 * S), Alpha(kWhite, a), hintText.c_str());
-}
-
-// A controller button as a round glyph with its name (the device's own).
-float ButtonGlyph(ImDrawList* dl, ImVec2 at, const char* name, ImU32 col)
-{
-    ImFont* f = fSmall;
-    const ImVec2 ts = Measure(f, name);
-    const float h = f->FontSize * 1.25f, w = std::max(h, ts.x + h * 0.6f);
-    dl->AddRectFilled(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h), kInk, h / 2);
-    dl->AddRectFilled(ImVec2(at.x + 2 * S, at.y + 2 * S), ImVec2(at.x + w - 2 * S, at.y + h - 2 * S), col, h / 2);
-    Text(dl, f, ImVec2(at.x + (w - ts.x) / 2, at.y + (h - ts.y) / 2), kWhite, name, 0.0f);
-    return w;
-}
-
-float Hint(ImDrawList* dl, ImVec2 at, const char* glyph, ImU32 col, const char* what)
-{
-    float x = at.x + ButtonGlyph(dl, at, glyph, col) + 8 * S;
-    Text(dl, fSmall, ImVec2(x, at.y + fSmall->FontSize * 0.1f), kWhite, what);
-    return x + Measure(fSmall, what).x + 30 * S - at.x;
-}
-
-void DrawHints(ImDrawList* dl, ImVec2 at, float w)
-{
-    (void)w;
-    float x = at.x;
-    const char* choose = grid.active ? (grid.carrying ? "Put it there" : "Pick up") : "Choose";
-    const char* back = grid.active ? (grid.carrying ? "Leave it where it was" : "Done") : launcher ? "Back" : "Back to the game";
-    if (usingPad && hintPad)
-    {
-        const SDL_GameControllerType t = SDL_GameControllerGetType(hintPad);
-        const bool ps = t == SDL_CONTROLLER_TYPE_PS3 || t == SDL_CONTROLLER_TYPE_PS4 || t == SDL_CONTROLLER_TYPE_PS5;
-        const bool right = AcceptIsRight(hintPad, settings);
-        const bool nin = right && !ps && (t == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO || t == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR ||
-                                          t == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT || t == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT);
-        // (the accepting button: bottom or right; its name and color on this kind of controller)
-        const char* acc = ps ? (right ? "O" : "X") : nin ? "A" : (right ? "B" : "A");
-        const char* bck = ps ? (right ? "X" : "O") : nin ? "B" : (right ? "A" : "B");
-        const ImU32 accCol = ps ? (right ? IM_COL32(220, 60, 60, 255) : IM_COL32(70, 120, 230, 255)) : nin ? IM_COL32(90, 90, 90, 255)
-                           : right ? IM_COL32(210, 50, 40, 255) : IM_COL32(40, 160, 60, 255);
-        const ImU32 bckCol = ps ? (right ? IM_COL32(70, 120, 230, 255) : IM_COL32(220, 60, 60, 255)) : nin ? IM_COL32(90, 90, 90, 255)
-                           : right ? IM_COL32(40, 160, 60, 255) : IM_COL32(210, 50, 40, 255);
-        x += Hint(dl, ImVec2(x, at.y), acc, accCol, choose);
-        x += Hint(dl, ImVec2(x, at.y), bck, bckCol, back);
-        x += Hint(dl, ImVec2(x, at.y), ps ? "L1 R1" : nin ? "L R" : "LB RB", IM_COL32(70, 70, 80, 255), "Pages");
-    }
-    else
-    {
-        x += Hint(dl, ImVec2(x, at.y), "Enter", IM_COL32(70, 70, 80, 255), choose);
-        x += Hint(dl, ImVec2(x, at.y), "Esc", IM_COL32(70, 70, 80, 255), back);
-        x += Hint(dl, ImVec2(x, at.y), "Q W", IM_COL32(70, 70, 80, 255), "Pages");
-    }
-}
 
 void SwitchTab(int t)
 {
@@ -1144,9 +1026,10 @@ void DrawMenu(ImDrawList* dl, const Model& m, ImVec2 size, double now)
                 if (selectable(i)) { cur = i; quitArmed = false; break; }
     }
 
-    // The rows, with the selected one's help under them (and a picture beside them on the states page).
+    // The rows, with what is wrong with the selected one under them (and a picture beside them on the states page).
     const float listX = p0.x + 30 * S, listY = tabY + tabH + 24 * S;
-    const float helpH = fSmall->FontSize * 1.18f * 3 + 24 * S;
+    const std::string problem = rows.empty() || cur >= (int)rows.size() ? "" : rows[(size_t)cur].problem;
+    const float helpH = problem.empty() ? 16 * S : fSmall->FontSize * 1.18f * 3 + 24 * S;
     const float listW = tab == TabStates ? pw * 0.56f : tab == TabHud ? pw * 0.4f : pw - 60 * S;
     const float listH = p1.y - listY - helpH - 10 * S;
     const float rowH = fBody->FontSize * 1.55f, headH = fSmall->FontSize * 1.9f, bigH = fBig->FontSize * 1.5f;
@@ -1351,14 +1234,12 @@ void DrawMenu(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         const ImVec2 cs = Measure(fBody, cap);
         Text(dl, fBody, ImVec2((ia.x + ib.x - cs.x) / 2, ib.y + 14 * S), kWhite, cap);
     }
-    // The help line.
-    if (!rows.empty() && cur < (int)rows.size())
+    if (!problem.empty())
     {
         const float hy = p1.y - helpH + 4 * S;
         dl->AddLine(ImVec2(p0.x + 26 * S, hy - 8 * S), ImVec2(p1.x - 26 * S, hy - 8 * S), Alpha(kGold, 0.35f), 2 * S);
-        Wrapped(dl, fSmall, ImVec2(p0.x + 30 * S, hy + 4 * S), pw - 60 * S, kDim, rows[(size_t)cur].help, 3);
+        Wrapped(dl, fSmall, ImVec2(p0.x + 30 * S, hy + 4 * S), pw - 60 * S, kDim, problem, 3);
     }
-    DrawHints(dl, ImVec2(p0.x + 10 * S, p1.y + 22 * S), pw);
     panelBottom = p1.y;
 }
 
@@ -1392,8 +1273,6 @@ void DrawCountdown(ImDrawList* dl, ImVec2 size, double now)
     Text(dl, fBody, ImVec2((size.x - Measure(fBody, what.c_str()).x) / 2, a.y + 26 * S), kWhite, what.c_str());
     const ImVec2 ns = Measure(fTitle, num);
     Text(dl, fTitle, ImVec2((size.x - ns.x) / 2, a.y + 70 * S), kGold, num);
-    const char* sub = "Esc cancels";
-    Text(dl, fSmall, ImVec2((size.x - Measure(fSmall, sub).x) / 2, b.y - 46 * S), kDim, sub);
     // (a ring that empties)
     const float frac = (float)(left / 5.0);
     dl->PathArcTo(ImVec2(size.x / 2, a.y + 70 * S + ns.y / 2), ns.y * 0.75f, -1.5708f, -1.5708f + 6.2832f * frac, 48);
@@ -1559,15 +1438,8 @@ void Frame(Model& m, int dw, int dh, double now)
         DrawMenu(dl, m, size, now);
     }
     DrawToasts(dl, size, now);
-    DrawHint(dl, size);
     DrawCountdown(dl, size, now);
     ImGui::Render();
-}
-
-void Hint(const std::string& text, float alpha)
-{
-    hintText = text;
-    hintAlpha = alpha;
 }
 
 void Render()

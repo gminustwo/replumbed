@@ -879,6 +879,73 @@ void main()
 }
 )";
 
+// The HUD's pieces that aren't of a screen (HudPiece), two triangles each. They come after kFragment's functions, whose windowMask
+// they need.
+const char* kHudVertex = R"(#version 330 core
+uniform samplerBuffer uItems;
+uniform vec2 uTopScale, uTarget;
+uniform int uFirst;
+flat out int vItem;
+out vec2 vAt;                   // in it, in the target's pixels
+void main()
+{
+    vItem = (uFirst + gl_VertexID / 6) * 5;
+    int k = gl_VertexID % 6;
+    vec2 corner = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : 0.0, k == 2 || k == 4 || k == 5 ? 1.0 : 0.0);
+    vec4 to = texelFetch(uItems, vItem) * uTopScale.xyxy;
+    vAt = corner * to.zw + (corner * 2.0 - 1.0);        // (a pixel more, for smooth edges)
+    vec2 at = (to.xy + vAt) / uTarget;
+    gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
+}
+)";
+const char* kHudFragment = R"(
+uniform samplerBuffer uItems;
+uniform sampler2D uSheet;
+flat in int vItem;
+in vec2 vAt;
+void main()
+{
+    int line = clamp(int(192.0 - gl_FragCoord.y / uTopScale.y), 0, 191), x = clamp(int(gl_FragCoord.x / uTopScale.x), 0, uTopWide > 256.0 ? 254 : 255);
+    #define T(i) texelFetch(uTopLines, line * 32 + (i)).r
+    uint dispCnt = T(0);
+    if ((dispCnt & 0xE000u) != 0u && (windowMask(dispCnt, T(17), T(18), T(15), T(16), x) & 0x10u) == 0u) discard;
+    vec2 size = texelFetch(uItems, vItem).zw * uTopScale;
+    vec4 color = texelFetch(uItems, vItem + 2), edge = texelFetch(uItems, vItem + 3), how = texelFetch(uItems, vItem + 4);
+    float opacity = color.a, border = how.z * uTopScale.y;
+    vec4 c;
+    if (how.x < 1.5)
+    {
+        vec4 from = texelFetch(uItems, vItem + 1);
+        c = texture(uSheet, (from.xy + vAt / size * from.zw) / vec2(textureSize(uSheet, 0)));
+        if (any(lessThan(vAt, vec2(0.0))) || any(greaterThan(vAt, size))) c = vec4(0.0);
+        c.rgb = mix(c.rgb, vec3(c.a), edge.a);
+    }
+    else
+    {
+        // How far outside this is.
+        float d;
+        if (how.x < 2.5)
+        {
+            float r = min(how.y * uTopScale.y, min(size.x, size.y) / 2.0);
+            vec2 q = abs(vAt - size / 2.0) - size / 2.0 + r;
+            d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        }
+        else
+        {
+            vec2 side = normalize(vec2(size.y, size.x / 2.0));
+            d = max(-vAt.y, dot(vec2(abs(vAt.x - size.x / 2.0) - size.x / 2.0, vAt.y), side));
+        }
+        c = vec4(mix(edge.rgb, color.rgb, border > 0.0 ? clamp(0.5 - d - border, 0.0, 1.0) : 1.0), 1.0) * clamp(0.5 - d, 0.0, 1.0);
+    }
+    c *= opacity;
+    uint mb = T(20) >> 16;
+    float f = float(min(mb & 0x1Fu, 16u)) / 16.0;
+    if ((mb >> 14) == 1u) c.rgb = mix(c.rgb, vec3(c.a), f);
+    else if ((mb >> 14) == 2u) c.rgb *= 1.0 - f;
+    oColor = c;
+}
+)";
+
 unsigned Compile(const char* vs, const char* fs, std::string& why, const char* fs2 = "")
 {
     auto stage = [&](GLenum type, const char* src, const char* src2 = "") -> GLuint {
@@ -958,6 +1025,9 @@ GLRenderer::~GLRenderer()
     if (!Program) return;
     glDeleteProgram(Program);
     if (HdProgram) glDeleteProgram(HdProgram);
+    glDeleteProgram(HudProgram);
+    glDeleteBuffers(1, &HudItems);
+    glDeleteTextures(1, &HudItemsTex);
     for (Engine& e : E)
     {
         unsigned bufs[] = {e.bgVram, e.objVram, e.pal, e.oam, e.lines, e.scroll, e.sprList, e.sprPos, e.hudList};
@@ -980,6 +1050,9 @@ bool GLRenderer::Init(std::string& why)
     if (!Program) return false;
     BlitProgram = Compile(kVertex, kBlitFragment, why);
     if (!BlitProgram) return false;
+    HudProgram = Compile(kHudVertex, kFragment, why, kHudFragment);
+    if (!HudProgram) return false;
+    MakeTBO(HudItems, HudItemsTex, GL_RGBA32F, 1024);
     glGenVertexArrays(1, &Vao);
     for (int n = 0; n < 2; n++)
     {
@@ -1491,38 +1564,8 @@ void GLRenderer::Draw(float scale, float alpha)
     }
     if (HudOn && HudFrame() && !HudPieces.empty())
     {
-        // The HUD's pieces, over the top screen.
         const int top = E[0].screen == 0 ? 0 : 1;
-        const float sx = ew[top] / wide[top], sy = h / 192.0f;
-        glBindFramebuffer(GL_FRAMEBUFFER, E[top].fbo);
-        glViewport(0, 0, ew[top], h);
-        glEnable(GL_SCISSOR_TEST);
-        glEnable(GL_BLEND);
-        glBlendEquation(GL_FUNC_ADD);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        int bound = -1;
-        for (const HudPiece& p : HudPieces)
-        {
-            const int n = E[0].screen == p.screen ? 0 : 1;
-            if (n != bound) BindEngine(n, true, hi3d, sx, sy, wide[n]);
-            bound = n;
-            glUniform1ui(glGetUniformLocation(Drawing, "uPieceLayers"), p.layers);
-            glUniform4f(glGetUniformLocation(Drawing, "uPieceFrom"), p.sx, p.sy, p.sw, p.sh);
-            glUniform4f(glGetUniformLocation(Drawing, "uPieceTo"), p.x * sx, p.y * sy, p.w * sx, p.h * sy);
-            glUniform1ui(glGetUniformLocation(Drawing, "uPiece"), (unsigned)p.piece);
-            glUniform2f(glGetUniformLocation(Drawing, "uOpacity"), p.sprites * HudOpacity, p.ground * HudOpacity);
-            glUniform2f(glGetUniformLocation(Drawing, "uTopScale"), sx, sy);
-            glUniform1f(glGetUniformLocation(Drawing, "uTopWide"), wide[top]);
-            if (HdActive()) glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(sy * p.h / p.sh));
-            glActiveTexture(GL_TEXTURE0 + 11);
-            glBindTexture(GL_TEXTURE_BUFFER, E[top].linesTex);
-            const int x0 = (int)std::floor(p.x * sx), x1 = (int)std::ceil((p.x + p.w) * sx);
-            const int y0 = (int)std::floor(h - (p.y + p.h) * sy), y1 = (int)std::ceil(h - p.y * sy);
-            glScissor(x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0));
-            glDrawArrays(GL_TRIANGLES, 0, 3);
-        }
-        glDisable(GL_BLEND);
-        glDisable(GL_SCISSOR_TEST);
+        DrawHud(top, ew[top] / wide[top], h / 192.0f, ew[top], h, hi3d, wide);
     }
     glActiveTexture(GL_TEXTURE0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1530,6 +1573,82 @@ void GLRenderer::Draw(float scale, float alpha)
     unsigned byEngine[2] = {ScreenTex[0], ScreenTex[1]};
     ScreenByScreen[E[0].screen] = byEngine[0];
     ScreenByScreen[E[1].screen] = byEngine[1];
+}
+
+// The HUD's pieces, over the top screen.
+void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, const float* wide)
+{
+    constexpr size_t kTexels = 5;           // of a piece, for kHudVertex
+    std::vector<float> items;
+    items.reserve(HudPieces.size() * kTexels * 4);
+    for (const HudPiece& p : HudPieces)
+    {
+        const auto color = [&](uint32_t c, float a) {
+            for (int s = 16; s >= 0; s -= 8) items.push_back((c >> s & 255) / 255.0f);
+            items.push_back(a);
+        };
+        items.insert(items.end(), {p.x, p.y, p.w, p.h, p.sx, p.sy, p.sw, p.sh});
+        color(p.color, p.sprites * HudOpacity);
+        color(p.edge, p.light);
+        items.insert(items.end(), {(float)p.kind, p.radius, p.border, 0.0f});
+    }
+    Fill(HudItems, items.data(), items.size() * sizeof(float));
+
+    glBindFramebuffer(GL_FRAMEBUFFER, E[top].fbo);
+    glViewport(0, 0, w, h);
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    int bound = -1;                         // the engine BindEngine did
+    for (size_t i = 0; i < HudPieces.size();)
+    {
+        const HudPiece& p = HudPieces[i];
+        if (p.kind != HudPiece::Screen)
+        {
+            size_t end = i;
+            while (end < HudPieces.size() && HudPieces[end].kind != HudPiece::Screen) end++;
+            bound = -1;
+            glUseProgram(HudProgram);
+            const auto at = [&](const char* name) { return glGetUniformLocation(HudProgram, name); };
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_BUFFER, HudItemsTex);
+            glUniform1i(at("uItems"), 0);
+            glActiveTexture(GL_TEXTURE0 + 1);
+            glBindTexture(GL_TEXTURE_2D, Pack.HudSheet());
+            glUniform1i(at("uSheet"), 1);
+            glActiveTexture(GL_TEXTURE0 + 11);
+            glBindTexture(GL_TEXTURE_BUFFER, E[top].linesTex);
+            glUniform1i(at("uTopLines"), 11);
+            glUniform2f(at("uTopScale"), sx, sy);
+            glUniform1f(at("uTopWide"), wide[top]);
+            glUniform2f(at("uTarget"), (float)w, (float)h);
+            glUniform1i(at("uFirst"), (GLint)i);
+            glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(6 * (end - i)));
+            i = end;
+            continue;
+        }
+        i++;
+        const int n = E[0].screen == p.screen ? 0 : 1;
+        if (n != bound) BindEngine(n, true, hi3d, sx, sy, wide[n]);
+        bound = n;
+        glUniform1ui(glGetUniformLocation(Drawing, "uPieceLayers"), p.layers);
+        glUniform4f(glGetUniformLocation(Drawing, "uPieceFrom"), p.sx, p.sy, p.sw, p.sh);
+        glUniform4f(glGetUniformLocation(Drawing, "uPieceTo"), p.x * sx, p.y * sy, p.w * sx, p.h * sy);
+        glUniform1ui(glGetUniformLocation(Drawing, "uPiece"), (unsigned)p.piece);
+        glUniform2f(glGetUniformLocation(Drawing, "uOpacity"), p.sprites * HudOpacity, p.ground * HudOpacity);
+        glUniform2f(glGetUniformLocation(Drawing, "uTopScale"), sx, sy);
+        glUniform1f(glGetUniformLocation(Drawing, "uTopWide"), wide[top]);
+        if (HdActive()) glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(sy * p.h / p.sh));
+        glActiveTexture(GL_TEXTURE0 + 11);
+        glBindTexture(GL_TEXTURE_BUFFER, E[top].linesTex);
+        const int x0 = (int)std::floor(p.x * sx), x1 = (int)std::ceil((p.x + p.w) * sx);
+        const int y0 = (int)std::floor(h - (p.y + p.h) * sy), y1 = (int)std::ceil(h - p.y * sy);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0));
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glDisable(GL_SCISSOR_TEST);
+    }
+    glDisable(GL_BLEND);
 }
 
 // The program and an engine's memory for it.

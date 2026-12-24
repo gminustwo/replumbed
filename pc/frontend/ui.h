@@ -62,9 +62,6 @@ bool IsOpen();
 bool IsLauncher();
 // A short message at the top of the screen.
 void Toast(const std::string& text, double seconds = 2.5);
-// A short line at the bottom center from the next Frame on, as it is shown (alpha 0-1; "": none):
-// what a button does in the game here ("Back: the world's overview").
-void Hint(const std::string& text, float alpha = 1.0f);
 // The save state slot the menu and the shortcuts use (settings states.slot), 1..8.
 int Slot();
 void SetSlot(int slot);

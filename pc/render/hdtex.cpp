@@ -2,7 +2,7 @@
 //
 // The pack's file (tools/textures/pack.py writes it): "NSMBHD01", then u64 offset and u64 size of
 // the index at its end (zstd). The index: u32 items; each item: u64 key, u8 kind (1 character,
-// 2 sprite, 3 texture), u8 class (textures: Textures()'s number), u16 width, u16 height (DS pixels),
+// 2 sprite, 3 texture, 4 the HUD's sheet), u8 class (textures: Textures()'s number), u16 width, u16 height (DS pixels),
 // u16 colors used, u16 variants, u16[] the numbers of the colors used; each variant: u16[] those
 // colors (15 bits), u64 offset, u32 size of its picture (zstd of RGBA8 with each byte less the one
 // a pixel to the left; characters and sprites: 64x64 tiles one after the other).
@@ -84,8 +84,7 @@ uint64_t Hash(const uint8_t* p, size_t n, uint64_t seed)
     return Mix(h, h >> 32);
 }
 uint64_t CharKey(const uint8_t* px) { return Hash(px, 64, 1); }
-constexpr uint32_t kNothing = 1;          // (in the maps: a tile with nothing to see)
-const uint64_t kCounterKey = 1;           // (the elements have a sprite that is part of a counter by Mix(its key, this))
+const uint64_t kHudKey = 1;               // (the elements' sheet for the HUD)
 uint64_t SpriteKey(const uint8_t* px, int w, int h) { return Hash(px, (size_t)w * h, 2 | (uint64_t)w << 8 | (uint64_t)h << 20); }
 }
 
@@ -137,7 +136,7 @@ struct HdTextures::Impl
     bool Open_ = false;
 
     // On the GPU
-    GLuint TileTex = 0, ClassTex[kClasses] = {}, MapBuf[2] = {}, MapTex[2] = {}, SprBuf[2] = {}, SprTex[2] = {}, XfBuf = 0, XfTex = 0;
+    GLuint HudTex = 0, TileTex = 0, ClassTex[kClasses] = {}, MapBuf[2] = {}, MapTex[2] = {}, SprBuf[2] = {}, SprTex[2] = {}, XfBuf = 0, XfTex = 0;
     std::vector<uint32_t> FreeTiles, FreeLayers[kClasses];
     std::vector<uint32_t> InTiles, InTextures[kClasses];   // (pictures that have their tiles or layer)
     std::vector<float> Transforms;        // 12 a transform
@@ -222,11 +221,12 @@ struct HdTextures::Impl
             glDeleteTextures(2, MapTex);
             glDeleteTextures(2, SprTex);
             glDeleteTextures(1, &XfTex);
+            glDeleteTextures(1, &HudTex);
             glDeleteBuffers(2, MapBuf);
             glDeleteBuffers(2, SprBuf);
             glDeleteBuffers(1, &XfBuf);
         }
-        TileTex = XfTex = XfBuf = 0;
+        HudTex = TileTex = XfTex = XfBuf = 0;
         memset(ClassTex, 0, sizeof ClassTex);
         Open_ = false;
     }
@@ -331,7 +331,7 @@ struct HdTextures::Impl
                     Picture& pic = Pictures[va.picture + f];
                     pic.kind = it.kind;
                     pic.cls = it.cls;
-                    pic.tiles = it.kind == 3 ? 1 : (uint16_t)((it.w / 8) * (it.h / 8));
+                    pic.tiles = it.kind >= 3 ? 1 : (uint16_t)((it.w / 8) * (it.h / 8));
                 }
                 it.variants.push_back(va);
             }
@@ -357,8 +357,29 @@ struct HdTextures::Impl
         MakeTextures();
         const int workers = std::clamp((int)std::thread::hardware_concurrency() / 2, 2, 8);
         for (int i = 0; i < workers; i++) Workers.emplace_back([this] { Work(); });
+        MakeHudSheet();
         Open_ = true;
         return true;
+    }
+
+    void MakeHudSheet()
+    {
+        const auto it = ByKey.find(kHudKey);
+        if (it == ByKey.end() || Items[it->second].kind != 4) return;
+        const Item& sheet = Items[it->second];
+        const Picture& p = Pictures[sheet.variants[0].picture];
+        std::vector<uint8_t> packed(p.size), px((size_t)sheet.w * sheet.h * 4);
+        if (!Read(Packs[p.pack], p.offset, packed.data(), packed.size()) ||
+            ZSTD_decompress(px.data(), px.size(), packed.data(), packed.size()) != px.size()) return;
+        for (size_t y = 0; y < sheet.h; y++)
+            for (size_t x = 4; x < sheet.w * 4u; x++) px[y * sheet.w * 4 + x] += px[y * sheet.w * 4 + x - 4];
+        glGenTextures(1, &HudTex);
+        glBindTexture(GL_TEXTURE_2D, HudTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sheet.w, sheet.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     }
 
     void MakeTextures()
@@ -420,7 +441,7 @@ struct HdTextures::Impl
         glDeleteFramebuffers(1, &fbo);
         glFinish();
         FreeTiles.clear();
-        for (int i = kTileCount - 1; i > 0; i--) FreeTiles.push_back((uint32_t)i);      // (tile 0 stays empty: kNothing)
+        for (int i = kTileCount - 1; i >= 0; i--) FreeTiles.push_back((uint32_t)i);
         InTiles.clear();
         ResetTransforms();
     }
@@ -870,9 +891,6 @@ struct HdTextures::Impl
         Engine& e = E[n];
         const uint16_t* oam = (const uint16_t*)s.oam;
         const uint32_t vmask = (uint32_t)s.objVram.size() - 1, disp = s.lines[0].dispCnt;
-        const bool elements = Packs[1].length != 0;
-        struct Drawn { uint64_t key; uint32_t x, y; } counters[128];
-        int drawn = 0;
         for (int i = 0; i < 128; i++)
         {
             const uint32_t a0 = oam[i * 4], a1 = oam[i * 4 + 1], a2 = oam[i * 4 + 2];
@@ -889,23 +907,7 @@ struct HdTextures::Impl
             const int row = a2 >> 12;
             const uint16_t* p = &e.pal[extPal ? 16896 + row * 256 : c256 ? 256 : 256 + row * 16];
             const int ph = extPal ? 96 + row : c256 ? 113 : 16 + row;
-            uint64_t key = SpriteKey(px, w, h);
-            if (elements && (s.owners[i].owner & 0xF0000000u) == PC_OWNER_HUD)
-            {
-                // The DS has the same picture once more behind each letter, a pixel down and to the right, for a shadow: not with
-                // letters that have a smooth outline.
-                bool shadow = false;
-                for (int k = 0; k < drawn && !shadow; k++)
-                    shadow = counters[k].key == key && counters[k].x + 1 == (a1 & 0x1FF) && counters[k].y + 1 == (a0 & 0xFF);
-                if (shadow && ByKey.count(key))
-                {
-                    for (int k = 0; k < w * h / 64; k++) out[k] = kNothing;
-                    continue;
-                }
-                counters[drawn++] = {key, a1 & 0x1FF, a0 & 0xFF};
-                if (kWideCounters >> (s.owners[i].owner & 31) & 1)
-                    if (const uint64_t own = Mix(key, kCounterKey); ByKey.count(own)) key = own;
-            }
+            const uint64_t key = SpriteKey(px, w, h);
             const Found& f = Get(key, e.palHash[ph], p, c256 ? 256 : 16);
             if (f.item < 0) Fresh(e, key, ph);
             const bool have = f.item >= 0 && Want(f);
@@ -1148,6 +1150,7 @@ bool HdTextures::Open(const std::string& path, const std::string& elements, bool
 void HdTextures::Close() { I->CloseAll(); }
 bool HdTextures::IsOpen() const { return I->Open_; }
 bool HdTextures::HasElements() const { return I->Open_ && I->Packs[1].length; }
+unsigned HdTextures::HudSheet() const { return I->Open_ ? I->HudTex : 0; }
 void HdTextures::SetDump(const std::string& dir) { I->DumpDir = dir; }
 void HdTextures::Prepare(const Frame& f) { I->Prepare(f); }
 unsigned HdTextures::MapTexture(int engine) const { return I->MapTex[engine]; }

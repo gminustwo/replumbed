@@ -68,9 +68,10 @@ from the [melonDS](https://melonds.kuribo64.net) core. The player needs their ow
 and levels are read from it. Windows only so far.
 
 - One screen: the upper one. The lower one takes its place while the game has a menu there (the file select, the options),
-  and what else it showed is on the upper one: in a level the world's number, the progress strip, the lives, the score, the
-  star coins and the stored item (Select drops it), on the map the world's overview (Select).
-- The parts of a level's HUD can be moved, sized, faded and hidden one by one (the menu's HUD page).
+  and what else it showed is on the upper one: in a level the progress strip, the lives, the score, the star coins
+  and the stored item (Select drops it), on the map the world's overview (Select).
+- A level's HUD is arranged as New Super Mario Bros. U Deluxe's: lives, star coins and coins at the top left, score and time at
+  the top right. Its parts can be moved, sized, faded and hidden one by one (the menu's HUD page).
 - The game saves by itself after every level completed (the menu's GAME page turns it off).
 - The view is as wide as the window, up to 21:9, in levels, on the world map, on the title screen and in the intro.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.
@@ -153,7 +154,9 @@ An elements pack, `user/elements/NAME.nsmbhd`, has New Super Mario Bros. U Delux
 other blocks, the items, switches and points, the goal pole, and the HUD: its digits and letters, Mario's and Luigi's faces, the
 coin, the clock and the star coins. "Coins, blocks and HUD" on the menu's DISPLAY page chooses it or the game's own look; the
 3D objects follow it, and come from the model pack. Coins turn and blocks shine as smoothly as the display allows, in step with
-the game's. It works with a texture pack or without one, and wins where both have a picture. The HUD's pieces stay movable.
+the game's. It works with a texture pack or without one, and wins where both have a picture. A level's HUD is put together from
+a sheet of that game's digits and icons (`tools/elements/hud.py`, `pc/screen/hud.cpp`); with the game's own look its places are
+the same.
 
 Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do the
 terrain, the backgrounds and Mario.
