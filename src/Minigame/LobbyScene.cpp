@@ -16,6 +16,9 @@
 #include "Net/Wifi.hpp"
 #include "System/FS.hpp"
 #include "System/SoftReset.hpp"
+#ifdef NSMB_PC
+#include "PC/Link.hpp"
+#endif
 
 namespace Minigame {
 
@@ -148,6 +151,9 @@ void LobbyScene::runWaitSound()
 
 void LobbyScene::leave()
 {
+#ifdef NSMB_PC
+    PC_message = 0;
+#endif
     Net::stopConnection();
     step = DISCONNECTING;
 }
@@ -238,8 +244,13 @@ inline void LobbyScene::updateParents()
     }
 
     for (s32 i = 0; i < PARENT_COUNT; i++) {
+#ifdef NSMB_PC
+        if (!parentButtons[i].isTouched(-1) && !(PC_isOnline() && Net::getParentGameInfo(i) != NULL))   // (online the player chose a room)
+            continue;
+#else
         if (!parentButtons[i].isTouched(-1))
             continue;
+#endif
         if (!Net::connectToParent((u8)i))
             return;
         showMessage(MESSAGE_WAIT_FOR_PLAYERS);
@@ -258,6 +269,9 @@ inline void LobbyScene::updateParents()
         } else {
             visiblePlanesSub |= NAME_PLANES;
             step = GATHERING;
+#ifdef NSMB_PC
+            parentButtons[i].slide(0, -1);      // (it would be over the names)
+#endif
         }
         SoftReset::disabled = true;
         return;
@@ -310,6 +324,9 @@ s32 LobbyScene::onUpdate()
                 step = SHOWING_PLAYERS;
             }
             showMessage(MESSAGE_PREPARING_GAME);
+#ifdef NSMB_PC
+            PC_message = 0;
+#endif
             startButton.enabled = false;
             backButton.enabled = false;
             backButton.shown = false;
@@ -318,6 +335,7 @@ s32 LobbyScene::onUpdate()
         if (Wifi::isParent())
             showMessage(count > 1 ? MESSAGE_ONE_ON_ONE_HINT : MESSAGE_WAIT_FOR_PARTICIPANTS);
         if (backButton.isPressed(0) || backButton.isPressed(-1) || (Net::errorState & Net::ERROR_CONNECTION_FAILED)) {
+#ifndef NSMB_PC         // (it isn't looking for others anymore)
             if (mode == CHILD) {
                 showMessage(MESSAGE_CHOOSE_GROUP);
                 step = CHOOSE_PARENT;
@@ -325,7 +343,9 @@ s32 LobbyScene::onUpdate()
                     parentButtons[i].hide();
                 backButton.enable();
                 visiblePlanesSub &= ~NAME_PLANES;
-            } else {
+            } else
+#endif
+            {
                 leave();
             }
         }
@@ -474,6 +494,10 @@ s32 LobbyScene::onCreate()
         step = CHOOSE_MULTIBOOT_PARENT;
         break;
     }
+#ifdef NSMB_PC
+    // (elsewhere: a table of the switch's would move the data that save states have)
+    PC_openLobby(this, started);
+#endif
     if (!started)
         step = FAILED;
     FS::Archive::mountFront(FS::Archive::ARCHIVE_MG_ENTRY, NULL);

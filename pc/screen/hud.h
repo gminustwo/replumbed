@@ -45,6 +45,9 @@ struct HudState
     bool head = false, boss = false;        // the player is shown there; the end is a boss
     bool item = false;                      // one is stored
     bool sheet = false;                     // a pack has the pictures for them (HdTextures::HudSheet)
+    bool match = false;                     // Mario vs. Luigi's: what it shows, and in the frame before
+    PCMatchHud vs = {}, vsBefore = {};
+    float alpha = 1.0f;                     // where between the two the picture is
     float extra = 0.0f;                     // how much wider than the DS's the view is
 };
 // Of a frame, between it and the one before (alpha: 0 to 1); item, sheet and extra are the caller's.
@@ -60,6 +63,10 @@ std::vector<render::HudPiece> LayoutMap(const render::Frame* before, const rende
 // owner, as MarkMapCounters does; the level's own window, all black on the DS, is drawn as the map's: see-through. ownTexts: a pack
 // has the texts, in letters wider than the DS's.
 void MarkWindow(render::Frame& frame);
+// Connecting for Mario vs. Luigi: what the DS's upper screen says, above the buttons of the lower one, which is shown.
+// After a match of Mario vs. Luigi: its two buttons, over the upper screen's lower part.
+std::vector<render::HudPiece> LayoutResults(const render::Frame& frame, float width);
+std::vector<render::HudPiece> LayoutMessage(const render::Frame& frame, float width);
 std::vector<render::HudPiece> LayoutWindow(const render::Frame* before, const render::Frame& frame, float alpha, bool ownTexts);
 
 // Where everything is now: width is the view's in DS pixels, away how far the pieces are out of the picture (0: not, 1: all).

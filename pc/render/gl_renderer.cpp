@@ -8,6 +8,7 @@
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "gl_renderer.h"
+#include "PC/Link.hpp"
 #include "PC/Values.hpp"
 
 #include <algorithm>
@@ -53,6 +54,7 @@ uniform sampler2D u3DHi;        // the 3D layer drawn by the GPU (GL3D): b, g, r
 uniform bool uHi3D;
 uniform float uWide;             // this screen's width in DS pixels (256, or a wide view's)
 uniform float u3DWide;           // the width the game's 3D covers (squeezed into 256 pixels by the game)
+uniform uint uNarrow;            // what of that picture ends where it does, or goes on beside it (Frame::narrowLayers)
 uniform float uShift;            // the 2D picture moved right by this (a 256-pixel picture in the middle of a wide screen)
 // A level's terrain BG drawn from the whole level's map (render/level_layer.h): uLevel holds the
 // chunk table (512), the chunks (256 tile numbers each) and, from uLevelEntries, 4 BG entries a tile.
@@ -511,6 +513,9 @@ void main()
     {
         uint top = rgb6(pal(0)) | 0x20000000u, second = top;
         uint wm = (dispCnt & 0xE000u) != 0u ? windowMask(dispCnt, L(line, 17), L(line, 18), L(line, 15), L(line, 16), wx) : 0xFFu;
+        bool beside = u < 0.0 || u >= 256.0;
+        if (beside) wm &= ~uNarrow;
+        wm &= ~(uNarrow >> 16);
         uint mode = dispCnt & 7u;
         uint cnt01 = L(line, 1), cnt23 = L(line, 2);
         uint bgcnt[4] = uint[4](cnt01 & 0xFFFFu, cnt01 >> 16, cnt23 & 0xFFFFu, cnt23 >> 16);
@@ -522,7 +527,7 @@ void main()
             {
                 if ((bgcnt[n] & 3u) != uint(p) || (dispCnt & (0x100u << n)) == 0u) continue;
                 if ((wm & (1u << n)) == 0u) continue;
-                uint px = drawBG(n, mode, line, x, u, v, dispCnt, bgcnt[n]);
+                uint px = drawBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? ((uNarrow >> 24) != 0u ? float(uNarrow >> 24) + 0.5 : u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
                 if (px != 0u) { second = top; top = px; }
             }
             if (hasObj && oprio == uint(p) && (wm & 0x10u) != 0u) { second = top; top = opix; }
@@ -821,6 +826,9 @@ void main()
     if (dispmode != 0u && (dispCnt & 0x80u) == 0u)
     {
         uint wm = (dispCnt & 0xE000u) != 0u ? windowMask(dispCnt, L(line, 17), L(line, 18), L(line, 15), L(line, 16), wx) : 0xFFu;
+        bool beside = u < 0.0 || u >= 256.0;
+        if (beside) wm &= ~uNarrow;
+        wm &= ~(uNarrow >> 16);
         uint mode = dispCnt & 7u, bl = L(line, 19), blendCnt = bl & 0xFFFFu;
         float eva = float((bl >> 16) & 0xFFu) / 16.0, evb = float(bl >> 24) / 16.0, evy = float(L(line, 20) & 0xFFu) / 16.0;
         uint cnt01 = L(line, 1), cnt23 = L(line, 2);
@@ -838,7 +846,7 @@ void main()
             for (int n = 3; n >= 0; n--)
             {
                 if ((bgcnt[n] & 3u) != uint(p) || (dispCnt & (0x100u << n)) == 0u || (wm & (1u << n)) == 0u) continue;
-                Px q = hdBG(n, mode, line, x, u, v, dispCnt, bgcnt[n]);
+                Px q = hdBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? ((uNarrow >> 24) != 0u ? float(uNarrow >> 24) + 0.5 : u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
                 if (q.a <= 0.0) continue;
                 c = mix(c, hdComposite(q.c, q.f, q.ev, under, underFlag, wm, blendCnt, eva, evb, evy), q.a);
                 under = mix(under, q.c, q.a);
@@ -933,7 +941,8 @@ void main()
         else
         {
             vec2 side = normalize(vec2(size.y, size.x / 2.0));
-            d = max(-vAt.y, dot(vec2(abs(vAt.x - size.x / 2.0) - size.x / 2.0, vAt.y), side));
+            float y = edge.a > 0.5 ? size.y - vAt.y : vAt.y;
+            d = max(-y, dot(vec2(abs(vAt.x - size.x / 2.0) - size.x / 2.0, y), side));
         }
         c = vec4(mix(edge.rgb, color.rgb, border > 0.0 ? clamp(0.5 - d - border, 0.0, 1.0) : 1.0), 1.0);
         float rim = how.w * uTopScale.y;
@@ -1596,7 +1605,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         if (p.kind == HudPiece::Box) color(p.rimColor, 1.0f);
         else items.insert(items.end(), {p.sx, p.sy, p.sw, p.sh});
         color(p.color, p.sprites);
-        color(p.edge, p.light);
+        color(p.edge, p.kind == HudPiece::Arrow ? (p.up ? 1.0f : 0.0f) : p.light);
         items.insert(items.end(), {(float)p.kind, p.radius, p.border, p.rim});
     }
     Fill(HudItems, items.data(), items.size() * sizeof(float));
@@ -1699,6 +1708,7 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
     // (a moved 2D picture: the 3D layer centered on it)
     const float shift = e.screen == WideScreen() ? TopShift : 0.0f;
     glUniform1f(glGetUniformLocation(Drawing, "uShift"), shift);
+    glUniform1ui(glGetUniformLocation(Drawing, "uNarrow"), e.screen == Focus() && Current ? Current->narrowLayers | (Current->message == PC_MESSAGE_INTERRUPTED && HasHudSheet() ? 0x100000u : 0u) : 0u);    // (the program writes that one)
     glUniform1f(glGetUniformLocation(Drawing, "u3DShift"), shift > 0.0f ? shift - (wide3D - 256.0f) / 2.0f : 0.0f);
     glUniform1ui(glGetUniformLocation(Drawing, "uBGMask"), e.bgVramMask);
     glUniform1ui(glGetUniformLocation(Drawing, "uOBJMask"), e.objVramMask);

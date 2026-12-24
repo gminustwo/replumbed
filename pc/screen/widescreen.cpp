@@ -30,9 +30,11 @@ constexpr int32_t kAspect43 = 0x1555;         // 4/3, the game's own
 
 bool enabled = false;
 std::atomic<float> viewWidth{256.0f};
+std::atomic<float> wantedWidth{256.0f}, heldWidth{0.0f};      // in a match the width stays what it was at its start
 std::atomic<float> frameViewWidth{256.0f};
 std::atomic<float> frameGameWidth{256.0f};
 float frameShift = 0.0f;
+uint32_t narrowLayers = 0;
 uint32_t cameraFrames = 0;                    // the last value of PC_OUT_CAMERA_FRAMES
 bool cameraRan = false;                       // a level's camera has its size
 int32_t mapAspect = kAspect43;                // what the frame just drawn had
@@ -69,6 +71,8 @@ void SetTileColumns(int columns) { game::SetValue(PC_TILE_COLUMNS, std::clamp(co
 void SetViewWidth(float px)
 {
     px = enabled ? std::clamp(px, 256.0f, kMaxViewWidth) : 256.0f;
+    wantedWidth = px;
+    if (heldWidth > 0.0f) px = heldWidth;
     if (std::fabs(px - viewWidth.load()) < 0.05f) return;
     viewWidth = px;
     game::SetValue(PC_VIEW_WIDTH, Fx(px));
@@ -80,12 +84,22 @@ float ViewWidth() { return viewWidth; }
 float FrameViewWidth() { return frameViewWidth; }
 float FrameGameWidth() { return frameGameWidth; }
 float FrameShift() { return frameShift; }
+uint32_t NarrowLayers() { return narrowLayers; }
 
 void AfterFrame(const GameState& gs)
 {
+    static const uint32_t vsMode = game::Symbol("_ZN4Game6vsModeE"), localPlayer = game::Symbol("_ZN4Game13localPlayerIDE"),
+                          widths = game::Symbol("PC_playerViewWidths");
+    const bool match = gs.scene == (uint16_t)Scene::Stage && game::At<int32_t>(vsMode) != 0;
+    const float held = match ? (&game::At<int32_t>(widths))[game::At<uint32_t>(localPlayer) & 1] / 4096.0f : 0.0f;
+    if (held != heldWidth)
+    {
+        heldWidth = held;
+        SetViewWidth(wantedWidth);
+    }
     const float width = viewWidth;
     const bool wide = enabled && width > 256.0f;
-    const bool level = gs.scene == (uint16_t)Scene::Stage;
+    const bool level = gs.scene == (uint16_t)Scene::Stage && !gs.stopped;
     const uint32_t frames = game::GetValue(PC_OUT_CAMERA_FRAMES);
     if (!level) cameraRan = false;
     else if (frames != cameraFrames) cameraRan = true;
@@ -103,10 +117,18 @@ void AfterFrame(const GameState& gs)
     const float titleWidth = title && titleSeen > 0x100000 ? titleSeen / 4096.0f : 256.0f;
     // (a level's and the map's options are on the lower screen, in the middle as the title's menus are)
     const bool options = (level || map) && gs.bottomMenu && wide;
-    frameShift = title || options ? (width - 256.0f) / 2.0f : 0.0f;
-    frameViewWidth = drawn || title || options ? width : mapWidth;
+    // (Mario vs. Luigi's too)
+    const bool versus = gs.bottomMenu && wide && (gs.scene == (uint16_t)Scene::VSConnect || gs.scene == (uint16_t)Scene::VSMenu);
+    // (after a match: who has won, on the upper screen; its word gives way to the buttons)
+    const bool results = wide && (gs.scene == (uint16_t)Scene::VSResults || gs.stopped);
+    const bool buttons = game::GetValue(PC_OUT_HUD_DRAWN) >> PC_HUD_RESULT_BUTTONS & 1;
+    // (its rules and courses are pages side by side: only the one in the middle is seen, and the
+    // bars behind its rows go on to the screen's sides)
+    narrowLayers = versus && gs.scene == (uint16_t)Scene::VSMenu ? 0x512 : gs.stopped ? 0 : gs.scene == (uint16_t)Scene::VSResults ? 0x18000413 | (buttons ? 0x20000 : 0) : 0;
+    frameShift = title || options || versus || results ? (width - 256.0f) / 2.0f : 0.0f;
+    frameViewWidth = drawn || title || options || versus || results ? width : mapWidth;
     frameGameWidth = drawn ? width : title ? titleWidth : mapWidth;
-    SetTitleValues(title ? frameShift : 0.0f, (titleWidth - 256.0f) / 2.0f, title && gs.bottomMenu);
+    SetTitleValues(title || versus ? frameShift : 0.0f, (titleWidth - 256.0f) / 2.0f, (title && gs.bottomMenu) || versus);
     if (options) game::SetValue(PC_SPRITE_RIGHT_SUB, 256 + (uint32_t)std::ceil(frameShift));      // (they come from the right)
     // Sprites are kept up to the screen's right end (on the title, the picture is moved).
     game::SetValue(PC_SPRITE_RIGHT, (uint32_t)std::ceil(title ? width - frameShift : width));

@@ -1,5 +1,9 @@
 #include "Graphics/FontCache.hpp"
 #include "Nitro/Os.hpp"
+#ifdef NSMB_PC
+#include "Net/Net.hpp"
+#include "PC/Link.hpp"
+#endif
 
 #define NICKNAME_LENGTH 10
 
@@ -82,12 +86,18 @@ void NicknameCache::stringifyOtherName(u16* name, u32 length)
 
 void NicknameCache::stringifyNickname()
 {
+#ifdef NSMB_PC
+    MBUserInfo user;
+    PC_writeName(&user, Net::localAid);
+    stringifyOtherName(user.name, user.nameLength);
+#else
     OSOwnerInfo info;
     OS_GetOwnerInfo(&info);
     u32 length = info.nickNameLength;
     clear();
     for (u32 i = 0; i < length; i++)
         nicknameCache[i] = info.nickName[i];
+#endif
 }
 
 NicknameCache::~NicknameCache()

@@ -45,6 +45,7 @@
 #include "WorldMap/WorldMapScene.hpp"
 
 #ifdef NSMB_PC
+#include "PC/Link.hpp"
 #include "PC/View.hpp"
 #endif
 
@@ -1173,6 +1174,11 @@ void StageScene::renderCounters()
     PC_hudDrawn |= 1 << PC_HUD_IN_PLAY;
 #endif
     if (Game::isVS()) {
+#ifdef NSMB_PC
+        PCHud piece(PC_HUD_COINS);
+        PC_shared.values[PC_OUT_HUD_SLIDE] = 0;
+        PC_matchHud.coins = Game::getPlayerCoins(Game::localPlayerID);
+#endif
         drawCounter(10, BattleCounterPictures::coins, 0);
         return;
     }

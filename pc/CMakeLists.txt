@@ -4,7 +4,7 @@ project(nsmb-pc LANGUAGES C CXX ASM RC)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "o")
+set(NSMB_PLAYTEST "p")
 
 if(NOT MINGW)
     message(FATAL_ERROR "Only Windows so far, with MSYS2's UCRT64 gcc.")
@@ -112,6 +112,11 @@ add_executable(nsmb-pc
     frontend/controls.cpp
     frontend/savestate.cpp
     frontend/rewind.cpp
+    net/frames.cpp
+    net/lan.cpp
+    net/link.cpp
+    net/online.cpp
+    net/netrelay.cpp
     achievements/achievements.cpp
     achievements/retro.cpp
     achievements/phone.cpp
@@ -136,7 +141,7 @@ add_executable(nsmb-pc
     render/models.cpp
     melonDS/src/OpenGLSupport.cpp
     melonDS/src/frontend/glad/glad.c)
-target_include_directories(nsmb-pc PRIVATE melonDS/src frontend achievements host runtime render screen icon ${NSMB_ROOT}/include
+target_include_directories(nsmb-pc PRIVATE melonDS/src frontend net achievements host runtime render screen icon ${NSMB_ROOT}/include
                            ${CMAKE_CURRENT_BINARY_DIR})
 # melonDS's GL code includes its GL loader through this (PlatformOGL.h).
 target_compile_definitions(nsmb-pc PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/glad.h\"")
@@ -145,6 +150,19 @@ if(TARGET SDL2::SDL2main)
 endif()
 # (comdlg32, shell32: the ROM's file dialog, opening the user folder; winhttp, ws2_32, iphlpapi: RetroAchievements)
 target_link_libraries(nsmb-pc PRIVATE game-program-object core imgui rcheevos qrcodegen SDL2::SDL2 ZLIB::ZLIB ${ZSTD_LIBRARY} Threads::Threads OpenGL::GL comdlg32 shell32 winhttp ws2_32 iphlpapi)
+# Online play: WebRTC's libraries (tools/pc/build_netdeps.sh). Without them only the local network is there.
+set(NSMB_NETDEPS "${NSMB_ROOT}/build/netdeps-win" CACHE PATH "What tools/pc/build_netdeps.sh has built")
+if(EXISTS "${NSMB_NETDEPS}/lib/libdatachannel.a")
+    set_source_files_properties(net/netrelay.cpp PROPERTIES COMPILE_DEFINITIONS "NET_WEBRTC;RTC_STATIC" INCLUDE_DIRECTORIES "${NSMB_NETDEPS}/include")
+    set(NET_LIBRARIES)
+    foreach(name datachannel juice usrsctp mbedtls mbedx509 mbedcrypto)
+        list(APPEND NET_LIBRARIES "${NSMB_NETDEPS}/lib/lib${name}.a")
+    endforeach()
+    target_link_libraries(nsmb-pc PRIVATE ${NET_LIBRARIES} ws2_32 iphlpapi bcrypt crypt32)
+    message(STATUS "online play: yes")
+else()
+    message(STATUS "online play: no (tools/pc/build_netdeps.sh has not been run)")
+endif()
 # A window program: no console opens with it (the log is user/logs; from a console, main() sends what it prints there).
 set_target_properties(nsmb-pc PROPERTIES WIN32_EXECUTABLE TRUE)
 target_link_options(nsmb-pc PRIVATE -static-libgcc -static-libstdc++)

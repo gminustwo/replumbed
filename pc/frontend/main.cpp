@@ -19,6 +19,7 @@
 #include <deque>
 #include <filesystem>
 #include <climits>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -55,6 +56,7 @@ extern "C" {
 #include "state.h"
 #include "extra.h"
 #include "PC/Achievements.hpp"
+#include "PC/Link.hpp"
 #include "PC/Values.hpp"
 #include "bottom.h"
 #include "hud.h"
@@ -64,6 +66,7 @@ extern "C" {
 #include "hotkeys.h"
 #include "level.h"
 #include "level_layer.h"
+#include "link.h"
 #include "retro.h"
 #include "rewind.h"
 #include "savestate.h"
@@ -190,6 +193,11 @@ struct Options
     // --rewind-script "F:N,F:N" (tests): after frame F the rewind button is held for N pictures
     struct RewindStep { long frame; int pictures; };
     std::vector<RewindStep> rewindScript;
+    int linkPort = 0;           // --link-port (tests)
+    std::string linkService;    // --link-service (tests)
+    bool linkDirect = false;    // --link-direct (tests)
+    std::string linkWay;        // --link-way (tests)
+    int linkLag = 0, linkJitter = 0, linkLoss = 0;      // --link-faults MS:MS:PERCENT (tests): of what goes to other consoles
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
     // --ui-script "P:key Down,P:pad a,P:shot name,..." (tests): keys and a made-up controller's buttons before the window's pass P
@@ -385,6 +393,13 @@ void Usage()
         "  --play             start the game at once, without the launcher\n"
         "  --load-state N     start the game from save state slot N (1-8)\n"
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
+        "  --link-port N      (tests) the first UDP port of the link's in place of 29531\n"
+        "  --match-poke A=V@N (tests) write this 32-bit value (hex) at the Nth frame of a match, the same one for both players\n"
+        "  --link-way local|online (tests) without asking\n"
+        "  --link-service URL (tests) another room service, --link-direct: without its relay\n"
+        "  --link-code FILE   (tests) the host writes its room's code there, who joins reads it\n"
+        "  --link-log FILE    (tests) writes where all that is in a level is, for each frame of a match\n"
+        "  --link-faults A:B:C  (tests) what goes to other consoles is A ms late, up to B more, and C % of it is lost\n"
         "  --rewind-script S  (tests) \"F:N,F:N\": after frame F rewind for N pictures\n"
         "  --ui-script S      (tests, with --hidden) \"P:key Down,P:pad a,P:shot name,P:quit\": input for the window's pass P\n"
         "  --ui-shots DIR     (tests, with --hidden) save the launcher's pages as pictures in DIR, then stop\n"
@@ -899,6 +914,119 @@ void host::SaveWritten(const uint8_t* data, uint32_t len, uint32_t, uint32_t, vo
     if (!host::SaveWritesBlocked) saveWriter.Written(data, len);
 }
 
+// How to play together: the game asks (PC_LINK_ASK) until there is an answer, and doesn't when a state is loaded meanwhile.
+std::atomic<double> askedAt{-1.0};
+std::atomic<uint32_t> askedFor{0}, askAnswer{PC_LINK_WAITING};
+double backUntil = -1.0;                // B is held for the game: out of its screen for joining a room
+bool wayGiven = false;                  // --link-way: without asking
+FILE* linkLog = nullptr;        // --link-log
+std::string linkCode;           // --link-code
+struct MatchPoke { uint32_t address, value; long step; };
+std::vector<MatchPoke> matchPokes;      // --match-poke
+
+// What the game asks of the link to other consoles, on its own thread.
+// What the game's screens for connecting say (VSConnectScene.cpp: TextID), in a few words.
+const char* ConnectText(uint32_t message)
+{
+    switch (message)
+    {
+    case 3: return "Waiting for Luigi...";
+    case 4: return "Looking for Mario...";
+    case 5: return "Luigi is here! Play a game?";
+    case 6: return "Mario is here! Play a game?";
+    case 7: return "Luigi has left.";
+    case 8: return "Mario has left.";
+    case 9: return "Please wait...";
+    case PC_MESSAGE_INTERRUPTED: return "The connection was lost.";
+    default: return "";
+    }
+}
+
+// (tests) The room's code from the host's program to the other's.
+void PassCode()
+{
+    static std::string last;
+    const link::OnlineView v = link::OnlineNow();
+    if (v.phase == link::OnlineView::Waiting && v.code != last)
+    {
+        std::ofstream(linkCode) << (last = v.code);
+    }
+    else if (v.phase == link::OnlineView::AskCode)
+    {
+        std::string code;
+        std::ifstream(linkCode) >> code;
+        if (code != last && link::EnterCode(code)) last = code;
+    }
+}
+
+uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
+{
+    if (!linkCode.empty()) PassCode();
+    switch (call)
+    {
+    case PC_LINK_HOST:
+    {
+        const PCLinkGame& g = game::At<PCLinkGame>(a);
+        return link::Host(g.game, g.info, (int)std::min<uint32_t>(g.size, PC_LINK_INFO_SIZE), (int)g.most);
+    }
+    case PC_LINK_LOOK: return link::Look(a);
+    case PC_LINK_HOSTS:
+    {
+        link::Found found[link::kHosts];
+        link::Hosts(found);
+        PCLinkHost* to = &game::At<PCLinkHost>(a);
+        for (int i = 0; i < PC_LINK_HOST_COUNT; i++)
+        {
+            to[i] = PCLinkHost();
+            to[i].size = found[i].there ? (uint32_t)std::max(1, found[i].size) : 0;
+            memcpy(to[i].id, found[i].id, sizeof found[i].id);
+            memcpy(to[i].info, found[i].info, sizeof to[i].info);
+        }
+        return 0;
+    }
+    case PC_LINK_CONNECT:
+    {
+        const int r = link::Connect((int)a);
+        return r < 0 ? 2 : (uint32_t)r;
+    }
+    case PC_LINK_CLOSE_ENTRY: link::CloseEntry(); return 0;
+    case PC_LINK_STEP:
+    {
+        static const uint32_t sum = game::Symbol("PC_matchSum");
+        const uint32_t came = (uint32_t)link::Step((const uint8_t*)(uintptr_t)a, (uint8_t(*)[link::kPacket])(uintptr_t)b, game::At<uint32_t>(sum));
+        static long step = 0;
+        if (came && game::At<uint32_t>(sum))
+        {
+            for (const MatchPoke& k : matchPokes)
+                if (k.step == step) game::At<uint32_t>(k.address) = k.value;
+            step++;
+        }
+        if (came && linkLog && game::At<uint32_t>(sum))
+        {
+            static const uint32_t count = game::Symbol("PC_matchPartCount"), parts = game::Symbol("PC_matchParts");
+            fprintf(linkLog, "%ld %08X\n", step - 1, game::At<uint32_t>(sum));
+            for (uint32_t i = 0; i < game::At<uint32_t>(count); i++)
+            {
+                const PCMatchPart& p = (&game::At<PCMatchPart>(parts))[i];
+                fprintf(linkLog, " %u:%u %.2f %.2f\n", p.guid, p.id, p.x / 4096.0, p.y / 4096.0);
+            }
+        }
+        return came;
+    }
+    case PC_LINK_ONLINE: return link::GetWay() == link::Way::Online;
+    case PC_LINK_ASK:
+        if (wayGiven) return PC_LINK_CHOSEN;
+        askedFor = a;
+        askedAt = Now();
+        return askAnswer.exchange(PC_LINK_WAITING);
+    case PC_LINK_END: link::End(); return 0;
+    case PC_LINK_NUMBER: return (uint32_t)link::Me();
+    case PC_LINK_FAILED: return link::Failed();
+    case PC_LINK_QUALITY: return (uint32_t)link::Quality();
+    }
+    return 0;
+}
+
 // From the game back to the start screen: the program starts again with it. The first one stays, without a window, until the last
 // one ends: whatever started it (Steam) sees the game running.
 int StartAgain()
@@ -1104,6 +1232,19 @@ int main(int argc, char** argv)
                 p = comma + 1;
             }
         }
+        else if (a == "--link-port") opt.linkPort = atoi(next().c_str());
+        else if (a == "--link-service") opt.linkService = next();
+        else if (a == "--link-direct") opt.linkDirect = true;
+        else if (a == "--link-way") opt.linkWay = next();
+        else if (a == "--link-code") linkCode = next();
+        else if (a == "--match-poke")
+        {
+            MatchPoke k{};
+            const std::string v = next();
+            if (sscanf(v.c_str(), "%x=%x@%ld", &k.address, &k.value, &k.step) == 3) matchPokes.push_back(k);
+        }
+        else if (a == "--link-log") linkLog = fopen(next().c_str(), "w");
+        else if (a == "--link-faults") sscanf(next().c_str(), "%d:%d:%d", &opt.linkLag, &opt.linkJitter, &opt.linkLoss);
         else if (a == "--rewind-script")
         {
             const std::string v = next();
@@ -1188,14 +1329,26 @@ int main(int argc, char** argv)
     hotkeys::Load(settings);
     controls::Load(settings);
     achievements::Setup(host::UserDir);
-    game::OnEvent([](uint32_t event, uint32_t a, uint32_t, uint32_t) {
-        if (replaying) return;          // (it did all of that the first time)
+    link::Setup linkSetup;
+    linkSetup.program = game::Program();
+    linkSetup.loopback = testRun;
+    linkSetup.port = opt.linkPort;
+    linkSetup.service = opt.linkService;
+    linkSetup.direct = opt.linkDirect;
+    linkSetup.lagMs = opt.linkLag, linkSetup.jitterMs = opt.linkJitter, linkSetup.lossPercent = opt.linkLoss;
+    link::Begin(linkSetup);
+    wayGiven = !opt.linkWay.empty();
+    link::SetWay(opt.linkWay == "online" ? link::Way::Online : link::Way::Local);
+    game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
+        if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
+        if (replaying) return 0;        // (it did all of that the first time)
         if (event == PC_EVENT_ACHIEVEMENT) achievements::FromGame(a);
         else if (event == PC_EVENT_CHARACTER)
         {
             host::playerChosen = a != 0;
             game::SetValue(PC_LUIGI, a);
         }
+        return 0;
     });
     achievements::SetOn(setting("achievements.on", "1") == "1");
     retro::Start(host::UserDir, NSMB_VERSION, testRun);
@@ -1813,6 +1966,7 @@ int main(int argc, char** argv)
     // Where the screens are in the window (drawable pixels, from the top): for the mouse.
     // (botWide, botShift: the bottom screen's width in DS pixels and its picture's place, when it is
     // drawn wide: a menu of the title screen's in the middle of a wide screen)
+    std::vector<render::HudPiece> tapPieces;     // of the bottom screen's, over the top one: the mouse can press them
     struct { int topX, topY, botX, botY, w, h, dw, dh; float botWide, botShift; } screenLayout = {0, 0, 0, 0, 0, 0, 1, 1, 256.0f, 0.0f};
     // The world's overview panel (screen/bottom.h): how far it is in (0 out of sight, 1 in place,
     // moving in 0.24 s), its place in the window (drawable pixels) and whether the mouse touches it.
@@ -2082,8 +2236,9 @@ int main(int argc, char** argv)
         theCapture->SetTopWidth(nsmb::FrameViewWidth());
         theCapture->SetGameWidth(nsmb::FrameGameWidth());
         theCapture->SetTopShift(nsmb::FrameShift());
+        theCapture->SetNarrowLayers(nsmb::NarrowLayers());
         // In a level: its whole terrain for the renderer (screen/level.cpp).
-        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage;
+        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage && !gs.stopped;
         const int wasBG = levelLayer.bg;
         static render::LevelLayer lastRead;
         if (opt.logTileChanges && levelLayer.bg >= 0) lastRead = levelLayer;
@@ -2127,7 +2282,7 @@ int main(int argc, char** argv)
         levelLayerShown = levelLayer;
         theCapture->SetBottomFocus(gs.bottomMenu);
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
-        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1);
+        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
     };
     past::Input playedInput{0, 0};        // what the last frame was played with
     auto runGameFrame = [&]() -> bool
@@ -2655,7 +2810,7 @@ int main(int argc, char** argv)
         if (rewindScriptNext < opt.rewindScript.size() && !back.on && opt.rewindScript[rewindScriptNext].frame <= frame)
             rewindScriptLeft = opt.rewindScript[rewindScriptNext++].pictures;
         if (rewindScriptLeft > 0) return rewindScriptLeft--, true;
-        return rewindHeld.load() && !gamePaused.load() && rewindOn.load() && canRewind(lastState);
+        return rewindHeld.load() && !gamePaused.load() && rewindOn.load() && canRewind(lastState) && !link::Open();
     };
     auto sceneNow = [&]() {
         std::lock_guard<std::mutex> lock(sceneLock);
@@ -2672,10 +2827,12 @@ int main(int argc, char** argv)
         if (openIt)
         {
             ui::Open(false);
-            gamePaused = true;
+            const bool goesOn = link::Together();       // (the others' games do)
+            gamePaused = !goesOn;
             in = Input();
-            if (audio) SDL_ClearQueuedAudio(audio);
-            fprintf(stderr, "menu: opened (%s), the game waits (frame %ld, %s)\n", by, frameMirror.load(), sceneNow().c_str());
+            if (audio && !goesOn) SDL_ClearQueuedAudio(audio);
+            fprintf(stderr, "menu: opened (%s), the game %s (frame %ld, %s)\n", by, goesOn ? "goes on, with other players in it" : "waits",
+                    frameMirror.load(), sceneNow().c_str());
         }
         else
         {
@@ -2686,6 +2843,13 @@ int main(int argc, char** argv)
         }
     };
     auto askState = [&](bool save, int slot) {
+        if (link::Open())
+        {
+            // (the others can't go back with it)
+            fprintf(stderr, "states: not while there is a link to other players\n");
+            ui::Toast(save ? "Can't save a state while connected" : "Can't load a state while connected");
+            return;
+        }
         StateAsk a;
         a.save = save;
         a.slot = slot;
@@ -2929,6 +3093,8 @@ int main(int argc, char** argv)
                     break;
                 }
                 done++;
+                const double waited = link::Waited();   // (for the others: that is not the time a frame takes)
+                gameStart = gameStart.load() + link::Later();
                 if (theCapture && (older || theCapture->Latest(work)))
                 {
                     std::lock_guard<std::mutex> lock(handLock);
@@ -2938,7 +3104,7 @@ int main(int argc, char** argv)
                 }
                 handNewest = done;
                 gameDone = done;
-                const double took = Now() - t0;
+                const double took = std::max(0.0, Now() - t0 - waited);
                 if (!older) rememberFrame();
                 lead = std::min(1.0 / kDsFps, std::max(lead * 0.998, took + 0.003));
                 gameLead = lead;
@@ -3016,7 +3182,7 @@ int main(int argc, char** argv)
                         else askState(sc == SDL_SCANCODE_F5, ui::Slot());
                         break;
                     }
-                    if (menuTook || ui::IsOpen()) break;
+                    if (menuTook || ui::IsOpen() || ui::Asks()) break;
                     if (e.key.keysym.scancode == SDL_SCANCODE_F8 && e.type == SDL_KEYDOWN && !e.key.repeat && !opt.hidden)
                     {
                         // A marker for bug reports: the moment and where the game was.
@@ -3037,7 +3203,7 @@ int main(int argc, char** argv)
                 case SDL_MOUSEMOTION:
                 case SDL_MOUSEBUTTONUP:
                 {
-                    if (menuTook || ui::IsOpen()) break;
+                    if (menuTook || ui::IsOpen() || ui::Asks()) break;
                     if (e.type == SDL_MOUSEBUTTONDOWN) liveClick = true;
                     pointer.Hide();
                     if (e.type != SDL_MOUSEMOTION && e.button.button == SDL_BUTTON_RIGHT)
@@ -3055,6 +3221,20 @@ int main(int argc, char** argv)
                         int ww = 1, wh = 1;
                         SDL_GetWindowSize(window, &ww, &wh);
                         const float px = x * (float)screenLayout.dw / ww, py = y * (float)screenLayout.dh / wh;
+                        if (!tapPieces.empty())
+                        {
+                            // (buttons of the bottom screen's over the top one)
+                            const float k = (float)screenLayout.h / 192.0f, tx = (px - screenLayout.topX) / k, ty = (py - screenLayout.topY) / k;
+                            in.touching = false;
+                            for (const render::HudPiece& p : tapPieces)
+                                if (down && tx >= p.x && tx < p.x + p.w && ty >= p.y && ty < p.y + p.h)
+                                {
+                                    in.touching = true;
+                                    in.touchX = std::clamp((int)(p.sx + (tx - p.x) * p.sw / p.w), 0, 255);
+                                    in.touchY = std::clamp((int)(p.sy + (ty - p.y) * p.sh / p.h), 0, 191);
+                                }
+                            break;
+                        }
                         if (panelTouch)
                         {
                             // (the world's overview panel, in place: the bottom screen there)
@@ -3121,6 +3301,8 @@ int main(int argc, char** argv)
                 uiModel.where = sceneNow();
                 uiModel.pads = pads;
                 uiModel.rewind = rewindLeft.load();
+                uiModel.ask = Now() - askedAt < 0.5 ? askedFor == PC_LINK_FOR_MINIGAMES ? "Vs. Battle" : "Mario Vs. Luigi" : "";
+                uiModel.online = link::OnlineNow();
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
                 ui::Frame(uiModel, udw, udh, Now());
@@ -3128,6 +3310,13 @@ int main(int argc, char** argv)
                     switch (r.act)
                     {
                     case ui::Act::Resume: setMenu(false, "in it"); break;
+                    case ui::Act::PlayTogether:
+                        if (r.slot) link::SetWay(r.slot == 2 ? link::Way::Online : link::Way::Local);
+                        fprintf(stderr, "input: play together: %s\n", r.slot == 2 ? "online" : r.slot ? "on the local network" : "not after all");
+                        askAnswer = r.slot ? PC_LINK_CHOSEN : PC_LINK_BACK;
+                        break;
+                    case ui::Act::EnterCode: link::EnterCode(r.key); break;
+                    case ui::Act::LeaveCode: backUntil = Now() + 0.1; break;
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
                     case ui::Act::SaveState: askState(true, r.slot); break;
@@ -3217,7 +3406,7 @@ int main(int argc, char** argv)
             }
             if (hotkeys::SelectTapped(Now())) k |= controls::BackBits();
             rewindHeld = !ui::IsOpen() && (hotkeys::Holding(hotkeys::Rewind) || (in.held.count(SDL_SCANCODE_R) && !controls::KeyBits({SDL_SCANCODE_R})));
-            if (ui::IsOpen()) k = 0, stickX = stickY = 0.0f, rightMouse = false;
+            if (ui::IsOpen() || ui::Asks()) k = 0, stickX = stickY = 0.0f, rightMouse = false, blockKeys = true;
             if (blockKeys)
             {
                 // (just after the menu: the button that closed it does not press anything in the game)
@@ -3229,9 +3418,10 @@ int main(int argc, char** argv)
             const bool minigames = playGL && playGL->Both();
             pointer.Update(minigames, minigames && playGL->Shown()->touchBack, Now(), k, stickX, stickY);
             host::Blowing = minigames && (pointer.Blows() || rightMouse);
+            if (Now() < backUntil) k = 1 << 1;
             liveKeys = k;
             if (pointer.Touches()) liveTouch = 0x80000000u | (u32)pointer.X() << 8 | (u32)pointer.Y();
-            else liveTouch = in.touching && !ui::IsOpen() ? (0x80000000u | ((u32)in.touchX << 8) | (u32)in.touchY) : 0u;
+            else liveTouch = in.touching && !ui::IsOpen() && !ui::Asks() ? (0x80000000u | ((u32)in.touchX << 8) | (u32)in.touchY) : 0u;
         }
         for (int step = 0; step < steps && !threaded; step++)
         {
@@ -3248,6 +3438,7 @@ int main(int argc, char** argv)
             {
                 rewindEnd();
                 if (!runGameFrame()) { gameStopped = true; break; }
+                if (between) gameStart = gameStart.load() + link::Later();
                 rememberFrame();
             }
             if (!between && theCapture && (older || theCapture->Latest(before))) std::swap(playFrame, before), newFrame = true;
@@ -3387,6 +3578,14 @@ int main(int argc, char** argv)
                     for (render::HudPiece& p : nsmb::LayoutWindow(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet()))
                         pieces.push_back(p);
                 if (playGL->Focus() == 1 && !files) pieces.clear();     // (they are the upper screen's)
+                if (on)
+                {
+                    tapPieces = nsmb::LayoutResults(*playGL->Shown(), playGL->TopWidth());
+                    pieces.insert(pieces.end(), tapPieces.begin(), tapPieces.end());
+                }
+                else tapPieces.clear();
+                if (on && !playGL->HasHudSheet())
+                    for (render::HudPiece& p : nsmb::LayoutMessage(*playGL->Shown(), playGL->TopWidth())) pieces.push_back(p);
                 playGL->SetHud(on, std::move(pieces));
             }
             playGL->Draw(scale, alpha);
@@ -3410,6 +3609,9 @@ int main(int argc, char** argv)
             shownW = sw[focus];
             shownH = h;
             uiModel.prompt = shown[0] ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
+            uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4 || playGL->Shown()->message == PC_MESSAGE_GATHERING);
+            uiModel.lost = playGL->HasHudSheet() && playGL->Shown() && playGL->Shown()->message == PC_MESSAGE_INTERRUPTED;
+            uiModel.message = uiModel.lost ? ConnectText(PC_MESSAGE_INTERRUPTED) : playGL->HasHudSheet() && playGL->Shown() && playGL->HudFrame() && (playGL->Shown()->hudDrawn >> PC_HUD_MESSAGE & 1) ? ConnectText(playGL->Shown()->message) : "";
             if (uiModel.prompt == nsmb::TitlePrompt::Waiting && playGL->Shown())
             {
                 // (not before the title has come out of the black)
@@ -3419,7 +3621,8 @@ int main(int argc, char** argv)
                     uiModel.prompt = nsmb::TitlePrompt::None;
             }
             uiModel.pictureX = dw * 0.5f;
-            uiModel.pictureY = (float)sy[focus];
+            uiModel.pictureY = (float)sy[both ? 0 : focus];
+            uiModel.twoPictures = both;
             uiModel.pictureH = (float)h;
             const bool botWide = playGL->WideScreen() == 1;
             screenLayout = {sx[0], sy[0], sx[1], sy[1], w, h, dw, dh, botWide ? playGL->TopWidth() : 256.0f,
@@ -3639,6 +3842,7 @@ int main(int argc, char** argv)
     }
     gameQuit = true;
     if (gameThread.joinable()) gameThread.join();
+    link::Finish();
     past::Stop();
     const char* how = gameFailed ? "the game stopped" : toStart ? "back to the start screen" : host::StopRequested ? "the console stopped itself"
                     : quit ? "the window was closed" : "the frames given ran";

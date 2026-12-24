@@ -41,6 +41,7 @@ REPLACED = {'src/Nitro/' + n + '.cpp' for n in ('Init', 'OsCache', 'OsException'
                                                 'MiCpuCopy', 'FsOverlay')} | {'src/Runtime/Console.cpp', 'src/Runtime/Division.cpp'}
 CODE_START = 0x10000000
 STACKS_START, WATCH_START = 0x0C000000, 0x0C880000   # and what is behind them, in every save state (pc/host: kWatch)
+WATCH_SIZE = 0x2000
 DATA_START, DATA_END = 0x02000000, 0x021901E0       # the main memory before the arena
 
 # ---------------------------------------------------------------- volatile accesses
@@ -239,6 +240,8 @@ def places_of(path, moved):
                 name = data[strings + name:data.index(b'\0', strings + name)].decode()
                 if name in ('PC_rodata', 'PC_rodataEnd'):
                     continue
+                if section and info & 15 == 1 and WATCH_START <= value < CODE_START and value + length > WATCH_START + WATCH_SIZE:
+                    sys.exit(f'{name} is past the end of the room for the variables of pc/game (WATCH_SIZE, and kWatchSize in pc/host)')
                 if name.startswith('PC_was') and name[6:] in moved:
                     out.append(f'{value:x} {moved[name[6:]]:x} {name[6:]}')
                 elif section and info & 15 in (0, 1, 2) and name not in moved and section not in behind \

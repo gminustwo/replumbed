@@ -10,6 +10,9 @@
 #include "Sound/SND.hpp"
 #include "System/App.hpp"
 #include "System/Input.hpp"
+#ifdef NSMB_PC
+#include "PC/Link.hpp"
+#endif
 
 namespace StopScreen {
 
@@ -99,6 +102,9 @@ void show()
 
 void showConnectionError()
 {
+#ifdef NSMB_PC
+    PC_message = PC_MESSAGE_INTERRUPTED;
+#endif
     MenuText screenText;
     text = &screenText;
     setup();

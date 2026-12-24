@@ -93,7 +93,7 @@ constexpr u32 kItcm = 0x01FF0000, kMain = 0x02000000, kMainSize = 0x400000, kDtc
 constexpr u32 kHardware = 0x04000000, kHardwareEnd = 0x0A000000;
 constexpr u32 kArena = 0x021901E0;              // the game's own memory starts here; below it the program's variables
 constexpr u32 kStacks = 0x0C000000, kStackSize = 0x40000, kStackCount = 32, kScratch = 0x80000;
-constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize = 0x1000;      // what pc/game/Watch.cpp remembers
+constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize = 0x2000;      // the variables of pc/game (tools/pc/build.py: WATCH_SIZE)
 constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
 constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
 
@@ -138,7 +138,7 @@ u64* callStack = nullptr;
 u32 hostTable = 0;
 u32 constants = 0, constantsEnd = 0;     // the program's, in the game's memory
 u32 programSum = 0;                             // of the game's program: a save state is only for the same one
-void (*eventHandler)(u32, u32, u32, u32) = nullptr;
+u32 (*eventHandler)(u32, u32, u32, u32) = nullptr;
 bool given[60];                                 // which values SetValue was given
 DWORD gameThread = 0;                           // the thread that runs the game's turn now
 long (*fatal)(void*) = nullptr;
@@ -315,8 +315,7 @@ SYSV void StopGame(const char* why)
 SYSV void LogText(const char* text) { fprintf(stderr, "game: says: %s\n", text); }
 SYSV u32 Event(u32 event, u32 a, u32 b, u32 c)
 {
-    if (eventHandler) eventHandler(event, a, b, c);
-    return 0;
+    return eventHandler ? eventHandler(event, a, b, c) : 0;
 }
 
 // ---------------------------------------------------------------- plain accesses to the hardware
@@ -634,6 +633,9 @@ void Start(u32 parameter)
     memset((void*)(uintptr_t)kDtcm, 0, 0x10000);
     for (u32 i = 0; i < 0x1000; i += 4) At<u32>(kBios + i) = console->ARM9Read32(kBios + i);
     At<u32>(0x027FFC20) = parameter;
+    // (pc/game's variables stay, but not what the last run had on the screen)
+    if (const u32 message = Symbol("PC_message")) At<u32>(message) = 0;
+    if (const u32 asking = Symbol("PC_asking")) At<u8>(asking) = 0;
     resetWanted = false;
     stopped.clear();
     // The first switch goes to the program's entry as if it had been called there.
@@ -714,7 +716,7 @@ std::string FaultPlaces(int count)
 }
 
 void OnFatal(long (*handler)(void*)) { fatal = handler; }
-void OnEvent(void (*handler)(u32, u32, u32, u32)) { eventHandler = handler; }
+void OnEvent(u32 (*handler)(u32, u32, u32, u32)) { eventHandler = handler; }
 u64 CallStack() { return callStack ? *callStack : 0; }
 
 // ---------------------------------------------------------------- save states

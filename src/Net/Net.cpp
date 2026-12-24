@@ -6,6 +6,7 @@
 #include "System/Input.hpp"
 #ifdef NSMB_PC
 extern "C" void PC_watchFrame();        // at the end of every frame: achievements
+void PC_writeName(MBUserInfo* user, u32 aid);
 #endif
 
 u8 Net::currentLanguage;
@@ -516,6 +517,9 @@ void Core::readUserInfo(MBUserInfo* info)
     info->playerNo = localAid;
     info->nameLength = owner.nickNameLength;
     MI_CpuCopy8(owner.nickName, info->name, sizeof(info->name));
+#ifdef NSMB_PC
+    PC_writeName(info, localAid);
+#endif
 }
 
 void Core::resetSessionInfo(BOOL populateParentInfo)
@@ -681,6 +685,10 @@ u32 Core::transferPacket(PacketAction action)
         case ACTION_PAIR: {
             const ConsoleInfo* info = (const ConsoleInfo*)packet->data;
             consoleGameInfos[aid].user = info->user;
+#ifdef NSMB_PC
+            if (info->user.nameLength > MB_USER_NAME_LENGTH)
+                consoleGameInfos[aid].user.nameLength = MB_USER_NAME_LENGTH;
+#endif
             MI_CpuCopy8(info->macAddress, consoleGameInfos[aid].macAddress, WM_SIZE_BSSID);
             consoleGameInfos[aid].multiBootChild = info->multiBootChild;
             consoleGameInfos[aid].valid = true;

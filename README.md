@@ -76,7 +76,8 @@ and levels are read from it. Windows only so far.
 - The minigames show both of the DS's screens, one above the other. The lower one is touched with the mouse, or with a pointer that
   the sticks or the d-pad move: the button that accepts touches. Balloon Racing, which wants to be blown at, takes X, Y, L, R or the
   mouse's right button for that. All 18 for one player can be played.
-- Mario vs. Luigi and the minigames for several players open, but there is no link to a second player yet.
+- Mario vs. Luigi, for two, and the minigames' Vs. Battle, for two to four, are played with other PCs: see
+  [Playing together](#playing-together).
 - A level's HUD is arranged as New Super Mario Bros. U Deluxe's: lives, star coins and coins at the top left, score and time at
   the top right; the progress strip is at the bottom left, the stored item at the bottom right. Its parts can be moved, sized, faded and hidden one by one (the settings' HUD page).
 - The game saves by itself after every level completed (the settings' Gameplay page turns it off).
@@ -95,9 +96,11 @@ and levels are read from it. Windows only so far.
   of a level (the settings' Video page: HD graphics; the Controls page changes the button). Only the artwork changes: the layout,
   the resolution and the wide view stay.
 
-Build it in MSYS2's UCRT64 shell (gcc, clang, lld, cmake, ninja, SDL2, zlib, and a Python 3):
+Build it in MSYS2's UCRT64 shell (gcc, clang, lld, cmake, ninja, SDL2, zlib, and a Python 3). The first line fetches and builds the
+libraries for online play, once; without it the program has only the local network's:
 
 ```sh
+tools/pc/build_netdeps.sh build/netdeps-win
 cmake -S pc -B build/pc/host -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build/pc/host
 ```
@@ -128,6 +131,23 @@ How it works:
   to the rest of the program don't matter.
 - `boot-test` (a target of its own) runs the game without a window; given `original` it runs the ROM's program instead, to
   compare with.
+
+### Playing together
+
+Mario vs. Luigi and the minigames' Vs. Battle ask first: Local or Online. Everyone needs their own copy of the program and of the ROM.
+
+- **Local**: PCs in the same network find each other. In Mario vs. Luigi one player chooses Mario and waits, the other chooses Luigi. In
+  Vs. Battle one starts a game and the others join. Windows may ask once whether the program may use the network.
+- **Online**: who chooses Mario, or starts the game, gets a room code of six letters and digits; the others type it in, with the keyboard or
+  the controller, or paste it. Rooms are private: nobody finds one without its code. The rooms are kept by a small service, which only
+  brings the players together: after that the programs talk to each other directly, or through a relay where a router doesn't allow it.
+- The programs exchange only the buttons (`pc/net/link.cpp`), and both play the same game from them. The delay between a press and
+  its effect fits the connection. If a player leaves or the connection is lost, the game says so and goes back to the title.
+- While players are connected, there are no save states and no rewinding; the settings can be opened, but the game goes on.
+- The log has how good the connection is (round trip, lost packets, waits) and says when two games aren't the same anymore. It has no
+  addresses, and only the first two letters of a code.
+
+`--link-way local|online` skips the question; the other `--link-` options are for tests (`nsmb-pc --help`).
 
 ### Texture packs
 
@@ -233,7 +253,10 @@ come from nsmb-ds-recomp, the earlier port of the same game; the start screen an
 [Dear ImGui](https://github.com/ocornut/imgui) (MIT) and, without an elements pack, in
 [Inter](https://github.com/rsms/inter) (OFL 1.1, `pc/third_party/fonts/Inter/OFL.txt`); and `pc/runtime/log.c` is adapted from
 [msr2ds](https://github.com/gminustwo/msr2ds). The achievements use [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) for the
-site's requests and [QR Code generator](https://github.com/nayuki/QR-Code-generator) (MIT) for the phone's code.
+site's requests and [QR Code generator](https://github.com/nayuki/QR-Code-generator) (MIT) for the phone's code. Online play uses
+[libdatachannel](https://github.com/paullouisageneau/libdatachannel) and [libjuice](https://github.com/paullouisageneau/libjuice)
+(MPL-2.0), [usrsctp](https://github.com/sctplab/usrsctp) (BSD-3-Clause), [plog](https://github.com/SergiusTheBest/plog) (MIT) and
+[Mbed TLS](https://github.com/Mbed-TLS/mbedtls) (Apache-2.0), unchanged; `build_netdeps.sh` puts their license texts into `build/netdeps-win/licenses`.
 
 `config/symbols.txt` holds names and addresses found by the NSMB modding community, from
 [NSMB-Code-Reference](https://github.com/MammaMiaTeam/NSMB-Code-Reference). It has no license: only these facts are

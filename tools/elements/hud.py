@@ -11,7 +11,7 @@ K = 4                                   # pixels to a unit
 CELL = 64 * K
 ACROSS, DOWN = 8, 4
 # The cells, in the order of pc/screen/hud.cpp: SheetCell.
-WHITE, GOLD, TIMES, MARIO, LUIGI, COIN, CLOCK, STAR_COIN, STAR_PLACE, FLAG, LUIGI_FLAG, BOSS = 0, 10, *range(20, 30)
+WHITE, GOLD, TIMES, MARIO, LUIGI, COIN, CLOCK, STAR_COIN, STAR_PLACE, FLAG, LUIGI_FLAG, BOSS, SLASH, STAR = 0, 10, *range(20, 32)
 SHADOW = 2                              # units
 
 
@@ -61,6 +61,12 @@ def icon(a, units, flat=False):
     return np.dstack([edge(color, k * 1.3) if flat else np.clip(color, 0, 1), edge(alpha, k * 1.3)])
 
 
+def seen(a):
+    """Without the empty rows and columns around it."""
+    ys, xs = np.nonzero(a[..., 3] > 8)
+    return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
 def cell(a, shadow=True, dx=0.0):
     """In the middle of a cell, premultiplied, over its shadow."""
     out = np.zeros((CELL, CELL, 4), np.float32)
@@ -89,6 +95,8 @@ def sheet(d):
     cells[TIMES] = cell(times, dx=(times.shape[1] - xs[0] - xs[-1] - 1) / 2 / K)
     cells[MARIO] = cell(icon(d.icon('PaZanki_02', 'CharaIconSMario_00'), 62))
     cells[LUIGI] = cell(icon(d.icon('PaZanki_03', 'CharaIconSLuigi_00'), 62))
+    cells[SLASH] = cell(letter(number, '/', .36, .9 * 42 / 104, (255, 225, 0)), dx=middle * .36)
+    cells[STAR] = cell(icon(seen(d.icon('PanelMiniGame', 'Star_00')), 46))
     cells[COIN] = cell(icon(d.icon('GameScene', 'CoinIcon_00'), 42))
     cells[CLOCK] = cell(icon(d.icon('GameScene', 'TimerIcon_34x34'), 36, True))
     cells[STAR_COIN] = cell(icon(d.icon('GameScene', 'StarCoinIcon_00'), 46))

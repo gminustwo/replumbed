@@ -10,6 +10,10 @@
 #include "Player/Player.hpp"
 #include "VS/VSMenuScene.hpp"
 #include "VS/VSResultScene.hpp"
+#ifdef NSMB_PC
+#include "PC/Link.hpp"
+#include "PC/View.hpp"
+#endif
 
 
 #define MOST_STARS 10                   // with these the large star is used
@@ -149,6 +153,18 @@ void VSStatus::WinCounter::show(const PlayerInfo& player)
     setState(SHOWN, player);
 }
 
+#ifdef NSMB_PC
+// UI::draw moves what is on one side to the wide screen's end there: this brings it back beside the middle.
+static s32 toMiddle(s32 object)
+{
+    s32 x = UI::bncl->getObject(object)->x.position;
+    return x + PC_value(PC_TEXT_SHIFT) - PC_hudX(x);
+}
+#define TO_MIDDLE(object) toMiddle(object)
+#else
+#define TO_MIDDLE(object) 0
+#endif
+
 void VSStatus::WinCounter::render(const PlayerInfo& player)
 {
     if (!shown)
@@ -163,12 +179,12 @@ void VSStatus::WinCounter::render(const PlayerInfo& player)
                 coinScale.y = scale.y;
             }
             UI::draw(objects[i], layout.coinPicture, OAM::FLAGS_NONE, 0, 0, &coinScale, 0, NULL, OAM::SETTINGS_NONE,
-                     0, 0);
+                     TO_MIDDLE(objects[i]), 0);
         }
     }
     u8 namePalette = player.playerID == Game::localPlayerID ? PALETTE_LOCAL_NAME : 0;
-    UI::draw(layout.nameObject, layout.namePicture, namePalette, 0, 0);
-    UI::draw(layout.panelObject, layout.panelPicture, 0, 0, 0);
+    UI::draw(layout.nameObject, layout.namePicture, namePalette, TO_MIDDLE(layout.nameObject), 0);
+    UI::draw(layout.panelObject, layout.panelPicture, 0, TO_MIDDLE(layout.panelObject), 0);
 }
 
 void VSStatus::WinCounter::update(const PlayerInfo& player)
@@ -296,6 +312,11 @@ VSStatus::WinCounter::WinCounter()
 void VSStatus::LivesCounter::render(const PlayerInfo& player)
 {
     const Layout& layout = layouts[player.character];
+#ifdef NSMB_PC
+    PCHud hudPiece(PC_HUD_LIVES);
+    PC_matchHud.lives[player.character] = visibleMask & ((1 << count) - 1);
+    PC_matchHud.endless = VSMenuScene::livesOption == VSMenuScene::LIVES_ENDLESS;
+#endif
     for (s32 i = 0; i < count; i++) {
         if (visibleMask >> i & 1) {
             s16 position[2];
@@ -453,6 +474,16 @@ void VSStatus::StarCounter::render(const PlayerInfo& player)
 {
     s32 needed = VSMenuScene::getStarsNeeded();
     s32 drawn = 0;
+#ifdef NSMB_PC
+    PCHud hudPiece(PC_HUD_STAR_COINS);
+    int (&sizes)[6] = PC_matchHud.stars[player.character];
+    for (s32 i = 0; i < 1 + SMALL_COUNT; i++) {
+        sizes[i] = 0;
+        PC_matchHud.starMoves[player.character][i] = i != 0 ? offsets[i - 1] : 0;
+    }
+    if (largeCount == 1)
+        sizes[0] = scales[0].x;
+#endif
     if (largeCount == 1) {
         s16 position[2];
         UI::getObjectPosition(position, objects[player.character][0]);
@@ -463,6 +494,13 @@ void VSStatus::StarCounter::render(const PlayerInfo& player)
         if (visibleMask >> i & 1) {
             s16 x = positions[largeCount][i].x;
             s16 y = positions[largeCount][i].y;
+#ifdef NSMB_PC
+            // (the wide screen's side may not have been known when they were created)
+            s16 position[2];
+            UI::getObjectPosition(position, objects[player.character][1 + largeCount * SMALL_COUNT + i]);
+            x = position[0];
+            sizes[1 + i] = scales[drawn + i].x;
+#endif
             x += offsets[i];
             OAM::draw(smallPicture, x, y, OAM::FLAGS_NONE, 0, 0, &scales[drawn + i], 0, NULL, OAM::SETTINGS_NONE);
         }

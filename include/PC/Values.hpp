@@ -123,5 +123,8 @@ enum PCHudPiece {
     PC_HUD_ERASE,
     PC_HUD_HEAD,
     PC_HUD_HEAD_LEFT,
-    PC_HUD_HEAD_RIGHT
+    PC_HUD_HEAD_RIGHT,
+    PC_HUD_CONTINUE,                    // the button after a game of Mario vs. Luigi
+    PC_HUD_MESSAGE,                     // connecting for it: what the DS's upper screen says
+    PC_HUD_RESULT_BUTTONS               // the two after a match, once they come
 };

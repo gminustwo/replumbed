@@ -20,6 +20,7 @@ struct GameState
 {
     uint16_t scene = 0;
     bool bottomMenu = false;   // a menu the game draws on the bottom screen is up (title, VS, save, mini-games, the world map's options)
+    bool stopped = false;               // the other player is gone: only the message is left, on the upper screen
     bool bothScreens = false;  // the minigames, which need both: shown as one tall picture
     bool touchBack = false;    // of those a menu that is left only by touching its arrow
     bool hudLate = false;     // in a level, the next frame has only a part of the HUD

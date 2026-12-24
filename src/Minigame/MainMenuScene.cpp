@@ -18,6 +18,9 @@
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 #include "System/SoftReset.hpp"
+#ifdef NSMB_PC
+#include "PC/Link.hpp"
+#endif
 
 namespace Minigame {
 
@@ -158,9 +161,31 @@ s32 MainMenuScene::onUpdate()
         return 1;
     }
 
+#ifdef NSMB_PC
+    bool chosen = false;
+    if (PC_asking) {                    // how to play with others: on the local network or online
+        PCLinkAnswer answer = PC_askWay(PC_LINK_FOR_MINIGAMES);
+        if (answer == PC_LINK_WAITING)
+            return 1;
+        PC_asking = false;
+        chosen = answer == PC_LINK_CHOSEN;
+        if (!chosen) {
+            vsButton.pressed = false;
+            vsButton.enable();
+            Sound::playSFX(Sound::SFX_SYS_TITLE_RETBUTTON);
+            return 1;
+        }
+    }
+#endif
     if (step == READY && !backButton.isSliding()) {
         hint.visible = true;
+#ifdef NSMB_PC
+        if (!chosen && vsButton.isPressed()) {
+            PC_asking = true;
+        } else if (chosen) {
+#else
         if (vsButton.isPressed()) {
+#endif
             switchScene(SCENE_GROUP_MENU, 0, GX_COLOR_WHITE);
             setPlayMode(PLAY_MULTIPLAYER);
             Sound::fadeMusic(70, FX32(-3.8));

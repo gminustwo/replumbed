@@ -16,6 +16,7 @@
 #include "System/Save.hpp"
 
 #ifdef NSMB_PC
+#include "PC/Link.hpp"
 #include "PC/View.hpp"
 #define HUD_PIECE(piece) PCHud hudPiece(piece)
 #define HUD_FLAG() PCHud hudFlag(PC_HUD_FLAG)
@@ -331,6 +332,7 @@ s32 StageHUD::getFlagX()
 
 void StageHUD::renderButton(s32 playerID)
 {
+    HUD_PIECE(PC_HUD_CONTINUE);
     UI::drawSub(BATTLE_OBJECT_BUTTON, BattlePictures::button, buttonPalette[playerID], buttonOffset[playerID].x >> 12,
                 buttonOffset[playerID].y >> 12);
 }
@@ -364,6 +366,17 @@ static inline bool isPlayerShown(s32 playerID)
 
 void StageHUD::renderBattleProgress(s32 x, s32 y)
 {
+    HUD_PIECE(PC_HUD_PROGRESS);
+#ifdef NSMB_PC
+    PCMatchHud& hud = PC_matchHud;
+    for (s32 i = 0; i < Game::PLAYER_MAX; i++)
+        hud.players[Game::getPlayerCharacter(i)] = Game::getPlayer(i) != NULL && isPlayerShown(i) ? ProgressBarObject::playerProgress[i] : -1;
+    hud.bigStars[0] = ProgressBarObject::hasStar ? ProgressBarObject::starProgress : -1;
+    for (s32 i = 0; i < ProgressBarObject::LOST_STAR_COUNT; i++)
+        hud.bigStars[1 + i] = i < ProgressBarObject::lostStarCount ? ProgressBarObject::lostStarProgress[i] : -1;
+    hud.bigStarSize = bigStar.scale.x;
+    hud.away = PC_clamp(FX_Div(-slide[Game::localPlayerID].y, FX32(256)), 0, FX32(1));
+#endif
     if (Game::localPlayerID == 0) {
         for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
             if (isPlayerShown(i))
@@ -409,6 +422,10 @@ void StageHUD::renderItem(s32 playerID)
     } else {
         item = Game::getPlayerInventoryPowerup(playerID) + 6;
     }
+#ifdef NSMB_PC
+    if (Game::isVS() && item == 6 && PC_value(PC_HUD_PIECES))       // (the words that there is none)
+        return;
+#endif
     if (itemShown[playerID] && itemOffsetY[playerID] > ITEM_GONE_Y)
         UI::drawSub(itemObjects[item], itemPictures[item], OAM::FLAGS_NONE, palette, 0, &itemScales[playerID],
                     itemAngles[playerID], NULL, OAM::SETTINGS_NONE, x, y + itemOffsetY[playerID]);

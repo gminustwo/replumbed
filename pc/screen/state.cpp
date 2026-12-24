@@ -3,6 +3,7 @@
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "state.h"
 
+#include "PC/Link.hpp"
 #include "PC/Values.hpp"
 #include "game_host.h"
 
@@ -43,14 +44,20 @@ GameState ReadState()
         s.touchBack = s.scene > kFirstMenu && s.scene < kFirstMinigame;
         return s;
     }
+    static const uint32_t message = game::Symbol("PC_message");
+    if (game::At<uint32_t>(message) == PC_MESSAGE_INTERRUPTED)
+    {
+        s.stopped = s.menu = true;
+        return s;
+    }
     const uint32_t left = game::At<uint16_t>(subSlotsLeft);
     s.subSprites = left <= 128 ? 128 - (int)left : 0;
     const Scene scene = (Scene)s.scene;
     const bool menuScene = scene == Scene::TitleScreen || scene == Scene::VSMenu || scene == Scene::VSConnect ||
-                           scene == Scene::Save || scene == Scene::VSResults || scene == Scene::CorruptedSave ||
+                           scene == Scene::Save || scene == Scene::CorruptedSave ||
                            scene == Scene::SoundTest;
     // (the title scene also plays the intro, on the top screen, with nothing on the bottom one)
-    s.bottomMenu = menuScene && s.subSprites > 0;
+    s.bottomMenu = menuScene && (s.subSprites > 0 || scene == Scene::VSConnect || scene == Scene::VSMenu);
     if (scene == Scene::TitleScreen)
     {
         if (const uint32_t v = game::GetValue(PC_OUT_TITLE_MENU))
@@ -69,7 +76,7 @@ GameState ReadState()
     if ((s.paused || scene == Scene::Worldmap) && step > (s.paused ? 1 : 2) && step < 10) s.bottomMenu = true;
     s.hudLate = s.paused && step == 10 && lastStep == 9;
     lastStep = step;
-    s.menu = s.bottomMenu || s.paused || scene == Scene::Worldmap;
+    s.menu = s.bottomMenu || s.paused || scene == Scene::Worldmap || scene == Scene::VSResults;
     return s;
 }
 

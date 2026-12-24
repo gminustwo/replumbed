@@ -189,7 +189,7 @@ void StageLayout::updateCamera(s32 playerID)
 }
 
 #ifdef NSMB_PC
-#define VIEW_WIDTH PC_viewWidth()
+#define VIEW_WIDTH PC_playerViewWidth(playerID)
 #else
 #define VIEW_WIDTH FX32(GX_LCD_WIDTH)
 #endif
