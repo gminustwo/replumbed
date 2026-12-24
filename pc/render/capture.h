@@ -137,7 +137,7 @@ struct Frame
     PCMatchHud matchHud = {};
     uint32_t message = 0;                   // PC_message
     uint32_t files[2] = {0, 0};             // PC_OUT_FILES and PC_OUT_FILES_MORE
-    int loops[3] = {0, 0, 0};               // how far the coins, the ? blocks and the bricks are in their motion, of 256
+    int loops[4] = {0, 0, 0, 0};            // how far the coins, the ? blocks and the bricks are in their motion, of 256; 128: Luigi plays
 };
 const int kHudSlide = 20;                   // (COUNTER_HEIGHT)
 

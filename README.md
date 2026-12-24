@@ -226,7 +226,8 @@ castle, ghost house, pipe, mushroom house and arrow. The cannon is drawn from it
 with Bowser's emblem. Its pictures of them are small: they are enlarged by [Upscayl](https://upscayl.org) if it is installed, and by `crisp.py`
 otherwise.
 
-The pack also has that game's lettering: for the words of the file select, the pause menus and the game's questions
+The pack also has that game's lettering: for "1UP" (red for Mario, green for Luigi) and
+"Mario Clear" or "Luigi Clear" at a level's end, the words of the file select, the pause menus and the game's questions
 (`tools/elements/menu.py`) and for the port's settings, which use Inter without a pack. The title's logo and the "© 2006
 Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at the start (`tools/elements/nintendo.py`), which Deluxe
 doesn't have, are drawn anew, sharp, in the DS's places and colors. So is the file select's button to go back, with Deluxe's
