@@ -37,7 +37,7 @@ from deluxe import Deluxe
 
 S = 8                                   # new pixels to a DS pixel
 HUD_SHEET = 1                           # pc/render/hdtex.cpp: kHudKey
-COIN, QUESTION, BRICK = 1, 2, 3         # the loops: pc/render/capture.h, Frame::loops
+COIN, QUESTION, BRICK, PLAYER = 1, 2, 3, 4  # the loops: pc/render/capture.h, Frame::loops; PLAYER: Mario's picture, Luigi's
 COIN_FRAMES = 32
 
 GAME = 'UI_O_1P_game_in_o_ud_ncl.bin'
@@ -434,6 +434,38 @@ class Maker:
         self.sprite(('OBJ_O_redcoin_number_ncg.bin', 0), small, ((GAME, 1),), self.digit('1', small, ((255, 120, 60), (255, 40, 10))))
         for i in range(1, 8):
             self.sprite(('OBJ_O_redcoin_number_ncg.bin', i * 4), small, ((GAME, 1),), self.digit(str(i + 1), small, ((255, 120, 60), (255, 40, 10))))
+
+        # Deluxe's layouts (PointGet, PaCourseClear) have the fonts, the colors, from the top to the bottom, and the shadows. It
+        # clears "courses": the names are the DS's, in the colors that Deluxe has for the two players.
+        yellow, mario, luigi, black = (255, 220, 50), (255, 0, 0), (0, 230, 30), (0, 0, 0)
+        one = [self.message('1UP', 'MarioFontOutline_86', yellow if low is mario else (255, 255, 0), low, black, (0, 2 / 52)) for low in (mario, luigi)]
+        self.sprite(('I_score_l_ncg.bin', 32), (32, 16), ((GAME, 1),), lambda box: [self.fit(a, (32, 16), (0, 0, 32, 16)) for a in one], loop=PLAYER)
+        # (The DS's "Mario Clear" and "Luigi Clear" are the same from the third sprite on, one picture for both: "Clear" has to be as
+        # large and at the same place in the two. Before they have their colors they are all blue for a moment, then white.)
+        words = [(name, p, self.message(name + ' Clear', 'MarioFontOutline_160', top, low, edge, (4 / 125, 5 / 125), -4 / 110))
+                 for name, row, end in (('Mario', 1, (255, 80, 0)), ('Luigi', 3, luigi))
+                 for p, top, low, edge in ((row, (255, 255, 0), end, black), (14, (0, 49, 123), None, (0, 49, 123)), (15, (255, 255, 255), None, (198, 132, 0)))]
+        widest = max(a.shape[1] for _, _, a in words)
+        words = [(name, p, np.pad(a, ((0, 0), (widest - a.shape[1], 0), (0, 0)))) for name, p, a in words]
+        ys, xs = np.nonzero(np.max([a[..., 3] for _, _, a in words], 0) > 8)
+        shorter = max(np.nonzero(a[..., 3].max(0) > 8)[0].min() for _, _, a in words) - xs.min()    # (so the two are as far from the middle)
+        for name, p, a in words:
+            a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+            k = min(32 * S / a.shape[0], 208 * S / a.shape[1])
+            a, whole = resize(a, round(a.shape[1] * k), round(a.shape[0] * k)), np.zeros((32 * S, 224 * S, 4), np.float32)
+            over(whole, a, int(whole.shape[1] - a.shape[1] - shorter * k / 2) // 2, (whole.shape[0] - a.shape[0]) // 2)
+            self.wide([('A_text_%sclear_ncg.bin' % name.lower(), i * 32, w, 32, i * 64, 0) for i, w in enumerate((64, 64, 64, 32))], (224, 32),
+                      ((GAME, p),), lambda: whole)
+
+    def message(self, text, font, top, low, edge, shadow, gap=0.0):
+        """A line of text as Deluxe's layouts have it. shadow: how far to the right and down, gap: more room between two letters; in heights
+        and widths of a line's letter."""
+        a = title.line(self.d.font(font), text, top, edge, 64 * S, low, gap, True)
+        x, y = (int(round(v * a.shape[0])) for v in shadow)
+        a = np.pad(a, ((0, y), (0, x), (0, 0)))
+        out = np.roll(a, (y, x), (0, 1)) * [0, 0, 0, 1] + np.array([*edge, 0], np.float32)
+        over(out, a, 0, 0)
+        return out.astype(np.float32)
 
     def digit(self, c, size, tint=None, height=12.6):
         return lambda box: [self.letters(c, size, tint=tint, height=height, middle=box[1] + box[3] / 2, widest=size[0] - .2)]

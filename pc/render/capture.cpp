@@ -335,6 +335,7 @@ void Capture::DrawSprites(u32 line, GPU2D::Unit* unit)
     Building.message = game::At<uint32_t>(message);
     for (int i = 0; i < 2; i++) Building.files[i] = game::GetValue(PC_OUT_FILES + i);
     for (int i = 0; i < 3; i++) Building.loops[i] = game::GetValue(PC_OUT_LOOPS) >> (8 * i) & 255;
+    Building.loops[3] = game::GetValue(PC_OUT_HUD_LIVES) & 0x10000 ? 128 : 0;
     memcpy(e.palette + 512, &GPU.Palette[n ? 0x600 : 0x200], 512);
 
     // The census of the sprites.

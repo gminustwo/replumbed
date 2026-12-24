@@ -440,32 +440,7 @@ class Title:
 
     # -- text in Deluxe's fonts --
     def line(self, text, font, fill, edge_color, height, low=None):
-        """A line of text: height pixels from one line to the next; as wide as it gets."""
-        f = self.d.font(font)
-        x, parts = f.w // 2, []
-        for c in text:
-            left, _, step = f.widths[f.map[ord(c)]]
-            parts.append((x + left, c))
-            x += step
-        light, show = np.zeros((f.h, x + f.w), np.float32), np.zeros((f.h, x + f.w), np.float32)
-        for x, c in parts:
-            if c != ' ':
-                a = f.cell(c)
-                for whole, part in zip((light, show), a):
-                    at = whole[:, x:x + f.w]
-                    np.maximum(at, part, out=at)
-        k = height / f.h
-        size = max(round(light.shape[1] * k), 1), max(round(height), 1)
-        light, show = (np.asarray(Image.fromarray(a).resize(size, Image.LANCZOS)) for a in (light, show))
-        sharp = max(k * 1.6, 1.2)
-        light, show = (np.clip((a - .5) * sharp + .5, 0, 1) for a in (light, show))
-        fill = np.array(fill, np.float32)
-        if low is not None:
-            ys = np.nonzero((light > .5).any(1))[0]
-            v = np.clip((np.arange(size[1]) - ys.min()) / (ys.max() - ys.min()), 0, 1)[:, None, None] ** 1.3
-            fill = fill * (1 - v) + np.array(low, np.float32) * v
-        light = light[..., None]
-        return np.dstack([fill * light + np.array(edge_color, np.float32) * (1 - light), show * 255]).astype(np.float32)
+        return line(self.d.font(font), text, fill, edge_color, height, low)
 
     # -- the start --
     def boot(self):
@@ -800,6 +775,37 @@ class Title:
                     x += w
                 if row == 0:
                     self.m.shown.append((common.rgb(palette[px]), px > 0, whole, text))
+
+
+def line(f, text, fill, edge_color, height, low=None, gap=0.0, even=False):
+    """A line of text: height pixels from one line to the next; as wide as it gets. low: its color at the bottom (even: of the line, as
+    Deluxe has it, not of the letters); gap: more room between two letters, in widths of the font's largest."""
+    x, parts = f.w // 2, []
+    for c in text:
+        left, _, step = f.widths[f.map[ord(c)]]
+        parts.append((x + left, c))
+        x += step + round(gap * f.w)
+    light, show = np.zeros((f.h, x + f.w), np.float32), np.zeros((f.h, x + f.w), np.float32)
+    for x, c in parts:
+        if c != ' ':
+            a = f.cell(c)
+            for whole, part in zip((light, show), a):
+                at = whole[:, x:x + f.w]
+                np.maximum(at, part, out=at)
+    k = height / f.h
+    size = max(round(light.shape[1] * k), 1), max(round(height), 1)
+    light, show = (np.asarray(Image.fromarray(a).resize(size, Image.LANCZOS)) for a in (light, show))
+    sharp = max(k * 1.6, 1.2)
+    light, show = (np.clip((a - .5) * sharp + .5, 0, 1) for a in (light, show))
+    fill = np.array(fill, np.float32)
+    if low is not None:
+        ys = np.nonzero((light > .5).any(1))[0]
+        v = np.clip((np.arange(size[1]) - ys.min()) / (ys.max() - ys.min()), 0, 1)[:, None, None] ** 1.3
+        if even:
+            v = np.linspace(0, 1, size[1])[:, None, None]
+        fill = fill * (1 - v) + np.array(low, np.float32) * v
+    light = light[..., None]
+    return np.dstack([fill * light + np.array(edge_color, np.float32) * (1 - light), show * 255]).astype(np.float32)
 
 
 def straight(a):
