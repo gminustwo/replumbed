@@ -50,7 +50,7 @@ GameState ReadState()
                            scene == Scene::Save || scene == Scene::VSResults || scene == Scene::CorruptedSave ||
                            scene == Scene::SoundTest;
     // (the title scene also plays the intro, on the top screen, with nothing on the bottom one)
-    s.bottomMenu = menuScene && s.subSprites > 0;
+    s.bottomMenu = menuScene && (s.subSprites > 0 || scene == Scene::VSConnect || scene == Scene::VSMenu);
     if (scene == Scene::TitleScreen)
     {
         if (const uint32_t v = game::GetValue(PC_OUT_TITLE_MENU))

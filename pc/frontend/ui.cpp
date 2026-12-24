@@ -1689,6 +1689,220 @@ void DrawCountdown(ImDrawList* dl, ImVec2 size, double now)
     dl->PathArcTo(middle, 54 * K, -1.5708f, -1.5708f + 6.2832f * (float)(left / 5.0), 48);
     dl->PathStroke(C(menu::kYellow, 0.8f), 0, 5 * K);
 }
+
+// ---------------------------------------------------------------- playing together
+
+// Over the running game: how to play Mario vs. Luigi or the minigames with others, and the code of the room to join.
+enum class Sheet { None, Way, Code } sheet = Sheet::None;
+double sheetSince = 0;
+int wayChosen = 0;                      // 0: local, 1: online
+std::string codeTyped;                  // (stays for the next time)
+int codeAt = 0;                         // of the letters, then Paste and Delete
+bool codeBusy = false;                  // that room is looked for
+const char* const kCodeLetters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const int kCodeAcross = 8, kCodeCount = 31, kCodePaste = kCodeCount, kCodeDelete = kCodeCount + 1;
+
+void CodeAdd(const std::string& more)
+{
+    if (codeBusy) return;
+    const std::string clean = link::CleanCode(more);
+    if (codeTyped.size() >= link::kCodeLength && !clean.empty()) codeTyped.clear();     // (another one)
+    codeTyped = link::CleanCode(codeTyped + clean);
+    if (codeTyped.size() == link::kCodeLength && !clean.empty()) requests.push_back({Act::EnterCode, 0, codeTyped});
+}
+void CodePaste()
+{
+    if (char* pasted = SDL_GetClipboardText())
+    {
+        if (link::CleanCode(pasted).size() == link::kCodeLength) codeTyped.clear();
+        CodeAdd(pasted);
+        SDL_free(pasted);
+    }
+}
+void CodeDelete() { if (!codeBusy && !codeTyped.empty()) codeTyped.pop_back(); }
+
+// The keyboard's letters. true: that key was one.
+bool CodeKey(const SDL_Event& e)
+{
+    const SDL_Keycode key = e.key.keysym.sym;
+    if (key == SDLK_BACKSPACE && !codeTyped.empty()) CodeDelete();
+    else if (key == SDLK_v && (e.key.keysym.mod & KMOD_CTRL)) CodePaste();
+    else if (key > 0x20 && key < 0x7F && !link::CleanCode(std::string(1, (char)key)).empty() && !(e.key.keysym.mod & (KMOD_CTRL | KMOD_ALT))) CodeAdd(std::string(1, (char)key));
+    else return false;
+    keysSkip = 2;
+    return true;
+}
+
+void Middle(ImDrawList* dl, float px, float x, float y, ImU32 color, const std::string& text)
+{
+    const ImVec2 z = look::Measure(px, text.c_str());
+    look::Text(dl, px, ImVec2(x - z.x / 2, y - z.y / 2), color, text.c_str());
+}
+
+// One of a sheet's buttons: true when it was clicked. over: the mouse is on it and has moved.
+bool SheetButton(ImDrawList* dl, ImVec2 a, ImVec2 b, float px, const std::string& text, bool chosen, bool& over)
+{
+    const float r = 7 * K;
+    over = cursorShown && ImGui::GetIO().MouseDelta.x * ImGui::GetIO().MouseDelta.x + ImGui::GetIO().MouseDelta.y * ImGui::GetIO().MouseDelta.y > 0 && Over(a, b);
+    if (chosen) Plate(dl, a, b, r);
+    else dl->AddRectFilled(a, b, C(menu::kRowHot), r), dl->AddRect(a, b, C(menu::kLine), r, 0, std::max(1.0f, 1.3f * K));
+    Middle(dl, px, (a.x + b.x) / 2, (a.y + b.y) / 2, C(chosen ? menu::kInk : menu::kWhite), text);
+    return Over(a, b) && ImGui::GetIO().MouseClicked[0];
+}
+
+// It comes with a little jump.
+void SheetBack(ImDrawList* dl, ImVec2 size, double now)
+{
+    shown = (float)std::clamp((now - sheetSince) / 0.12, 0.0, 1.0);
+    dl->AddRectFilled(ImVec2(0, 0), size, C(0x000000, 0.5f));
+}
+
+void DrawWay(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+{
+    SheetBack(dl, size, now);
+    const float w = 560 * K, h = 218 * K, slide = (1 - shown) * 18 * K;
+    const ImVec2 a((size.x - w) / 2, (size.y - h) / 2 + slide), b(a.x + w, a.y + h);
+    const float y = Card(dl, a, b);
+    Middle(dl, 34 * K, size.x / 2, y + 22 * K, C(menu::kYellow), m.ask);
+    int picked = -1;
+    if (nav[Left] || nav[Up]) wayChosen = 0;
+    if (nav[Right] || nav[Down]) wayChosen = 1;
+    if (nav[Accept]) picked = wayChosen;
+    const float gap = 20 * K, bw = (w - 60 * K - gap) / 2, by = y + 68 * K, bh = 78 * K;
+    for (int i = 0; i < 2; i++)
+    {
+        const ImVec2 ba(a.x + 30 * K + i * (bw + gap), by), bb(ba.x + bw, by + bh);
+        bool over = false;
+        if (SheetButton(dl, ba, bb, 36 * K, i ? "Online" : "Local", wayChosen == i, over)) picked = wayChosen = i;
+        if (over) wayChosen = i;
+    }
+    if (nav[Back]) requests.push_back({Act::PlayTogether, 0, {}});
+    else if (picked >= 0) requests.push_back({Act::PlayTogether, 1 + picked, {}});
+    shown = 1.0f;
+}
+
+// Six places for the letters.
+void DrawCodeLetters(ImDrawList* dl, float x, float y, float across, const std::string& code, bool caret)
+{
+    const float gap = 10 * K, h = across * 1.18f, w = 6 * across + 5 * gap;
+    for (size_t i = 0; i < link::kCodeLength; i++)
+    {
+        const ImVec2 a(x - w / 2 + i * (across + gap), y), b(a.x + across, y + h);
+        dl->AddRectFilled(a, b, C(menu::kRowValue), 7 * K);
+        dl->AddRect(a, b, C(caret && i == code.size() ? menu::kYellow : menu::kLine), 7 * K, 0, std::max(1.0f, 1.8f * K));
+        if (i < code.size()) Middle(dl, h * 0.74f, (a.x + b.x) / 2, (a.y + b.y) / 2, C(menu::kWhite), std::string(1, code[i]));
+    }
+}
+
+void DrawCode(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+{
+    SheetBack(dl, size, now);
+    codeBusy = m.online.phase == link::OnlineView::Connecting;
+    const float w = 620 * K, h = 442 * K;
+    const ImVec2 a((size.x - w) / 2, (size.y - h) / 2 + (1 - shown) * 18 * K), b(a.x + w, a.y + h);
+    float y = Card(dl, a, b);
+    Middle(dl, 32 * K, size.x / 2, y + 16 * K, C(menu::kYellow), "Room code");
+    y += 44 * K;
+    DrawCodeLetters(dl, size.x / 2, y, 54 * K, codeTyped, !codeBusy);
+    y += 78 * K;
+    if (codeBusy) Middle(dl, 23 * K, size.x / 2, y + 10 * K, C(menu::kWhite), std::string("Connecting") + std::string(1 + (size_t)(now * 2.5) % 3, '.'));
+    else if (!m.online.trouble.empty()) Middle(dl, 23 * K, size.x / 2, y + 10 * K, C(menu::kYellow), look::Fit(23 * K, m.online.trouble, w - 40 * K));
+    y += 34 * K;
+
+    // The letters, eight in a row; the last row ends with Paste and Delete.
+    const int rows = 4;
+    int row = codeAt >= kCodeCount ? rows : codeAt / kCodeAcross, column = codeAt >= kCodeCount ? (codeAt - kCodeCount) * 4 : codeAt % kCodeAcross;
+    if (!codeBusy)
+    {
+        if (nav[Up]) row = (row + rows) % (rows + 1);
+        if (nav[Down]) row = (row + 1) % (rows + 1);
+        const int step = nav[Right] ? 1 : nav[Left] ? -1 : 0;
+        if (step && row == rows) column = column < 4 ? 4 : 0;
+        else if (step)
+        {
+            const int count = std::min(kCodeAcross, kCodeCount - row * kCodeAcross);
+            column = (column + step + count) % count;
+        }
+        codeAt = row == rows ? kCodeCount + (column >= 4) : std::min(row * kCodeAcross + column, kCodeCount - 1);
+    }
+    int pressed = !codeBusy && nav[Accept] ? codeAt : -1;
+    const float gap = 7 * K, bw = (w - 60 * K - 7 * gap) / 8, bh = 42 * K;
+    const float before = shown;
+    if (codeBusy) shown *= 0.45f;
+    for (int i = 0; i < kCodeCount + 2; i++)
+    {
+        const bool wide = i >= kCodeCount;
+        const float bx = a.x + 30 * K + (wide ? (i - kCodeCount) * (4 * bw + 4 * gap) : (i % kCodeAcross) * (bw + gap));
+        const float by = y + (wide ? rows : i / kCodeAcross) * (bh + gap);
+        const ImVec2 ba(bx, by), bb(bx + (wide ? 4 * bw + 3 * gap : bw), by + bh);
+        bool over = false;
+        const bool click = SheetButton(dl, ba, bb, 27 * K, i == kCodePaste ? "Paste" : i == kCodeDelete ? "Delete" : std::string(1, kCodeLetters[i]), codeAt == i, over);
+        if (codeBusy) continue;
+        if (over || click) codeAt = i;
+        if (click) pressed = i;
+    }
+    shown = before;
+    if (pressed == kCodePaste) CodePaste();
+    else if (pressed == kCodeDelete) CodeDelete();
+    else if (pressed >= 0) CodeAdd(std::string(1, kCodeLetters[pressed]));
+    if (nav[Back])
+    {
+        if (!codeBusy && !codeTyped.empty() && usingPad) CodeDelete();
+        else requests.push_back({Act::LeaveCode, 0, {}});
+    }
+    shown = 1.0f;
+}
+
+// The host's: what the other player needs. Over the game's screen, which goes on.
+void DrawRoom(ImDrawList* dl, const Model& m)
+{
+    const link::OnlineView& v = m.online;
+    if (!v.host || !m.looksForOther || m.pictureH <= 0 || (v.phase != link::OnlineView::Opening && v.phase != link::OnlineView::Waiting && v.phase != link::OnlineView::Failed)) return;
+    const float w = 500 * K, h = 172 * K, x = m.pictureX;
+    const ImVec2 a(x - w / 2, m.pictureY + m.pictureH * 0.42f), b(a.x + w, a.y + h);
+    const float y = Card(dl, a, b);
+    if (v.phase != link::OnlineView::Waiting)
+    {
+        const std::string text = v.phase == link::OnlineView::Failed ? v.trouble : "Opening a room...";
+        Middle(dl, 25 * K, x, (a.y + b.y) / 2 + 4 * K, C(menu::kWhite), look::Fit(25 * K, text, w - 40 * K));
+        return;
+    }
+    Middle(dl, 28 * K, x, y + 12 * K, C(menu::kYellow), "Room code");
+    DrawCodeLetters(dl, x, y + 40 * K, 60 * K, v.code, false);
+}
+
+// What the game says while it connects (in the look with HD graphics; else its own letters are there).
+void DrawGameMessage(ImDrawList* dl, const Model& m)
+{
+    if (m.message.empty() || m.pictureH <= 0) return;
+    const float k = m.pictureH / 720.0f, px = 40 * k, w = std::max(look::Measure(px, m.message.c_str()).x + 90 * k, 560 * k), h = 96 * k;
+    const ImVec2 a(m.pictureX - w / 2, m.pictureY + 78 * k), b(a.x + w, a.y + h);
+    dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 255), 14 * k);
+    dl->AddRectFilled(ImVec2(a.x + 5 * k, a.y + 5 * k), ImVec2(b.x - 5 * k, b.y - 5 * k), IM_COL32(16, 18, 24, 255), 10 * k);
+    if (!look::Outlined(dl, px, 0, ImVec2(m.pictureX, (a.y + b.y) / 2), IM_COL32(255, 255, 255, 255), m.message.c_str()))
+        Middle(dl, px, m.pictureX, (a.y + b.y) / 2, IM_COL32(255, 255, 255, 255), m.message);
+}
+
+void DrawTogether(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+{
+    const bool joining = !m.online.host && (m.online.phase == link::OnlineView::AskCode || m.online.phase == link::OnlineView::Connecting);
+    const Sheet wanted = open ? Sheet::None : !m.ask.empty() ? Sheet::Way : joining ? Sheet::Code : Sheet::None;
+    if (wanted != sheet)
+    {
+        sheet = wanted;
+        sheetSince = now;
+        padBlocked = true;              // (what is held isn't for it)
+        keysSkip = 1;
+        memset(navHeld, 0, sizeof navHeld);
+        memset(nav, 0, sizeof nav);
+        if (sheet == Sheet::Code) codeTyped.clear(), codeAt = 0;
+    }
+    if (open) return;
+    if (sheet != Sheet::Code) DrawGameMessage(dl, m);
+    DrawRoom(dl, m);
+    if (sheet == Sheet::Way) DrawWay(dl, m, size, now);
+    if (sheet == Sheet::Code) DrawCode(dl, m, size, now);
+}
 }
 
 // ---------------------------------------------------------------- interface
@@ -1744,7 +1958,7 @@ bool Event(const SDL_Event& e)
     {
         lastMouse = Clock();
         if (!cursorShown) { SDL_ShowCursor(SDL_ENABLE); cursorShown = true; }
-        if (open) usingPad = cursor = false;
+        if (open || Asks()) usingPad = cursor = false;
     }
     if (open && e.type == SDL_KEYDOWN && !e.key.repeat && controls::CaptureKey(e.key.keysym.scancode))
     {
@@ -1756,8 +1970,9 @@ bool Event(const SDL_Event& e)
         TypeEvent(e);
         return true;
     }
+    if (Asks() && sheet == Sheet::Code && e.type == SDL_KEYDOWN && CodeKey(e)) return true;
     ImGui_ImplSDL2_ProcessEvent(&e);
-    if (!open) return false;
+    if (!open && !Asks()) return false;
     switch (e.type)
     {
     case SDL_KEYDOWN:
@@ -1800,6 +2015,7 @@ void Close()
 
 bool IsOpen() { return open; }
 bool IsLauncher() { return open && launcher; }
+bool Asks() { return !open && sheet != Sheet::None; }
 
 void Toast(const std::string& text, double seconds)
 {
@@ -1875,7 +2091,9 @@ void Frame(Model& m, int dw, int dh, double now)
         }
         if (io.MouseReleased[0]) itemClicked = false;
     }
+    else if (Asks()) ReadNav(m, now);
     DrawTitlePrompt(dl, m, size, now);
+    DrawTogether(dl, m, size, now);
     DrawPhoneCode(dl, size);
     DrawRewind(dl, m, size);
     DrawAwards(dl, size, now);
@@ -1896,7 +2114,7 @@ std::vector<Request> Take()
     return r;
 }
 
-bool WantsMouse() { return open; }
+bool WantsMouse() { return open || Asks(); }
 
 // (tests) Before the game: the start screen's two, then the settings'.
 int PageCount() { return launcher ? 2 + TabCount - 1 : TabCount - 1; }

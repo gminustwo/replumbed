@@ -2,6 +2,12 @@
 #include "VS/VSConnectScene.hpp"
 #ifdef NSMB_PC
 #include "PC/Link.hpp"
+#include "PC/View.hpp"
+// Both screens are one: the buttons are lower, below what the upper screen says.
+#define BUTTONS_LOWER 38
+#define SET_TEXT(id) (PC_message = (id), text.setPlayerText(id))
+#else
+#define SET_TEXT(id) text.setPlayerText(id)
 #endif
 #include "Game/BottomScreen.hpp"
 #include "Game/Entrance.hpp"
@@ -160,8 +166,13 @@ static inline s32 getChoice(s32 selected, s32 back)
         return selected;
     if (keys & PAD_BUTTON_B)
         return back;
-    if (Touch::isPlayerPressed(0))
+    if (Touch::isPlayerPressed(0)) {
+#ifdef NSMB_PC
+        if (Touch::playerY[0] < 160)
+            return Touch::playerY[0] < BUTTONS_LOWER ? BOX_NONE : UI::bnbl->getBox(Touch::playerX[0], Touch::playerY[0] - BUTTONS_LOWER);
+#endif
         return UI::bnbl->getBox(Touch::playerX[0], Touch::playerY[0]);
+    }
     return BOX_NONE;
 }
 
@@ -240,7 +251,12 @@ void VSConnectScene::Button::create(s32 bnclRectID, s32 x, s32 y, s32 oamAttrID)
 
 void VSConnectScene::Button::render()
 {
-    UI::drawSub(bnclRectID, buttonOamAttrs[oamAttrID], palette, position.x >> 12, position.y >> 12);
+    s32 y = position.y >> 12;
+#ifdef NSMB_PC
+    if (bnclRectID != OBJECT_BACK)
+        y += BUTTONS_LOWER;
+#endif
+    UI::drawSub(bnclRectID, buttonOamAttrs[oamAttrID], palette, position.x >> 12, y);
 }
 
 void VSConnectScene::Button::update()
@@ -370,6 +386,9 @@ void VSConnectScene::updateConnectionInterruptedSM()
 void VSConnectScene::createConnectionInterruptedSM()
 {
     errorText.setPlayerText(ERROR_TEXT_INTERRUPTED);
+#ifdef NSMB_PC
+    PC_message = PC_MESSAGE_INTERRUPTED;
+#endif
     timer = MESSAGE_FRAMES;
     showLowerScreen();
 }
@@ -481,7 +500,7 @@ void VSConnectScene::updateLoadGameSM()
 
 void VSConnectScene::createLoadGameSM()
 {
-    text.setPlayerText(TEXT_PLEASE_WAIT);
+    SET_TEXT(TEXT_PLEASE_WAIT);
     showLowerScreen();
     if (connection == DOWNLOAD_PLAY_PARENT && character == LUIGI) {
         vsCharacters[0] = LUIGI;
@@ -519,9 +538,9 @@ void VSConnectScene::updatePlayerLeftSM()
 void VSConnectScene::createPlayerLeftSM()
 {
     if (character == LUIGI)
-        text.setPlayerText(TEXT_MARIO_LEFT);
+        SET_TEXT(TEXT_MARIO_LEFT);
     else
-        text.setPlayerText(TEXT_LUIGI_LEFT);
+        SET_TEXT(TEXT_LUIGI_LEFT);
     timer = MESSAGE_FRAMES;
     showLowerScreen();
 }
@@ -570,7 +589,7 @@ void VSConnectScene::updateWaitHostConfirmSM()
 void VSConnectScene::createWaitHostConfirmSM()
 {
     step = WAIT_CONNECTING;
-    text.setPlayerText(TEXT_PLEASE_WAIT);
+    SET_TEXT(TEXT_PLEASE_WAIT);
     text.showLoadingIcon();
     showLowerScreen();
     buttons[BUTTON_BACK].palette = PALETTE_SELECTED;
@@ -657,9 +676,9 @@ void VSConnectScene::createConfirmSM()
 {
     answer = ANSWER_YES;
     if (character == LUIGI)
-        text.setPlayerText(TEXT_MARIO_APPEARED);
+        SET_TEXT(TEXT_MARIO_APPEARED);
     else
-        text.setPlayerText(TEXT_LUIGI_APPEARED);
+        SET_TEXT(TEXT_LUIGI_APPEARED);
     showLowerScreen();
     buttons[0].create(OBJECT_YES, -BUTTON_AWAY, 0, PICTURE_YES);
     buttons[0].setup(0, 0);
@@ -731,7 +750,7 @@ void VSConnectScene::createSearchSM()
         else
             connection = PARENT;
     }
-    text.setPlayerText(searchTexts[connection]);
+    SET_TEXT(searchTexts[connection]);
     showLowerScreen();
     buttons[BUTTON_BACK].palette = PALETTE_SELECTED;
     shownButtons[BUTTON_BACK] = &buttons[BUTTON_BACK];
@@ -786,6 +805,9 @@ void VSConnectScene::createCharSelectSM()
     GX_SetVisiblePlane(Game::visiblePlaneMain);
     showLowerScreen();
     text.setPlayerText(TEXT_CHOOSE_CHARACTER);
+#ifdef NSMB_PC
+    PC_message = 0;
+#endif
     Net::initializeWireless();
     buttons[0].create(OBJECT_MARIO, -BUTTON_AWAY, 0, PICTURE_MARIO);
     buttons[0].setup(0, 0);
@@ -911,8 +933,16 @@ s32 VSConnectScene::onDestroy()
 
 s32 VSConnectScene::onRender()
 {
+#ifdef NSMB_PC
+    if (PC_message != 0) {
+        PCHud piece(PC_HUD_MESSAGE);
+        text.draw();
+        errorText.draw();
+    }
+#else
     text.draw();
     errorText.draw();
+#endif
     if (isSet(subMenu.render))
         (this->*subMenu.render)();
     for (s32 i = 0; i < SHOWN_BUTTON_COUNT; i++) {

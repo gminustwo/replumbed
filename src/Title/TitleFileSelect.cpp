@@ -13,6 +13,7 @@
 #include "System/Touch.hpp"
 #include "Title/TitleSounds.hpp"
 #ifdef NSMB_PC
+#include "PC/Link.hpp"
 #include "PC/TitleRows.hpp"
 #endif
 
@@ -95,6 +96,20 @@ void TitleScene::finishFileButton()
         return;
     }
 #ifdef NSMB_PC
+    if (fileSelection == PC_SELECT_MARIO_VS_LUIGI) {
+        switch (PC_askWay(PC_LINK_FOR_MARIO_VS_LUIGI)) {
+        case PC_LINK_WAITING:
+            return;
+        case PC_LINK_BACK:
+            SND::playSFX(SFX_BACK, NULL);
+            state = FILES_CHOOSING;
+            return;
+        case PC_LINK_CHOSEN:
+            SND::playSFX(SFX_ACCEPT, NULL);
+            SND::stopBGM(MUSIC_FADE_FRAMES);
+            break;
+        }
+    }
     if (PC_isModeSelected(*this)) {
         menuSelection = fileSelection == PC_SELECT_MINIGAMES ? ITEM_MINIGAMES : ITEM_MARIO_VS_LUIGI;
         state = FILES_LEAVE;
@@ -208,7 +223,8 @@ void TitleScene::selectFile()
             }
             fileSelection = PC_SELECT_MINIGAMES + row;
             state = FILES_BUTTON_DOWN;
-            SND::stopBGM(MUSIC_FADE_FRAMES);
+            if (fileSelection == PC_SELECT_MINIGAMES)
+                SND::stopBGM(MUSIC_FADE_FRAMES);
 #endif
         } else {
             s32 box = UI::bnbl->getBox(Touch::playerX[0], Touch::playerY[0]);
@@ -246,7 +262,7 @@ void TitleScene::selectFile()
         } else {
             SND::playSFX(SFX_ACCEPT, NULL);
 #ifdef NSMB_PC
-            if (PC_isModeSelected(*this))
+            if (fileSelection == PC_SELECT_MINIGAMES)
                 SND::stopBGM(MUSIC_FADE_FRAMES);
 #endif
         }

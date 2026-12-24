@@ -12,8 +12,12 @@ enum PCLinkCall {
     PC_LINK_END,
     PC_LINK_NUMBER,             // this console's
     PC_LINK_FAILED,             // 1: the others are gone
-    PC_LINK_QUALITY             // 0 to 3
+    PC_LINK_QUALITY,            // 0 to 3
+    PC_LINK_ASK                 // PCLinkFor: the player is asked how; to be called again until it isn't 0: PCLinkAnswer
 };
+
+enum PCLinkFor { PC_LINK_FOR_MARIO_VS_LUIGI, PC_LINK_FOR_MINIGAMES };
+enum PCLinkAnswer { PC_LINK_WAITING, PC_LINK_CHOSEN, PC_LINK_BACK };
 
 #define PC_LINK_HOST_COUNT 4
 #define PC_LINK_INFO_SIZE 0x70
@@ -50,6 +54,10 @@ void PC_setMatchOptions(u32 aid, const void* options);
 
 void PC_sumMatch();
 extern struct PCMatchHud PC_matchHud;
+
+// What the screens for connecting say: the text's number (VSConnectScene.cpp: TextID), PC_MESSAGE_INTERRUPTED, 0: nothing.
+extern u32 PC_message;
+PCLinkAnswer PC_askWay(PCLinkFor what);
 #endif
 
 // What all consoles have to have the same: PC_matchSum, 0 when there is nothing to compare. Each thing in the level has a part.
@@ -58,6 +66,8 @@ struct PCMatchPart {
     int x, y;
 };
 #define PC_MATCH_PART_COUNT 256
+
+#define PC_MESSAGE_INTERRUPTED 0x100
 
 // PC_matchHud: what the HUD of Mario vs. Luigi shows. Of the pairs the first is Mario's.
 struct PCMatchHud {

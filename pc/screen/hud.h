@@ -63,6 +63,8 @@ std::vector<render::HudPiece> LayoutMap(const render::Frame* before, const rende
 // owner, as MarkMapCounters does; the level's own window, all black on the DS, is drawn as the map's: see-through. ownTexts: a pack
 // has the texts, in letters wider than the DS's.
 void MarkWindow(render::Frame& frame);
+// Connecting for Mario vs. Luigi: what the DS's upper screen says, above the buttons of the lower one, which is shown.
+std::vector<render::HudPiece> LayoutMessage(const render::Frame& frame, float width);
 std::vector<render::HudPiece> LayoutWindow(const render::Frame* before, const render::Frame& frame, float alpha, bool ownTexts);
 
 // Where everything is now: width is the view's in DS pixels, away how far the pieces are out of the picture (0: not, 1: all).

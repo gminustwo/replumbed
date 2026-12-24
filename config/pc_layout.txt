@@ -62,6 +62,17 @@ src/VS/VSStatus.cpp _ZN8VSStatus11StarCounter6renderERKNS_10PlayerInfoE 0x10d
 src/VS/VSStatus.cpp _ZN8VSStatus12LivesCounter6renderERKNS_10PlayerInfoE 0xab
 src/VS/VSStatus.cpp _ZN8VSStatus12PlayerStatus6renderEv 0xce
 src/VS/VSStatus.cpp _ZN8VSStatus8onRenderEv 0x21
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene14createSearchSMEv 0x96
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene15createConfirmSMEv 0x106
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene15updateConfirmSMEv 0x2b3
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene16createLoadGameSMEv 0xa5
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene18createCharSelectSMEv 0x150
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene18createPlayerLeftSMEv 0x69
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene18updateSelectModeSMEv 0x1fb
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene23createWaitHostConfirmSMEv 0x71
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene29createConnectionInterruptedSMEv 0x4e
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene8onRenderEv 0x89
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene6Button6renderEv 0x49
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

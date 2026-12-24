@@ -34,6 +34,7 @@ std::atomic<float> wantedWidth{256.0f}, heldWidth{0.0f};      // in a match the 
 std::atomic<float> frameViewWidth{256.0f};
 std::atomic<float> frameGameWidth{256.0f};
 float frameShift = 0.0f;
+uint32_t narrowLayers = 0;
 uint32_t cameraFrames = 0;                    // the last value of PC_OUT_CAMERA_FRAMES
 bool cameraRan = false;                       // a level's camera has its size
 int32_t mapAspect = kAspect43;                // what the frame just drawn had
@@ -83,6 +84,7 @@ float ViewWidth() { return viewWidth; }
 float FrameViewWidth() { return frameViewWidth; }
 float FrameGameWidth() { return frameGameWidth; }
 float FrameShift() { return frameShift; }
+uint32_t NarrowLayers() { return narrowLayers; }
 
 void AfterFrame(const GameState& gs)
 {
@@ -115,10 +117,15 @@ void AfterFrame(const GameState& gs)
     const float titleWidth = title && titleSeen > 0x100000 ? titleSeen / 4096.0f : 256.0f;
     // (a level's and the map's options are on the lower screen, in the middle as the title's menus are)
     const bool options = (level || map) && gs.bottomMenu && wide;
-    frameShift = title || options ? (width - 256.0f) / 2.0f : 0.0f;
-    frameViewWidth = drawn || title || options ? width : mapWidth;
+    // (Mario vs. Luigi's too)
+    const bool versus = gs.bottomMenu && wide && (gs.scene == (uint16_t)Scene::VSConnect || gs.scene == (uint16_t)Scene::VSMenu || gs.scene == (uint16_t)Scene::VSResults);
+    // (its rules and courses are pages side by side: only the one in the middle is seen, and the
+    // bars behind its rows go on to the screen's sides)
+    narrowLayers = versus && gs.scene == (uint16_t)Scene::VSMenu ? 0x512 : 0;
+    frameShift = title || options || versus ? (width - 256.0f) / 2.0f : 0.0f;
+    frameViewWidth = drawn || title || options || versus ? width : mapWidth;
     frameGameWidth = drawn ? width : title ? titleWidth : mapWidth;
-    SetTitleValues(title ? frameShift : 0.0f, (titleWidth - 256.0f) / 2.0f, title && gs.bottomMenu);
+    SetTitleValues(title || versus ? frameShift : 0.0f, (titleWidth - 256.0f) / 2.0f, (title && gs.bottomMenu) || versus);
     if (options) game::SetValue(PC_SPRITE_RIGHT_SUB, 256 + (uint32_t)std::ceil(frameShift));      // (they come from the right)
     // Sprites are kept up to the screen's right end (on the title, the picture is moved).
     game::SetValue(PC_SPRITE_RIGHT, (uint32_t)std::ceil(title ? width - frameShift : width));

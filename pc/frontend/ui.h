@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "link.h"
 #include "title.h"
 
 namespace ui
@@ -39,12 +40,19 @@ struct Model
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
     float pictureX = 0, pictureY = 0, pictureH = 0;
     float rewind = -1.0f;           // while rewinding: the seconds left to go back
+    std::string ask;                // the game waits to hear how to play together: this ("": it doesn't)
+    link::OnlineView online;        // a room, or the way to one
+    bool looksForOther = false;     // connecting for Mario vs. Luigi: the other player isn't there yet
+    std::string message;            // connecting for Mario vs. Luigi: what the game says
 };
 
 // The player's choices, for the program to carry out.
 enum class Act
 {
     None, Play, Resume, Quit, QuitToStart, ChooseRom, SaveState, LoadState, PlayFromState, Fullscreen, OpenUserFolder,
+    PlayTogether,     // slot: 0 not after all, 1 on the local network, 2 online
+    EnterCode,        // key: the room's
+    LeaveCode,
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
 };
 struct Request
@@ -67,6 +75,7 @@ void Open(bool launcher);
 void Close();
 bool IsOpen();
 bool IsLauncher();
+bool Asks();            // a question over the running game has the buttons, the keys and the mouse
 // A short message at the top of the screen.
 void Toast(const std::string& text, double seconds = 2.5);
 // This achievement (pc/achievements) was earned: it is shown at the top of the screen for a while, one after the other.

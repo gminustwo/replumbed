@@ -1,6 +1,7 @@
 // Widescreen: the game's view made wider than the DS's 256 pixels (widescreen.cpp).
 #pragma once
 
+#include <cstdint>
 namespace nsmb
 {
 struct GameState;
@@ -27,4 +28,5 @@ float FrameGameWidth();
 // How far right the last frame's 2D picture is moved, in DS pixels: on the title screen, its
 // 256-pixel picture in the middle of the wide screen (0 elsewhere).
 float FrameShift();
+uint32_t NarrowLayers();     // (Frame::narrowLayers)
 }

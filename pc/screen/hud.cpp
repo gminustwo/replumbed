@@ -808,6 +808,24 @@ std::vector<HudPiece> LayoutMatch(const HudSettings& s, const HudState& now, flo
 }
 }
 
+std::vector<HudPiece> LayoutMessage(const render::Frame& frame, float width)
+{
+    if (!(frame.hudDrawn >> PC_HUD_MESSAGE & 1)) return {};
+    // The text's two lines are around the middle of its own screen.
+    const float w = 216, h = 46, y = 12;
+    HudPiece box;
+    box.kind = HudPiece::Box;
+    box.x = (width - w) / 2, box.y = y, box.w = w, box.h = h;
+    box.radius = 5, box.border = 1.6f;
+    box.color = 0x000000, box.edge = 0xFFFFFF;
+    HudPiece text;
+    text.screen = 0;
+    text.piece = PC_HUD_MESSAGE;
+    text.sx = 128 - w / 2, text.sy = 96 - h / 2, text.sw = w, text.sh = h;
+    text.x = box.x, text.y = y, text.w = w, text.h = h;
+    return {box, text};
+}
+
 std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away)
 {
     // (all of it comes and goes with the DS's upper screen's counters)

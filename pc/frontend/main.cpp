@@ -914,12 +914,34 @@ void host::SaveWritten(const uint8_t* data, uint32_t len, uint32_t, uint32_t, vo
     if (!host::SaveWritesBlocked) saveWriter.Written(data, len);
 }
 
+// How to play together: the game asks (PC_LINK_ASK) until there is an answer, and doesn't when a state is loaded meanwhile.
+std::atomic<double> askedAt{-1.0};
+std::atomic<uint32_t> askedFor{0}, askAnswer{PC_LINK_WAITING};
+double backUntil = -1.0;                // B is held for the game: out of its screen for joining a room
+bool wayGiven = false;                  // --link-way: without asking
 FILE* linkLog = nullptr;        // --link-log
 std::string linkCode;           // --link-code
 struct MatchPoke { uint32_t address, value; long step; };
 std::vector<MatchPoke> matchPokes;      // --match-poke
 
 // What the game asks of the link to other consoles, on its own thread.
+// What the game's screens for connecting say (VSConnectScene.cpp: TextID), in a few words.
+const char* ConnectText(uint32_t message)
+{
+    switch (message)
+    {
+    case 3: return "Waiting for Luigi...";
+    case 4: return "Looking for Mario...";
+    case 5: return "Luigi is here! Play a game?";
+    case 6: return "Mario is here! Play a game?";
+    case 7: return "Luigi has left.";
+    case 8: return "Mario has left.";
+    case 9: return "Please wait...";
+    case PC_MESSAGE_INTERRUPTED: return "The connection was lost.";
+    default: return "";
+    }
+}
+
 // (tests) The room's code from the host's program to the other's.
 void PassCode()
 {
@@ -991,6 +1013,11 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
         }
         return came;
     }
+    case PC_LINK_ASK:
+        if (wayGiven) return PC_LINK_CHOSEN;
+        askedFor = a;
+        askedAt = Now();
+        return askAnswer.exchange(PC_LINK_WAITING);
     case PC_LINK_END: link::End(); return 0;
     case PC_LINK_NUMBER: return (uint32_t)link::Me();
     case PC_LINK_FAILED: return link::Failed();
@@ -1309,6 +1336,7 @@ int main(int argc, char** argv)
     linkSetup.direct = opt.linkDirect;
     linkSetup.lagMs = opt.linkLag, linkSetup.jitterMs = opt.linkJitter, linkSetup.lossPercent = opt.linkLoss;
     link::Begin(linkSetup);
+    wayGiven = !opt.linkWay.empty();
     link::SetWay(opt.linkWay == "online" ? link::Way::Online : link::Way::Local);
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
         if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
@@ -2206,6 +2234,7 @@ int main(int argc, char** argv)
         theCapture->SetTopWidth(nsmb::FrameViewWidth());
         theCapture->SetGameWidth(nsmb::FrameGameWidth());
         theCapture->SetTopShift(nsmb::FrameShift());
+        theCapture->SetNarrowLayers(nsmb::NarrowLayers());
         // In a level: its whole terrain for the renderer (screen/level.cpp).
         const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage;
         const int wasBG = levelLayer.bg;
@@ -2251,7 +2280,7 @@ int main(int argc, char** argv)
         levelLayerShown = levelLayer;
         theCapture->SetBottomFocus(gs.bottomMenu);
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
-        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1);
+        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect);
     };
     past::Input playedInput{0, 0};        // what the last frame was played with
     auto runGameFrame = [&]() -> bool
@@ -3151,7 +3180,7 @@ int main(int argc, char** argv)
                         else askState(sc == SDL_SCANCODE_F5, ui::Slot());
                         break;
                     }
-                    if (menuTook || ui::IsOpen()) break;
+                    if (menuTook || ui::IsOpen() || ui::Asks()) break;
                     if (e.key.keysym.scancode == SDL_SCANCODE_F8 && e.type == SDL_KEYDOWN && !e.key.repeat && !opt.hidden)
                     {
                         // A marker for bug reports: the moment and where the game was.
@@ -3172,7 +3201,7 @@ int main(int argc, char** argv)
                 case SDL_MOUSEMOTION:
                 case SDL_MOUSEBUTTONUP:
                 {
-                    if (menuTook || ui::IsOpen()) break;
+                    if (menuTook || ui::IsOpen() || ui::Asks()) break;
                     if (e.type == SDL_MOUSEBUTTONDOWN) liveClick = true;
                     pointer.Hide();
                     if (e.type != SDL_MOUSEMOTION && e.button.button == SDL_BUTTON_RIGHT)
@@ -3256,6 +3285,8 @@ int main(int argc, char** argv)
                 uiModel.where = sceneNow();
                 uiModel.pads = pads;
                 uiModel.rewind = rewindLeft.load();
+                uiModel.ask = Now() - askedAt < 0.5 ? askedFor == PC_LINK_FOR_MINIGAMES ? "Vs. Battle" : "Mario Vs. Luigi" : "";
+                uiModel.online = link::OnlineNow();
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
                 ui::Frame(uiModel, udw, udh, Now());
@@ -3263,6 +3294,13 @@ int main(int argc, char** argv)
                     switch (r.act)
                     {
                     case ui::Act::Resume: setMenu(false, "in it"); break;
+                    case ui::Act::PlayTogether:
+                        if (r.slot) link::SetWay(r.slot == 2 ? link::Way::Online : link::Way::Local);
+                        fprintf(stderr, "input: play together: %s\n", r.slot == 2 ? "online" : r.slot ? "on the local network" : "not after all");
+                        askAnswer = r.slot ? PC_LINK_CHOSEN : PC_LINK_BACK;
+                        break;
+                    case ui::Act::EnterCode: link::EnterCode(r.key); break;
+                    case ui::Act::LeaveCode: backUntil = Now() + 0.1; break;
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
                     case ui::Act::SaveState: askState(true, r.slot); break;
@@ -3352,7 +3390,7 @@ int main(int argc, char** argv)
             }
             if (hotkeys::SelectTapped(Now())) k |= controls::BackBits();
             rewindHeld = !ui::IsOpen() && (hotkeys::Holding(hotkeys::Rewind) || (in.held.count(SDL_SCANCODE_R) && !controls::KeyBits({SDL_SCANCODE_R})));
-            if (ui::IsOpen()) k = 0, stickX = stickY = 0.0f, rightMouse = false;
+            if (ui::IsOpen() || ui::Asks()) k = 0, stickX = stickY = 0.0f, rightMouse = false, blockKeys = true;
             if (blockKeys)
             {
                 // (just after the menu: the button that closed it does not press anything in the game)
@@ -3364,9 +3402,10 @@ int main(int argc, char** argv)
             const bool minigames = playGL && playGL->Both();
             pointer.Update(minigames, minigames && playGL->Shown()->touchBack, Now(), k, stickX, stickY);
             host::Blowing = minigames && (pointer.Blows() || rightMouse);
+            if (Now() < backUntil) k = 1 << 1;
             liveKeys = k;
             if (pointer.Touches()) liveTouch = 0x80000000u | (u32)pointer.X() << 8 | (u32)pointer.Y();
-            else liveTouch = in.touching && !ui::IsOpen() ? (0x80000000u | ((u32)in.touchX << 8) | (u32)in.touchY) : 0u;
+            else liveTouch = in.touching && !ui::IsOpen() && !ui::Asks() ? (0x80000000u | ((u32)in.touchX << 8) | (u32)in.touchY) : 0u;
         }
         for (int step = 0; step < steps && !threaded; step++)
         {
@@ -3523,6 +3562,8 @@ int main(int argc, char** argv)
                     for (render::HudPiece& p : nsmb::LayoutWindow(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet()))
                         pieces.push_back(p);
                 if (playGL->Focus() == 1 && !files) pieces.clear();     // (they are the upper screen's)
+                if (on && !playGL->HasHudSheet())
+                    for (render::HudPiece& p : nsmb::LayoutMessage(*playGL->Shown(), playGL->TopWidth())) pieces.push_back(p);
                 playGL->SetHud(on, std::move(pieces));
             }
             playGL->Draw(scale, alpha);
@@ -3546,6 +3587,8 @@ int main(int argc, char** argv)
             shownW = sw[focus];
             shownH = h;
             uiModel.prompt = shown[0] ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
+            uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4);
+            uiModel.message = playGL->HasHudSheet() && playGL->Shown() && playGL->HudFrame() && (playGL->Shown()->hudDrawn >> PC_HUD_MESSAGE & 1) ? ConnectText(playGL->Shown()->message) : "";
             if (uiModel.prompt == nsmb::TitlePrompt::Waiting && playGL->Shown())
             {
                 // (not before the title has come out of the black)

@@ -1,5 +1,7 @@
 // What the matches between several consoles need on the PC only (include/PC/Link.hpp).
 #include "PC/Link.hpp"
+#include "PC/Achievements.hpp"
+#include "Host.hpp"
 #include "Entity/Actor.hpp"
 #include "Entity/Process.hpp"
 #include "Game/Game.hpp"
@@ -46,6 +48,9 @@ fx32 PC_playerViewWidth(s32 playerID)
 }
 
 PCMatchHud PC_matchHud;
+u32 PC_message;
+
+PCLinkAnswer PC_askWay(PCLinkFor what) { return (PCLinkAnswer)PCH_event(PC_EVENT_LINK, PC_LINK_ASK, what, 0); }
 
 u32 PC_matchSum;
 u32 PC_matchPartCount;

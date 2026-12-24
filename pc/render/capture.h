@@ -120,6 +120,8 @@ struct Frame
     // The top screen's 2D picture moved right by this many DS pixels: a picture the game draws for
     // 256 pixels, in the middle of a wide screen (its 3D, gameWidth wide, is centered on it too).
     float topShift = 0.0f;
+    uint32_t narrowLayers = 0;  // of the moved screen: layers (bits 0-3) and sprites (bit 4) that aren't drawn beside the DS's 256 pixels,
+                                // and layers (bits 8-11) whose first and last columns go on there
     // In a level: its whole terrain, to draw that BG from rather than from the DS's map (level_layer.h).
     LevelLayer level;
     bool bottomFocus = false;               // a menu the game draws on the bottom screen is up: show that one
@@ -132,6 +134,7 @@ struct Frame
     uint32_t hudValues[7] = {};             // what they show: PC_OUT_HUD_COINS and the ones after it
     bool match = false;                     // it is Mario vs. Luigi's, which shows this
     PCMatchHud matchHud = {};
+    uint32_t message = 0;                   // PC_message
     uint32_t files[2] = {0, 0};             // PC_OUT_FILES and PC_OUT_FILES_MORE
     int loops[3] = {0, 0, 0};               // how far the coins, the ? blocks and the bricks are in their motion, of 256
 };
@@ -204,6 +207,7 @@ public:
     void SetTopWidth(float w) { TopWidth = w; }
     void SetGameWidth(float w) { GameWidth = w; }
     void SetTopShift(float s) { TopShift = s; }
+    void SetNarrowLayers(uint32_t mask) { NarrowLayers = mask; }
     // The level's terrain, for the frames completed after this (the game's thread, as the frames are).
     void SetLevelLayer(const LevelLayer& l) { Level = l; }
     void SetBottomFocus(bool on) { BottomFocus = on; }
@@ -229,6 +233,7 @@ private:
     std::atomic<float> TopWidth{256.0f};
     std::atomic<float> GameWidth{256.0f};
     std::atomic<float> TopShift{0.0f};
+    std::atomic<uint32_t> NarrowLayers{0};
     LevelLayer Level;
     std::atomic<bool> BottomFocus{false}, BothScreens{false}, TouchBack{false};
     std::atomic<bool> Hud{false};
