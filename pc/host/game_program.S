@@ -7,3 +7,7 @@ nsmb_game_elf:
     .incbin NSMB_GAME_ELF
 nsmb_game_elf_end:
     .byte 0
+    .globl nsmb_game_fits
+    .balign 4
+nsmb_game_fits:                     # the program whose save states fit too, or 0
+    .incbin NSMB_GAME_FITS

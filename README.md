@@ -74,13 +74,13 @@ and levels are read from it. Windows only so far.
   the top right. Its parts can be moved, sized, faded and hidden one by one (the settings' HUD page).
 - The game saves by itself after every level completed (the settings' Gameplay page turns it off).
 - The view is as wide as the window, up to 21:9, in levels, on the world map, in the pause menus, on the title screen and in the
-  intro.
+  intro. A level's sounds go by it too: how loud each is and from which side.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.
 - A start screen with Play, the game's files and the settings; the settings over the game (F1, Esc, or Back + Start), from which
   it also goes back to the start screen; and 8 save states. All of it works with a controller, the keyboard and the mouse.
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
 - Enemy models from the player's own New Super Mario Bros. U Deluxe: see [Enemy models](#enemy-models).
-- The coins, blocks, items and HUD of that game too: see [Coins, blocks and HUD](#coins-blocks-and-hud).
+- The coins, blocks, pipes, items and HUD of that game too: see [Coins, blocks and HUD](#coins-blocks-and-hud).
 - The left stick's button (L3) or Shift + F1 switches at once between all of these and the game's own graphics, also in the middle
   of a level (the settings' Video page: HD graphics; the Controls page changes the button). Only the artwork changes: the layout,
   the resolution and the wide view stay.
@@ -111,8 +111,11 @@ How it works:
 - `pc/game/` is what only the ARM9 can do, for the PC: interrupts, threads, caches, memory copies, overlays.
 - What is different in the game for one wide screen is in its source in `#ifdef NSMB_PC` (`include/PC/View.hpp`); the DS build
   is not changed by it, and `pc/screen/` decides after each frame what the next one is drawn for.
-- A save state holds the game's stacks, so it is for the same `game.elf` only: a new build of the game's source refuses old
-  states (the game's own saves stay good). Changes to the rest of the program don't matter.
+- A save state holds the game's stacks and pointers, so everything in `game.elf` has to be where it was. Functions named in
+  `config/pc_layout.txt` may change: the build puts them behind everything else, with a jump where each was. (Not the ones that
+  are running while a state is saved, from `NitroMain` to the wait for the next frame.) After any other change to the game's
+  source old states are refused (the game's own saves stay good), and `tools/pc/build.py --layout` begins the file anew. Changes
+  to the rest of the program don't matter.
 - `boot-test` (a target of its own) runs the game without a window; given `original` it runs the ROM's program instead, to
   compare with.
 
@@ -156,12 +159,15 @@ go with the coins and blocks (`tools/models/objects.py`): star coins, winged blo
 ### Coins, blocks and HUD
 
 An elements pack, `user/elements/NAME.nsmbhd`, has New Super Mario Bros. U Deluxe's look for the coins, the ? blocks, bricks and
-other blocks, the items, switches and points, the goal pole, and the HUD: its digits and letters, Mario's and Luigi's faces, the
+other blocks, the pipes, the items, switches and points, the goal pole, and the HUD: its digits and letters, Mario's and Luigi's faces, the
 coin, the clock and the star coins. "Coins, blocks and HUD" on the settings' Video page chooses it or the game's own look; the
 3D objects follow it, and come from the model pack. Coins turn and blocks shine as smoothly as the display allows, in step with
 the game's. It works with a texture pack or without one, and wins where both have a picture. A level's HUD is put together from
 a sheet of that game's digits and icons (`tools/elements/hud.py`, `pc/screen/hud.cpp`); with the game's own look its places are
 the same. So are the world map's star coins and their number.
+
+The pipes (`tools/elements/pipes.py`) are drawn from that game's models, in all three colors, with their joints and the small
+ones; the DS's crossings and broken ends, which it doesn't have, are put together from them.
 
 The pack also has that game's lettering: for the words of the file select, the pause menus and the game's questions
 (`tools/elements/menu.py`) and for the port's settings, which use Inter without a pack. The title's logo and the "© 2006
@@ -169,7 +175,7 @@ Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at the star
 doesn't have, are drawn anew, sharp, in the DS's places and colors.
 
 Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do the
-terrain, the backgrounds and Mario.
+terrain, the backgrounds, Mario and the pipes on the world map.
 
 As with the models, no pack is part of this repo. To make one, with Python 3 (`numpy`, `Pillow`, `zstandard`), from your ROM and
 the extracted files of your own copy (the folder with `Font`, `Model`, `Pack` and `Unit` in it):

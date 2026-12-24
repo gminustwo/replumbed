@@ -8,6 +8,13 @@ console around it. The pictures and tables that config/assets.txt names stay out
 Every volatile access of the game becomes a call of PC_read... or PC_write... (include/PC/Port.hpp): most of them are the
 hardware's registers, the others are variables that a loop waits for. Shifts and divisions get the ARM's results where the
 PC's differ: a shift by 32 or more leaves nothing, a division by 0 gives the dividend back and doesn't stop the program.
+
+A save state has the addresses of functions and variables in it, so it fits only programs that have everything at the same
+place. config/pc_layout.txt keeps them there when functions change: those go behind everything else, and where each was, a
+jump to it takes up the same room. (Not for functions that are running while a state is saved.) While all else is where it
+was, game.elf.fits has the number of the program that the file is from, and that one's states (and those of all that fit it)
+can be loaded. After any other change it has a 0, and only the program's own states fit; --layout then begins anew: it writes
+the file for the program as it is, without such functions.
 """
 import concurrent.futures
 import glob
@@ -17,11 +24,13 @@ import re
 import struct
 import subprocess
 import sys
+import zlib
 
 TOOLS = os.environ.get('NSMB_CLANG_BIN', 'C:/msys64/ucrt64/bin')
 CLANG = os.path.join(TOOLS, 'clang.exe' if os.name == 'nt' else 'clang')
 LLD = os.path.join(TOOLS, 'ld.lld.exe' if os.name == 'nt' else 'ld.lld')
 OUT = 'build/pc'
+LAYOUT = 'config/pc_layout.txt'
 FLAGS = '''--target=x86_64-unknown-linux-gnux32 -DNSMB_PC -march=x86-64-v2 -mno-red-zone -O2 -std=gnu++98 -ffreestanding
     -fno-builtin -fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections
     -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new
@@ -183,6 +192,50 @@ def symbols_of(path):
                 yield data[strings + name:data.index(b'\0', strings + name)].decode()
 
 
+def sections_of(path):
+    """The names of its sections of code, in their order."""
+    data = open(path, 'rb').read()
+    shoff, = struct.unpack_from('<I', data, 32)
+    size, count, names = struct.unpack_from('<HHH', data, 46)
+    heads = [struct.unpack_from('<10I', data, shoff + i * size) for i in range(count)]
+    strings = heads[names][4]
+    every = [data[strings + h[0]:data.index(b'\0', strings + h[0])].decode() for h in heads]
+    return [n for n in every if n == '.text' or n.startswith('.text.')]
+
+
+def read_layout():
+    """The program it is from, the sum of where everything is, and the functions that have changed: unit -> name -> room."""
+    program, places, moved = 0, '', {}
+    if os.path.exists(LAYOUT) and '--layout' not in sys.argv:
+        for line in open(LAYOUT):
+            part = line.split('#')[0].split()
+            if part[:1] == ['program']:
+                program = int(part[1], 16)
+            elif part[:1] == ['places']:
+                places = part[1]
+            elif part:
+                moved.setdefault(part[0], {})[part[1]] = int(part[2], 16)
+    return program, places, moved
+
+
+def places_of(path, moved):
+    """A sum of where everything in the program is and how large, but for the functions that have changed."""
+    data = open(path, 'rb').read()
+    shoff, = struct.unpack_from('<I', data, 32)
+    size, count, _ = struct.unpack_from('<HHH', data, 46)
+    heads = [struct.unpack_from('<10I', data, shoff + i * size) for i in range(count)]
+    out = []
+    for h in heads:
+        if h[1] == 2:
+            strings = heads[h[6]][4]
+            for at in range(h[4], h[4] + h[5], 16):
+                name, value, length, info, _, section = struct.unpack_from('<IIIBBH', data, at)
+                name = data[strings + name:data.index(b'\0', strings + name)].decode()
+                if section and info & 15 in (0, 1, 2) and name not in moved and not name.startswith('PC_was'):
+                    out.append(f'{value:x} {length:x} {name}')
+    return hashlib.sha1('\n'.join(sorted(out)).encode()).hexdigest()
+
+
 def module_of(path):
     first = open(path, encoding='utf-8').readline()
     m = re.match(r'// ov(\d+)', first)
@@ -239,8 +292,22 @@ def main():
     files[0] += [objects[p] for p in ours]
     every = [f for m in range(count) for f in files[m]] + [f'{OUT}/obj/assets.o']
 
+    program, places, moved = read_layout()
+    moved = {objects[unit]: functions for unit, functions in moved.items()}
+
     def each(m, kinds):
-        return [f'"{f}"({kinds})' for f in files[m]]
+        out = []
+        for f in files[m]:
+            if f not in moved or not kinds.startswith('.text'):
+                out.append(f'"{f}"({kinds})')
+                continue
+            for section in sections_of(f):
+                name = section[6:]
+                if name in moved[f]:
+                    out.append(f'. = ALIGN(16); PC_was{name} = .; BYTE(0xE9); LONG({name} - PC_was{name} - 5); . += {moved[f][name] - 5:#x};')
+                else:
+                    out.append(f'"{f}"({section})')
+        return out
     for m in range(count):
         if m not in modules:
             continue
@@ -262,6 +329,8 @@ def main():
     for m in range(count):
         if m in modules:
             script += [f'.text.m{m} : ALIGN(16) {{ PC_text{m} = .;', *each(m, '.text .text.*'), f'PC_textEnd{m} = .; }}']
+    if moved:
+        script += ['.text.moved : ALIGN(16) {', *(f'"{f}"(.text.{name})' for f in moved for name in moved[f]), '}']
     script += ['/DISCARD/ : { *(.comment) *(.note.GNU-stack) *(.llvm_addrsig) *(.eh_frame) }', '}']
     open(f'{OUT}/game.ld', 'w', newline='\n').write('\n'.join(script) + '\n')
     open(f'{OUT}/objects.rsp', 'w', newline='\n').write('\n'.join(f'"{f}"' for f in every) + '\n')
@@ -271,7 +340,19 @@ def main():
         os.remove(target + '.new')              # so that what is built from it stays as it is
     else:
         os.replace(target + '.new', target)
-    print(f'{target}: {os.path.getsize(target)} bytes')
+    names = {name for functions in moved.values() for name in functions}
+    now = places_of(target, names)
+    if '--layout' in sys.argv:
+        with open(LAYOUT, 'w', newline='\n') as f:
+            f.write('# For tools/pc/build.py: the program whose save states fit, and where everything in it is.\n'
+                    f'program {zlib.crc32(open(target, "rb").read()):08X}\nplaces {now}\n'
+                    '# What has changed since: the unit, the function and the room it had.\n')
+    fits = program if now == places else 0
+    old = open(target + '.fits', 'rb').read() if os.path.exists(target + '.fits') else b''
+    if old != struct.pack('<I', fits):
+        open(target + '.fits', 'wb').write(struct.pack('<I', fits))
+    print(f'{target}: {os.path.getsize(target)} bytes; ' +
+          (f'save states of {program:08X} fit' if fits else 'only its own save states fit'))
 
 
 if __name__ == '__main__':

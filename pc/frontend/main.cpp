@@ -161,6 +161,7 @@ struct Options
     std::string textures;       // --textures FILE|off (tests): this texture pack, whatever the settings say
     std::string elements;       // --elements FILE|off: likewise, the pack of the coins, the blocks and the HUD
     std::string models;         // --models FILE|off: this model pack instead of the settings' (tests)
+    std::string soundOut;       // --sound-out FILE (tests): the game's sound, 16 bits, two channels, as made
     double perfEvery = 30.0;    // --perf-every S: seconds between the "perf:" lines (tests)
     long modelsReport = 0;      // --models-report N: every N frames, where the models are and where the DS's would be (tests)
     std::string textureDump;    // --texture-dump DIR: the game's pictures the pack does not have go there (tools/textures)
@@ -325,6 +326,7 @@ void Usage()
         "  --frames N         stop after N frames\n"
         "  --shot-at A,B,...  save the screens at these frames (PNG, in --shot-dir)\n"
         "  --shot-dir DIR     where --shot-at writes (default test/shots)\n"
+        "  --sound-out FILE   (tests) also write the game's sound here: 16 bits, two channels\n"
         "  --peek A,B[@F]     (tests) log the 32-bit values at these addresses (hex) every\n"
         "                     --peek-every N frames (default 60), from frame F on\n"
         "  --poke A=V[@F[-G]] (tests) write these 32-bit values (hex) before every frame, from frame F\n"
@@ -959,6 +961,7 @@ int main(int argc, char** argv)
         else if (a == "--elements") opt.elements = next();
         else if (a == "--texture-dump") opt.textureDump = next();
         else if (a == "--models") opt.models = next();
+        else if (a == "--sound-out") opt.soundOut = next();
         else if (a == "--perf-every") opt.perfEvery = std::max(1.0, atof(next().c_str()));
         else if (a == "--models-report") opt.modelsReport = atol(next().c_str());
         else if (a == "--check-between") opt.checkBetween = std::max(1, atoi(next().c_str()));
@@ -1843,6 +1846,7 @@ int main(int argc, char** argv)
     // ---- the loop
     Input in;
     std::vector<s16> sound(4096 * 2);
+    FILE* soundOut = opt.soundOut.empty() ? nullptr : fopen(opt.soundOut.c_str(), "wb");
     long frame = 0;
     double next = Now();
     double perfStart = Now(), perfWorst = 0, lastFrameEnd = Now();
@@ -2363,6 +2367,11 @@ int main(int argc, char** argv)
             {
                 int n = nds->SPU.ReadOutput(sound.data(), std::min(avail, (int)sound.size() / 2));
                 if (n <= 0) break;
+                if (soundOut)
+                {
+                    fwrite(sound.data(), 4, (size_t)n, soundOut);
+                    fflush(soundOut);
+                }
                 if (audio && !soundMuted && SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 8)   // at most 125 ms queued
                 {
                     const int vol = soundVolume.load();

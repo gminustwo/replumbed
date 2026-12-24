@@ -4,7 +4,7 @@ project(nsmb-pc LANGUAGES C CXX ASM RC)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "i")
+set(NSMB_PLAYTEST "j")
 
 if(NOT MINGW)
     message(FATAL_ERROR "Only Windows so far, with MSYS2's UCRT64 gcc.")
@@ -63,7 +63,7 @@ target_link_libraries(imgui PUBLIC SDL2::SDL2)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_target(game-program ALL
     COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py -o ${CMAKE_CURRENT_BINARY_DIR}/game.elf
-    BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/game.elf
+    BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/game.elf ${CMAKE_CURRENT_BINARY_DIR}/game.elf.fits
     WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL)
 
 # Runs the game without a window (for work on pc/host and pc/game).
@@ -77,8 +77,8 @@ add_library(game-program-object OBJECT host/game_program.S)
 add_dependencies(game-program-object game-program)
 set_property(TARGET game-program-object PROPERTY RULE_LAUNCH_COMPILE "")
 set_source_files_properties(host/game_program.S PROPERTIES
-    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${CMAKE_CURRENT_BINARY_DIR}/game.elf\""
-    OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/game.elf)
+    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${CMAKE_CURRENT_BINARY_DIR}/game.elf\";NSMB_GAME_FITS=\"${CMAKE_CURRENT_BINARY_DIR}/game.elf.fits\""
+    OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/game.elf;${CMAKE_CURRENT_BINARY_DIR}/game.elf.fits")
 
 # The program's icon and Inter, for its screens.
 set_source_files_properties(frontend/look_files.S PROPERTIES
