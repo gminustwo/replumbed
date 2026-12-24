@@ -349,7 +349,10 @@ static bool ice_server(const NrIce &s, std::vector<rtc::IceServer> &out) {
 int nr_pc_new(const NrIce *ice, int nice, bool relay_only, bool offerer) {
     init_once();
     rtc::Configuration cfg;
+    static std::atomic<int> dead{getenv("NSMB_NET_DEAD") ? atoi(getenv("NSMB_NET_DEAD")) : 0};  // (tests: the first N get no answer)
+    const bool none = dead.load() > 0 && dead.fetch_sub(1) > 0;
     for (int i = 0; i < nice; i++) ice_server(ice[i], cfg.iceServers);
+    if (none) for (auto &server : cfg.iceServers) server.hostname = "192.0.2.1";
     cfg.iceTransportPolicy = relay_only ? rtc::TransportPolicy::Relay : rtc::TransportPolicy::All;
     std::shared_ptr<rtc::PeerConnection> pc;
     try {

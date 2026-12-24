@@ -41,6 +41,8 @@ constexpr const char* kProto = "1";
 constexpr const char* kCodeLetters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";     // (no I, L, O, 0, 1)
 constexpr double kAnswer = 15;                          // seconds for the service to answer
 constexpr double kAttempt = 30;                         // to connect, once the seat is taken
+constexpr double kTries[] = {6, 10, kAttempt};          // so long each try has: some networks (VPNs) never answer one connection and do the next
+constexpr int kMostTries = (int)(sizeof kTries / sizeof kTries[0]);
 constexpr double kRoomWaits = 55;                       // so long the service keeps a room whose host is gone
 enum { PlayChannel = 1 };
 
@@ -181,7 +183,7 @@ public:
 private:
     struct Way                                          // to another player
     {
-        int pc = 0, seat = 0;
+        int pc = 0, seat = 0, go = 1;                   // go: which try to connect this is; who joins counts
         bool up = false, channel[2] = {false, false};
         double since = 0;
     };
@@ -200,6 +202,7 @@ private:
     std::vector<NrIce> ice;
     std::map<uint64_t, Way> ways;
     uint64_t lastAddress = 0;
+    double joinedAt = 0;                                // (joining: when the seat was taken)
     std::vector<uint64_t> gone;
 
     void Show(OnlineView::Phase phase, const std::string& trouble)
@@ -304,6 +307,7 @@ private:
         {
             TakeIce(m);
             if (!relay && !setup.direct) return Fail(kNoRelay);
+            joinedAt = Now();
             NewWay(0);
         }
         else if (t == "error" || t == "closed")
@@ -319,11 +323,11 @@ private:
     void OnSignal(const json::Value& m)
     {
         const json::Value& data = m["data"];
-        const int seat = host ? m["from"].Int() : 0;
+        const int seat = host ? m["from"].Int() : 0, go = std::max(1, data["try"].Int());
         auto way = std::find_if(ways.begin(), ways.end(), [&](const auto& c) { return c.second.seat == seat; });
         if (!data["cand"].text.empty())
         {
-            if (way != ways.end()) nr_pc_candidate(way->second.pc, data["mid"].text.c_str(), data["cand"].text.c_str());
+            if (way != ways.end() && way->second.go == go) nr_pc_candidate(way->second.pc, data["mid"].text.c_str(), data["cand"].text.c_str());
             return;
         }
         const std::string &type = data["type"].text, &sdp = data["sdp"].text;
@@ -331,9 +335,9 @@ private:
         if (host && type == "offer" && seat)
         {
             if (way != ways.end()) Drop(way->first);    // (the seat has someone new)
-            if (Way* w = NewWay(seat)) nr_pc_remote(w->pc, "offer", sdp.c_str());
+            if (Way* w = NewWay(seat, go)) nr_pc_remote(w->pc, "offer", sdp.c_str());
         }
-        else if (!host && type == "answer" && way != ways.end()) nr_pc_remote(way->second.pc, "answer", sdp.c_str());
+        else if (!host && type == "answer" && way != ways.end() && way->second.go == go) nr_pc_remote(way->second.pc, "answer", sdp.c_str());
     }
 
     void ServiceLost()
@@ -350,10 +354,10 @@ private:
     }
 
     // ---- the ways to the others
-    Way* NewWay(int seat)
+    Way* NewWay(int seat, int go = 1)
     {
         Way w;
-        w.seat = seat;
+        w.seat = seat, w.go = go;
         w.since = Now();
         w.pc = nr_pc_new(ice.data(), (int)ice.size(), !setup.direct, !host);
         if (!w.pc)
@@ -364,6 +368,17 @@ private:
         }
         if (!host) Show(OnlineView::Connecting, "");
         return &(ways[++lastAddress] = w);
+    }
+    // Joining: once more, with a new connection, while there is time. The host takes a new offer from the same seat in place of the old.
+    bool Again()
+    {
+        if (host || ways.empty() || !socketOpen) return false;
+        const int go = ways.begin()->second.go;
+        if (go >= kMostTries || Now() - joinedAt >= kAttempt) return false;
+        fprintf(stderr, "online: no connection in %.1f s, try %d\n", Now() - ways.begin()->second.since, go + 1);
+        Drop(ways.begin()->first);
+        NewWay(0, go + 1);
+        return true;
     }
     void Drop(uint64_t address)
     {
@@ -397,14 +412,15 @@ private:
                 const std::string head(e.text, (size_t)(line - e.text));
                 std::string data = e.kind == NR_PC_DESC ? "{\"type\":" + json::Quote(head) + ",\"sdp\":" + json::Quote(line + 1) + "}"
                                                         : "{\"mid\":" + json::Quote(head) + ",\"cand\":" + json::Quote(line + 1) + "}";
+                data.insert(1, "\"try\":" + std::to_string(w.go) + ",");
                 Say("{\"t\":\"signal\"," + (host ? "\"to\":" + std::to_string(w.seat) + "," : std::string()) + "\"data\":" + data + "}");
             }
             break;
         case NR_PC_STATE:
             if (e.value != 4 && e.value != 5) break;    // failed, closed
             fprintf(stderr, "online: a connection %s\n", e.value == 5 ? "closed" : w.up ? "failed" : "could not be made");
-            if (!host && !w.up) Fail(kNoWay);
-            else Drop(address);
+            if (host || w.up) Drop(address);
+            else if (!Again()) Fail(kNoWay);
             break;
         case NR_CH_OPEN:
         {
@@ -435,7 +451,9 @@ private:
         for (auto c = ways.begin(); c != ways.end();)
         {
             const auto one = c++;
-            if (one->second.up || now - one->second.since < kAttempt) continue;
+            if (one->second.up) continue;
+            if (!host && now - one->second.since >= kTries[std::min(one->second.go, kMostTries) - 1] && Again()) break;
+            if (now - (host ? one->second.since : joinedAt) < kAttempt) continue;
             fprintf(stderr, "online: a connection could not be made in %.0f s\n", kAttempt);
             if (!host) return Fail(kNoWay);
             Drop(one->first);
