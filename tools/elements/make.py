@@ -29,6 +29,7 @@ import hud
 import make_pack
 import menu
 import nsbmd
+import pipes
 import rom
 import title
 from deluxe import Deluxe
@@ -135,7 +136,8 @@ class Maker:
         self.files = {}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
-            if name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd'):
+            if name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
+                    or name.startswith(('I_dokan', 'I_mamedokan', 'I_do_kanagu', 'I_do_hahen')) and name.endswith('.nsbtx'):
                 self.files[name] = rom.unpack(data)
         self.d = Deluxe(romfs)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
@@ -341,8 +343,11 @@ class Maker:
 
     def texture(self, name, frames, loop):
         """The texture of a 3D model of one 16x16 square."""
-        d = self.files[name + '.nsbmd']
-        (param, data, colors), = nsbmd.textures(d)
+        (param, data, colors), = nsbmd.textures(self.files[name + '.nsbmd'])
+        self.square(name, param, data, colors, [resize(f, 256, 256) for f in frames], loop)
+
+    def square(self, name, param, data, colors, frames, loop=0):
+        """A texture of the DS's 3D: frames of 256x256."""
         w, h = 8 << (param >> 20 & 7), 8 << (param >> 23 & 7)
         px = np.frombuffer(data, np.uint8)
         if param >> 26 & 7 == 3:
@@ -351,7 +356,7 @@ class Maker:
         if param >> 29 & 1:
             numbers = numbers[numbers > 0]
         variants = self.items.setdefault((common.texture_key(param, data, b''), 3, w, h, loop, len(frames), numbers.astype(np.uint16).tobytes()), {})
-        variants[(colors[numbers] & 0x7FFF).astype(np.uint16).tobytes()] = [bleed(resize(f, 256, 256)) for f in frames]
+        variants[(colors[numbers] & 0x7FFF).astype(np.uint16).tobytes()] = [bleed(f) for f in frames]
         self.shown.append((common.rgb(colors[px.reshape(h, w)]), np.isin(px, numbers).reshape(h, w), resize(frames[0], w * S, h * S), name))
 
     def block(self, entries, chars, theme, frames, loop, name, line=None):
@@ -560,13 +565,16 @@ def main():
         del args[i:i + 2]
     if len(args) < 3:
         sys.exit(__doc__)
-    with ProcessPoolExecutor(1) as ex:
+    with ProcessPoolExecutor(2) as ex:
         others = ex.submit(start, args[0], args[1], logo)
         m = Maker(args[0], args[1])
+        pipe = ex.submit(pipes.make, {k: v for k, v in m.files.items() if k.endswith('.nsbtx')}, args[1])
         m.blocks()
         m.things()
         m.counters()
         m.hud()
+        for name, param, data, colors, picture in pipe.result():
+            m.square(name, param, data, colors, [picture])
         items, shown, warnings = others.result()
     for key, variants in items.items():
         have = m.items.setdefault(key, {})

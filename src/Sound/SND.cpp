@@ -5,6 +5,9 @@
 #include "Game/Stage.hpp"
 #include "Nitro/Gx.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 u16 SND::currentTempoRatio;
 u16 SND::pendingSeqCount;
@@ -311,6 +314,20 @@ void updateScreenBoundaries()
     screenBoundsBottom = FX_Mul(zoom, GX_LCD_HEIGHT + 95);
 }
 
+#ifdef NSMB_PC
+// How loud a sound is and which side it comes from goes by the DS's screen. Where x is on that, when the view is wider: what
+// is in the view is on the screen, and what is beside the view is as far beside the screen.
+static inline s32 PC_onScreen(s32 x)
+{
+    fx32 zoom = Stage::cameraZoom[Game::localPlayerID];
+    s32 screen = FX_Mul(zoom, GX_LCD_WIDTH);
+    s32 view = FX_Mul(zoom, PC_viewWidth()) >> 12;
+    if (Scene::currentSceneID != SCENE_STAGE || x <= 0 || view <= screen)
+        return x;
+    return x < view ? x * screen / view : x - (view - screen);
+}
+#endif
+
 bool playSFX(s32 seqArcNo, s32 seqArcIndex, const Vec3* pos, s32 arg, SFXMode mode)
 {
     if (seqArcNo == SFX_NONE)
@@ -332,6 +349,9 @@ bool playSFX(s32 seqArcNo, s32 seqArcIndex, const Vec3* pos, s32 arg, SFXMode mo
                 params.x = (x - cameraX) >> 12;
             }
             params.y = -(pos->y + Stage::cameraY[Game::localPlayerID]) >> 12;
+#ifdef NSMB_PC
+            params.x = PC_onScreen(params.x);
+#endif
         }
         if (params.x < screenBoundsLeft || params.x > screenBoundsRight)
             return false;

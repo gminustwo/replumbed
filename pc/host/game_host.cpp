@@ -462,6 +462,7 @@ bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::string
 
 extern "C" const unsigned char nsmb_game_elf[];
 extern "C" const unsigned char nsmb_game_elf_end[];
+extern "C" const u32 nsmb_game_fits;
 
 bool ReadProgram(const std::string& path, std::vector<u8>& out)
 {
@@ -600,7 +601,7 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
                                 (void*)StopGame, (void*)LogText, (void*)Event, (void*)nsmb_leave };
     memcpy(&image[table - kMain], functions, sizeof functions);
     hostTable = table;
-    programSum = crc32(0, file.data(), (uInt)file.size());
+    programSum = nsmb_game_fits ? nsmb_game_fits : crc32(0, file.data(), (uInt)file.size());
     return true;
 }
 
@@ -710,7 +711,7 @@ u64 CallStack() { return callStack ? *callStack : 0; }
 u32 Program()
 {
     // (asked for before Load too, for the launcher's list of states)
-    if (!programSum) programSum = crc32(0, nsmb_game_elf, (uInt)(nsmb_game_elf_end - nsmb_game_elf));
+    if (!programSum) programSum = nsmb_game_fits ? nsmb_game_fits : crc32(0, nsmb_game_elf, (uInt)(nsmb_game_elf_end - nsmb_game_elf));
     return programSum;
 }
 

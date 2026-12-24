@@ -1,0 +1,5 @@
+# For tools/pc/build.py: the program whose save states fit, and where everything in it is.
+program 1092F84F
+places 4ddfa38fcad1f13458995c92c468385a0a755c21
+# What has changed since: the unit, the function and the room it had.
+src/Sound/SND.cpp _ZN3SND7playSFXEllPK4Vec3lNS_8Internal7SFXModeE 0xF6
