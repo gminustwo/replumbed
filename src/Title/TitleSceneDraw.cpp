@@ -6,6 +6,9 @@
 #include "System/Input.hpp"
 #include "System/Touch.hpp"
 #include "Title/TitlePictures.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 #define MESSAGE_BAR_X 128
 #define MESSAGE_BAR_Y 16
@@ -196,6 +199,15 @@ void TitleScene::renderMessageBar(u8 palette)
 {
     OAM::drawSub(messageBarPicture, MESSAGE_BAR_X, MESSAGE_BAR_Y - messageY, OAM::PRIORITY_1, palette, 0, NULL, 0, NULL,
                  OAM::SETTINGS_NONE);
+#ifdef NSMB_PC
+    // On a wide screen, the bar goes on to both of its sides (a pixel over it, so that no gap shows).
+    if (PC_value(PC_SPRITE_LEFT_SUB) < 0) {
+        OAM::drawSub(messageBarPicture, MESSAGE_BAR_X - 255, MESSAGE_BAR_Y - messageY, OAM::PRIORITY_1, palette, 0, NULL, 0,
+                     NULL, OAM::SETTINGS_NONE);
+        OAM::drawSub(messageBarPicture, MESSAGE_BAR_X + 255, MESSAGE_BAR_Y - messageY, OAM::PRIORITY_1, palette, 0, NULL, 0,
+                     NULL, OAM::SETTINGS_NONE);
+    }
+#endif
 }
 
 void TitleScene::renderBackButton()

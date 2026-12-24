@@ -3078,6 +3078,10 @@ int main(int argc, char** argv)
             shownFbo = playGL->ScreenFbo(focus);
             shownW = sw[focus];
             shownH = h;
+            uiModel.prompt = shown[0] ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
+            uiModel.pictureX = dw * 0.5f;
+            uiModel.pictureY = (float)sy[focus];
+            uiModel.pictureH = (float)h;
             const bool botWide = playGL->WideScreen() == 1;
             screenLayout = {sx[0], sy[0], sx[1], sy[1], w, h, dw, dh, botWide ? playGL->TopWidth() : 256.0f,
                             botWide ? playGL->Shift() : 0.0f};

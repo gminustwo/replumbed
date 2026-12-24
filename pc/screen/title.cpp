@@ -1,16 +1,17 @@
 // The title screen goes straight to the Mario game (user's choice, 2026-11-28: only the Mario game
 // is played, any button on the title goes to the file select).
 //
-// The game's first menu (Mario Game, Mario vs. Luigi, Minigames, Options, on the bottom screen) is
-// passed through out of sight: while the window shows the title screen, the program presses A for
-// the game there (the cursor starts on Mario Game, and the player's own keys do not reach that
-// menu), and the game slides its file select in. The player's first button then shows the file
-// select, already in place, and is not passed on to it. B on the file select goes back to the
-// title screen, which waits for a button again.
+// The game's first menu (Mario Game, Mario vs. Luigi, Minigames, Options, on the bottom screen)
+// waits out of sight: the window shows the title screen with "Press any button" under the logo
+// (frontend/ui.cpp). The player's button then becomes A for that menu (its cursor starts on Mario
+// Game; the player's own keys do not reach it), so the game's sound comes with the press, and the
+// window shows the file select as it slides in, which does not get that press. B on the file select
+// goes back to the title screen, which waits for a button again.
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "title.h"
 
+#include <atomic>
 #include <cstdio>
 
 #include "extra.h"
@@ -24,12 +25,13 @@ const uint32_t kKeyA = 1u << 0;
 
 bool enabled = true;
 bool entered = false;   // the player pressed a button on the title: the file select is shown
-bool pending = false;   // pressed before the file select was in place
+bool pending = false;   // pressed: on the way to the file select
 bool swallow = false;   // the keys (or touch) of that press are held back until let go
 uint32_t pulse = 0;
 uint32_t prevKeys = 0;
 bool hold = false;
 bool touchOk = true;
+std::atomic<TitlePrompt> prompt{TitlePrompt::None};
 }
 
 void TitleSaveExtra(ExtraWriter& w)
@@ -64,6 +66,7 @@ bool TitleLoadExtra(ExtraReader& r)
 void SetTitleSkip(bool on) { enabled = on; }
 bool TitleHoldsLogo() { return hold; }
 bool TitleTouch() { return touchOk; }
+TitlePrompt TitlePromptNow() { return prompt; }
 
 uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool clicked)
 {
@@ -71,6 +74,7 @@ uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool click
     prevKeys = keys;
     hold = false;
     touchOk = true;
+    prompt = TitlePrompt::None;
     if (!enabled || gs.scene != (uint16_t)Scene::TitleScreen || gs.titleMenu < 0)
     {
         entered = pending = swallow = false;
@@ -83,14 +87,20 @@ uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool click
     case 0:   // the game's first menu (Mario Game, Mario vs. Luigi, ...)
         if (entered) fprintf(stderr, "title: back to the title screen\n");
         entered = swallow = false;
-        pending = pending || press;
         hold = true;
         touchOk = false;
         // Phase 0: none yet (the title coming in, or a file chosen and the intro playing, both on the
-        // top screen): the player's keys go on (they skip the intro).
-        if (gs.titleMenuPhase == 0) return keys;
-        // A for the game when the menu waits (its cursor starts on Mario Game).
-        if (!waiting)
+        // top screen): the player's keys go on (they skip the intro) and are not the title's.
+        if (gs.titleMenuPhase == 0)
+        {
+            pending = false;
+            return keys;
+        }
+        if (press && !pending) fprintf(stderr, "title: a button\n");
+        pending = pending || press;
+        prompt = pending ? TitlePrompt::Pressed : TitlePrompt::Waiting;
+        // A for the game when the player has pressed and the menu waits.
+        if (!waiting || !pending)
         {
             pulse = 0;
             return 0;
@@ -99,17 +109,19 @@ uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool click
     case 1:   // the file select
         if (!entered)
         {
+            // (not pressed: from a save state of before v0.0.1k, where it waited here)
             pending = pending || press;
-            if (!(pending && waiting))
+            if (!pending)
             {
                 hold = true;
                 touchOk = false;
+                prompt = TitlePrompt::Waiting;
                 return 0;
             }
             entered = true;
             pending = false;
             swallow = true;
-            fprintf(stderr, "title: a button: the file select\n");
+            fprintf(stderr, "title: the file select\n");
         }
         if (swallow && (keys || touching))
         {
