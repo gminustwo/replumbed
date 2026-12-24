@@ -1013,6 +1013,7 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
         }
         return came;
     }
+    case PC_LINK_ONLINE: return link::GetWay() == link::Way::Online;
     case PC_LINK_ASK:
         if (wayGiven) return PC_LINK_CHOSEN;
         askedFor = a;
@@ -1965,6 +1966,7 @@ int main(int argc, char** argv)
     // Where the screens are in the window (drawable pixels, from the top): for the mouse.
     // (botWide, botShift: the bottom screen's width in DS pixels and its picture's place, when it is
     // drawn wide: a menu of the title screen's in the middle of a wide screen)
+    std::vector<render::HudPiece> tapPieces;     // of the bottom screen's, over the top one: the mouse can press them
     struct { int topX, topY, botX, botY, w, h, dw, dh; float botWide, botShift; } screenLayout = {0, 0, 0, 0, 0, 0, 1, 1, 256.0f, 0.0f};
     // The world's overview panel (screen/bottom.h): how far it is in (0 out of sight, 1 in place,
     // moving in 0.24 s), its place in the window (drawable pixels) and whether the mouse touches it.
@@ -2280,7 +2282,7 @@ int main(int argc, char** argv)
         levelLayerShown = levelLayer;
         theCapture->SetBottomFocus(gs.bottomMenu);
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
-        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect);
+        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
     };
     past::Input playedInput{0, 0};        // what the last frame was played with
     auto runGameFrame = [&]() -> bool
@@ -3219,6 +3221,20 @@ int main(int argc, char** argv)
                         int ww = 1, wh = 1;
                         SDL_GetWindowSize(window, &ww, &wh);
                         const float px = x * (float)screenLayout.dw / ww, py = y * (float)screenLayout.dh / wh;
+                        if (!tapPieces.empty())
+                        {
+                            // (buttons of the bottom screen's over the top one)
+                            const float k = (float)screenLayout.h / 192.0f, tx = (px - screenLayout.topX) / k, ty = (py - screenLayout.topY) / k;
+                            in.touching = false;
+                            for (const render::HudPiece& p : tapPieces)
+                                if (down && tx >= p.x && tx < p.x + p.w && ty >= p.y && ty < p.y + p.h)
+                                {
+                                    in.touching = true;
+                                    in.touchX = std::clamp((int)(p.sx + (tx - p.x) * p.sw / p.w), 0, 255);
+                                    in.touchY = std::clamp((int)(p.sy + (ty - p.y) * p.sh / p.h), 0, 191);
+                                }
+                            break;
+                        }
                         if (panelTouch)
                         {
                             // (the world's overview panel, in place: the bottom screen there)
@@ -3562,6 +3578,12 @@ int main(int argc, char** argv)
                     for (render::HudPiece& p : nsmb::LayoutWindow(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet()))
                         pieces.push_back(p);
                 if (playGL->Focus() == 1 && !files) pieces.clear();     // (they are the upper screen's)
+                if (on)
+                {
+                    tapPieces = nsmb::LayoutResults(*playGL->Shown(), playGL->TopWidth());
+                    pieces.insert(pieces.end(), tapPieces.begin(), tapPieces.end());
+                }
+                else tapPieces.clear();
                 if (on && !playGL->HasHudSheet())
                     for (render::HudPiece& p : nsmb::LayoutMessage(*playGL->Shown(), playGL->TopWidth())) pieces.push_back(p);
                 playGL->SetHud(on, std::move(pieces));
@@ -3587,7 +3609,7 @@ int main(int argc, char** argv)
             shownW = sw[focus];
             shownH = h;
             uiModel.prompt = shown[0] ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
-            uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4);
+            uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4 || playGL->Shown()->message == PC_MESSAGE_GATHERING);
             uiModel.message = playGL->HasHudSheet() && playGL->Shown() && playGL->HudFrame() && (playGL->Shown()->hudDrawn >> PC_HUD_MESSAGE & 1) ? ConnectText(playGL->Shown()->message) : "";
             if (uiModel.prompt == nsmb::TitlePrompt::Waiting && playGL->Shown())
             {
@@ -3598,7 +3620,8 @@ int main(int argc, char** argv)
                     uiModel.prompt = nsmb::TitlePrompt::None;
             }
             uiModel.pictureX = dw * 0.5f;
-            uiModel.pictureY = (float)sy[focus];
+            uiModel.pictureY = (float)sy[both ? 0 : focus];
+            uiModel.twoPictures = both;
             uiModel.pictureH = (float)h;
             const bool botWide = playGL->WideScreen() == 1;
             screenLayout = {sx[0], sy[0], sx[1], sy[1], w, h, dw, dh, botWide ? playGL->TopWidth() : 256.0f,

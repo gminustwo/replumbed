@@ -132,6 +132,9 @@ void MenuText::setResultTexts(s32 textX, s32 textY, s32 textX2, s32 textY2)
     drawFunction = &MenuText::drawResultTexts;
     clearSprites();
     FontRenderer* renderer = Font::getFontRenderer();
+#ifdef NSMB_PC
+    renderer->nicknameCache.stringifyNickname();        // (not the console's: it depends on who is who)
+#endif
     setupResultText(renderer->setupAndRender(getTilePtr(RESULT_TILE), RESULT_WIDTH, RESULT_HEIGHT, bmg, RESULT_TEXT),
                     sprites, RESULT_TILE);
     renderer->renderGenericCache(0, &otherPlayerName);

@@ -1858,8 +1858,15 @@ void DrawRoom(ImDrawList* dl, const Model& m)
 {
     const link::OnlineView& v = m.online;
     if (!v.host || !m.looksForOther || m.pictureH <= 0 || (v.phase != link::OnlineView::Opening && v.phase != link::OnlineView::Waiting && v.phase != link::OnlineView::Failed)) return;
+    // (in the minigames' menu it is between two other plates)
+    struct Smaller
+    {
+        const float before = K;
+        ~Smaller() { K = before; }
+    } smaller;
+    if (m.twoPictures) K = m.pictureH / 720.0f * 1.22f;
     const float w = 500 * K, h = 172 * K, x = m.pictureX;
-    const ImVec2 a(x - w / 2, m.pictureY + m.pictureH * 0.42f), b(a.x + w, a.y + h);
+    const ImVec2 a(x - w / 2, m.pictureY + m.pictureH * (m.twoPictures ? 0.46f : 0.42f)), b(a.x + w, a.y + h);
     const float y = Card(dl, a, b);
     if (v.phase != link::OnlineView::Waiting)
     {

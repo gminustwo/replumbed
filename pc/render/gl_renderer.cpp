@@ -514,6 +514,7 @@ void main()
         uint wm = (dispCnt & 0xE000u) != 0u ? windowMask(dispCnt, L(line, 17), L(line, 18), L(line, 15), L(line, 16), wx) : 0xFFu;
         bool beside = u < 0.0 || u >= 256.0;
         if (beside) wm &= ~uNarrow;
+        wm &= ~(uNarrow >> 16);
         uint mode = dispCnt & 7u;
         uint cnt01 = L(line, 1), cnt23 = L(line, 2);
         uint bgcnt[4] = uint[4](cnt01 & 0xFFFFu, cnt01 >> 16, cnt23 & 0xFFFFu, cnt23 >> 16);
@@ -525,7 +526,7 @@ void main()
             {
                 if ((bgcnt[n] & 3u) != uint(p) || (dispCnt & (0x100u << n)) == 0u) continue;
                 if ((wm & (1u << n)) == 0u) continue;
-                uint px = drawBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? (u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
+                uint px = drawBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? ((uNarrow >> 24) != 0u ? float(uNarrow >> 24) + 0.5 : u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
                 if (px != 0u) { second = top; top = px; }
             }
             if (hasObj && oprio == uint(p) && (wm & 0x10u) != 0u) { second = top; top = opix; }
@@ -826,6 +827,7 @@ void main()
         uint wm = (dispCnt & 0xE000u) != 0u ? windowMask(dispCnt, L(line, 17), L(line, 18), L(line, 15), L(line, 16), wx) : 0xFFu;
         bool beside = u < 0.0 || u >= 256.0;
         if (beside) wm &= ~uNarrow;
+        wm &= ~(uNarrow >> 16);
         uint mode = dispCnt & 7u, bl = L(line, 19), blendCnt = bl & 0xFFFFu;
         float eva = float((bl >> 16) & 0xFFu) / 16.0, evb = float(bl >> 24) / 16.0, evy = float(L(line, 20) & 0xFFu) / 16.0;
         uint cnt01 = L(line, 1), cnt23 = L(line, 2);
@@ -843,7 +845,7 @@ void main()
             for (int n = 3; n >= 0; n--)
             {
                 if ((bgcnt[n] & 3u) != uint(p) || (dispCnt & (0x100u << n)) == 0u || (wm & (1u << n)) == 0u) continue;
-                Px q = hdBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? (u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
+                Px q = hdBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? ((uNarrow >> 24) != 0u ? float(uNarrow >> 24) + 0.5 : u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
                 if (q.a <= 0.0) continue;
                 c = mix(c, hdComposite(q.c, q.f, q.ev, under, underFlag, wm, blendCnt, eva, evb, evy), q.a);
                 under = mix(under, q.c, q.a);
@@ -1705,7 +1707,7 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
     // (a moved 2D picture: the 3D layer centered on it)
     const float shift = e.screen == WideScreen() ? TopShift : 0.0f;
     glUniform1f(glGetUniformLocation(Drawing, "uShift"), shift);
-    glUniform1ui(glGetUniformLocation(Drawing, "uNarrow"), shift > 0.0f && Current ? Current->narrowLayers : 0u);
+    glUniform1ui(glGetUniformLocation(Drawing, "uNarrow"), e.screen == Focus() && Current ? Current->narrowLayers : 0u);
     glUniform1f(glGetUniformLocation(Drawing, "u3DShift"), shift > 0.0f ? shift - (wide3D - 256.0f) / 2.0f : 0.0f);
     glUniform1ui(glGetUniformLocation(Drawing, "uBGMask"), e.bgVramMask);
     glUniform1ui(glGetUniformLocation(Drawing, "uOBJMask"), e.objVramMask);

@@ -64,6 +64,8 @@ std::vector<render::HudPiece> LayoutMap(const render::Frame* before, const rende
 // has the texts, in letters wider than the DS's.
 void MarkWindow(render::Frame& frame);
 // Connecting for Mario vs. Luigi: what the DS's upper screen says, above the buttons of the lower one, which is shown.
+// After a match of Mario vs. Luigi: its two buttons, over the upper screen's lower part.
+std::vector<render::HudPiece> LayoutResults(const render::Frame& frame, float width);
 std::vector<render::HudPiece> LayoutMessage(const render::Frame& frame, float width);
 std::vector<render::HudPiece> LayoutWindow(const render::Frame* before, const render::Frame& frame, float alpha, bool ownTexts);
 

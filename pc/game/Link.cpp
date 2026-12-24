@@ -9,6 +9,12 @@
 #include "Net/Net.hpp"
 #include "PC/View.hpp"
 #include "Entity/Scene.hpp"
+#include "Minigame/GameInfo.hpp"
+#include "Minigame/LobbyScene.hpp"
+#include "Minigame/Message.hpp"
+#include "Nitro/Mi.hpp"
+#include "Nitro/Wm.hpp"
+#include "System/App.hpp"
 
 #define NARROWEST 256
 #define WIDEST 768
@@ -50,6 +56,36 @@ fx32 PC_playerViewWidth(s32 playerID)
 PCMatchHud PC_matchHud;
 u32 PC_message;
 
+bool PC_asking;
+
+void PC_openLobby(Minigame::LobbyScene* lobby, BOOL& started)
+{
+    using Minigame::LobbyScene;
+    PC_message = 0;
+    if (lobby->mode == LobbyScene::PARENT) {
+        Net::ggid = Minigame::getGgid();
+        started = Net::Core::startParentBroadcast();
+        PC_message = started ? PC_MESSAGE_GATHERING : 0;
+        lobby->step = LobbyScene::GATHERING;
+    } else if (lobby->mode == LobbyScene::CHILD) {
+        started = Minigame::startChildScan();
+        lobby->step = LobbyScene::CHOOSE_PARENT;
+    }
+}
+
+bool PC_isOnline() { return PCH_event(PC_EVENT_LINK, PC_LINK_ONLINE, 0, 0); }
+
+// The players' names: a DS has its owner's, here they are the characters', or the players' numbers.
+void PC_writeName(MBUserInfo* user, u32 aid)
+{
+    char number[] = "Player 1";
+    number[7] += aid;
+    const char* name = App::bootTarget == App::BOOT_MINIGAMES ? number : aid == 0 ? "Mario" : "Luigi";
+    MI_CpuClear8(user->name, sizeof(user->name));
+    for (user->nameLength = 0; name[user->nameLength] != 0; user->nameLength++)
+        user->name[user->nameLength] = name[user->nameLength];
+}
+
 PCLinkAnswer PC_askWay(PCLinkFor what) { return (PCLinkAnswer)PCH_event(PC_EVENT_LINK, PC_LINK_ASK, what, 0); }
 
 u32 PC_matchSum;
@@ -62,6 +98,13 @@ void PC_sumMatch()
 {
     PC_matchSum = 0;
     PC_matchPartCount = 0;
+    if (App::bootTarget == App::BOOT_MINIGAMES) {
+        // (they have only the numbers by chance in common)
+        const Minigame::Scene* scene = Minigame::Scene::currentScene;
+        if (scene != NULL && scene->id >= Minigame::SCENE_VS_WHICH_WIGGLER)
+            PC_matchSum = mix(mix(0x811C9DC5, Net::random.value), Net::randomCallCount) | 1;
+        return;
+    }
     if (Scene::currentSceneID != SCENE_STAGE || !Game::isVS())
         return;
     u32 sum = mix(mix(0x811C9DC5, Net::random.value), Net::randomCallCount);

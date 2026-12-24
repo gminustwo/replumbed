@@ -19,6 +19,10 @@
 #include "System/Touch.hpp"
 #include "VS/VSMenuScene.hpp"
 #include "VS/VSStage.hpp"
+#ifdef NSMB_PC
+#include "PC/Link.hpp"
+#include "PC/View.hpp"
+#endif
 
 
 #define SFX_CURSOR 0xE5
@@ -225,6 +229,12 @@ void VSResultScene::renderChoosing()
         continuePalette = otherPalette;
         quitPalette = buttonPalette;
     }
+#ifdef NSMB_PC
+    if (!canChoose)
+        return;
+    PC_message = winner == player ? PC_MESSAGE_WON : PC_MESSAGE_LOST;
+    PCHud piece(PC_HUD_RESULT_BUTTONS);
+#endif
     UI::drawSub(BUTTON_CONTINUE, continueButton, continuePalette, buttonPositions[BUTTON_CONTINUE].x >> 12,
                 buttonPositions[BUTTON_CONTINUE].y >> 12);
     UI::drawSub(BUTTON_QUIT, quitButton, quitPalette, buttonPositions[BUTTON_QUIT].x >> 12,

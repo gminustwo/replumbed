@@ -47,7 +47,7 @@ GameState ReadState()
     s.subSprites = left <= 128 ? 128 - (int)left : 0;
     const Scene scene = (Scene)s.scene;
     const bool menuScene = scene == Scene::TitleScreen || scene == Scene::VSMenu || scene == Scene::VSConnect ||
-                           scene == Scene::Save || scene == Scene::VSResults || scene == Scene::CorruptedSave ||
+                           scene == Scene::Save || scene == Scene::CorruptedSave ||
                            scene == Scene::SoundTest;
     // (the title scene also plays the intro, on the top screen, with nothing on the bottom one)
     s.bottomMenu = menuScene && (s.subSprites > 0 || scene == Scene::VSConnect || scene == Scene::VSMenu);
@@ -69,7 +69,7 @@ GameState ReadState()
     if ((s.paused || scene == Scene::Worldmap) && step > (s.paused ? 1 : 2) && step < 10) s.bottomMenu = true;
     s.hudLate = s.paused && step == 10 && lastStep == 9;
     lastStep = step;
-    s.menu = s.bottomMenu || s.paused || scene == Scene::Worldmap;
+    s.menu = s.bottomMenu || s.paused || scene == Scene::Worldmap || scene == Scene::VSResults;
     return s;
 }
 

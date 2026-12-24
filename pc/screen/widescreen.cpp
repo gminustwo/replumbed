@@ -118,12 +118,15 @@ void AfterFrame(const GameState& gs)
     // (a level's and the map's options are on the lower screen, in the middle as the title's menus are)
     const bool options = (level || map) && gs.bottomMenu && wide;
     // (Mario vs. Luigi's too)
-    const bool versus = gs.bottomMenu && wide && (gs.scene == (uint16_t)Scene::VSConnect || gs.scene == (uint16_t)Scene::VSMenu || gs.scene == (uint16_t)Scene::VSResults);
+    const bool versus = gs.bottomMenu && wide && (gs.scene == (uint16_t)Scene::VSConnect || gs.scene == (uint16_t)Scene::VSMenu);
+    // (after a match: who has won, on the upper screen; its word gives way to the buttons)
+    const bool results = wide && gs.scene == (uint16_t)Scene::VSResults;
+    const bool buttons = game::GetValue(PC_OUT_HUD_DRAWN) >> PC_HUD_RESULT_BUTTONS & 1;
     // (its rules and courses are pages side by side: only the one in the middle is seen, and the
     // bars behind its rows go on to the screen's sides)
-    narrowLayers = versus && gs.scene == (uint16_t)Scene::VSMenu ? 0x512 : 0;
-    frameShift = title || options || versus ? (width - 256.0f) / 2.0f : 0.0f;
-    frameViewWidth = drawn || title || options || versus ? width : mapWidth;
+    narrowLayers = versus && gs.scene == (uint16_t)Scene::VSMenu ? 0x512 : gs.scene == (uint16_t)Scene::VSResults ? 0x18000413 | (buttons ? 0x20000 : 0) : 0;
+    frameShift = title || options || versus || results ? (width - 256.0f) / 2.0f : 0.0f;
+    frameViewWidth = drawn || title || options || versus || results ? width : mapWidth;
     frameGameWidth = drawn ? width : title ? titleWidth : mapWidth;
     SetTitleValues(title || versus ? frameShift : 0.0f, (titleWidth - 256.0f) / 2.0f, (title && gs.bottomMenu) || versus);
     if (options) game::SetValue(PC_SPRITE_RIGHT_SUB, 256 + (uint32_t)std::ceil(frameShift));      // (they come from the right)

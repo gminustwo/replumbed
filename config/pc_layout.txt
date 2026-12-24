@@ -73,6 +73,16 @@ src/VS/VSConnectScene.cpp _ZN14VSConnectScene23createWaitHostConfirmSMEv 0x71
 src/VS/VSConnectScene.cpp _ZN14VSConnectScene29createConnectionInterruptedSMEv 0x4e
 src/VS/VSConnectScene.cpp _ZN14VSConnectScene8onRenderEv 0x89
 src/VS/VSConnectScene.cpp _ZN14VSConnectScene6Button6renderEv 0x49
+src/Net/Net.cpp _ZN3Net4Core12readUserInfoEP10MBUserInfo 0x54
+src/Net/Net.cpp _ZN3Net4Core16resetSessionInfoEi 0x117
+src/VS/VSResultScene.cpp _ZN13VSResultScene14renderChoosingEv 0x256
+src/Minigame/GroupMenuScene.cpp _ZN8Minigame14GroupMenuScene8onUpdateEv 0x1a7
+src/Minigame/MainMenuScene.cpp _ZN8Minigame13MainMenuScene8onUpdateEv 0x239
+src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene5leaveEv 0x16
+src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene8onCreateEv 0x6ce
+src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene13updateParentsEv 0x5b8
+src/Graphics/FontCache.cpp _ZN13NicknameCache17stringifyNicknameEv 0x12a
+src/Graphics/MenuText.cpp _ZN8MenuText14setResultTextsEllll 0x1b8
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

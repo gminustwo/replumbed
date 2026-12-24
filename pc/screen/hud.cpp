@@ -808,6 +808,24 @@ std::vector<HudPiece> LayoutMatch(const HudSettings& s, const HudState& now, flo
 }
 }
 
+std::vector<HudPiece> LayoutResults(const render::Frame& frame, float width)
+{
+    if (!(frame.hudDrawn >> PC_HUD_RESULT_BUTTONS & 1)) return {};
+    std::vector<HudPiece> out;
+    const float k = 0.6f, high = 38;
+    for (int i = 0; i < 2; i++)
+    {
+        HudPiece p;
+        p.screen = 1;
+        p.piece = PC_HUD_RESULT_BUTTONS;
+        p.sx = 0, p.sy = 47.0f + 56 * i, p.sw = 256, p.sh = high;
+        p.w = p.sw * k, p.h = p.sh * k;
+        p.x = (width - p.w) / 2, p.y = (frame.message == PC_MESSAGE_WON ? 1.5f : 146.0f) + 22.5f * i;    // (where "You Win!" or "You Lose" was)
+        out.push_back(p);
+    }
+    return out;
+}
+
 std::vector<HudPiece> LayoutMessage(const render::Frame& frame, float width)
 {
     if (!(frame.hudDrawn >> PC_HUD_MESSAGE & 1)) return {};

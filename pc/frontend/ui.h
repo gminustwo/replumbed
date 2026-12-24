@@ -38,6 +38,7 @@ struct Model
     std::vector<std::string> modelPacks;     // in user/models, by name
     // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
+    bool twoPictures = false;       // the minigames': the one below is the other half
     float pictureX = 0, pictureY = 0, pictureH = 0;
     float rewind = -1.0f;           // while rewinding: the seconds left to go back
     std::string ask;                // the game waits to hear how to play together: this ("": it doesn't)

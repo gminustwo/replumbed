@@ -18,6 +18,15 @@ namespace Minigame {
 
 #define BUTTON_SPEED FX32(32)
 
+// The DS sends the others the program first; on the PC everybody has it.
+#ifdef NSMB_PC
+#define MODE_CREATE LobbyScene::PARENT
+#define MODE_JOIN LobbyScene::CHILD
+#else
+#define MODE_CREATE LobbyScene::MULTIBOOT_PARENT
+#define MODE_JOIN LobbyScene::FAKE_CHILD
+#endif
+
 struct ButtonSize {
     u8 halfWidth;
     u8 halfHeight;
@@ -99,10 +108,10 @@ s32 GroupMenuScene::onUpdate()
     }
     if (createButton.isPressed()) {
         lobbyScene = SCENE_MULTIPLAYER_MENU;
-        switchScene(SCENE_LOBBY, LobbyScene::MULTIBOOT_PARENT, GX_COLOR_WHITE);
+        switchScene(SCENE_LOBBY, MODE_CREATE, GX_COLOR_WHITE);
     } else if (joinButton.isPressed()) {
         lobbyScene = SCENE_MULTIPLAYER_MENU;
-        switchScene(SCENE_LOBBY, LobbyScene::FAKE_CHILD, GX_COLOR_WHITE);
+        switchScene(SCENE_LOBBY, MODE_JOIN, GX_COLOR_WHITE);
     } else if (backButton.isPressed(-1)) {
         switchScene(SCENE_FIRST, 0, 0);
     }

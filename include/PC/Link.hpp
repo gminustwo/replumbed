@@ -13,6 +13,7 @@ enum PCLinkCall {
     PC_LINK_NUMBER,             // this console's
     PC_LINK_FAILED,             // 1: the others are gone
     PC_LINK_QUALITY,            // 0 to 3
+    PC_LINK_ONLINE,             // 1: what the player has answered
     PC_LINK_ASK                 // PCLinkFor: the player is asked how; to be called again until it isn't 0: PCLinkAnswer
 };
 
@@ -58,6 +59,11 @@ extern struct PCMatchHud PC_matchHud;
 // What the screens for connecting say: the text's number (VSConnectScene.cpp: TextID), PC_MESSAGE_INTERRUPTED, 0: nothing.
 extern u32 PC_message;
 PCLinkAnswer PC_askWay(PCLinkFor what);
+extern bool PC_asking;          // the minigames' menu waits for that
+namespace Minigame { class LobbyScene; }
+void PC_openLobby(Minigame::LobbyScene* lobby, BOOL& started);      // for others to join, or to join one
+bool PC_isOnline();             // the player has chosen that
+void PC_writeName(struct MBUserInfo* user, u32 aid);
 #endif
 
 // What all consoles have to have the same: PC_matchSum, 0 when there is nothing to compare. Each thing in the level has a part.
@@ -68,6 +74,9 @@ struct PCMatchPart {
 #define PC_MATCH_PART_COUNT 256
 
 #define PC_MESSAGE_INTERRUPTED 0x100
+#define PC_MESSAGE_WON 0x102            // the end of a match
+#define PC_MESSAGE_LOST 0x103
+#define PC_MESSAGE_GATHERING 0x101      // (the minigames) others can join
 
 // PC_matchHud: what the HUD of Mario vs. Luigi shows. Of the pairs the first is Mario's.
 struct PCMatchHud {

@@ -121,7 +121,8 @@ struct Frame
     // 256 pixels, in the middle of a wide screen (its 3D, gameWidth wide, is centered on it too).
     float topShift = 0.0f;
     uint32_t narrowLayers = 0;  // of the moved screen: layers (bits 0-3) and sprites (bit 4) that aren't drawn beside the DS's 256 pixels,
-                                // and layers (bits 8-11) whose first and last columns go on there
+                                // layers (bits 8-11) whose first and last columns go on there, layers (16-19) that aren't drawn at all,
+                                // and in bits 24-31 the column that goes on instead of those two, if it isn't 0
     // In a level: its whole terrain, to draw that BG from rather than from the DS's map (level_layer.h).
     LevelLayer level;
     bool bottomFocus = false;               // a menu the game draws on the bottom screen is up: show that one
