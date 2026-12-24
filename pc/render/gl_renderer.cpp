@@ -1481,6 +1481,8 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
         ScrollY = (float)Wrap9((p.bgYRef[0] >> 8) - (c.bgYRef[0] >> 8));
         if (std::fabs(ScrollX) > kMaxStep || std::fabs(ScrollY) > kMaxStep) ScrollX = ScrollY = 0.0f;
     }
+    // (Fader's first member is its FadeMask: 4 bytes, then a Model of 0x90 for each shape, the last two of them the curtain)
+    if (const uint32_t fader = game::Symbol("_ZN4Game5faderE")) Scene.SetCurtain(fader + 4 + 8 * 0x90, fader + 4 + 10 * 0x90);
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
     Enemies.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
