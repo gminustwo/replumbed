@@ -9,7 +9,7 @@
 #include <memory>
 #include <random>
 
-using namespace link;
+using namespace together;
 
 struct Way
 {

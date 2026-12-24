@@ -31,7 +31,7 @@
 #include "link.h"
 #include "netrelay.h"
 
-namespace link
+namespace together
 {
 namespace
 {

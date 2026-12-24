@@ -71,9 +71,18 @@ const rc_api_host_t* Host()
 std::filesystem::path LoginPath() { return folder / "retroachievements.txt"; }
 std::filesystem::path SetPath() { return folder / "cache" / "retroachievements_set.json"; }
 
+FILE* Open(const std::filesystem::path& path, const char* mode)
+{
+#ifdef _WIN32
+    return _wfopen(path.c_str(), *mode == 'r' ? L"rb" : L"wb");
+#else
+    return fopen(path.c_str(), mode);
+#endif
+}
+
 bool ReadFile(const std::filesystem::path& path, std::string& out)
 {
-    FILE* f = _wfopen(path.c_str(), L"rb");
+    FILE* f = Open(path, "rb");
     if (!f) return false;
     char part[8192];
     out.clear();
@@ -88,7 +97,7 @@ bool WriteFile(const std::filesystem::path& path, const std::string& text)
     std::filesystem::create_directories(path.parent_path(), e);
     std::filesystem::path next = path;
     next += ".new";
-    FILE* f = _wfopen(next.c_str(), L"wb");
+    FILE* f = Open(next, "wb");
     if (!f) return false;
     const bool written = fwrite(text.data(), 1, text.size(), f) == text.size();
     if (fclose(f) != 0 || !written) return false;
@@ -526,7 +535,12 @@ void Start(const std::string& userDir, const std::string& version, bool test)
     testHost = host ? host : "";
     if (test && testHost.empty()) return;
     folder = std::filesystem::u8path(userDir);
-    userAgent = "nsmb-pc/" + version + " (Windows; x86-64) rcheevos/" RCHEEVOS_VERSION_STRING;
+#ifdef _WIN32
+    const char* const system = "Windows";
+#else
+    const char* const system = "Linux";
+#endif
+    userAgent = "nsmb-pc/" + version + " (" + system + "; x86-64) rcheevos/" RCHEEVOS_VERSION_STRING;
     Shared& s = S();
     {
         std::lock_guard<std::mutex> l(s.lock);

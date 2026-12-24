@@ -4,7 +4,10 @@ A dump has two kinds of files (pc/render/hdtex.cpp writes them, zstd): NNNNNN-E.
 a frame with pictures not seen before, and NNNNNN.tx, a 3D texture. The keys are pc/render/hdtex.cpp's: a picture's by its
 palette numbers, whatever its colors.
 """
+import os
 import struct
+import sys
+
 import numpy as np
 import zstandard
 
@@ -14,6 +17,11 @@ STEADY = 8
 SPRITE_W = [8, 16, 8, 8, 16, 32, 8, 8, 32, 32, 16, 8, 64, 64, 32, 8]
 SPRITE_H = [8, 8, 16, 8, 16, 8, 32, 8, 32, 16, 32, 8, 64, 32, 64, 8]
 M64 = (1 << 64) - 1
+
+
+def data(*path):
+    """A file of the repository, or its copy in the packed maker (tools/hd/nsmb_hd.spec)."""
+    return os.path.join(getattr(sys, '_MEIPASS', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')), *path)
 
 
 def mix(h, w):

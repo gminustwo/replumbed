@@ -1,13 +1,15 @@
 cmake_minimum_required(VERSION 3.16)
-project(nsmb-pc LANGUAGES C CXX ASM RC)
+project(nsmb-pc LANGUAGES C CXX ASM)
 
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "q")
+set(NSMB_PLAYTEST "r")
 
-if(NOT MINGW)
-    message(FATAL_ERROR "Only Windows so far, with MSYS2's UCRT64 gcc.")
+if(MINGW)
+    enable_language(RC)
+elseif(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64"))
+    message(FATAL_ERROR "Windows (MSYS2's UCRT64 gcc) or Linux, on an x86-64 processor.")
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
@@ -29,11 +31,34 @@ get_filename_component(NSMB_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
 add_compile_options(-ffile-prefix-map=${NSMB_ROOT}=.)
 add_subdirectory(melonDS EXCLUDE_FROM_ALL)
 
-find_package(SDL2 REQUIRED)
+# (Linux: SDL2 and zstd can be built into the program, from their sources)
+set(NSMB_SDL2_SOURCE "" CACHE PATH "SDL2's source folder")
+set(NSMB_ZSTD_SOURCE "" CACHE PATH "zstd's source folder")
+if(NSMB_SDL2_SOURCE)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST OFF CACHE BOOL "" FORCE)
+    add_subdirectory(${NSMB_SDL2_SOURCE} ${CMAKE_CURRENT_BINARY_DIR}/sdl2 EXCLUDE_FROM_ALL)
+    if(NOT TARGET SDL2::SDL2)
+        add_library(SDL2::SDL2 ALIAS SDL2-static)
+    endif()
+else()
+    find_package(SDL2 REQUIRED)
+endif()
 find_package(ZLIB REQUIRED)
-find_library(ZSTD_LIBRARY NAMES libzstd.a zstd REQUIRED)   # (texture packs)
+if(NSMB_ZSTD_SOURCE)                                        # (texture packs)
+    file(GLOB ZSTD_FILES ${NSMB_ZSTD_SOURCE}/lib/common/*.c ${NSMB_ZSTD_SOURCE}/lib/compress/*.c ${NSMB_ZSTD_SOURCE}/lib/decompress/*.c)
+    add_library(zstd-static STATIC ${ZSTD_FILES})
+    target_compile_definitions(zstd-static PRIVATE ZSTD_DISABLE_ASM)
+    target_include_directories(zstd-static PUBLIC ${NSMB_ZSTD_SOURCE}/lib)
+    set(ZSTD_LIBRARY zstd-static)
+else()
+    find_library(ZSTD_LIBRARY NAMES libzstd.a zstd REQUIRED)
+endif()
 find_package(Threads REQUIRED)
-find_package(OpenGL REQUIRED)
+if(WIN32)
+    find_package(OpenGL REQUIRED)
+endif()
 
 # The build's commit and date, for the log.
 find_package(Git QUIET)
@@ -74,11 +99,20 @@ add_library(qrcodegen STATIC third_party/qrcodegen/qrcodegen.c)
 target_include_directories(qrcodegen PUBLIC third_party/qrcodegen)
 
 # The game itself: src/ and pc/game, compiled for this computer by tools/pc/build.py. It goes into the program as it is.
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-add_custom_target(game-program ALL
-    COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py -o ${CMAKE_CURRENT_BINARY_DIR}/game.elf
-    BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/game.elf ${CMAKE_CURRENT_BINARY_DIR}/game.elf.fits
-    WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL)
+# (It is the same for Windows and Linux: NSMB_GAME_PROGRAM takes one that is there already, so that both have the same and their
+# save states fit each other.)
+set(NSMB_GAME_PROGRAM "" CACHE FILEPATH "A game.elf made by tools/pc/build.py")
+if(NSMB_GAME_PROGRAM)
+    set(GAME_PROGRAM ${NSMB_GAME_PROGRAM})
+    add_custom_target(game-program)
+else()
+    set(GAME_PROGRAM ${CMAKE_CURRENT_BINARY_DIR}/game.elf)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_custom_target(game-program ALL
+        COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py -o ${GAME_PROGRAM}
+        BYPRODUCTS ${GAME_PROGRAM} ${GAME_PROGRAM}.fits
+        WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL)
+endif()
 
 # Runs the game without a window (for work on pc/host and pc/game).
 add_executable(boot-test EXCLUDE_FROM_ALL host/boot_test.cpp host/game_host.cpp frontend/platform.cpp)
@@ -91,14 +125,17 @@ add_library(game-program-object OBJECT host/game_program.S)
 add_dependencies(game-program-object game-program)
 set_property(TARGET game-program-object PROPERTY RULE_LAUNCH_COMPILE "")
 set_source_files_properties(host/game_program.S PROPERTIES
-    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${CMAKE_CURRENT_BINARY_DIR}/game.elf\";NSMB_GAME_FITS=\"${CMAKE_CURRENT_BINARY_DIR}/game.elf.fits\""
-    OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/game.elf;${CMAKE_CURRENT_BINARY_DIR}/game.elf.fits")
+    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${GAME_PROGRAM}\";NSMB_GAME_FITS=\"${GAME_PROGRAM}.fits\""
+    OBJECT_DEPENDS "${GAME_PROGRAM};${GAME_PROGRAM}.fits")
 
 # The program's icon and Inter, for its screens.
 set_source_files_properties(frontend/look_files.S PROPERTIES
     COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}"
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icon/icon.png")
 set_source_files_properties(icon/icon.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icon/icon.ico")
+if(WIN32)
+    set(PROGRAM_ICON icon/icon.rc)
+endif()
 
 # The whole program.
 add_executable(nsmb-pc
@@ -107,9 +144,10 @@ add_executable(nsmb-pc
     frontend/ui.cpp
     frontend/look.cpp
     frontend/look_files.S
-    icon/icon.rc
+    ${PROGRAM_ICON}
     frontend/hotkeys.cpp
     frontend/controls.cpp
+    frontend/hd.cpp
     frontend/savestate.cpp
     frontend/rewind.cpp
     net/frames.cpp
@@ -148,8 +186,13 @@ target_compile_definitions(nsmb-pc PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/gl
 if(TARGET SDL2::SDL2main)
     target_link_libraries(nsmb-pc PRIVATE SDL2::SDL2main)
 endif()
-# (comdlg32, shell32: the ROM's file dialog, opening the user folder; winhttp, ws2_32, iphlpapi: RetroAchievements)
-target_link_libraries(nsmb-pc PRIVATE game-program-object core imgui rcheevos qrcodegen SDL2::SDL2 ZLIB::ZLIB ${ZSTD_LIBRARY} Threads::Threads OpenGL::GL comdlg32 shell32 winhttp ws2_32 iphlpapi)
+if(WIN32)       # (shell32: opening the user folder; winhttp, ws2_32, iphlpapi: RetroAchievements)
+    set(SYSTEM_LIBRARIES OpenGL::GL shell32 winhttp ws2_32 iphlpapi)
+    set(NET_SYSTEM_LIBRARIES ws2_32 iphlpapi bcrypt crypt32)
+else()
+    set(SYSTEM_LIBRARIES ${CMAKE_DL_LIBS})
+endif()
+target_link_libraries(nsmb-pc PRIVATE game-program-object core imgui rcheevos qrcodegen SDL2::SDL2 ZLIB::ZLIB ${ZSTD_LIBRARY} Threads::Threads ${SYSTEM_LIBRARIES})
 # Online play: WebRTC's libraries (tools/pc/build_netdeps.sh). Without them only the local network is there.
 set(NSMB_NETDEPS "${NSMB_ROOT}/build/netdeps-win" CACHE PATH "What tools/pc/build_netdeps.sh has built")
 if(EXISTS "${NSMB_NETDEPS}/lib/libdatachannel.a")
@@ -158,7 +201,7 @@ if(EXISTS "${NSMB_NETDEPS}/lib/libdatachannel.a")
     foreach(name datachannel juice usrsctp mbedtls mbedx509 mbedcrypto)
         list(APPEND NET_LIBRARIES "${NSMB_NETDEPS}/lib/lib${name}.a")
     endforeach()
-    target_link_libraries(nsmb-pc PRIVATE ${NET_LIBRARIES} ws2_32 iphlpapi bcrypt crypt32)
+    target_link_libraries(nsmb-pc PRIVATE ${NET_LIBRARIES} ${NET_SYSTEM_LIBRARIES})
     message(STATUS "online play: yes")
 else()
     message(STATUS "online play: no (tools/pc/build_netdeps.sh has not been run)")

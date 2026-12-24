@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <climits>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -34,7 +35,9 @@
 #include <direct.h>
 #include <psapi.h>
 #else
+#include <csignal>
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -50,6 +53,7 @@ extern "C" {
 
 #include "build_info.h"
 #include "crash.h"
+#include "hd.h"
 #include "host.h"
 #include "log.h"
 #include "game_host.h"
@@ -83,11 +87,13 @@ extern "C" {
 using namespace melonDS;
 
 // Laptops with two GPUs: the fast one, please (NVIDIA's and AMD's drivers look for these).
+#ifdef _WIN32
 extern "C"
 {
 __declspec(dllexport) DWORD NvOptimusEnablement = 1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
+#endif
 
 namespace host
 {
@@ -197,6 +203,7 @@ struct Options
     int linkPort = 0;           // --link-port (tests)
     std::string linkService;    // --link-service (tests)
     bool linkDirect = false;    // --link-direct (tests)
+    bool linkLan = false;       // --link-lan (tests)
     std::string linkWay;        // --link-way (tests)
     int linkLag = 0, linkJitter = 0, linkLoss = 0;      // --link-faults MS:MS:PERCENT (tests): of what goes to other consoles
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
@@ -398,6 +405,7 @@ void Usage()
         "  --match-poke A=V@N (tests) write this 32-bit value (hex) at the Nth frame of a match, the same one for both players\n"
         "  --link-way local|online (tests) without asking\n"
         "  --link-service URL (tests) another room service, --link-direct: without its relay\n"
+        "  --link-lan         (tests) looks for players in the whole network, as a normal run does, not only on this computer\n"
         "  --link-code FILE   (tests) the host writes its room's code there, who joins reads it\n"
         "  --link-log FILE    (tests) writes where all that is in a level is, for each frame of a match\n"
         "  --link-faults A:B:C  (tests) what goes to other consoles is A ms late, up to B more, and C % of it is lost\n"
@@ -949,16 +957,16 @@ const char* ConnectText(uint32_t message)
 void PassCode()
 {
     static std::string last;
-    const link::OnlineView v = link::OnlineNow();
-    if (v.phase == link::OnlineView::Waiting && v.code != last)
+    const together::OnlineView v = together::OnlineNow();
+    if (v.phase == together::OnlineView::Waiting && v.code != last)
     {
         std::ofstream(linkCode) << (last = v.code);
     }
-    else if (v.phase == link::OnlineView::AskCode)
+    else if (v.phase == together::OnlineView::AskCode)
     {
         std::string code;
         std::ifstream(linkCode) >> code;
-        if (code != last && link::EnterCode(code)) last = code;
+        if (code != last && together::EnterCode(code)) last = code;
     }
 }
 
@@ -970,13 +978,13 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
     case PC_LINK_HOST:
     {
         const PCLinkGame& g = game::At<PCLinkGame>(a);
-        return link::Host(g.game, g.info, (int)std::min<uint32_t>(g.size, PC_LINK_INFO_SIZE), (int)g.most);
+        return together::Host(g.game, g.info, (int)std::min<uint32_t>(g.size, PC_LINK_INFO_SIZE), (int)g.most);
     }
-    case PC_LINK_LOOK: return link::Look(a);
+    case PC_LINK_LOOK: return together::Look(a);
     case PC_LINK_HOSTS:
     {
-        link::Found found[link::kHosts];
-        link::Hosts(found);
+        together::Found found[together::kHosts];
+        together::Hosts(found);
         PCLinkHost* to = &game::At<PCLinkHost>(a);
         for (int i = 0; i < PC_LINK_HOST_COUNT; i++)
         {
@@ -989,14 +997,14 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
     }
     case PC_LINK_CONNECT:
     {
-        const int r = link::Connect((int)a);
+        const int r = together::Connect((int)a);
         return r < 0 ? 2 : (uint32_t)r;
     }
-    case PC_LINK_CLOSE_ENTRY: link::CloseEntry(); return 0;
+    case PC_LINK_CLOSE_ENTRY: together::CloseEntry(); return 0;
     case PC_LINK_STEP:
     {
         static const uint32_t sum = game::Symbol("PC_matchSum");
-        const uint32_t came = (uint32_t)link::Step((const uint8_t*)(uintptr_t)a, (uint8_t(*)[link::kPacket])(uintptr_t)b, game::At<uint32_t>(sum));
+        const uint32_t came = (uint32_t)together::Step((const uint8_t*)(uintptr_t)a, (uint8_t(*)[together::kPacket])(uintptr_t)b, game::At<uint32_t>(sum));
         static long step = 0;
         if (came && game::At<uint32_t>(sum))
         {
@@ -1016,23 +1024,23 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
         }
         return came;
     }
-    case PC_LINK_ONLINE: return link::GetWay() == link::Way::Online;
+    case PC_LINK_ONLINE: return together::GetWay() == together::Way::Online;
     case PC_LINK_ASK:
         if (wayGiven) return PC_LINK_CHOSEN;
         askedFor = a;
         askedAt = Now();
         return askAnswer.exchange(PC_LINK_WAITING);
-    case PC_LINK_END: link::End(); return 0;
-    case PC_LINK_NUMBER: return (uint32_t)link::Me();
-    case PC_LINK_FAILED: return link::Failed();
-    case PC_LINK_QUALITY: return (uint32_t)link::Quality();
+    case PC_LINK_END: together::End(); return 0;
+    case PC_LINK_NUMBER: return (uint32_t)together::Me();
+    case PC_LINK_FAILED: return together::Failed();
+    case PC_LINK_QUALITY: return (uint32_t)together::Quality();
     }
     return 0;
 }
 
 // From the game back to the start screen: the program starts again with it. The first one stays, without a window, until the last
 // one ends: whatever started it (Steam) sees the game running.
-int StartAgain()
+int StartAgain(char** argv)
 {
 #ifdef _WIN32
     const DWORD kAgain = 77;            // (what the ones after the first end with, for the next)
@@ -1054,7 +1062,24 @@ int StartAgain()
     }
     return (int)code;
 #else
-    return 0;
+    // (the same process, so whatever started it goes on seeing it)
+    std::vector<char*> args;
+    for (char** a = argv; *a; a++)
+        if (strcmp(*a, "--launcher")) args.push_back(*a);
+    args.push_back((char*)"--launcher");
+    args.push_back(nullptr);
+    if (DIR* d = opendir("/proc/self/fd"))
+    {
+        std::vector<int> open;
+        while (dirent* e = readdir(d)) open.push_back(atoi(e->d_name));
+        const int own = dirfd(d);
+        for (int f : open)
+            if (f > 2 && f != own) fcntl(f, F_SETFD, FD_CLOEXEC);
+        closedir(d);
+    }
+    log_give_back();
+    execv("/proc/self/exe", args.data());
+    return 1;
 #endif
 }
 
@@ -1063,6 +1088,9 @@ int main(int argc, char** argv)
     // First of all: the DS's own addresses, before anything else gets them.
     std::string noRoom;
     game::Reserve(noRoom);
+#ifndef _WIN32
+    signal(SIGPIPE, SIG_IGN);           // (a connection that closes is an error where it is used, not the program's end)
+#endif
 #ifdef _WIN32
     {
         // A window program (no console opens with it). Started from a console with options and no
@@ -1238,6 +1266,7 @@ int main(int argc, char** argv)
         else if (a == "--link-port") opt.linkPort = atoi(next().c_str());
         else if (a == "--link-service") opt.linkService = next();
         else if (a == "--link-direct") opt.linkDirect = true;
+        else if (a == "--link-lan") opt.linkLan = true;
         else if (a == "--link-way") opt.linkWay = next();
         else if (a == "--link-code") linkCode = next();
         else if (a == "--match-poke")
@@ -1277,9 +1306,9 @@ int main(int argc, char** argv)
     {
         fprintf(stderr, "start: error: %s\n", noRoom.c_str());
         log_finish("no room for the DS's memory");
-        MessageBoxA(nullptr, "The addresses that the game needs in memory are taken by another program that loads into this one "
-                             "(an overlay or an antivirus program, for example). Start the game again; the log in user/logs says more.",
-                    "New Super Mario Bros.", MB_ICONERROR);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "New Super Mario Bros.",
+                                 "The addresses that the game needs in memory are taken by another program that loads into this one "
+                                 "(an overlay or an antivirus program, for example). Start the game again; the log in user/logs says more.", nullptr);
         return 1;
     }
 
@@ -1332,16 +1361,16 @@ int main(int argc, char** argv)
     hotkeys::Load(settings);
     controls::Load(settings);
     achievements::Setup(host::UserDir);
-    link::Setup linkSetup;
+    together::Setup linkSetup;
     linkSetup.program = game::Program();
-    linkSetup.loopback = testRun;
+    linkSetup.loopback = testRun && !opt.linkLan;
     linkSetup.port = opt.linkPort;
     linkSetup.service = opt.linkService;
     linkSetup.direct = opt.linkDirect;
     linkSetup.lagMs = opt.linkLag, linkSetup.jitterMs = opt.linkJitter, linkSetup.lossPercent = opt.linkLoss;
-    link::Begin(linkSetup);
+    together::Begin(linkSetup);
     wayGiven = !opt.linkWay.empty();
-    link::SetWay(opt.linkWay == "online" ? link::Way::Online : link::Way::Local);
+    together::SetWay(opt.linkWay == "online" ? together::Way::Online : together::Way::Local);
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
         if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
         if (replaying) return 0;        // (it did all of that the first time)
@@ -1487,22 +1516,23 @@ int main(int argc, char** argv)
             SDL_GetRendererInfo(renderer, &ri);
         }
     }
-    // The texture packs in user/textures, by name.
-    std::vector<std::string> texturePacks;
-    {
-        std::error_code none;
-        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/textures"), none))
-            if (e.path().extension() == ".nsmbhd") texturePacks.push_back(e.path().stem().u8string());
-        std::sort(texturePacks.begin(), texturePacks.end());
-    }
-    // The elements (coins, blocks, items, the HUD) in user/elements.
-    std::vector<std::string> elementPacks;
-    {
-        std::error_code none;
-        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/elements"), none))
-            if (e.path().extension() == ".nsmbhd") elementPacks.push_back(e.path().stem().u8string());
-        std::sort(elementPacks.begin(), elementPacks.end());
-    }
+    // The packs by name: the textures in user/textures, the elements (coins, blocks, items, the HUD) in user/elements, the models
+    // in user/models.
+    std::vector<std::string> texturePacks, elementPacks, modelPacks;
+    auto findPacks = [&]() {
+        const auto find = [](const char* folder, const char* kind) {
+            std::vector<std::string> names;
+            std::error_code none;
+            for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/" + folder), none))
+                if (e.path().extension() == kind) names.push_back(e.path().stem().u8string());
+            std::sort(names.begin(), names.end());
+            return names;
+        };
+        texturePacks = find("textures", ".nsmbhd");
+        elementPacks = find("elements", ".nsmbhd");
+        modelPacks = find("models", ".nsmbmodels");
+    };
+    findPacks();
     // (the menu's lettering is in it, whether its elements are shown or not)
     auto menuElements = [&]() -> std::string {
         if (!opt.elements.empty() && opt.elements != "off") return opt.elements;
@@ -1512,14 +1542,6 @@ int main(int argc, char** argv)
         return {};
     };
     ui::UseElements(menuElements());
-    // The model packs in user/models.
-    std::vector<std::string> modelPacks;
-    {
-        std::error_code none;
-        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/models"), none))
-            if (e.path().extension() == ".nsmbmodels") modelPacks.push_back(e.path().stem().u8string());
-        std::sort(modelPacks.begin(), modelPacks.end());
-    }
     const std::string versionText = std::string("v") + NSMB_VERSION + NSMB_PLAYTEST;
     const std::string kUsaSha1 = "a22713711b5cd58dfbafc9688dadea66c59888ce";
     // Save states (user/states): the launcher shows them too (it takes only the USA ROM; the game's
@@ -1541,6 +1563,32 @@ int main(int argc, char** argv)
         for (char& ch : t) if (ch && (ch < 32 || ch > 126)) ch = '?';
         for (char& ch : c) if (ch && (ch < 32 || ch > 126)) ch = '?';
         return std::string("This is not New Super Mario Bros. (USA): it is ") + t + " (" + c + "), SHA-1 " + sha + ".";
+    };
+    // The HD graphics from Deluxe (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
+    // have the old ones open until they have their place.
+    const std::string kHdMade = std::to_string(hd::kMaker), kHdFailed = "failed " + kHdMade;
+    std::string hdProblem = setting("game.deluxe_made") == kHdFailed ? "The HD graphics could not be made." : "";
+    const bool canMakeHd = !testRun || !opt.uiScript.empty() ? hd::CanMake(ProgramDir()) : false;
+    auto makeHd = [&](const std::string& rom, const std::string& folder) {
+        const std::string files = hd::GameFiles(folder);
+        hdProblem = files.empty() ? "Its files are not there." : hd::Start(ProgramDir(), rom, files, host::UserDir) ? "" : "They could not be made.";
+        if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s)\n", hdProblem.c_str(), folder.c_str());
+    };
+    auto hdEnded = [&](const std::function<void()>& close) {
+        std::string problem;
+        if (!hd::Ended(problem)) return false;
+        if (problem.empty())
+        {
+            close();
+            if (!hd::Take(host::UserDir)) problem = "The packs could not be put in their place.";
+        }
+        hdProblem = problem;
+        settings["game.deluxe_made"] = problem.empty() ? kHdMade : kHdFailed;       // (it is tried again when the folder is chosen again)
+        fprintf(stderr, "hd: %s\n", problem.empty() ? "the packs are ready" : ("error: " + problem).c_str());
+        saveSettings();
+        findPacks();
+        ui::Toast("HD graphics: " + (problem.empty() ? "ready" : problem), problem.empty() ? 3.5 : 8.0);
+        return true;
     };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
     bool showLauncher = ui::Ready() && (opt.launcher || (!testRun && !opt.play)) && !opt.glTest;
@@ -1657,9 +1705,16 @@ int main(int argc, char** argv)
     {
         fprintf(stderr, "start: the launcher\n");
         ui::Model m;
-        m.texturePacks = texturePacks;
-        m.elementPacks = elementPacks;
-        m.modelPacks = modelPacks;
+        const auto packsOf = [&](ui::Model& to) {
+            to.texturePacks = texturePacks;
+            to.elementPacks = elementPacks;
+            to.modelPacks = modelPacks;
+            to.hdMade = !elementPacks.empty() && !modelPacks.empty();
+        };
+        packsOf(m);
+        m.canMakeHd = canMakeHd;
+        m.programDir = ProgramDir();
+        m.deluxe = setting("game.deluxe");
         m.settings = &settings;
         m.version = versionText;
         m.userDir = AbsolutePath(host::UserDir);
@@ -1726,6 +1781,19 @@ int main(int argc, char** argv)
             saveSettings();
             ui::Toast("New Super Mario Bros. (USA): ready");
         };
+        auto chooseDeluxe = [&](const std::string& path) {
+            fprintf(stderr, "start: Deluxe's folder chosen: %s\n", path.c_str());
+            m.deluxe = AbsolutePath(path);
+            settings["game.deluxe"] = m.deluxe;
+            settings.erase("game.deluxe_made");
+            saveSettings();
+            if (m.romProblem.empty()) makeHd(m.romPath, m.deluxe);
+        };
+        // (chosen before the ROM, or made by another version)
+        auto hdDue = [&]() {
+            return canMakeHd && m.romProblem.empty() && !m.deluxe.empty() && !hd::Running() && hdProblem.empty()
+                && setting("game.deluxe_made") != kHdMade;
+        };
         ui::Open(true);
         if (uiPages) ui::ShowPage(0);
         bool play = false, quitLauncher = false;
@@ -1740,9 +1808,13 @@ int main(int argc, char** argv)
                 {
                 case SDL_QUIT: quitLauncher = true; break;
                 case SDL_DROPFILE:
-                    chooseRom(e.drop.file);
+                {
+                    std::error_code none;
+                    if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
+                    else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseDeluxe(e.drop.file);
                     SDL_free(e.drop.file);
                     break;
+                }
                 case SDL_CONTROLLERDEVICEADDED: padAdded(e.cdevice.which); break;
                 case SDL_CONTROLLERDEVICEREMOVED: padRemoved(e.cdevice.which); break;
                 case SDL_KEYDOWN:
@@ -1771,6 +1843,14 @@ int main(int argc, char** argv)
             }
             int dw = 0, dh = 0;
             SDL_GL_GetDrawableSize(window, &dw, &dh);
+            if (hdEnded([] { ui::UseElements(""); }))
+            {
+                packsOf(m);
+                ui::UseElements(menuElements());
+            }
+            if (hdDue()) makeHd(m.romPath, m.deluxe);
+            m.hdProgress = hd::Running() ? hd::Progress() : -1.0f;
+            m.deluxeProblem = hdProblem;
             ui::Frame(m, dw, dh, Now());
             for (const ui::Request& r : ui::Take())
                 switch (r.act)
@@ -1780,7 +1860,14 @@ int main(int argc, char** argv)
                     startSlot = r.act == ui::Act::PlayFromState ? r.slot : 0;
                     play = true;
                     break;
-                case ui::Act::ChooseRom: chooseRom(ui::ChooseRomFile(window)); break;
+                case ui::Act::UseRom: chooseRom(r.key); break;
+                case ui::Act::UseDeluxe: chooseDeluxe(r.key); break;
+                case ui::Act::StopHd:
+                    hd::Stop();
+                    settings.erase("game.deluxe");
+                    saveSettings();
+                    m.deluxe.clear();
+                    break;
                 case ui::Act::Quit: quitLauncher = true; break;
                 case ui::Act::OpenUserFolder: ui::OpenFolder(host::UserDir); break;
                 case ui::Act::SettingChanged:
@@ -1821,6 +1908,7 @@ int main(int argc, char** argv)
         ui::Close();
         if (!play)
         {
+            hd::Stop();
             ui::Shutdown();
             for (SDL_GameController* p : pads) SDL_GameControllerClose(p);
             overlay.reset();
@@ -1873,7 +1961,7 @@ int main(int argc, char** argv)
         {
             fprintf(stderr, "game: error: %s\n", why.c_str());
             log_finish("the game could not be loaded");
-            if (!testRun) MessageBoxA(nullptr, ("The game could not be started: " + why + ".").c_str(), "New Super Mario Bros.", MB_ICONERROR);
+            if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "New Super Mario Bros.", ("The game could not be started: " + why + ".").c_str(), nullptr);
             return 1;
         }
     }
@@ -2823,7 +2911,7 @@ int main(int argc, char** argv)
         if (rewindScriptNext < opt.rewindScript.size() && !back.on && opt.rewindScript[rewindScriptNext].frame <= frame)
             rewindScriptLeft = opt.rewindScript[rewindScriptNext++].pictures;
         if (rewindScriptLeft > 0) return rewindScriptLeft--, true;
-        return rewindHeld.load() && !gamePaused.load() && rewindOn.load() && canRewind(lastState) && !link::Open();
+        return rewindHeld.load() && !gamePaused.load() && rewindOn.load() && canRewind(lastState) && !together::Open();
     };
     auto sceneNow = [&]() {
         std::lock_guard<std::mutex> lock(sceneLock);
@@ -2840,7 +2928,7 @@ int main(int argc, char** argv)
         if (openIt)
         {
             ui::Open(false);
-            const bool goesOn = link::Together();       // (the others' games do)
+            const bool goesOn = together::Together();       // (the others' games do)
             gamePaused = !goesOn;
             in = Input();
             if (audio && !goesOn) SDL_ClearQueuedAudio(audio);
@@ -2856,7 +2944,7 @@ int main(int argc, char** argv)
         }
     };
     auto askState = [&](bool save, int slot) {
-        if (link::Open())
+        if (together::Open())
         {
             // (the others can't go back with it)
             fprintf(stderr, "states: not while there is a link to other players\n");
@@ -2946,6 +3034,12 @@ int main(int argc, char** argv)
     };
     if (playGL) playGL->Textures().SetDump(opt.textureDump);
     applyTextures();
+    if (playGL && hd::Running() && !playGL->HdActive())     // (the packs come during play: its shader is compiled now, not then)
+    {
+        std::string why;
+        playGL->SetHd(true, why);
+        playGL->SetHd(false, why);
+    }
     // The model pack (render/models.h): user/models/NAME.nsmbmodels, likewise.
     auto applyModels = [&]() {
         if (!playGL) return;
@@ -3000,7 +3094,13 @@ int main(int argc, char** argv)
     const double kF1Waits = 0.05;
     double f1At = -1.0;             // when it went down (-1: it isn't waiting)
     bool shiftHeld = false;
-    auto shiftDown = [&]() { return shiftHeld || (!opt.hidden && (GetAsyncKeyState(VK_SHIFT) & 0x8000)); };
+    auto shiftDown = [&]() {
+#ifdef _WIN32
+        return shiftHeld || (!opt.hidden && (GetAsyncKeyState(VK_SHIFT) & 0x8000));
+#else
+        return shiftHeld || (!opt.hidden && (SDL_GetModState() & KMOD_SHIFT));
+#endif
+    };
     auto applyLive = [&](const std::string& key) {
         saveSettings();
         fprintf(stderr, "settings: changed in the menu: %s -> %s\n", key.c_str(), setting(key.c_str(), "(the default)").c_str());
@@ -3107,8 +3207,8 @@ int main(int argc, char** argv)
                     break;
                 }
                 done++;
-                const double waited = link::Waited();   // (for the others: that is not the time a frame takes)
-                gameStart = gameStart.load() + link::Later();
+                const double waited = together::Waited();   // (for the others: that is not the time a frame takes)
+                gameStart = gameStart.load() + together::Later();
                 if (theCapture && (older || theCapture->Latest(work)))
                 {
                     std::lock_guard<std::mutex> lock(handLock);
@@ -3317,7 +3417,23 @@ int main(int argc, char** argv)
                 uiModel.pads = pads;
                 uiModel.rewind = rewindLeft.load();
                 uiModel.ask = Now() - askedAt < 0.5 ? askedFor == PC_LINK_FOR_MINIGAMES ? "Vs. Battle" : "Mario Vs. Luigi" : "";
-                uiModel.online = link::OnlineNow();
+                uiModel.online = together::OnlineNow();
+                if (hdEnded([&] {
+                        ui::UseElements("");
+                        if (!playGL) return;
+                        SDL_GL_MakeCurrent(window, playContext);
+                        playGL->Textures().Close();
+                        playGL->OtherModels().Close();
+                    }))
+                {
+                    uiModel.texturePacks = texturePacks;
+                    uiModel.elementPacks = elementPacks;
+                    uiModel.modelPacks = modelPacks;
+                    applyTextures();
+                    ui::UseElements(menuElements());
+                    applyModels();
+                    applyLook();
+                }
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
                 ui::Frame(uiModel, udw, udh, Now());
@@ -3326,11 +3442,11 @@ int main(int argc, char** argv)
                     {
                     case ui::Act::Resume: setMenu(false, "in it"); break;
                     case ui::Act::PlayTogether:
-                        if (r.slot) link::SetWay(r.slot == 2 ? link::Way::Online : link::Way::Local);
+                        if (r.slot) together::SetWay(r.slot == 2 ? together::Way::Online : together::Way::Local);
                         fprintf(stderr, "input: play together: %s\n", r.slot == 2 ? "online" : r.slot ? "on the local network" : "not after all");
                         askAnswer = r.slot ? PC_LINK_CHOSEN : PC_LINK_BACK;
                         break;
-                    case ui::Act::EnterCode: link::EnterCode(r.key); break;
+                    case ui::Act::EnterCode: together::EnterCode(r.key); break;
                     case ui::Act::LeaveCode: backUntil = Now() + 0.1; break;
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
@@ -3459,7 +3575,7 @@ int main(int argc, char** argv)
             {
                 rewindEnd();
                 if (!runGameFrame()) { gameStopped = true; break; }
-                if (between) gameStart = gameStart.load() + link::Later();
+                if (between) gameStart = gameStart.load() + together::Later();
                 rememberFrame();
             }
             if (!between && theCapture && (older || theCapture->Latest(before))) std::swap(playFrame, before), newFrame = true;
@@ -3866,13 +3982,14 @@ int main(int argc, char** argv)
     }
     gameQuit = true;
     if (gameThread.joinable()) gameThread.join();
-    link::Finish();
+    together::Finish();
     past::Stop();
     const char* how = gameFailed ? "the game stopped" : toStart ? "back to the start screen" : host::StopRequested ? "the console stopped itself"
                     : quit ? "the window was closed" : "the frames given ran";
     if (const std::string slow = game::FaultPlaces(8); !slow.empty())
         fprintf(stderr, "game: slow accesses to the DS's hardware, the most frequent: %s\n", slow.c_str());
     states::FinishWrites();
+    hd::Stop();
     nds->Stop();
     saveWriter.Stop();
     ui::Shutdown();
@@ -3909,6 +4026,6 @@ int main(int argc, char** argv)
     nds.reset();
     SDL_Quit();
     log_finish(how);
-    if (toStart) return StartAgain();
+    if (toStart) return StartAgain(argv);
     return gameFailed ? 3 : 0;
 }

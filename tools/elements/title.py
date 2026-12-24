@@ -2,9 +2,10 @@
 of the file select in Deluxe's Mario font.
 
 Deluxe has no Nintendo logo (the Switch shows its own), so that one is drawn from the DS's: a shape of two colors whose edges
-are where the DS's many shades say they are. The title's logo is cut from a large picture of it that the player gives; without
-one it stays the DS's.
+are where the DS's many shades say they are. The title's logo is cut from a large picture of it that the player has; without
+one it is drawn from the DS's too.
 """
+import json
 import os
 import re
 import struct
@@ -16,13 +17,13 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..'), os.path.join(HERE, '..', 'textures')]
 import common
+import crisp
 import ndsrom
 import nintendo
 import rom
 
 S = 8                                   # new pixels to a DS pixel (make.py)
 OUTLINE = 32                            # of the title's letters, in the pixels of a logo 2408 wide
-PICTURES = os.path.join(HERE, '..', '..', 'src', 'Title', 'TitlePictures.cpp')
 LOGO, TILTED, LOGO_COLORS, LOGO_LAYOUT = ('UI_O_menu_title_logo_o_u_ncg.bin', 'd_2d_UI_O_menu_title_logo2_o_u_ncg.bin',
                                           'd_2d_UI_O_menu_title_logo_o_u_ncl.bin', 'UI_O_menu_title_logo_u.bncl')
 FILES, FILES_COLORS = 'UI_O_menu_select_o_d_ncg.bin', 'd_2d_UI_O_menu_select_o_d_ncl.bin'
@@ -36,7 +37,7 @@ class Code:
 
     def __init__(self, path):
         self.rom, self.places = ndsrom.Rom(path), {}
-        for line in open(os.path.join(HERE, '..', '..', 'config', 'assets.txt')):
+        for line in open(common.data('config', 'assets.txt')):
             if line.strip() and line[0] != '#':
                 module, at, size, name = line.split()
                 self.places[name] = module, int(at, 16), int(size)
@@ -140,14 +141,36 @@ def messages(d):
 
 def lists():
     """The sprites of the title's pictures: name -> [(x, y, w, h, tile, palette)]."""
+    if getattr(sys, 'frozen', False):
+        return json.load(open(common.data('title_sprites.json')))       # (tools/hd/nsmb_hd.spec)
     out = {}
-    for name, body in re.findall(r'GXOamAttr\s+TitlePictures::(\w+)Picture\[\] = \{(.*?)\n\};', open(PICTURES).read(), re.S):
+    for name, body in re.findall(r'GXOamAttr\s+TitlePictures::(\w+)Picture\[\] = \{(.*?)\n\};', open(common.data('src', 'Title', 'TitlePictures.cpp')).read(), re.S):
         out[name] = [tuple(int(v, 0) for v in s) for s in
                      re.findall(r'SPRITE\((-?\d+), (-?\d+), SPRITE_(\d+)X(\d+), (\w+), (\w+)', body)]
     return out
 
 
 # ---- Shapes ----
+def flood(room, x, y):
+    """What can be reached from a place without leaving the room (a mask): up, down and sideways."""
+    out = np.zeros_like(room)
+    out[y, x] = room[y, x]
+    while True:
+        had = np.count_nonzero(out)
+        for axis in (1, 0):
+            a, r = (out, room) if axis else (out.T, room.T)
+            flat, inside = a.ravel(), r.ravel()
+            starts = np.pad(inside, (1, 0))[:-1] < inside           # the runs of each row: one that has a place in it is whole
+            starts[::r.shape[1]] = inside[::r.shape[1]]
+            run = np.cumsum(starts) * inside
+            hit = np.zeros(run.max() + 1, bool)
+            hit[run[flat]] = True
+            hit[0] = False
+            a[:] = hit[run].reshape(a.shape)
+        if np.count_nonzero(out) == had:
+            return out
+
+
 def grow(mask, r):
     """What is within r pixels of the shape, with a soft edge."""
     n = int(np.ceil(r)) + 1
@@ -299,11 +322,95 @@ def fit(a, want, weight, p, steps, over=2):
     return p / scale, best
 
 
+def drawn(ds, new_at):
+    """A large picture of the title's logo from the DS's small ones (name -> RGBA), for who has none: its letters with sharp edges,
+    their outline and what is behind them, and "New" with straight edges. new_at: where that is in the whole one (y, x)."""
+    def letters(a, k):
+        a = a[..., :3].min(-1) * (a[..., 3] > 0)
+        return crisp.channel(np.where(a < 90, 0, a), k, .8) / 255          # (the DS's outline has some lighter colors)
+
+    whole = ds['logo'].astype(np.float32)
+    light = whole[..., :3].min(-1) * (whole[..., 3] > 0) / 255
+    show = whole[..., 3] / 255
+    # Where the two lines are in the whole one; how wide the outline is, and how far it goes to the lower right.
+    at, lines = {}, {}
+    for name in ('super', 'marioBros'):
+        a = ds[name].astype(np.float32)
+        ys, xs = np.nonzero(a[..., :3].min(-1) * (a[..., 3] > 0) > 128)
+        a = lines[name] = np.pad(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], ((1, 1), (1, 1), (0, 0)))
+        want = a[..., :3].min(-1) / 255
+        h, w = want.shape
+        at[name] = min(((y, x) for y in range(light.shape[0] - h + 1) for x in range(light.shape[1] - w + 1)),
+                       key=lambda p: float(((light[p[0]:p[0] + h, p[1]:p[1] + w] - want) ** 2).sum()))
+    k = 3
+    small = np.zeros((show.shape[0] * k, show.shape[1] * k), np.float32)
+    for name, a in lines.items():
+        part = letters(a, k)
+        y, x = (v * k for v in at[name])
+        small[y:y + part.shape[0], x:x + part.shape[1]] = np.maximum(small[y:y + part.shape[0], x:x + part.shape[1]], part)
+    known = np.ones(show.shape, bool)                       # (not "New", nor the TM)
+    known[:at['marioBros'][0] + 6, :at['super'][1] - 3] = known[:, at['marioBros'][1] + lines['marioBros'].shape[1] + 12:] = False
+    best = None
+    for wide in np.arange(2, 4.1, 1 / 3):
+        edge = grow(small, wide * k) > .5
+        behind = edge.copy()
+        for far in range(1, 14 * k):
+            behind[far:, far:] |= edge[:-far, :-far]
+            e = float((((behind.reshape(show.shape[0], k, -1, k).mean((1, 3)) - show) ** 2) * known).sum())
+            if best is None or e < best[0]:
+                best = e, wide, far / k
+    print('the drawn logo: an outline of %.1f pixels, %.1f to the lower right, off by %.4f' % (best[1], best[2], best[0] / known.sum()))
+
+    k = 12
+    h, w = (v * k for v in show.shape)
+    white = np.zeros((h, w), np.float32)
+    for name, a in lines.items():
+        part = letters(a, k)
+        y, x = (v * k for v in at[name])
+        white[y:y + part.shape[0], x:x + part.shape[1]] = np.maximum(white[y:y + part.shape[0], x:x + part.shape[1]], part)
+    r = best[1] * k
+    edge = np.maximum(grow(white, r), corners(white, round(r), round(r)))
+    black = edge.copy()
+    step, far = 1, round(best[2] * k)                       # (twice as far each time)
+    done = 0
+    while done < far:
+        step = min(done + 1, far - done)
+        black[step:, step:] = np.maximum(black[step:, step:], black[:-step, :-step].copy())
+        done += step
+    full = np.pad(black, 1) > .5                            # (nothing shows through between the two lines)
+    black = np.where((full | flood(~full, 0, 0))[1:-1, 1:-1], black, 1).astype(np.float32)
+    color = np.repeat(white[..., None], 3, -1)
+
+    # "New": the star's edges are straight lines; its white rim is as wide as the DS's.
+    a = ds['new'].astype(np.float32)
+    big = crisp.enlarge(a, k)
+    solid = (big[..., 3] > 128) & (big[..., 0] > 128)       # (yellow or white, without the letters)
+    star = burst(~flood(~solid, 0, 0))
+    n, m = a.shape[0] * k, a.shape[1] * k
+    outline, rim, yellow = (polygon(around(star, v * k), m, n) for v in (1.5, 0, -1.6))
+    text = 1 - np.clip(crisp.channel(np.where(a[..., 3] > 0, a[..., 0], 255), k, .8) / 255 * 1.4 - .2, 0, 1)
+    fill = a[(a[..., 0] > 200) & (a[..., 2] < 60) & (a[..., 3] > 0)]
+    values, counts = np.unique(fill[:, :3], axis=0, return_counts=True)
+    fill = values[np.argmax(counts)] / 255
+    new = np.repeat(rim[..., None], 3, -1) * (1 - yellow[..., None]) + fill * yellow[..., None]
+    new *= 1 - (text * (yellow > .5))[..., None]
+    y, x = new_at
+    room = max(-y, 0) * k, max(-x, 0) * k
+    color, black = np.pad(color, ((room[0], 0), (room[1], 0), (0, 0))), np.pad(black, ((room[0], 0), (room[1], 0)))
+    y, x = y * k + room[0], x * k + room[1]
+    part = slice(y, y + n), slice(x, x + m)
+    color[part] = color[part] * (1 - outline[..., None]) + new
+    black[part] = np.maximum(black[part], outline)
+    out = np.dstack([color, black]) * 255
+    ys, xs = np.nonzero(black > .5)
+    return np.clip(out[ys.min():ys.max() + 1, xs.min():xs.max() + 1], 0, 255)
+
+
 class Title:
     """m: make.Maker."""
 
-    def __init__(self, m, rom_path, logo=None):
-        self.m, self.d, self.logo = m, m.d, logo
+    def __init__(self, m, rom_path, logos=()):
+        self.m, self.d, self.logos = m, m.d, logos
         self.code, self.lists = Code(rom_path), lists()
 
     # -- the DS's pictures of several sprites --
@@ -395,20 +502,34 @@ class Title:
         line = self.line('\u00a92006 Nintendo', 'MessageFontOutline_42', (0, 0, 0), (250, 250, 250), 97 * 2)
         self.put('copyright', LOGO, 4, self.m.fit(line, ds.shape[1::-1], box, fill=True), LOGO_COLORS)
 
+    def places(self):
+        """Where the DS's title has its pictures on the screen, one after the other."""
+        return np.frombuffer(self.m.files[LOGO_LAYOUT], '<u2')[4:].reshape(-1, 4)[:, :2] & 0xFFF
+
+    def drawn_logo(self):
+        ds = {name: self.canvas(name, LOGO, 4) for name in ('logo', 'new', 'super', 'marioBros')}
+        x, y = (self.places()[2] + np.array(ds['new'][1])) - (self.places()[5] + np.array(ds['logo'][1]))
+        return Image.fromarray(drawn({name: a for name, (a, _) in ds.items()}, (int(y), int(x))).astype(np.uint8))
+
     def title_logo(self):
+        """From the first of the player's pictures that is the same logo; else from the DS's own."""
+        for logo in self.logos:
+            try:
+                return self.one_logo(logo)
+            except (IndexError, ValueError, OSError) as e:
+                print('logo: a picture is not used: %s' % e)
+        self.one_logo(None)
+
+    def one_logo(self, logo):
         Image.MAX_IMAGE_PIXELS = None
-        a = Image.open(self.logo).convert('RGBA')
+        a = Image.open(logo).convert('RGBA') if logo else self.drawn_logo()
         a = np.asarray(a.resize((2408, round(a.height * 2408 / a.width)), Image.BOX), np.float32) / 255
         h, w = a.shape[:2]
         # Its parts. "New" is what isn't black or white, with the white line around it; the letters are the rest of the white.
         yellow = (a[..., 0] - a[..., 2] > .3) & (a[..., 3] > .5)
         white = a[..., :3].min(-1) * a[..., 3]
-        im = Image.fromarray(np.where((white > .5) | yellow, 255, 0).astype(np.uint8)).copy()
         ys, xs = np.nonzero(yellow)
-        ImageDraw.floodfill(im, (int(xs[0]), int(ys[0])), 128)
-        im = Image.fromarray(np.where(np.asarray(im) == 128, 0, 255).astype(np.uint8)).copy()
-        ImageDraw.floodfill(im, (0, 0), 128)
-        star = np.asarray(im) != 128                                            # (with the letters in it)
+        star = ~flood(~flood((white > .5) | yellow, xs[0], ys[0]), 0, 0)         # (with the letters in it)
         new, spread = self.star(a, star)
         wider = np.pad(star, 4)
         wider = np.max([np.roll(wider, (y, x), (0, 1)) for y in (-4, 0, 4) for x in (-4, 0, 4)], 0)[4:-4, 4:-4]
@@ -433,11 +554,13 @@ class Title:
         weight[:ds.shape[0] * 2 // 5, :ds.shape[1] * 2 // 5] = 0
         p, e = fit(a, want, weight, (k, k, 0, -xs.min() * k, h - (ys.max() + 1) * k), (k * .02, k * .02, .002, k, k))
         print('logo: %.2f x %.2f pixels to one of the DS\'s, turned %.2f degrees, off by %.4f' % (p[0], p[1], np.degrees(p[2]), e / weight.sum()))
+        if logo and e > .06 * weight.sum():
+            raise ValueError('it is another logo')
         fine = np.diag([1 / S, 1 / S, 1])
         whole = straight(place(a, matrix(p) @ fine, ds.shape[1] * S, ds.shape[0] * S))
         self.trademark(whole, ds)
         self.put('logo', LOGO, 4, whole, LOGO_COLORS)
-        spots = np.frombuffer(self.m.files[LOGO_LAYOUT], '<u2')[4:].reshape(-1, 4)[:, :2] & 0xFFF
+        spots = self.places()
         at = spots[5] + np.array(corner) + (3, 0)                               # (of the DS's picture on the screen)
 
         # "New" where the whole logo has it, so that nothing shifts when that takes its place.
@@ -686,13 +809,12 @@ def straight(a):
     return np.clip(out * 255, 0, 255).astype(np.float32)
 
 
-def add(m, rom_path, logo=None):
-    """m: make.Maker; logo: a large picture of the title's logo, transparent around it."""
-    t = Title(m, rom_path, logo)
+def add(m, rom_path, logos=()):
+    """m: make.Maker; logos: large pictures that may be the title's logo, transparent around it."""
+    t = Title(m, rom_path, logos)
     t.boot()
     t.copyright()
-    if logo:
-        t.title_logo()
+    t.title_logo()
     t.dialogs()
     t.back()
     t.files(m.files['data.bmg'])

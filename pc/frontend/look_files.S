@@ -1,5 +1,10 @@
 # What the program's screens need inside the exe (look.cpp): its icon and Inter's three weights. (Paths from pc/.)
+#ifdef _WIN32
     .section .rdata,"dr"
+#else
+    .section .note.GNU-stack,"",@progbits
+    .section .rodata
+#endif
     .macro file name, path
     .globl \name
     .globl \name\()_end

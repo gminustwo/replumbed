@@ -145,6 +145,12 @@ class Deluxe:
         """A model from the front, turned around its height: size (w, h) in pixels, scale pixels a unit, center what is in the
         picture's middle, hollow how much darker what is stamped into it (a coin) is; only: just what has this
         texture."""
+        what = ('drawn', file, model, size, scale, center, turn, tip, over, hollow, only)
+        if what not in self.cache:
+            self.cache[what] = self.drawn(*what[1:])
+        return self.cache[what].copy()
+
+    def drawn(self, file, model, size, scale, center, turn, tip, over, hollow, only):
         key = ('model', file, model)
         if key not in self.cache:
             f = self.game.model(file)

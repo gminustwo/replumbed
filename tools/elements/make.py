@@ -94,6 +94,8 @@ def over(canvas, a, x, y):
 
 def bleed(a):
     """What does not show gets the color of what is nearest, so that no other mixes in at the edges."""
+    if a[..., 3].min() > 8:
+        return np.clip(a.astype(np.float32) + .5, 0, 255).astype(np.uint8)
     a = a.astype(np.float32)
     color, weight = a[..., :3] * (a[..., 3:] / 255), a[..., 3:] / 255
     levels = [(color, weight)]
@@ -142,6 +144,7 @@ class Maker:
                 self.files[name] = rom.unpack(data)
         self.d = Deluxe(romfs)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
+        self.cut = {}
         self.shown = []                                     # for the sheet
         self.warnings = []
 
@@ -168,9 +171,15 @@ class Maker:
         colors = palette[numbers].astype(np.uint16)
         tiles = []
         for f in frames:
-            t = bleed(f)
-            assert t.shape == (h * S, w * S, 4), (t.shape, w, h)
-            tiles.append(t.reshape(h // 8, 64, w // 8, 64, 4).transpose(0, 2, 1, 3, 4).reshape(-1, 64, 4))
+            if len(frames) == 1 or id(f) not in self.cut:
+                t = bleed(f)
+                assert t.shape == (h * S, w * S, 4), (t.shape, w, h)
+                t = t.reshape(h // 8, 64, w // 8, 64, 4).transpose(0, 2, 1, 3, 4).reshape(-1, 64, 4)
+                if len(frames) > 1:
+                    self.cut[id(f)] = f, t                  # (coins and blocks are in many places)
+            else:
+                t = self.cut[id(f)][1]
+            tiles.append(t)
         variants = self.items.setdefault((key, kind, w, h, loop, len(frames), numbers.tobytes()), {})
         variants.setdefault(colors.tobytes(), tiles)
 
@@ -586,42 +595,56 @@ class Maker:
         im.crop((0, 0, 2040, min(y + row + 14, 4000))).save(path)
 
 
-def start(rom_path, romfs, logo):
+def start(rom_path, romfs, logos):
     """The pictures up to the file select: they need nothing of the others, so they are made beside them."""
     m = Maker(rom_path, romfs, False)
-    title.add(m, rom_path, logo)
+    title.add(m, rom_path, logos)
     return m.items, m.shown, m.warnings
 
 
-def main():
-    args, logo = sys.argv[1:], None
-    if '--logo' in args:
-        i = args.index('--logo')
-        logo = args[i + 1]
-        del args[i:i + 2]
-    if len(args) < 3:
-        sys.exit(__doc__)
+def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None):
+    """said: hears of each part that is ready."""
     with ProcessPoolExecutor(3) as ex:
-        others = ex.submit(start, args[0], args[1], logo)
-        signs = ex.submit(places.make, args[1])
-        m = Maker(args[0], args[1])
-        pipe = ex.submit(pipes.make, {k: v for k, v in m.files.items() if k.endswith('.nsbtx')}, args[1])
+        others = ex.submit(start, rom_path, romfs, logos)
+        signs = ex.submit(places.make, romfs)
+        m = Maker(rom_path, romfs)
+        pipe = ex.submit(pipes.make, {k: v for k, v in m.files.items() if k.endswith('.nsbtx')}, romfs)
+        said('coins')
         m.blocks()
+        said('blocks')
         m.things()
+        said('things')
         m.counters()
+        said('counters')
         m.places(signs.result())
+        said('signs')
         m.hud()
+        said('hud')
         for name, param, data, colors, picture in pipe.result():
             m.square(name, param, data, colors, [picture])
+        said('pipes')
         items, shown, warnings = others.result()
+        said('title')
     for key, variants in items.items():
         have = m.items.setdefault(key, {})
         have.update((c, v) for c, v in variants.items() if c not in have)
     m.shown += shown
     m.warnings += warnings
-    m.write(args[2])
-    if len(args) > 3:
-        m.sheet(args[3])
+    m.write(target)
+    if sheet:
+        m.sheet(sheet)
+    said('elements')
+
+
+def main():
+    args, logos = sys.argv[1:], []
+    if '--logo' in args:
+        i = args.index('--logo')
+        logos = [args[i + 1]]
+        del args[i:i + 2]
+    if len(args) < 3:
+        sys.exit(__doc__)
+    make(args[0], args[1], args[2], logos, args[3] if len(args) > 3 else None)
 
 
 if __name__ == '__main__':

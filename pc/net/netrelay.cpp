@@ -227,7 +227,9 @@ void init_once() {
     static std::once_flag f;
     std::call_once(f, [] {
         wake_init();
-        rtc::InitLogger(rtc::LogLevel::Warning, on_log);
+        if (getenv("NSMB_NET_LOG"))  // (tests: all the library says, addresses too; never in a player's log)
+            rtc::InitLogger(rtc::LogLevel::Verbose, [](rtc::LogLevel, std::string m) { fprintf(stderr, "[net] %s\n", m.c_str()); });
+        else rtc::InitLogger(rtc::LogLevel::Warning, on_log);
     });
 }
 

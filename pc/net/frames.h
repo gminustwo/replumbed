@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace link
+namespace together
 {
 constexpr int kConsoles = 4;
 constexpr int kPacket = 62;             // Net::Packet of the game

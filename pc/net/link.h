@@ -11,7 +11,7 @@
 
 #include "frames.h"
 
-namespace link
+namespace together
 {
 constexpr int kInfo = 0x70;             // the most that a host tells about itself
 constexpr int kHosts = 4;               // that are listed at once

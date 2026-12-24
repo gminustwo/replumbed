@@ -8,10 +8,29 @@
 #define _CRT_RAND_S
 #include "retro.h"
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#define strncasecmp _strnicmp
+using Length = int;
+#else
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <strings.h>
+#include <sys/random.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+using SOCKET = int;
+using Length = socklen_t;
+#define INVALID_SOCKET (-1)
+#define SD_SEND SHUT_WR
+#define closesocket close
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -55,6 +74,7 @@ void Set(decltype(Phone::state) state, const std::string& problem = {})
 
 bool Random(uint8_t* to, int count)
 {
+#ifdef _WIN32
     for (int i = 0; i < count; i++)
     {
         unsigned v;
@@ -62,6 +82,9 @@ bool Random(uint8_t* to, int count)
         to[i] = (uint8_t)v;
     }
     return true;
+#else
+    return getrandom(to, (size_t)count, 0) == count;
+#endif
 }
 
 std::string Base64(const uint8_t* from, int count)
@@ -116,6 +139,7 @@ std::string Json(const std::string& text)
 
 // ---------------------------------------------------------------- this computer's address
 
+#ifdef _WIN32
 // A VPN's or a virtual machine's: no phone reaches it.
 bool Virtual(const wchar_t* name)
 {
@@ -128,12 +152,16 @@ bool Virtual(const wchar_t* name)
         if (low.find(k) != std::wstring::npos) return true;
     return false;
 }
+#endif
 
 // The likeliest first: with a way out, Wi-Fi or Ethernet, in a home network's range.
 std::vector<uint32_t> Addresses()
 {
     struct Found { uint32_t address; int score; };
     std::vector<Found> found, others;
+    // (a home network's range; 100.64.0.0/10 is what VPNs use)
+    const auto range = [](uint32_t ip) { return ip >> 16 == 0xC0A8 ? 3 : ip >> 24 == 10 || ip >> 20 == 0xAC1 ? 1 : ip >> 22 == (100u << 2 | 1) ? -2 : 0; };
+#ifdef _WIN32
     std::vector<uint8_t> room(32768);
     ULONG size = (ULONG)room.size();
     const ULONG flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
@@ -153,16 +181,38 @@ std::vector<uint32_t> Addresses()
             if (!u->Address.lpSockaddr || u->Address.lpSockaddr->sa_family != AF_INET) continue;
             const uint32_t ip = ntohl(((const sockaddr_in*)u->Address.lpSockaddr)->sin_addr.s_addr);
             if (!ip || ip >> 24 == 127 || ip >> 16 == 0xA9FE) continue;
-            const int range = ip >> 16 == 0xC0A8 ? 3 : ip >> 24 == 10 || ip >> 20 == 0xAC1 ? 1 : ip >> 22 == (100u << 2 | 1) ? -2 : 0;
-            (useless ? others : found).push_back({ip, range + (a->FirstGatewayAddress ? 4 : 0)
+            (useless ? others : found).push_back({ip, range(ip) + (a->FirstGatewayAddress ? 4 : 0)
                                                           + (a->IfType == IF_TYPE_IEEE80211 || a->IfType == IF_TYPE_ETHERNET_CSMACD ? 2 : 0)});
         }
     }
+#else
+    std::string out;                                    // the one with the way out: the route to 0.0.0.0
+    if (FILE* f = fopen("/proc/net/route", "r"))
+    {
+        char line[256], name[64];
+        unsigned to = 1;
+        while (out.empty() && fgets(line, sizeof line, f))
+            if (sscanf(line, "%63s %x", name, &to) == 2 && to == 0) out = name;
+        fclose(f);
+    }
+    ifaddrs* all = nullptr;
+    if (getifaddrs(&all) != 0) return {};
+    for (const ifaddrs* a = all; a; a = a->ifa_next)
+    {
+        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET || !(a->ifa_flags & IFF_UP) || a->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT)) continue;
+        const uint32_t ip = ntohl(((const sockaddr_in*)a->ifa_addr)->sin_addr.s_addr);
+        if (!ip || ip >> 16 == 0xA9FE) continue;
+        const std::string name = a->ifa_name;           // (wlan0, wlp3s0, eth0, enp2s0: real ones)
+        const bool real = name.compare(0, 2, "wl") == 0 || name.compare(0, 2, "en") == 0 || name.compare(0, 3, "eth") == 0;
+        (real ? found : others).push_back({ip, range(ip) + (name == out ? 6 : 0)});
+    }
+    freeifaddrs(all);
+#endif
     if (found.empty()) found = others;
     std::stable_sort(found.begin(), found.end(), [](const Found& a, const Found& b) { return a.score > b.score; });
-    std::vector<uint32_t> out;
-    for (const Found& f : found) out.push_back(f.address);
-    return out;
+    std::vector<uint32_t> list;
+    for (const Found& f : found) list.push_back(f.address);
+    return list;
 }
 
 // ---------------------------------------------------------------- the page
@@ -231,8 +281,8 @@ bool Readable(SOCKET s, int milliseconds)
     fd_set set;
     FD_ZERO(&set);
     FD_SET(s, &set);
-    const timeval t{0, milliseconds * 1000};
-    return select(0, &set, nullptr, nullptr, &t) > 0;
+    timeval t{0, milliseconds * 1000};
+    return select((int)s + 1, &set, nullptr, nullptr, &t) > 0;
 }
 
 // A whole request, within 5 seconds and 8 KB.
@@ -251,7 +301,7 @@ bool ReadRequest(SOCKET c, std::string& method, std::string& path, std::string& 
         if (head != std::string::npos || (head = all.find("\r\n\r\n")) == std::string::npos) continue;
         size_t length = 0;
         for (size_t at = all.find("\r\n"); at < head; at = all.find("\r\n", at + 2))
-            if (!_strnicmp(all.c_str() + at + 2, "content-length:", 15)) length = strtoul(all.c_str() + at + 17, nullptr, 10);
+            if (!strncasecmp(all.c_str() + at + 2, "content-length:", 15)) length = strtoul(all.c_str() + at + 17, nullptr, 10);
         if (length > 4096) return false;
         want = head + 4 + length;
     }
@@ -283,7 +333,7 @@ bool LoginFrom(SOCKET c, const std::string& body, const uint8_t* key, std::strin
     {
         Set(Phone::LoggingIn);
         const unsigned number = Login(user, password);
-        for (const double until = Clock() + 100; number && !(came = Outcome(number, problem)) && Clock() < until;) Sleep(100);
+        for (const double until = Clock() + 100; number && !(came = Outcome(number, problem)) && Clock() < until;) std::this_thread::sleep_for(std::chrono::milliseconds(100));
         if (came < 1 && problem.empty()) problem = "RetroAchievements can't be reached.";
     }
     std::fill(password.begin(), password.end(), '\0');
@@ -294,8 +344,10 @@ bool LoginFrom(SOCKET c, const std::string& body, const uint8_t* key, std::strin
 
 void Serve()
 {
+#ifdef _WIN32
     WSADATA started;
     WSAStartup(MAKEWORD(2, 2), &started);
+#endif
     const std::vector<uint32_t> addresses = Test() ? std::vector<uint32_t>{0x7F000001} : Addresses();
     std::string failed, why;
     SOCKET door = INVALID_SOCKET;
@@ -304,7 +356,7 @@ void Serve()
     else
     {
         sockaddr_in a{};
-        int size = sizeof a;
+        Length size = sizeof a;
         a.sin_family = AF_INET;
         a.sin_addr.s_addr = htonl(Test() ? INADDR_LOOPBACK : INADDR_ANY);
         a.sin_port = htons(kPort);
@@ -384,7 +436,9 @@ void Serve()
     }
     if (door != INVALID_SOCKET) closesocket(door);
     memset(key, 0, sizeof key);
+#ifdef _WIN32
     WSACleanup();
+#endif
     fprintf(stderr, "retroachievements: phone login: %s\n", failed.empty() ? why.c_str() : failed.c_str());
     std::lock_guard<std::mutex> l(S().lock);
     Phone& p = S().phone;

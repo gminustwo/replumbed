@@ -302,6 +302,16 @@ void log_finish(const char *how) {
     go_direct();   /* (anything the runtime's exit writes) */
 }
 static void log_at_exit(void) { log_finish("the program ended"); }
+#ifndef _WIN32
+void log_give_back(void) {
+    fflush(stderr); fflush(stdout);
+    int f = g_tee >= 0 ? dup(g_tee) : open("/dev/null", O_WRONLY);
+    if (f < 0) return;
+    dup2(f, 2);
+    if (g_stdout_too) { const int none = open("/dev/null", O_WRONLY); if (none >= 0) { dup2(none, 1); close(none); } }
+    close(f);
+}
+#endif
 
 /* ---- the session's file ---- */
 static void make_dirs(const char *dir) {
