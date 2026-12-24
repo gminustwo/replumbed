@@ -157,7 +157,7 @@ struct HdTextures::Impl
     bool Open_ = false;
 
     // On the GPU
-    GLuint HudTex = 0, TileTex = 0, ClassTex[kClasses] = {}, MapBuf[2] = {}, MapTex[2] = {}, SprBuf[2] = {}, SprTex[2] = {}, XfBuf = 0, XfTex = 0;
+    GLuint HudTex = 0, TileTex = 0, ClassTex[kClasses] = {}, MapBuf[2] = {}, MapTex[2] = {}, SprBuf[2] = {}, SprTex[2] = {}, XfBuf = 0, XfTex = 0, UploadBuf = 0;
     std::vector<uint32_t> FreeTiles, FreeLayers[kClasses];
     std::vector<uint32_t> InTiles, InTextures[kClasses];   // (pictures that have their tiles or layer)
     std::vector<float> Transforms;        // 12 a transform
@@ -195,6 +195,7 @@ struct HdTextures::Impl
     {
         uint32_t picture;
         std::vector<uint8_t> px[kTileLevels + 9];
+        const uint8_t* at[kTileLevels + 9] = {};  // where the GPU gets them (in UploadBuf: how far in)
         int levels = 0;
         bool ok = false;
     };
@@ -255,6 +256,8 @@ struct HdTextures::Impl
             glDeleteTextures(1, &XfTex);
             glDeleteTextures(1, &HudTex);
             glDeleteBuffers(2, MapBuf);
+            glDeleteBuffers(1, &UploadBuf);
+            UploadBuf = 0;
             glDeleteBuffers(2, SprBuf);
             glDeleteBuffers(1, &XfBuf);
         }
@@ -800,6 +803,34 @@ struct HdTextures::Impl
             Finished.wait(l, [&] { return Done >= Total; });
             Total = 0;
         }
+        // All of them in one buffer, from which the GPU takes them itself: thousands of small ones one by one keep the driver waiting.
+        size_t bytes = 0;
+        for (const Job& j : Jobs)
+            if (j.ok)
+                for (int l = 0; l < j.levels; l++) bytes += j.px[l].size();
+        if (!UploadBuf) glGenBuffers(1, &UploadBuf);
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, UploadBuf);
+        glBufferData(GL_PIXEL_UNPACK_BUFFER, (GLsizeiptr)std::max<size_t>(bytes, 4), nullptr, GL_STREAM_DRAW);
+        uint8_t* to = bytes ? (uint8_t*)glMapBufferRange(GL_PIXEL_UNPACK_BUFFER, 0, (GLsizeiptr)bytes, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT) : nullptr;
+        if (to)
+        {
+            size_t at = 0;
+            for (Job& j : Jobs)
+                if (j.ok)
+                    for (int l = 0; l < j.levels; l++)
+                    {
+                        memcpy(to + at, j.px[l].data(), j.px[l].size());
+                        j.at[l] = (const uint8_t*)at;
+                        at += j.px[l].size();
+                    }
+            glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
+        }
+        else
+        {
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+            for (Job& j : Jobs)
+                for (int l = 0; l < j.levels; l++) j.at[l] = j.px[l].data();
+        }
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         for (const Job& j : Jobs)
         {
@@ -810,7 +841,7 @@ struct HdTextures::Impl
                 glBindTexture(GL_TEXTURE_2D_ARRAY, ClassTex[p.cls]);
                 for (int l = 0; l < j.levels; l++)
                     glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, (GLint)p.slots[0], kClassSize[p.cls] >> l, kClassSize[p.cls] >> l, 1,
-                                    GL_RGBA, GL_UNSIGNED_BYTE, j.px[l].data());
+                                    GL_RGBA, GL_UNSIGNED_BYTE, j.at[l]);
                 LoadedTex++;
                 continue;
             }
@@ -821,10 +852,11 @@ struct HdTextures::Impl
                     const int s = kTile >> l;
                     const uint32_t t = p.slots[i];
                     glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, (GLint)(t % 32) * s, (GLint)(t / 32 % 32) * s, (GLint)(t / kLayerTiles), s, s, 1,
-                                    GL_RGBA, GL_UNSIGNED_BYTE, j.px[l].data() + i * s * s * 4);
+                                    GL_RGBA, GL_UNSIGNED_BYTE, j.at[l] + i * s * s * 4);
                 }
             Loaded += (long)p.slots.size();
         }
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
         Jobs.clear();
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         LoadMs += ms;
