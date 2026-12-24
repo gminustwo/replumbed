@@ -21,5 +21,28 @@ src/Minigame/Games/OnePlayerGame.cpp _ZN8Minigame13OnePlayerGame9preRenderEv 0xc
 src/Minigame/Games/OnePlayerGame.cpp _ZN8Minigame13OnePlayerGame13drawPauseHintEv 0x69
 src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene8onUpdateEv 0x9a6
 src/Net/Net.cpp _ZN3Net12updatePacketEv 0x99
+src/Net/Wifi.cpp _ZN4Wifi12initializeWMEv 0x88
+src/Net/Wifi.cpp _ZN4Wifi10shutdownWMEv 0x63
+src/Net/Wifi.cpp _ZN4Wifi11startParentEmhPvt 0x1a9
+src/Net/Wifi.cpp _ZN4Wifi14startChildScanEmPh 0x84
+src/Net/Wifi.cpp _ZN4Wifi15connectToParentEm 0xd8
+src/Net/Wifi.cpp _ZN4Wifi17getParentsBssDescEv 0x6
+src/Net/Wifi.cpp _ZN4Wifi17disableChildEntryEv 0x9
+src/Net/Wifi.cpp _ZN4Wifi16terminateSessionEv 0x133
+src/Net/Wifi.cpp _ZN4Wifi16updateSharedDataEPKv 0x12c
+src/Net/Wifi.cpp _ZN4Wifi16hasErrorOccurredEv 0x26
+src/Net/Wifi.cpp _ZN4Wifi12getLinkLevelEv 0x10
+src/Net/Wifi.cpp _ZN4Wifi13getCurrentAidEv 0x5
+src/Net/Wifi.cpp _ZN4Wifi18enableFastTransferEv 0x2e
+src/Net/Wifi.cpp _ZN4Wifi18enableSyncTransferEv 0x2c
+src/Net/Net.cpp _ZN3Net4Core14transferPacketENS_12PacketActionE 0x2b9
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene18updateCharSelectSMEv 0x1d4
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene8onCreateEv 0x3e8
+src/Net/PacketCore.cpp _ZN3Net4Core17processRecvPacketEv 0x177
+src/Net/PacketCore.cpp _ZN3Net4Core22advancePacketSequencerEth 0xe1
+src/Net/Wifi.cpp _ZN4Wifi12setupSessionEi 0xce
+src/Net/Wifi.cpp _ZN4Wifi2MB18terminateFakeChildEv 0x82
+src/VS/VSStage.cpp _ZN7VSStage9loadFilesEv 0x1b4
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
+added pc/game/Link.cpp

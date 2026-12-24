@@ -180,6 +180,10 @@ void Core::advancePacketSequencer(u16 aid, u8 data)
         break;
     case PacketSequencer::BUFFER_DATA: {
         u8* buffer = packetSequencers[packetSequencerIDs[aid]].buffers[aid];
+#ifdef NSMB_PC
+        if (packetSequencerBufCursors[aid] >= packetSequencers[packetSequencerIDs[aid]].bufferSize)
+            buffer = NULL;              // (a length that its sender got wrong)
+#endif
         if (buffer != NULL)
             buffer[packetSequencerBufCursors[aid]] = data;
         packetSequencerBufCursors[aid]++;

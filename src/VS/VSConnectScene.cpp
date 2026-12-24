@@ -753,7 +753,11 @@ void VSConnectScene::updateCharSelectSM()
     case BOX_BACK:
         goesBack = true;
         buttons[BUTTON_BACK].click();
+#ifdef NSMB_PC
+        scheduleSubMenuChange(NULL, MENU_DELAY, true);
+#else
         scheduleSubMenuChange(&selectModeSM, MENU_DELAY, true);
+#endif
         break;
     default:
         moveCursor(character);
@@ -992,7 +996,11 @@ s32 VSConnectScene::onCreate()
     buttons[BUTTON_BACK].create(OBJECT_BACK, 0, 0, PICTURE_BACK);
     text.loadFile(Font::SCRIPT_VS);
     errorText.loadFile(Font::SCRIPT_ERROR);
+#ifdef NSMB_PC
+    changeSubMenu(&charSelectSM);       // each console has the game: there is no download play
+#else
     changeSubMenu(&selectModeSM);
+#endif
     subMenuDelay = 0;
     Game::setFrameLength(1);
     SND::loadSoundGroup(GROUP_VS_PREDOWNLOAD);

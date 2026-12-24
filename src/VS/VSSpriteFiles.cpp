@@ -6,6 +6,9 @@
 #include "Graphics/SpriteFiles.hpp"
 #include "System/FS.hpp"
 #include "VS/VSIntroScene.hpp"
+#ifdef NSMB_PC
+#include "PC/Link.hpp"
+#endif
 
 GXOamAttr* SpriteFiles::vsIntroPictures[3] = {
     VSIntroScene::marioPicture, VSIntroScene::luigiPicture, VSIntroScene::readyPicture
@@ -35,7 +38,11 @@ OAM::File SpriteFiles::luigiResults[] = {
 OAM::File SpriteFiles::vsMessages[] = {
     { FS_EXT_FILE_ID(0x68D, 0xC500), MessagePictures::digits, 10, 0 },
     { FS_EXT_FILE_ID(0x694, 0xC507), SpriteFiles::vsNamePictures, 2, 0 },
+#ifdef NSMB_PC
+    { FS_EXT_FILE_ID(0x68C, 0xC503), PC_headPictures, 3, 0 },
+#else
     { FS_EXT_FILE_ID(0x68C, 0xC503), &MessagePictures::marioHead, 3, 0 },
+#endif
     { FS_EXT_FILE_ID(0x6B8, 0xC512), BattleStar::pictures, 1, 0 },
     { FS_EXT_FILE_ID(0x6AA, 0xC50F), SpriteFiles::vsStarMarkPictures, 1, 0 },
     { OAM_NO_FILE, NULL, 1, 0 }

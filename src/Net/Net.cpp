@@ -681,6 +681,10 @@ u32 Core::transferPacket(PacketAction action)
         case ACTION_PAIR: {
             const ConsoleInfo* info = (const ConsoleInfo*)packet->data;
             consoleGameInfos[aid].user = info->user;
+#ifdef NSMB_PC
+            if (info->user.nameLength > MB_USER_NAME_LENGTH)
+                consoleGameInfos[aid].user.nameLength = MB_USER_NAME_LENGTH;
+#endif
             MI_CpuCopy8(info->macAddress, consoleGameInfos[aid].macAddress, WM_SIZE_BSSID);
             consoleGameInfos[aid].multiBootChild = info->multiBootChild;
             consoleGameInfos[aid].valid = true;

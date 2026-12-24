@@ -1,6 +1,12 @@
 #include "Net/Wifi.hpp"
 #include "Nitro/Mi.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "Net/Net.hpp"
+#include "PC/Achievements.hpp"
+#include "PC/Link.hpp"
+extern "C" u32 PCH_event(u32 what, u32 a, u32 b, u32 c);
+#endif
 
 u16 Wifi::sessionTgid;
 u16 Wifi::parentsBssDescCount;
@@ -61,6 +67,23 @@ static inline BOOL abortSession()
     return false;
 }
 
+#ifdef NSMB_PC
+static inline u32 linkCall(PCLinkCall call, u32 a = 0, u32 b = 0)
+{
+    return PCH_event(PC_EVENT_LINK, call, a, b);
+}
+
+static inline void setupLink()
+{
+    sessionReady = true;
+    MI_CpuClear8(communicatingConsoles, sizeof(BOOL) * WIFI_CONSOLE_COUNT);
+    MI_CpuClear8(parentsBssDesc, sizeof(WMBssDesc) * WIFI_CONSOLE_COUNT);
+    communicatingConsoleCount = 1;
+    pictoChatParentFlag = false;
+    parentsBssDescCount = 0;
+}
+#endif
+
 static inline BOOL isSameConsole(const WMBssDesc& a, const WMBssDesc& b)
 {
     return a.bssid[0] == b.bssid[0] && a.bssid[1] == b.bssid[1] && a.bssid[2] == b.bssid[2] &&
@@ -72,6 +95,13 @@ BOOL isWMInitialized()
     return wmEnabled;
 }
 
+#ifdef NSMB_PC
+BOOL shutdownWM()
+{
+    wmEnabled = false;
+    return true;
+}
+#else
 BOOL shutdownWM()
 {
     if (wmEnabled) {
@@ -85,12 +115,20 @@ BOOL shutdownWM()
     }
     return WM_Finish() == WM_ERRCODE_SUCCESS;
 }
+#endif
 
 void onShutdownWM(void*)
 {
     wmEnabled = false;
 }
 
+#ifdef NSMB_PC
+BOOL initializeWM()
+{
+    wmEnabled = true;
+    return true;
+}
+#else
 BOOL initializeWM()
 {
     if (WM_Init(wmWork, WM_DMA_CHANNEL) != WM_ERRCODE_SUCCESS)
@@ -100,6 +138,7 @@ BOOL initializeWM()
     shutdownWM();
     return false;
 }
+#endif
 
 void onInitializeWM(void*)
 {
@@ -333,31 +372,59 @@ BOOL MB::startParent(u32 ggid, MBGameRegistry* gameInfo)
     return true;
 }
 
+#ifdef NSMB_PC
+void disableChildEntry()
+{
+    linkCall(PC_LINK_CLOSE_ENTRY);
+}
+#else
 void disableChildEntry()
 {
     WM_SetEntry(NULL, false);
 }
+#endif
 
 u16 getConnectedBitmap()
 {
     return WH_GetBitmap();
 }
 
+#ifdef NSMB_PC
+bool hasErrorOccurred()
+{
+    return linkCall(PC_LINK_FAILED);
+}
+#else
 bool hasErrorOccurred()
 {
     return WH_GetSystemState() == WH_SYSSTATE_CONNECT_FAIL || WH_GetSystemState() == WH_SYSSTATE_ERROR ||
            WH_GetSystemState() == WH_SYSSTATE_FATAL;
 }
+#endif
 
+#ifdef NSMB_PC
+u32 getLinkLevel()
+{
+    return communicating ? linkCall(PC_LINK_QUALITY) : 0;
+}
+#else
 u32 getLinkLevel()
 {
     return communicating ? WM_GetLinkLevel() : 0;
 }
+#endif
 
+#ifdef NSMB_PC
+u16 getCurrentAid()
+{
+    return linkCall(PC_LINK_NUMBER);
+}
+#else
 u16 getCurrentAid()
 {
     return WH_GetCurrentAid();
 }
+#endif
 
 u16 getCommunicatingConsoleCount()
 {
@@ -417,6 +484,20 @@ static inline BOOL endWH()
     return true;
 }
 
+#ifdef NSMB_PC
+BOOL terminateSession()
+{
+    linkCall(PC_LINK_END);
+    communicating = false;
+    MI_CpuClear8(communicatingConsoles, sizeof(BOOL) * WIFI_CONSOLE_COUNT);
+    multiBooting = false;
+    MB::fakeChildFlag = false;
+    fastTransfer = false;
+    pictoChatParentFlag = false;
+    sessionReady = false;
+    return true;
+}
+#else
 BOOL terminateSession()
 {
     if (sessionReady) {
@@ -436,6 +517,7 @@ BOOL terminateSession()
     sessionReady = false;
     return true;
 }
+#endif
 
 void* getSharedData(u16 aid)
 {
@@ -444,6 +526,26 @@ void* getSharedData(u16 aid)
     return NULL;
 }
 
+#ifdef NSMB_PC
+BOOL updateSharedData(const void* data)
+{
+    MI_CpuCopy8(data, sendData, WIFI_SHARED_DATA_SIZE);
+    MI_CpuClear8(communicatingConsoles, sizeof(BOOL) * WIFI_CONSOLE_COUNT);
+    u32 came = linkCall(PC_LINK_STEP, (u32)sendData, (u32)recvData);
+    if (came == 0) {
+        communicatingConsoleCount = 1;
+        return false;
+    }
+    communicatingConsoleCount = 0;
+    for (u16 aid = 0; aid < WIFI_CONSOLE_COUNT; aid++) {
+        if (!(came & 1 << aid))
+            continue;
+        communicatingConsoles[aid] = true;
+        communicatingConsoleCount++;
+    }
+    return true;
+}
+#else
 BOOL updateSharedData(const void* data)
 {
     MI_CpuCopy8(data, sendData, WIFI_SHARED_DATA_SIZE);
@@ -463,12 +565,29 @@ BOOL updateSharedData(const void* data)
     communicatingConsoleCount = 1;
     return false;
 }
+#endif
 
 BOOL isWFSReady()
 {
     return !multiBooting || WFS_GetStatus() == WFS_STATE_READY;
 }
 
+#ifdef NSMB_PC
+BOOL connectToParent(u32 parentIndex)
+{
+    u32 state;
+    while ((state = linkCall(PC_LINK_CONNECT, parentIndex)) == 0)
+        Net::onPacketPolling();
+    if (state != 1)
+        return abortSession();
+    communicating = true;
+    if (multiBooting) {
+        WFS_InitChild(WFS_PORT, wfsCallback, wfsAllocator, NULL);
+        WFS_Start();
+    }
+    return true;
+}
+#else
 BOOL connectToParent(u32 parentIndex)
 {
     OSTick start = OS_GetTick();
@@ -496,12 +615,47 @@ BOOL connectToParent(u32 parentIndex)
     }
     return true;
 }
+#endif
 
+#ifdef NSMB_PC
+WMBssDesc* getParentsBssDesc()
+{
+    PCLinkHost hosts[PC_LINK_HOST_COUNT];
+    linkCall(PC_LINK_HOSTS, (u32)hosts);
+    parentsBssDescCount = 0;
+    for (u32 i = 0; i < WIFI_CONSOLE_COUNT; i++) {
+        WMBssDesc& desc = parentsBssDesc[i];
+        MI_CpuClear8(&desc, sizeof(WMBssDesc));
+        if (hosts[i].size == 0)
+            continue;
+        desc.length = sizeof(WMBssDesc) / sizeof(u16);
+        MI_CpuCopy8(hosts[i].id, desc.bssid, WM_SIZE_BSSID);
+        MI_CpuCopy8(hosts[i].info, desc.gameInfo.userGameInfo, sizeof(desc.gameInfo.userGameInfo));
+        MBUserInfo* user = (MBUserInfo*)desc.gameInfo.userGameInfo;
+        if (user->nameLength > MB_USER_NAME_LENGTH)
+            user->nameLength = MB_USER_NAME_LENGTH;
+        parentsBssDescCount++;
+    }
+    return parentsBssDesc;
+}
+#else
 WMBssDesc* getParentsBssDesc()
 {
     return parentsBssDesc;
 }
+#endif
 
+#ifdef NSMB_PC
+BOOL startChildScan(u32 ggid, u8*)
+{
+    if (sessionReady)
+        return false;
+    parentFlag = false;
+    sessionGgid = ggid;
+    setupLink();
+    return linkCall(PC_LINK_LOOK, ggid) ? true : abortSession();
+}
+#else
 BOOL startChildScan(u32 ggid, u8* parentMacAddress)
 {
     if (sessionReady)
@@ -521,6 +675,7 @@ BOOL startChildScan(u32 ggid, u8* parentMacAddress)
         return abortSession();
     return true;
 }
+#endif
 
 void onParentFound(WMBssDesc* desc)
 {
@@ -541,6 +696,29 @@ void onParentFound(WMBssDesc* desc)
     parentsBssDescCount++;
 }
 
+#ifdef NSMB_PC
+BOOL startParent(u32 ggid, u8 maxEntries, void* gameInfo, u16 gameInfoSize)
+{
+    if (sessionReady)
+        return false;
+    parentFlag = true;
+    MB::fakeChildFlag = false;
+    sessionGgid = ggid;
+    maxChildren = maxEntries;
+    setupLink();
+    PCLinkGame game;
+    game.game = ggid;
+    game.most = maxEntries;
+    game.size = gameInfoSize < PC_LINK_INFO_SIZE ? gameInfoSize : PC_LINK_INFO_SIZE;
+    MI_CpuCopy8(gameInfo, game.info, game.size);
+    if (!linkCall(PC_LINK_HOST, (u32)&game))
+        return abortSession();
+    if (multiBooting)
+        WM_SetMPFrequency(onEnableFastTransfer, 0);
+    communicating = true;
+    return true;
+}
+#else
 BOOL startParent(u32 ggid, u8 maxEntries, void* gameInfo, u16 gameInfoSize)
 {
     if (sessionReady)
@@ -583,18 +761,27 @@ BOOL startParent(u32 ggid, u8 maxEntries, void* gameInfo, u16 gameInfoSize)
     communicating = true;
     return true;
 }
+#endif
 
 BOOL isFastTransferEnabled()
 {
     return fastTransfer;
 }
 
+#ifdef NSMB_PC
+BOOL enableFastTransfer()
+{
+    fastTransfer = true;
+    return true;
+}
+#else
 BOOL enableFastTransfer()
 {
     if (multiBooting)
         WFS_EnableSync(WFS_GetCurrentBitmap());
     return WM_SetMPFrequency(onEnableFastTransfer, 0) == WM_ERRCODE_OPERATING;
 }
+#endif
 
 void onEnableFastTransfer(void* arg)
 {
@@ -602,12 +789,20 @@ void onEnableFastTransfer(void* arg)
         fastTransfer = true;
 }
 
+#ifdef NSMB_PC
+BOOL enableSyncTransfer()
+{
+    fastTransfer = false;
+    return true;
+}
+#else
 BOOL enableSyncTransfer()
 {
     if (multiBooting)
         WFS_EnableSync(0);
     return WM_SetMPFrequency(onEnableSyncTransfer, 1) == WM_ERRCODE_OPERATING;
 }
+#endif
 
 void onEnableSyncTransfer(void* arg)
 {

@@ -112,6 +112,9 @@ add_executable(nsmb-pc
     frontend/controls.cpp
     frontend/savestate.cpp
     frontend/rewind.cpp
+    net/frames.cpp
+    net/lan.cpp
+    net/link.cpp
     achievements/achievements.cpp
     achievements/retro.cpp
     achievements/phone.cpp
@@ -136,7 +139,7 @@ add_executable(nsmb-pc
     render/models.cpp
     melonDS/src/OpenGLSupport.cpp
     melonDS/src/frontend/glad/glad.c)
-target_include_directories(nsmb-pc PRIVATE melonDS/src frontend achievements host runtime render screen icon ${NSMB_ROOT}/include
+target_include_directories(nsmb-pc PRIVATE melonDS/src frontend net achievements host runtime render screen icon ${NSMB_ROOT}/include
                            ${CMAKE_CURRENT_BINARY_DIR})
 # melonDS's GL code includes its GL loader through this (PlatformOGL.h).
 target_compile_definitions(nsmb-pc PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/glad.h\"")

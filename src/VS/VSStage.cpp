@@ -30,6 +30,9 @@
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
 #include "System/FS.hpp"
+#ifdef NSMB_PC
+#include "PC/Link.hpp"
+#endif
 
 BOOL VSStage::filesLoaded;
 
@@ -327,6 +330,9 @@ void VSStage::loadFiles()
     OAM::loadFilesToVRAM(OAM_VS_COUNTERS);
     OAM::loadFilesToVRAM(OAM_COMMON);
     OAM::loadFilesToVRAM(OAM_COMMON_2);
+#ifdef NSMB_PC
+    PC_setupHeadPictures();
+#endif
     OAM::loadFilesToVRAM(OAM_VS_MESSAGES);
     Stage::loadCommonObjectResources();
     OAM::prevTileOffset = OAM::curTileOffset;

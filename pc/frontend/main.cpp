@@ -55,6 +55,8 @@ extern "C" {
 #include "state.h"
 #include "extra.h"
 #include "PC/Achievements.hpp"
+#define PC_LINK_PROGRAM
+#include "PC/Link.hpp"
 #include "PC/Values.hpp"
 #include "bottom.h"
 #include "hud.h"
@@ -64,6 +66,7 @@ extern "C" {
 #include "hotkeys.h"
 #include "level.h"
 #include "level_layer.h"
+#include "link.h"
 #include "retro.h"
 #include "rewind.h"
 #include "savestate.h"
@@ -190,6 +193,7 @@ struct Options
     // --rewind-script "F:N,F:N" (tests): after frame F the rewind button is held for N pictures
     struct RewindStep { long frame; int pictures; };
     std::vector<RewindStep> rewindScript;
+    int linkLag = 0, linkJitter = 0, linkLoss = 0;      // --link-faults MS:MS:PERCENT (tests): of what goes to other consoles
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
     // --ui-script "P:key Down,P:pad a,P:shot name,..." (tests): keys and a made-up controller's buttons before the window's pass P
@@ -385,6 +389,7 @@ void Usage()
         "  --play             start the game at once, without the launcher\n"
         "  --load-state N     start the game from save state slot N (1-8)\n"
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
+        "  --link-faults A:B:C  (tests) what goes to other consoles is A ms late, up to B more, and C % of it is lost\n"
         "  --rewind-script S  (tests) \"F:N,F:N\": after frame F rewind for N pictures\n"
         "  --ui-script S      (tests, with --hidden) \"P:key Down,P:pad a,P:shot name,P:quit\": input for the window's pass P\n"
         "  --ui-shots DIR     (tests, with --hidden) save the launcher's pages as pictures in DIR, then stop\n"
@@ -899,6 +904,53 @@ void host::SaveWritten(const uint8_t* data, uint32_t len, uint32_t, uint32_t, vo
     if (!host::SaveWritesBlocked) saveWriter.Written(data, len);
 }
 
+// What the game asks of the link to other consoles, on its own thread.
+uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
+{
+    switch (call)
+    {
+    case PC_LINK_HOST:
+    {
+        const PCLinkGame& g = game::At<PCLinkGame>(a);
+        return link::Host(g.game, g.info, (int)std::min<uint32_t>(g.size, PC_LINK_INFO_SIZE), (int)g.most);
+    }
+    case PC_LINK_LOOK: return link::Look(a);
+    case PC_LINK_HOSTS:
+    {
+        link::Found found[link::kHosts];
+        link::Hosts(found);
+        PCLinkHost* to = &game::At<PCLinkHost>(a);
+        for (int i = 0; i < PC_LINK_HOST_COUNT; i++)
+        {
+            to[i] = PCLinkHost();
+            to[i].size = found[i].there ? (uint32_t)std::max(1, found[i].size) : 0;
+            memcpy(to[i].id, found[i].id, sizeof found[i].id);
+            memcpy(to[i].info, found[i].info, sizeof to[i].info);
+        }
+        return 0;
+    }
+    case PC_LINK_CONNECT:
+    {
+        const int r = link::Connect((int)a);
+        return r < 0 ? 2 : (uint32_t)r;
+    }
+    case PC_LINK_CLOSE_ENTRY: link::CloseEntry(); return 0;
+    case PC_LINK_STEP:
+    {
+        // What all have to have the same: the game's random numbers, and where the players are.
+        static const uint32_t random = game::Symbol("_ZN3Net6randomE"), calls = game::Symbol("_ZN3Net15randomCallCountE"),
+                              stable = game::Symbol("_ZN3Net20packetTransIntegrityE");
+        const uint32_t sum = game::At<uint8_t>(stable) == 2 ? game::At<uint32_t>(random) * 31 + game::At<uint8_t>(calls) + 1 : 0;
+        return (uint32_t)link::Step((const uint8_t*)(uintptr_t)a, (uint8_t(*)[link::kPacket])(uintptr_t)b, sum);
+    }
+    case PC_LINK_END: link::End(); return 0;
+    case PC_LINK_NUMBER: return (uint32_t)link::Me();
+    case PC_LINK_FAILED: return link::Failed();
+    case PC_LINK_QUALITY: return (uint32_t)link::Quality();
+    }
+    return 0;
+}
+
 // From the game back to the start screen: the program starts again with it. The first one stays, without a window, until the last
 // one ends: whatever started it (Steam) sees the game running.
 int StartAgain()
@@ -1104,6 +1156,7 @@ int main(int argc, char** argv)
                 p = comma + 1;
             }
         }
+        else if (a == "--link-faults") sscanf(next().c_str(), "%d:%d:%d", &opt.linkLag, &opt.linkJitter, &opt.linkLoss);
         else if (a == "--rewind-script")
         {
             const std::string v = next();
@@ -1188,14 +1241,21 @@ int main(int argc, char** argv)
     hotkeys::Load(settings);
     controls::Load(settings);
     achievements::Setup(host::UserDir);
-    game::OnEvent([](uint32_t event, uint32_t a, uint32_t, uint32_t) {
-        if (replaying) return;          // (it did all of that the first time)
+    link::Setup linkSetup;
+    linkSetup.program = game::Program();
+    linkSetup.loopback = testRun;
+    linkSetup.lagMs = opt.linkLag, linkSetup.jitterMs = opt.linkJitter, linkSetup.lossPercent = opt.linkLoss;
+    link::Begin(linkSetup);
+    game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
+        if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
+        if (replaying) return 0;        // (it did all of that the first time)
         if (event == PC_EVENT_ACHIEVEMENT) achievements::FromGame(a);
         else if (event == PC_EVENT_CHARACTER)
         {
             host::playerChosen = a != 0;
             game::SetValue(PC_LUIGI, a);
         }
+        return 0;
     });
     achievements::SetOn(setting("achievements.on", "1") == "1");
     retro::Start(host::UserDir, NSMB_VERSION, testRun);
@@ -3639,6 +3699,7 @@ int main(int argc, char** argv)
     }
     gameQuit = true;
     if (gameThread.joinable()) gameThread.join();
+    link::Finish();
     past::Stop();
     const char* how = gameFailed ? "the game stopped" : toStart ? "back to the start screen" : host::StopRequested ? "the console stopped itself"
                     : quit ? "the window was closed" : "the frames given ran";

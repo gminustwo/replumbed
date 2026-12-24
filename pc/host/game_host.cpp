@@ -138,7 +138,7 @@ u64* callStack = nullptr;
 u32 hostTable = 0;
 u32 constants = 0, constantsEnd = 0;     // the program's, in the game's memory
 u32 programSum = 0;                             // of the game's program: a save state is only for the same one
-void (*eventHandler)(u32, u32, u32, u32) = nullptr;
+u32 (*eventHandler)(u32, u32, u32, u32) = nullptr;
 bool given[60];                                 // which values SetValue was given
 DWORD gameThread = 0;                           // the thread that runs the game's turn now
 long (*fatal)(void*) = nullptr;
@@ -315,8 +315,7 @@ SYSV void StopGame(const char* why)
 SYSV void LogText(const char* text) { fprintf(stderr, "game: says: %s\n", text); }
 SYSV u32 Event(u32 event, u32 a, u32 b, u32 c)
 {
-    if (eventHandler) eventHandler(event, a, b, c);
-    return 0;
+    return eventHandler ? eventHandler(event, a, b, c) : 0;
 }
 
 // ---------------------------------------------------------------- plain accesses to the hardware
@@ -714,7 +713,7 @@ std::string FaultPlaces(int count)
 }
 
 void OnFatal(long (*handler)(void*)) { fatal = handler; }
-void OnEvent(void (*handler)(u32, u32, u32, u32)) { eventHandler = handler; }
+void OnEvent(u32 (*handler)(u32, u32, u32, u32)) { eventHandler = handler; }
 u64 CallStack() { return callStack ? *callStack : 0; }
 
 // ---------------------------------------------------------------- save states
