@@ -10,7 +10,8 @@ TABLES (below) say which picture of which of the ROM's files is what; the progra
 texture pack's (pc/render/hdtex.cpp, which describes the file). A picture 8 DS pixels wide becomes 64 pixels wide.
 
 A level's HUD is put together from a sheet of its own (hud.py). Elsewhere Deluxe's digits have to fit in the DS's place. title.py has
-the pictures from the start to the file select, menu.py the lettering of the program's own menus.
+the pictures from the start to the file select, menu.py the lettering of the program's own menus. ground.py has the levels' ground,
+stones and plants, which are looked up by whole blocks, not by characters.
 """
 import collections
 import os
@@ -25,6 +26,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '..', 'models')]
 import common
+import ground
 import hud
 import make_pack
 import menu
@@ -137,16 +139,18 @@ class Maker:
                 parts = list(ex.map(coin, [(romfs, m, range(i, i + 8)) for m in ('obj_coin', 'obj_coin_red') for i in range(0, COIN_FRAMES, 8)]))
             self.coins = sum(parts[:4], []), sum(parts[4:], [])
         self.files = {}
+        self.ground = []                                    # what ground.py made of each tileset
+        tilesets = {n for f in ground.files().values() for n in f if n}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
-            if name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
+            if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
                     or name.startswith(('I_dokan', 'I_mamedokan', 'I_do_kanagu', 'I_do_hahen')) and name.endswith('.nsbtx'):
                 self.files[name] = rom.unpack(data)
         self.d = Deluxe(romfs)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
         self.cut = {}
         self.shown = []                                     # for the sheet
-        self.warnings = []
+        self.warnings, self.blocks_ = [], {}
 
     # -- the DS's --
     def cells(self, name, four):
@@ -573,13 +577,41 @@ class Maker:
         sheet = hud.sheet(self.d)
         self.items[HUD_SHEET, 4, sheet.shape[1], sheet.shape[0], 0, 1, b''] = {b'': [sheet]}
 
+    # -- the levels' ground --
+    def grounds(self, romfs):
+        """A job for ground.make for each tileset."""
+        return [(romfs, name, tuple(f and self.files[f] for f in files), self.files['d_2d_A_J_jyotyu_ncg.bin']) for name, files in ground.files().items()]
+
+    def add_ground(self, parts):
+        """Tilesets with the same blocks have the same keys: one item with the colors of each."""
+        self.ground = parts
+        blocks, first = {}, 0
+        for name, _, looks, items in parts:
+            for key, numbers, colors, look in items:
+                blocks.setdefault((key, numbers), {}).setdefault(colors, first + look)
+            first += len(looks)
+        self.blocks_ = blocks
+
     # ---- The file ----
     def write(self, path):
         z = zstandard.ZstdCompressor(level=12)
         pictures, groups, same = [], {}, {}
-        index = bytearray()
+        index, looks = bytearray(), bytearray()
+
+        def put(t, r):
+            """A picture of tiles, once."""
+            if r not in same:
+                if t[..., 3].any():
+                    d = t.copy()
+                    d[:, 1:] -= t[:, :-1]
+                    d = z.compress(d.tobytes())
+                    same[r] = (o.tell(), len(d))
+                    o.write(d)
+                else:
+                    same[r] = (0, 0)
+            pictures.append(same[r])
         with open(path + '.part', 'wb') as o:
-            o.write(b'NSMBHD02' + bytes(16))
+            o.write(b'NSMBHD03' + bytes(16))
             for (key, kind, w, h, loop, frames, numbers), variants in self.items.items():
                 index += struct.pack('<QBBHHHHBB', key, kind, 0, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
                 for colors, tiles in variants.items():
@@ -587,26 +619,35 @@ class Maker:
                     if raw not in groups:
                         groups[raw] = len(pictures)
                         for t, r in zip(tiles, raw):
-                            if r not in same:
-                                if t[..., 3].any():
-                                    d = t.copy()
-                                    d[:, 1:] -= t[:, :-1]
-                                    d = z.compress(d.tobytes())
-                                    same[r] = (o.tell(), len(d))
-                                    o.write(d)
-                                else:
-                                    same[r] = (0, 0)
-                            pictures.append(same[r])
+                            put(t, r)
                     index += colors + struct.pack('<I', groups[raw])
-            head = struct.pack('<I', len(pictures)) + b''.join(struct.pack('<QI', *p) for p in pictures) + struct.pack('<I', len(self.items))
+            single, count = {}, 0
+            for _, tiles, own, _ in self.ground:
+                number = []
+                for t in tiles:
+                    r = t.tobytes()
+                    if r not in single:
+                        single[r] = len(pictures)
+                        put(t, r)
+                    number.append(single[r])
+                for top, wide, high, main, other, under, things in own:
+                    cells = [number[n] if n >= 0 else 0xFFFFFFFF for n in main + other + under]
+                    looks += struct.pack('<BBBB', top, wide, high, bool(under)) + struct.pack('<%dI' % len(cells), *cells) + bytes(things)
+                    count += 1
+            for (key, numbers), variants in self.blocks_.items():
+                index += struct.pack('<QBBHHHHBB', key, 5, 0, 16, 16, len(numbers) // 2, len(variants), 0, 1) + numbers
+                for colors, look in variants.items():
+                    index += colors + struct.pack('<I', look)
+            head = struct.pack('<I', len(pictures)) + b''.join(struct.pack('<QI', *p) for p in pictures) + struct.pack('<I', count) + bytes(looks) + \
+                struct.pack('<I', len(self.items) + len(self.blocks_))
             at, index = o.tell(), z.compress(head + bytes(index))
             o.write(index)
             menu.append(o, self.d)
             o.seek(8)
             o.write(struct.pack('<QQ', at, len(index)))
         os.replace(path + '.part', path)
-        print('%d pictures of the DS\'s in %d colorings, %d new ones, %.1f MB' %
-              (len(self.items), sum(len(v) for v in self.items.values()), len(pictures), os.path.getsize(path) / 1e6))
+        print('%d pictures of the DS\'s in %d colorings, %d of its blocks, %d new ones (%d of them blocks), %.1f MB' %
+              (len(self.items), sum(len(v) for v in self.items.values()), len(self.blocks_), len(pictures), len(single), os.path.getsize(path) / 1e6))
         for w in sorted(set(self.warnings)):
             print(w)
 
@@ -636,10 +677,11 @@ def start(rom_path, romfs, logos):
 
 def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None):
     """said: hears of each part that is ready."""
-    with ProcessPoolExecutor(3) as ex:
+    with ProcessPoolExecutor(3) as ex, ProcessPoolExecutor(min(os.cpu_count() or 4, 8)) as more:
         others = ex.submit(start, rom_path, romfs, logos)
         signs = ex.submit(places.make, romfs)
         m = Maker(rom_path, romfs)
+        grounds = [more.submit(ground.make, job) for job in m.grounds(romfs)]
         pipe = ex.submit(pipes.make, {k: v for k, v in m.files.items() if k.endswith('.nsbtx')}, romfs)
         said('coins')
         m.blocks()
@@ -655,6 +697,8 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None):
         for name, param, data, colors, picture in pipe.result():
             m.square(name, param, data, colors, [picture])
         said('pipes')
+        m.add_ground([g.result() for g in grounds])
+        said('ground')
         items, shown, warnings = others.result()
         said('title')
     for key, variants in items.items():

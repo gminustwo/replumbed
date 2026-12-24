@@ -59,6 +59,16 @@ def char_keys(px):
     return hash_rows(px.reshape(-1, 64), 1)
 
 
+def block_key(number, entries, chars):
+    """A 16x16 block of a level's terrain: its number and its four characters (entries of the BG's map), as they are drawn."""
+    h = mix(0x6E736D6268640001, 5 | number << 8)
+    for e in entries:
+        px = chars[int(e) & 0x3FF]
+        key = 2 + int(px[0, 0]) if (px == px[0, 0]).all() else int(char_keys(px[None])[0])
+        h = mix(h, key ^ (int(e) >> 10 & 3))
+    return mix(h, h >> 32)
+
+
 def sprite_key(px):
     h, w = px.shape
     return hash_bytes(px.tobytes(), 2 | w << 8 | h << 20)

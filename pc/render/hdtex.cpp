@@ -12,6 +12,12 @@
 // offset and the size: a loop's pictures follow each other, and which is drawn is up to the game's clocks (Clock), not to
 // which of the DS's four frames it shows. A picture with nothing to see has size 0.
 //
+// "NSMBHD03" also has looks for the 16x16 blocks of a level's terrain (tools/elements/ground.py): after the pictures u32 looks, each
+// u8 top, u8 width, u8 height, u8 below, then width * height u32 pictures of a block (of four tiles; 0xFFFFFFFF: nothing to see),
+// as many of what is there where a thing has no room, below ? width : 0 for blocks under one that is a top, and u8 things: the
+// number of the thing each belongs to, 0: none. A block's item has kind 5, a look for each variant, and the numbers of its colors
+// are its characters' plus 256 for each character before.
+//
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "hdtex.h"
 
@@ -85,6 +91,12 @@ uint64_t Hash(const uint8_t* p, size_t n, uint64_t seed)
 }
 uint64_t CharKey(const uint8_t* px) { return Hash(px, 64, 1); }
 const uint64_t kHudKey = 1;               // (the elements' sheet for the HUD)
+uint64_t BlockKey(uint32_t number, const uint64_t* chars)      // (a character's key ^ how it is turned)
+{
+    uint64_t h = Mix(0x6E736D6268640001ull, 5 | (uint64_t)number << 8);
+    for (int i = 0; i < 4; i++) h = Mix(h, chars[i]);
+    return Mix(h, h >> 32);
+}
 uint64_t SpriteKey(const uint8_t* px, int w, int h) { return Hash(px, (size_t)w * h, 2 | (uint64_t)w << 8 | (uint64_t)h << 20); }
 }
 
@@ -111,6 +123,14 @@ struct HdTextures::Impl
         uint32_t numbers = 0;            // (in Colors)
         std::vector<Variant> variants;
     };
+    struct BlockLook                     // of blocks of a level: which of its pictures one has is up to its place
+    {
+        bool top = false;
+        int w = 0, h = 0;
+        std::vector<int32_t> main, other, under;     // (in Pictures; -1: nothing to see)
+        std::vector<uint8_t> things;
+        std::vector<std::vector<std::pair<uint8_t, uint8_t>>> parts;     // each thing's places
+    };
     struct Found
     {
         int32_t item = -1, variant = 0;
@@ -131,6 +151,7 @@ struct HdTextures::Impl
     } Packs[2];
     std::vector<Picture> Pictures;
     std::vector<Item> Items;
+    std::vector<BlockLook> Looks;
     std::vector<uint16_t> Colors;
     std::unordered_map<uint64_t, int32_t> ByKey;
     bool Open_ = false;
@@ -159,6 +180,14 @@ struct HdTextures::Impl
     std::unordered_map<uint64_t, Found> Cache;       // by picture and colors
     std::unordered_map<uint64_t, uint32_t> TexNow;   // this frame's 3D textures
     uint64_t Frame = 0;
+    // The level's blocks around the camera: for each the numbers of its four tiles as in Engine::map (0: the game's own; ~0: nothing)
+    static constexpr int kGroundW = 96, kGroundH = 48, kGroundSize = kGroundW * kGroundH * 4;
+    static constexpr int kMapBytes = (kMapSize + kGroundSize) * 4;       // (they go after engine A's characters)
+    struct Kind { uint32_t epoch = 0; int32_t look = -1; uint32_t transform = 0; };
+    std::vector<Kind> Kinds;                         // by the block's number
+    std::vector<uint32_t> Ground, GroundSent;
+    uint32_t GroundEpoch = 0;
+    int GroundAt[4] = {0, 0, 0, 0};                  // x, y, width, height in blocks (0: none)
     int Clock[5] = {};                               // this frame's picture of each loop, of 256
 
     // Reading the pictures
@@ -210,6 +239,9 @@ struct HdTextures::Impl
         }
         Pictures.clear();
         Items.clear();
+        Looks.clear();
+        GroundSent.clear();
+        GroundAt[2] = GroundAt[3] = 0;
         ByKey.clear();
         Colors.clear();
         Cache.clear();
@@ -269,7 +301,7 @@ struct HdTextures::Impl
 #endif
         char magic[8] = {};
         uint64_t at[2];
-        const bool read = Read(p, 0, magic, 8) && Read(p, 8, at, 16), loops = !memcmp(magic, "NSMBHD02", 8);
+        const bool read = Read(p, 0, magic, 8) && Read(p, 8, at, 16), looks = !memcmp(magic, "NSMBHD03", 8), loops = looks || !memcmp(magic, "NSMBHD02", 8);
         if (!read || (!loops && memcmp(magic, "NSMBHD01", 8)) || at[0] > p.length || at[1] > p.length - at[0])
         {
             why = "it is not a texture pack of this version";
@@ -283,7 +315,7 @@ struct HdTextures::Impl
         if (ZSTD_decompress(index.data(), n, packed.data(), packed.size()) != n) { why = "its index is damaged"; return false; }
         size_t o = 0;
         auto get = [&](void* to, size_t c) { if (o + c > index.size()) return false; memcpy(to, index.data() + o, c); o += c; return true; };
-        const uint32_t firstPicture = (uint32_t)Pictures.size();
+        const uint32_t firstPicture = (uint32_t)Pictures.size(), firstLook = (uint32_t)Looks.size();
         bool good = true;
         auto picture = [&] {
             Picture pic;
@@ -296,6 +328,45 @@ struct HdTextures::Impl
         {
             good = get(&pictures, 4);
             for (uint32_t i = 0; good && i < pictures; i++) picture();
+        }
+        if (looks)
+        {
+            uint32_t count = 0;
+            good = good && get(&count, 4);
+            for (uint32_t i = 0; good && i < count; i++)
+            {
+                uint8_t head[4];
+                BlockLook l;
+                good = get(head, 4) && head[1] && head[2];
+                if (!good) break;
+                l.top = head[0];
+                l.w = head[1];
+                l.h = head[2];
+                auto cells = [&](std::vector<int32_t>& to, size_t n) {
+                    for (size_t k = 0; good && k < n; k++)
+                    {
+                        uint32_t c;
+                        good = get(&c, 4) && (c == 0xFFFFFFFFu || c < pictures);
+                        if (!good) break;
+                        to.push_back(c == 0xFFFFFFFFu ? -1 : (int32_t)(firstPicture + c));
+                        if (to.back() < 0) continue;
+                        Pictures[to.back()].kind = 5;
+                        Pictures[to.back()].tiles = 4;
+                    }
+                };
+                const size_t n = (size_t)l.w * l.h;
+                cells(l.main, n);
+                cells(l.other, n);
+                cells(l.under, head[3] ? l.w : 0);
+                l.things.resize(n);
+                good = good && get(l.things.data(), n);
+                for (size_t k = 0; good && k < n; k++)
+                {
+                    if (l.parts.size() <= l.things[k]) l.parts.resize(l.things[k] + 1u);
+                    l.parts[l.things[k]].push_back({(uint8_t)(k % l.w), (uint8_t)(k / l.w)});
+                }
+                Looks.push_back(std::move(l));
+            }
         }
         good = good && get(&items, 4);
         if (good) Items.reserve(Items.size() + std::min<size_t>(items, index.size() / 16));
@@ -316,6 +387,13 @@ struct HdTextures::Impl
                 va.colors = (uint32_t)Colors.size();
                 Colors.resize(Colors.size() + it.colors);
                 good = get(Colors.data() + va.colors, it.colors * 2u);
+                if (good && it.kind == 5)
+                {
+                    good = get(&va.picture, 4) && firstLook + va.picture < Looks.size();
+                    va.picture += firstLook;
+                    it.variants.push_back(va);
+                    continue;
+                }
                 if (good && loops)
                 {
                     good = get(&va.picture, 4) && va.picture + it.frames <= pictures;
@@ -414,7 +492,7 @@ struct HdTextures::Impl
         };
         for (int n = 0; n < 2; n++)
         {
-            buffer(MapBuf[n], MapTex[n], GL_R32UI, kMapSize * 4);
+            buffer(MapBuf[n], MapTex[n], GL_R32UI, kMapBytes);
             buffer(SprBuf[n], SprTex[n], GL_R32UI, 128 * 64 * 4);
             E[n] = Engine();
         }
@@ -886,6 +964,108 @@ struct HdTextures::Impl
         }
     }
 
+    // ---- A level's terrain, by whole blocks ----
+    // What the blocks around the camera are drawn as. A look can be several blocks wide and high, and which part of it a block shows
+    // is up to its place in the level; a thing that is larger than a block needs room for all of it (tools/elements/ground.py: Look).
+    void Blocks(const EngineState& s, const LevelLayer* level)
+    {
+        GroundAt[2] = GroundAt[3] = 0;
+        Engine& e = E[0];
+        if (!level || Looks.empty() || e.base[level->bg] < 0) return;
+        const uint32_t tiles = (uint32_t)e.base[level->bg], disp = s.lines[96].dispCnt;
+        const bool extPal = disp & 0x40000000u;
+        const LevelLayer& l = *level;
+        const size_t types = l.entries.size() / 4, chunks = l.chunks.size() / 256;
+        if (Kinds.size() < types) Kinds.resize(types);
+        if (++GroundEpoch == 0) GroundEpoch = 1;
+        const int x0 = (l.cameraX >> 4) + 8 - kGroundW / 2, y0 = (l.cameraY >> 4) + 6 - kGroundH / 2;
+
+        auto kind = [&](uint32_t t) -> const Kind& {
+            Kind& k = Kinds[t];
+            if (k.epoch == GroundEpoch) return k;
+            k.epoch = GroundEpoch;
+            k.look = -1;
+            const uint16_t* entry = &l.entries[t * 4];
+            uint64_t key[4], colors = 5;
+            for (int i = 0; i < 4; i++)
+            {
+                const uint32_t at = (tiles + (entry[i] & 0x3FFu) * 64) & 0x7FFFF;
+                key[i] = KeyOf(e, at, true);
+                if (key[i] == 1) key[i] = 2u + (at < e.vram.size() ? e.vram[at] : 0);
+                key[i] ^= entry[i] >> 10 & 3;
+                colors = Mix(colors, e.palHash[extPal ? 32 + l.bg * 16 + (entry[i] >> 12) : 112]);
+            }
+            const uint64_t block = BlockKey(t, key);
+            Found& f = Cache.try_emplace(Mix(block, colors)).first->second;
+            if (f.frame == 0 && ByKey.count(block))
+            {
+                uint16_t pal[4 * 256];
+                for (int i = 0; i < 4; i++) memcpy(pal + i * 256, &e.pal[extPal ? 512 + l.bg * 4096 + (entry[i] >> 12) * 256 : 0], 512);
+                f = Find(block, pal, 4 * 256);
+            }
+            f.frame = Frame;
+            if (f.item < 0) return k;
+            k.look = (int32_t)Items[f.item].variants[f.variant].picture;
+            k.transform = f.transform;
+            return k;
+        };
+        auto at = [&](int x, int y) -> const Kind* {
+            if (l.loopMask != 0xFFFF) x = (x * 16 & l.loopMask) >> 4;
+            if (x < 0 || y < 0 || x >= 512 || y >= 256) return nullptr;
+            const size_t c = l.chunkTable[(y >> 4) * 32 + (x >> 4)];
+            if (c >= chunks) return nullptr;
+            const uint32_t t = l.chunks[c * 256 + (y & 15) * 16 + (x & 15)];
+            if (t < 0x100 || t >= types) return nullptr;       // (the ones all levels have are not among them)
+            const Kind& k = kind(t);
+            return k.look >= 0 ? &k : nullptr;
+        };
+        auto room = [&](int x, int y, const BlockLook& look, int32_t number) {
+            const int u = x % look.w, v = y % look.h, thing = look.things[v * look.w + u];
+            if (!thing) return true;
+            for (const auto& [pu, pv] : look.parts[thing])
+            {
+                const Kind* k = at(x - u + pu, y - v + pv);
+                if (!k || k->look != number) return false;
+                if (look.under.empty()) continue;
+                k = at(x - u + pu, y - v + pv - 1);
+                if (k && Looks[k->look].top) return false;
+            }
+            return true;
+        };
+
+        Ground.assign(kGroundSize, 0);
+        bool any = false;
+        for (int j = 0; j < kGroundH; j++)
+            for (int i = 0; i < kGroundW; i++)
+            {
+                const int x = x0 + i, y = y0 + j;
+                if (x < 0 || y < 0) continue;
+                const Kind* k = at(x, y);
+                if (!k) continue;
+                const BlockLook& look = Looks[k->look];
+                const int u = x % look.w, v = y % look.h;
+                int32_t picture;
+                const Kind* above = look.under.empty() ? nullptr : at(x, y - 1);
+                if (above && Looks[above->look].top && room(x, y - 1, Looks[above->look], above->look)) picture = look.under[u];
+                else picture = (room(x, y, look, k->look) ? look.main : look.other)[v * look.w + u];
+                uint32_t* out = &Ground[((size_t)j * kGroundW + i) * 4];
+                any = true;
+                if (picture < 0)
+                {
+                    for (int q = 0; q < 4; q++) out[q] = 0xFFFFFFFFu;
+                    continue;
+                }
+                Pictures[picture].used = Frame;
+                if (!WantPicture((uint32_t)picture)) continue;
+                for (int q = 0; q < 4; q++) out[q] = (Pictures[picture].slots[q] + 1) | k->transform << 16;
+            }
+        if (!any) return;
+        GroundAt[0] = x0;
+        GroundAt[1] = y0;
+        GroundAt[2] = kGroundW;
+        GroundAt[3] = kGroundH;
+    }
+
     void Sprites(int n, const EngineState& s, bool send)
     {
         Engine& e = E[n];
@@ -1115,6 +1295,7 @@ struct HdTextures::Impl
             memcpy(pal.data() + 512 + 16384, s.objExtPal.data(), 8 * 1024);
             Look(E[n], s, pal);
             Backgrounds(n, s, n == 0 && f.level.bg >= 0 ? &f.level : nullptr);
+            if (n == 0) Blocks(s, f.level.bg >= 0 ? &f.level : nullptr);
             Sprites(n, s, Open_);
             if (E[n].fresh) DumpState(n, f);
             E[n].fresh = false;
@@ -1126,8 +1307,16 @@ struct HdTextures::Impl
         {
             if (E[n].mapSent || E[n].map.empty()) continue;
             glBindBuffer(GL_TEXTURE_BUFFER, MapBuf[n]);
-            glBufferData(GL_TEXTURE_BUFFER, kMapSize * 4, E[n].map.data(), GL_DYNAMIC_DRAW);
+            glBufferData(GL_TEXTURE_BUFFER, kMapBytes, nullptr, GL_DYNAMIC_DRAW);
+            glBufferSubData(GL_TEXTURE_BUFFER, 0, kMapSize * 4, E[n].map.data());
             E[n].mapSent = true;
+            if (n == 0) GroundSent.clear();
+        }
+        if (GroundAt[2] && Ground != GroundSent)
+        {
+            glBindBuffer(GL_TEXTURE_BUFFER, MapBuf[0]);
+            glBufferSubData(GL_TEXTURE_BUFFER, kMapSize * 4, kGroundSize * 4, Ground.data());
+            GroundSent = Ground;
         }
         if (TransformsSent < Transforms.size())
         {
@@ -1157,6 +1346,7 @@ unsigned HdTextures::MapTexture(int engine) const { return I->MapTex[engine]; }
 unsigned HdTextures::SpriteTexture(int engine) const { return I->SprTex[engine]; }
 const int* HdTextures::TileBase(int engine) const { return I->E[engine].base; }
 unsigned HdTextures::Tiles() const { return I->TileTex; }
+const int* HdTextures::GroundPlace() const { return I->GroundAt; }
 unsigned HdTextures::Transforms() const { return I->XfTex; }
 unsigned HdTextures::Textures(int c) const { return I->ClassTex[c]; }
 uint32_t HdTextures::Texture(uint32_t texParam, uint32_t texPalette) const

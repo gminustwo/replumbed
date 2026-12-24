@@ -8,7 +8,7 @@
 // that makes its colors the ones in use (Transform).
 //
 // The pack is made from the player's own game by tools/textures (its files are described there). A second one can go before
-// it: other pictures for the coins, the blocks, the items and the HUD (tools/elements), some of which move.
+// it: other pictures for the coins, the blocks, the levels' ground, the items and the HUD (tools/elements), some of which move.
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #pragma once
@@ -52,6 +52,11 @@ public:
     const int* TileBase(int engine) const;
     unsigned Tiles() const;           // RGBA8 2D array, 2048x2048 a layer, 32x32 tiles of 64x64 (4 levels)
     unsigned Transforms() const;      // RGBA32F buffer: 3 texels each (a row of the matrix, what is added)
+
+    // A level's terrain (engine A's BG of LevelLayer) by whole blocks, where the elements have other pictures for them: from 65536 on
+    // in MapTexture(0), four numbers a block (0: as the characters are drawn, ~0: nothing to see), rows of GroundPlace(): x and y
+    // of the first block in the level, width, height (0: none).
+    const int* GroundPlace() const;
 
     // For the 3D shader: a polygon's texture (0: the game's own): color change in bits 0-15, layer in 16-27, which of
     // Textures() in 28-29, bit 31 always set.

@@ -128,13 +128,18 @@ class Deluxe:
         return picture(self.cache[layout][name])
 
     def tiles(self, name):
-        """A tileset's pictures by name."""
-        out = {}
-        for d in bfres.sarc(bfres.yaz0(self.read('Unit/' + name + '.szs'))).values():
-            at = d.find(b'BNTX\0\0\0\0')
-            if at >= 0:
-                out.update(bfres.bntx(d[at:]))
-        return {k: picture(v) for k, v in out.items() if not k.endswith('_nml')}
+        """A tileset's pictures by name (not to be changed: the next one who asks gets the same)."""
+        if ('tiles', name) not in self.cache:
+            out = {}
+            for d in bfres.sarc(bfres.yaz0(self.read('Unit/' + name + '.szs'))).values():
+                at = d.find(b'BNTX\0\0\0\0')
+                if at >= 0:
+                    out.update(bfres.bntx(d[at:]))
+            out = {k: np.array(picture(v)) for k, v in out.items() if not k.endswith('_nml')}
+            for a in out.values():
+                a.flags.writeable = False
+            self.cache['tiles', name] = out
+        return self.cache['tiles', name]
 
     def font(self, name):
         if name not in self.cache:

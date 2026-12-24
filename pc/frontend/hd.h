@@ -8,7 +8,7 @@
 namespace hd
 {
 // What the packs of this version are made by: a new one makes them again.
-constexpr int kMaker = 3;
+constexpr int kMaker = 4;
 
 // The game's files (the folder with Pack, Model, ...) in this folder: that one itself, its "romfs", or where Reluxe keeps them. ""
 // if there are none.
