@@ -20,8 +20,12 @@ bool TitleTouch();
 // While the title waits for a button, the window shows the title screen (the top one), not the
 // game's menu on the bottom one.
 bool TitleHoldsLogo();
+// After each game frame (on the game's thread): which screen the window shows on the title.
+void TitleAfterFrame(GameState& gs);
 
-// "Press any button" under the logo (any thread): not there, waiting, or a button was just pressed.
+// "Press any button to start" under the logo (any thread): not there, waiting, or a button was just pressed.
 enum class TitlePrompt { None, Waiting, Pressed };
 TitlePrompt TitlePromptNow();
+// Whether the title is there because the player went back to it from the file select.
+bool TitleCameBack();
 }

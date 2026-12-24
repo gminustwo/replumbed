@@ -70,7 +70,7 @@ and levels are read from it. Windows only so far.
 - One screen: the upper one. The lower one takes its place while the game has a menu there (the file select, the options),
   and what else it showed is on the upper one: in a level the progress strip, the lives, the score, the star coins
   and the stored item (Select drops it), on the map the world's overview (Select).
-- The title screen stays until a button is pressed ("Press any button"), then comes the file select. The DS's first menu,
+- The title screen stays until a button is pressed ("Press any button to start", as Deluxe has it), then comes the file select. The DS's first menu,
   with the other games, is left out.
 - A level's HUD is arranged as New Super Mario Bros. U Deluxe's: lives, star coins and coins at the top left, score and time at
   the top right; the progress strip is at the bottom left, the stored item at the bottom right. Its parts can be moved, sized, faded and hidden one by one (the settings' HUD page).

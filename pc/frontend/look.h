@@ -42,6 +42,8 @@ void BuildFonts(float scale);                   // Inter's, for the start screen
 ImVec2 Measure(float px, const char* text);
 void Text(ImDrawList* dl, float px, ImVec2 at, ImU32 color, const char* text);
 std::string Fit(float px, const std::string& text, float w);        // cut to w, with "..."
+// The game's lettering with its black outline, around a point; spacing: pixels more between two letters. false: the pack has none.
+bool Outlined(ImDrawList* dl, float px, float spacing, ImVec2 middle, ImU32 color, const char* text);
 // A key's or a button's name on a plate; returns its width.
 float Cap(ImDrawList* dl, ImVec2 at, float h, const char* name, bool draw = true);
 
