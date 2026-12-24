@@ -26,7 +26,7 @@ import make_pack  # noqa: E402
 
 NAME = 'NSMBU Deluxe'
 # When each part is ready, as a share of the time (measured).
-PARTS = {'coins': .16, 'blocks': .5, 'things': .53, 'counters': .55, 'signs': .55, 'hud': .56, 'pipes': .6, 'title': .87, 'elements': 1.0}
+PARTS = {'coins': .12, 'blocks': .4, 'things': .5, 'counters': .51, 'signs': .515, 'hud': .52, 'pipes': .54, 'ground': .55, 'title': .8, 'elements': 1.0}
 
 
 def models(rom, romfs, target):

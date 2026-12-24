@@ -160,14 +160,13 @@ Mario vs. Luigi and the minigames' Vs. Battle ask first: Local or Online. Everyo
 
 "HD graphics" on the start screen, or "Game files", asks for the folder of New Super Mario Bros. U Deluxe: the player's own copy, extracted
 (the folder with `Model` and `Pack` in it), or the folder of a port that has extracted it, such as Reluxe. The list marks a folder
-that has them. The program then makes both packs described below, [the enemies' models](#enemy-models) and [the coins, blocks and
-HUD](#coins-blocks-and-hud), in about a minute, and uses them; the game can be played meanwhile. It only reads that folder, which
+that has them. The program then makes both packs described below, [the enemies' models](#enemy-models) and [the coins, blocks, ground
+and HUD](#coins-blocks-and-hud), in about a minute, and uses them; the game can be played meanwhile. It only reads that folder, which
 isn't needed afterwards.
 
 - The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that the player gave the
   program's shortcut in Steam) is used instead, if it is that logo.
-- What Deluxe has no counterpart for, above all the backgrounds and most of the ground, stays the DS's. A [texture
-  pack](#texture-packs) is for those.
+- What Deluxe has no counterpart for, above all the backgrounds, stays the DS's. A [texture pack](#texture-packs) is for those.
 - `tools/hd/nsmb_hd.py ROM ROMFS USER` does the same without the program.
 
 ### Texture packs
@@ -221,6 +220,13 @@ the same. So are the world map's star coins and their number.
 The pipes (`tools/elements/pipes.py`) are drawn from that game's models, in all three colors, with their joints and the small
 ones; the DS's crossings and broken ends, which it doesn't have, are put together from them.
 
+The ground and what grows on it (`tools/elements/ground.py`) are put together from that game's tilesets: grass, desert, snow, jungle,
+beach, cliffs, caves, volcanoes, clouds and giant mushrooms, the stones of towers, castles and ghost houses, stairs, slopes, bushes,
+flowers, palms, and the conveyors, which turn in step with the game's. Each block of the DS's keeps its place and its shape: what
+Mario can stand on doesn't change. `tools/elements/ground_themes.py` says which block becomes which, for each of the DS's tilesets;
+`tools/elements/ground_things.py` draws the pieces that Deluxe has only in other sizes. Fences, birches, the boss rooms' doors,
+Bowser's statues, the lava's edges and the outside of ghost houses have no counterpart and stay the DS's.
+
 The signs after "World 1-", on the map and on a level's start card, are that game's too (`tools/elements/places.py`): tower,
 castle, ghost house, pipe, mushroom house and arrow. The cannon is drawn from its model of one, and Bowser's castle is its castle
 with Bowser's emblem. Its pictures of them are small: they are enlarged by [Upscayl](https://upscayl.org) if it is installed, and by `crisp.py`
@@ -233,8 +239,8 @@ Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at the star
 doesn't have, are drawn anew, sharp, in the DS's places and colors. So is the file select's button to go back, with Deluxe's
 arrow.
 
-Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do the
-terrain, the backgrounds, Mario and the pipes on the world map.
+Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do
+the backgrounds, Mario and the pipes on the world map.
 
 As with the models, no pack is part of this repo. To make one, with Python 3 (`numpy`, `Pillow`, `zstandard`), from your ROM and
 the extracted files of your own copy (the folder with `Font`, `Model`, `Pack` and `Unit` in it):

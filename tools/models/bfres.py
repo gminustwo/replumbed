@@ -1,4 +1,5 @@
 """Models of New Super Mario Bros. U Deluxe (Switch): .szs (Yaz0, SARC) with a .bfres (FRES 8.1) and its textures (BNTX)."""
+import re
 import struct
 from collections import namedtuple
 
@@ -12,34 +13,39 @@ Model = namedtuple('Model', 'name bones materials shapes')
 Motion = namedtuple('Motion', 'name frames loops joints euler')           # joints: name -> (scale, rotation, translation, curves)
 
 
+# What each of Yaz0's code bytes says about the next eight: that many bytes as they are, or (0) some that were there before.
+RUNS = [[len(r) if r[0] == '1' else 0 for r in re.findall('1+|0', format(code, '08b'))] for code in range(256)]
+
+
 def yaz0(d):
     if d[:4] != b'Yaz0':
         return d
     size, = struct.unpack_from('>I', d, 4)
-    out, p = bytearray(), 16
-    while len(out) < size:
-        code = d[p]
+    d = d + bytes(32)                                                       # (the last code byte's eight may go past the end)
+    out, p, done = bytearray(), 16, 0
+    while done < size:
+        runs = RUNS[d[p]]
         p += 1
-        for bit in range(7, -1, -1):
-            if len(out) >= size:
-                break
-            if code >> bit & 1:
-                out.append(d[p])
-                p += 1
+        for r in runs:
+            if r:
+                out += d[p:p + r]
+                p += r
+                done += r
                 continue
-            a, b = d[p], d[p + 1]
-            p += 2
-            far, n = ((a & 15) << 8 | b) + 1, a >> 4
+            a = d[p]
+            far, n = ((a & 15) << 8 | d[p + 1]) + 1, a >> 4
             if n:
                 n += 2
+                p += 2
             else:
-                n = d[p] + 0x12
-                p += 1
-            at = len(out) - far
+                n = d[p + 2] + 0x12
+                p += 3
+            at = done - far
             if far >= n:
                 out += out[at:at + n]
             else:
                 out += (out[at:] * (n // far + 1))[:n]
+            done += n
     return bytes(out[:size])
 
 

@@ -554,6 +554,7 @@ uniform usamplerBuffer uHdMap, uHdSpr;   // HdTextures::MapTexture, SpriteTextur
 uniform samplerBuffer uHdXf;             // Transforms
 uniform sampler2DArray uHdTiles;         // Tiles
 uniform ivec4 uHdBase;                   // TileBase
+uniform ivec4 uHdGroundAt;               // GroundPlace
 uniform float uHdLod;                    // how much smaller than the pack's pictures they are drawn
 
 struct Px { vec3 c; float a; uint f; float ev; };   // color, how much it covers, the DS's flag of its layer, the 3D layer's alpha
@@ -628,7 +629,16 @@ vec4 hdAffine(int n, int line, float u, float v, uint dispCnt, uint bgcnt, bool 
     uint overflow = (bgcnt & 0x2000u) != 0u ? 0u : ~(coordmask | 0x7FFu);
     uint tilemap = tilemapBase(dispCnt, bgcnt), tile;
     if (extended && uEngine == 0 && n == uLevelBG)
-        tile = levelEntry((int(fX) >> 8) + uLevelOrigin.x, (int(fY) >> 8) + uLevelOrigin.y);
+    {
+        ivec2 at = ivec2(int(fX) >> 8, int(fY) >> 8) + uLevelOrigin, block = (at >> 4) - uHdGroundAt.xy;
+        if (block.x >= 0 && block.y >= 0 && block.x < uHdGroundAt.z && block.y < uHdGroundAt.w)
+        {
+            uint e = texelFetch(uHdMap, 65536 + (block.y * uHdGroundAt.z + block.x) * 4 + ((at.y >> 3) & 1) * 2 + ((at.x >> 3) & 1)).r;
+            if (e == 0xFFFFFFFFu) return vec4(0.0);
+            if ((e & 0xFFFFu) != 0u) return hdTile(e, vec2(float(fX & 0x7FFu), float(fY & 0x7FFu)) / 256.0);
+        }
+        tile = levelEntry(at.x, at.y);
+    }
     else
     {
         if (((fX | fY) & overflow) != 0u) return vec4(0.0);
@@ -1698,6 +1708,7 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
     if (hd)
     {
         glUniform4iv(glGetUniformLocation(Drawing, "uHdBase"), 1, Pack.TileBase(n));
+        glUniform4iv(glGetUniformLocation(Drawing, "uHdGroundAt"), 1, Pack.GroundPlace());
         glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(scaleY));
     }
     glUniform1i(glGetUniformLocation(Drawing, "uEngine"), n);
