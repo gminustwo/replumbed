@@ -11,6 +11,9 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "game_host.h"
+#include "state.h"
+
 namespace nsmb
 {
 namespace
@@ -536,6 +539,65 @@ std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame
     l.out.push_back(circle);
     own(PC_HUD_MAP_ITEM, left, top, 48, 48, left + 43 - across / 2, top + 43 - across / 2, smaller);
     return l.out;
+}
+
+namespace
+{
+const uint32_t kCardLives = 80;                         // the owner MarkStartCard gives, after WindowPiece's
+}
+
+bool OnStartCard(const render::Frame& frame)
+{
+    for (const game::SpriteOwner& o : frame.engine[0].owners)
+        if (o.owner == (PC_OWNER_HUD | kCardLives)) return true;
+    return false;
+}
+
+void MarkStartCard(render::Frame& frame)
+{
+    if (!frame.hud || game::Var<uint16_t>("_ZN5Scene14currentSceneIDE") != (uint16_t)Scene::StageIntro) return;
+    // StageIntroScene's marioLivesPicture and luigiLivesPicture: 24 pixels right of the head's first sprite is the times sign, the
+    // digits' tiles come 41 before that one's.
+    render::EngineState& e = frame.engine[0];
+    MapSprite sprites[128];
+    for (int i = 0; i < 128; i++) sprites[i] = ReadSprite((const uint16_t*)e.oam, i);
+    for (const MapSprite& head : sprites)
+        for (const MapSprite& times : sprites)
+        {
+            const int sort = (head.tile & 0x3FF) - (times.tile & 0x3FF), first = (times.tile & 0x3FF) - 41;
+            if (!head.there || !times.there || (sort != 1 && sort != 5) || times.x != head.x + 24 || times.y != head.y + 4 || times.w != 16 || times.h != 16) continue;
+            int lives = 0;
+            for (const int x : {43, 52})
+                for (const MapSprite& s : sprites)
+                    if (const int digit = (s.tile & 0x3FF) - first; s.there && s.x == head.x + x && s.y == times.y && digit >= 0 && digit <= 9) lives = lives * 10 + digit;
+            for (int i = 0; i < 128; i++)
+            {
+                const MapSprite& s = sprites[i];
+                if (s.there && s.x >= head.x && s.x <= head.x + 52 && s.y >= head.y && s.y <= head.y + 16)
+                    e.owners[i] = {PC_OWNER_HUD | kCardLives, (int16_t)(head.x + 30), (int16_t)(head.y + 12), (uint32_t)lives | (sort == 5 ? 0x10000u : 0u)};
+            }
+            return;
+        }
+}
+
+std::vector<HudPiece> LayoutStartCard(const render::Frame& frame)
+{
+    HudState now;
+    now.sheet = true;
+    float x = 0, y = 0;
+    for (const game::SpriteOwner& o : frame.engine[0].owners)
+        if (o.owner == (PC_OWNER_HUD | kCardLives))
+        {
+            now.lives = (int)(o.picture & 0xFFFF);
+            now.luigi = o.picture >> 16 & 1;
+            x = o.x + frame.topShift, y = o.y;
+        }
+    // The level's counter, its head as large as the DS's, all of it where the DS has it.
+    Layout l{now, 24.0f / 62.0f, 1.0f, {}};
+    l.ox = x - l.Width(PC_HUD_LIVES) * l.unit / 2;
+    l.oy = y - 31 * l.unit;
+    l.Draw(PC_HUD_LIVES);
+    return std::move(l.out);
 }
 
 namespace

@@ -59,6 +59,12 @@ bool OnMapFrame(const render::Frame& frame);
 void MarkMapCounters(render::Frame& frame);
 std::vector<render::HudPiece> LayoutMap(const render::Frame* before, const render::Frame& frame, float alpha, bool sheet);
 
+// A level's start card: how many lives there are, in digits all of one height (the DS's are 8 pixels wide, of which a pack's letters
+// but the 1 need more). MarkStartCard gives those sprites their owner.
+bool OnStartCard(const render::Frame& frame);
+void MarkStartCard(render::Frame& frame);
+std::vector<render::HudPiece> LayoutStartCard(const render::Frame& frame);
+
 // The windows with texts: a level's pause menu, the map's, the questions both ask (TextBox). MarkWindow gives their sprites their
 // owner, as MarkMapCounters does; the level's own window, all black on the DS, is drawn as the map's: see-through. ownTexts: a pack
 // has the texts, in letters wider than the DS's.

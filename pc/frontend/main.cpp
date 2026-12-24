@@ -59,6 +59,7 @@ extern "C" {
 #include "PC/Link.hpp"
 #include "PC/Values.hpp"
 #include "bottom.h"
+#include "buttons.h"
 #include "hud.h"
 #include "overlay.h"
 #include "achievements.h"
@@ -741,6 +742,7 @@ enum DsKey { KeyA, KeyB, KeySelect, KeyStart, KeyRight, KeyLeft, KeyUp, KeyDown,
 struct Input
 {
     std::set<SDL_Scancode> held;    // the keyboard's keys (controls.h: what each does)
+    std::set<SDL_Scancode> tapped;  // the ones that went down since the last picture, up again or not
     bool touching = false;
     int touchX = 0, touchY = 0;
 };
@@ -879,6 +881,7 @@ std::unique_ptr<NDS> MakeConsole(const std::vector<u8>& rom, const std::vector<u
         theCapture = cap.get();
         cap->SetFinish([](render::Frame& f) {
             nsmb::MarkMapCounters(f);
+            nsmb::MarkStartCard(f);
             nsmb::MarkWindow(f);
             if (nsmb::HudLate()) f.hudDrawn &= ~(1u << PC_HUD_IN_PLAY);
         });
@@ -1597,6 +1600,15 @@ int main(int argc, char** argv)
             SDL_PushEvent(&e);
         }
         else if (pads.empty()) return;
+        else if (st.verb == "tap")
+        {
+            // (down and up again before the picture)
+            for (int now = 1; down && now >= 0; now--)
+            {
+                SDL_JoystickSetVirtualButton(SDL_GameControllerGetJoystick(pads[0]), SDL_GameControllerGetButtonFromString(st.arg.c_str()), (Uint8)now);
+                SDL_JoystickUpdate();
+            }
+        }
         else if (const SDL_GameControllerAxis axis = SDL_GameControllerGetAxisFromString(st.arg.c_str()); axis != SDL_CONTROLLER_AXIS_INVALID)
             SDL_JoystickSetVirtualAxis(SDL_GameControllerGetJoystick(pads[0]), axis, down ? 32767 : axis >= SDL_CONTROLLER_AXIS_TRIGGERLEFT ? -32768 : 0);
         else
@@ -2100,7 +2112,8 @@ int main(int argc, char** argv)
     // draw with OpenGL inside a game frame, take shots or compare keep it on the main thread.)
     const bool threaded = between && !opt.noGameThread && opt.shotAt.empty() && !gl;
     u32 autosavesSeen = 0;              // (the game's thread)
-    std::atomic<u32> liveKeys{0}, liveTouch{0};   // the player's input, from the main thread
+    Buttons liveKeys;                             // the player's input, from the main thread
+    std::atomic<u32> liveTouch{0};
     std::atomic<bool> liveClick{false};           // a mouse button went down (any button counts on the title)
     nsmb::GameState lastState;                    // after the last game frame (the game's thread)
     render::LevelLayer levelLayer;                // a level's terrain, read after each frame (the game's thread)
@@ -2282,12 +2295,12 @@ int main(int argc, char** argv)
         levelLayerShown = levelLayer;
         theCapture->SetBottomFocus(gs.bottomMenu);
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
-        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
+        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.scene == (uint16_t)nsmb::Scene::StageIntro || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
     };
     past::Input playedInput{0, 0};        // what the last frame was played with
     auto runGameFrame = [&]() -> bool
     {
-            u32 keys = liveKeys.load();
+            u32 keys = liveKeys.Next();
             u32 touch = liveTouch.load();
             if (!opt.script.empty())
             {
@@ -3081,6 +3094,7 @@ int main(int argc, char** argv)
                 if (now - start > 4 / kDsFps) gameStart = now + lead - (done + 1) / kDsFps;
                 const double t0 = Now();
                 const bool older = rewindWanted();
+                if (older) liveKeys.Forget();
                 if (older && !rewindStep(work))
                 {
                     SleepUntil(now + 1.0 / kDsFps);     // (as far back as it goes)
@@ -3190,10 +3204,11 @@ int main(int argc, char** argv)
                                 sceneNow().empty() ? "?" : sceneNow().c_str(), nds->ARM9.R[15]);
                         break;
                     }
-                    if (e.type == SDL_KEYDOWN) in.held.insert(sc);
+                    if (e.type == SDL_KEYDOWN) in.held.insert(sc), in.tapped.insert(sc);
                     else in.held.erase(sc);
                     break;
                 }
+                case SDL_CONTROLLERBUTTONDOWN: hotkeys::WentDown(e.cbutton.which, e.cbutton.button); break;
                 case SDL_CONTROLLERDEVICEADDED: padAdded(e.cdevice.which); break;
                 case SDL_CONTROLLERDEVICEREMOVED:
                     if (SDL_GameController* gone = padRemoved(e.cdevice.which)) padStates.erase(gone);
@@ -3379,7 +3394,10 @@ int main(int argc, char** argv)
         if (!threaded) top = bottom = nullptr;
         newFrame = false;
         {
-            u32 k = controls::KeyBits(in.held);
+            // (a tap that began and ended since the last picture counts for this one)
+            in.tapped.insert(in.held.begin(), in.held.end());
+            u32 k = controls::KeyBits(in.tapped);
+            in.tapped.clear();
             float stickX = 0.0f, stickY = 0.0f;
             for (SDL_GameController* p : pads)
             {
@@ -3404,6 +3422,7 @@ int main(int argc, char** argv)
                     stickY += SDL_GameControllerGetAxis(p, (SDL_GameControllerAxis)(axis + 1)) / 32767.0f;
                 }
             }
+            hotkeys::PictureDone();
             if (hotkeys::SelectTapped(Now())) k |= controls::BackBits();
             rewindHeld = !ui::IsOpen() && (hotkeys::Holding(hotkeys::Rewind) || (in.held.count(SDL_SCANCODE_R) && !controls::KeyBits({SDL_SCANCODE_R})));
             if (ui::IsOpen() || ui::Asks()) k = 0, stickX = stickY = 0.0f, rightMouse = false, blockKeys = true;
@@ -3419,7 +3438,8 @@ int main(int argc, char** argv)
             pointer.Update(minigames, minigames && playGL->Shown()->touchBack, Now(), k, stickX, stickY);
             host::Blowing = minigames && (pointer.Blows() || rightMouse);
             if (Now() < backUntil) k = 1 << 1;
-            liveKeys = k;
+            liveKeys.Set(k);
+            if (ui::IsOpen() || ui::Asks()) liveKeys.Forget();
             if (pointer.Touches()) liveTouch = 0x80000000u | (u32)pointer.X() << 8 | (u32)pointer.Y();
             else liveTouch = in.touching && !ui::IsOpen() && !ui::Asks() ? (0x80000000u | ((u32)in.touchX << 8) | (u32)in.touchY) : 0u;
         }
@@ -3429,6 +3449,7 @@ int main(int argc, char** argv)
             serviceStates();
             render::Frame before;
             const bool older = rewindWanted();
+            if (older) liveKeys.Forget();
             if (older && !rewindStep(before))
             {
                 gameDone++;
@@ -3559,10 +3580,13 @@ int main(int argc, char** argv)
             glBeginQuery(GL_TIME_ELAPSED, gpuQueries[qi]);
             // In a level: its HUD where the player wants it. (On the map: its counters and the stored item.)
             {
-                const bool on = hudApart && playGL->HudFrame();
+                // (a level's start card is put together from the sheet, or it stays as the game has it)
+                const bool card = playGL->HudFrame() && nsmb::OnStartCard(*playGL->Shown());
+                const bool on = card ? playGL->HasHudSheet() : hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
                 const bool map = on && nsmb::OnMapFrame(*playGL->Shown()), files = on && nsmb::OnFilesFrame(*playGL->Shown());
                 if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
+                else if (card && on) pieces = nsmb::LayoutStartCard(*playGL->Shown());
                 else if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet());
                 else if (on)
                 {
@@ -3572,7 +3596,7 @@ int main(int argc, char** argv)
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
                     pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
                 }
-                if (!map && !files)
+                if (!map && !files && !card)
                     for (render::HudPiece& p : pieces) p.sprites *= hudSettings.opacity, p.ground *= hudSettings.opacity;
                 if (on && !files)
                     for (render::HudPiece& p : nsmb::LayoutWindow(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet()))

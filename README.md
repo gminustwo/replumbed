@@ -111,7 +111,8 @@ cmake --build build/pc/host
 Keys: arrows, X (A), Z (B), S (X), A (Y), Q (L), W (R), Enter (Start), Backspace (Select). F5 saves a state, F7 loads it,
 F6 changes the slot, R held rewinds, F11 switches fullscreen, F8 writes a marker into the log. On a controller the buttons are the DS's by
 place; in menus the bottom one accepts, but for Nintendo's controllers. The settings' Controls page changes the keys and the
-controller's buttons, and can give the stored item one of its own. `nsmb-pc --help` lists the options, among them those
+controller's buttons, and can give the stored item one of its own. A press counts however short it is (`pc/frontend/buttons.h`), and
+a quarter of a trigger's way is enough. `nsmb-pc --help` lists the options, among them those
 for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).
 
 How it works:
@@ -140,7 +141,8 @@ Mario vs. Luigi and the minigames' Vs. Battle ask first: Local or Online. Everyo
   Vs. Battle one starts a game and the others join. Windows may ask once whether the program may use the network.
 - **Online**: who chooses Mario, or starts the game, gets a room code of six letters and digits; the others type it in, with the keyboard or
   the controller, or paste it. Rooms are private: nobody finds one without its code. The rooms are kept by a small service, which only
-  brings the players together: after that the programs talk to each other directly, or through a relay where a router doesn't allow it.
+  brings the players together: after that the programs talk to each other through a relay, encrypted from end to end, so that nobody
+  learns another player's address.
 - The programs exchange only the buttons (`pc/net/link.cpp`), and both play the same game from them. The delay between a press and
   its effect fits the connection. If a player leaves or the connection is lost, the game says so and goes back to the title.
 - While players are connected, there are no save states and no rewinding; the settings can be opened, but the game goes on.

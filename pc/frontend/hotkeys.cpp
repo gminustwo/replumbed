@@ -15,6 +15,7 @@ namespace
 using Set = std::vector<int>;   // SDL_GameControllerButton, or kAxis + a trigger's axis
 const int kAxis = 100;
 const double kCountdown = 5.0;
+const int kPulled = 8000;       // a trigger, of 32767
 
 struct Def
 {
@@ -35,6 +36,7 @@ const Def kDefs[Count] = {
 Set combos[Count];
 bool was[Count] = {}, holding[Count] = {};
 std::map<SDL_GameController*, Set> mutedUntilUp;   // a shortcut that fired, per controller
+std::map<SDL_JoystickID, Set> wentDown;            // since the last picture
 // Back as a modifier: when it went down, and whether a shortcut fired while it was held.
 bool backHeld = false, backUsed = false;
 double backDownAt = 0, selectUntil = 0;
@@ -134,10 +136,16 @@ std::vector<int> Held(SDL_GameController* pad)
     Set s;
     for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
         if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) s.push_back(b);
+    if (const auto it = wentDown.find(SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))); it != wentDown.end())
+        for (int b : it->second)
+            if (!Has(s, b)) s.push_back(b);
     for (SDL_GameControllerAxis a : {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT})
-        if (SDL_GameControllerGetAxis(pad, a) > 16000) s.push_back(kAxis + (int)a);
+        if (SDL_GameControllerGetAxis(pad, a) > kPulled) s.push_back(kAxis + (int)a);
     return s;
 }
+
+void WentDown(SDL_JoystickID pad, int button) { wentDown[pad].push_back(button); }
+void PictureDone() { wentDown.clear(); }
 
 std::string InputName(int input, SDL_GameController* pad) { return ItemName(input, pad ? pad : lastPad); }
 
