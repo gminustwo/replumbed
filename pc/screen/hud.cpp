@@ -30,11 +30,11 @@ struct Source
 const Source kSources[PC_HUD_PIECE_COUNT] = {           // (as PCHudPiece)
     {"coins", "Coins", HudTopLeft, 46},
     {"time", "Time", HudTopRight, 56},
-    {"progress", "Progress", HudTop, 0},                // (as wide as there is room: Layout::strip)
+    {"progress", "Progress", HudBottomLeft, 0},         // (as wide as there is room: Layout::strip)
     {"lives", "Lives", HudTopLeft, 61},
     {"score", "Score", HudTopRight, 56},
     {"star_coins", "Star coins", HudTopLeft, 54},
-    {"item", "Stored item", HudBottomRight, 136},
+    {"item", "Stored item", HudBottomRight, 95},
 };
 // From the screen's top down, whatever is in one place.
 const int kOrder[PC_HUD_PIECE_COUNT] = {PC_HUD_PROGRESS, PC_HUD_LIVES, PC_HUD_STAR_COINS, PC_HUD_COINS, PC_HUD_TIME, PC_HUD_SCORE, PC_HUD_ITEM};
@@ -505,7 +505,8 @@ std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame
         else own(MapDigits, now.digitsX + 8.0f * i, now.digitsY, 9, 17, x, y, 1);
     }
 
-    // The stored item. (The circle's sprites are 48 by 48 pixels, the circle in them is 38 across.)
+    // The stored item, 30% smaller than the DS's and as far from the corner. (The circle's sprites are 48 by 48 pixels, the circle
+    // in them is 38 across.)
     float left = 1e9f, top = 1e9f;
     const render::EngineState& e = frame.engine[0];
     for (int i = 0; i < 128; i++)
@@ -516,19 +517,20 @@ std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame
         top = std::min(top, s.y);
     }
     if (left > 1000.0f) return l.out;
+    const float smaller = 0.7f, across = 38 * smaller;
     HudPiece circle;
     circle.kind = HudPiece::Box;
-    circle.x = left + 5;
-    circle.y = top + 5;
-    circle.w = circle.h = 38;
-    circle.radius = 19;
+    circle.x = left + 43 - across;
+    circle.y = top + 43 - across;
+    circle.w = circle.h = across;
+    circle.radius = across / 2;
     circle.color = kDisc;
-    circle.border = 38 * kRingWidth;
+    circle.border = across * kRingWidth;
     circle.edge = kRing;
-    circle.rim = 38 * kRimWidth;
+    circle.rim = across * kRimWidth;
     circle.rimColor = kRim;
     l.out.push_back(circle);
-    own(PC_HUD_MAP_ITEM, left, top, 48, 48, left + 24, top + 24, 1);
+    own(PC_HUD_MAP_ITEM, left, top, 48, 48, left + 43 - across / 2, top + 43 - across / 2, smaller);
     return l.out;
 }
 

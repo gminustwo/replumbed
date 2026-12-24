@@ -157,6 +157,9 @@ void TitleDemo::updateLogoOnly()
     s32 frames = first ? FIRST_LOGO_FRAMES : LOGO_FRAMES;
     if (isAnythingPressed())
         timer = 0;
+#ifdef NSMB_PC
+    timer = 0;                                  // the title stays until the player presses a button
+#endif
     if (timer < frames)
         return;
     first = false;

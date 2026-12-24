@@ -219,7 +219,8 @@ def read_layout():
 
 
 def places_of(path, moved):
-    """A sum of where everything in the program is and how large, but for the functions that have changed."""
+    """A sum of where everything in the program is and how large; for the functions that have changed (name -> room), where they
+    were and how large."""
     data = open(path, 'rb').read()
     shoff, = struct.unpack_from('<I', data, 32)
     size, count, _ = struct.unpack_from('<HHH', data, 46)
@@ -231,7 +232,9 @@ def places_of(path, moved):
             for at in range(h[4], h[4] + h[5], 16):
                 name, value, length, info, _, section = struct.unpack_from('<IIIBBH', data, at)
                 name = data[strings + name:data.index(b'\0', strings + name)].decode()
-                if section and info & 15 in (0, 1, 2) and name not in moved and not name.startswith('PC_was'):
+                if name.startswith('PC_was') and name[6:] in moved:
+                    out.append(f'{value:x} {moved[name[6:]]:x} {name[6:]}')
+                elif section and info & 15 in (0, 1, 2) and name not in moved:
                     out.append(f'{value:x} {length:x} {name}')
     return hashlib.sha1('\n'.join(sorted(out)).encode()).hexdigest()
 
@@ -340,7 +343,7 @@ def main():
         os.remove(target + '.new')              # so that what is built from it stays as it is
     else:
         os.replace(target + '.new', target)
-    names = {name for functions in moved.values() for name in functions}
+    names = {name: room for functions in moved.values() for name, room in functions.items()}
     now = places_of(target, names)
     if '--layout' in sys.argv:
         with open(LAYOUT, 'w', newline='\n') as f:

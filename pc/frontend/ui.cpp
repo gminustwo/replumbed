@@ -1252,6 +1252,33 @@ struct Message
 };
 std::vector<Message> messages;
 
+// "Press any button" under the title's logo, white with a dark edge as Deluxe writes over its pictures. It blinks once a
+// button is pressed, until the file select is there.
+void DrawTitlePrompt(ImDrawList* dl, const Model& m, double now)
+{
+    static nsmb::TitlePrompt was = nsmb::TitlePrompt::None;
+    static double since = 0.0;
+    if (m.prompt != was)
+    {
+        was = m.prompt;
+        since = now;
+    }
+    if (open || m.prompt == nsmb::TitlePrompt::None || m.pictureH <= 0.0f) return;
+    const double t = now - since;
+    const bool pressed = m.prompt == nsmb::TitlePrompt::Pressed;
+    if (pressed && (int)(t * 15.0) % 2) return;
+    const char* text = "Press any button";
+    const float k = m.pictureH / 192.0f, px = 20.0f * k, edge = 1.25f * k;
+    const ImVec2 z = look::Measure(px, text), at(m.pictureX - z.x / 2, m.pictureY + 140.0f * k - z.y / 2);
+    const int around = 24;
+    for (int i = 0; i < around; i++)
+    {
+        const float r = 6.2831853f * i / around;
+        look::Text(dl, px, ImVec2(at.x + std::cos(r) * edge, at.y + std::sin(r) * edge + 0.4f * k), C(0x101010), text);
+    }
+    look::Text(dl, px, at, C(0xFFFFFF), text);
+}
+
 void DrawMessages(ImDrawList* dl, ImVec2 size, double now)
 {
     messages.erase(std::remove_if(messages.begin(), messages.end(), [&](const Message& t) { return now > t.until; }), messages.end());
@@ -1473,6 +1500,7 @@ void Frame(Model& m, int dw, int dh, double now)
         }
         if (io.MouseReleased[0]) itemClicked = false;
     }
+    DrawTitlePrompt(dl, m, now);
     DrawMessages(dl, size, now);
     DrawCountdown(dl, size, now);
     ImGui::Render();

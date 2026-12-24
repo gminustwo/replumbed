@@ -20,4 +20,8 @@ bool TitleTouch();
 // While the title waits for a button, the window shows the title screen (the top one), not the
 // game's menu on the bottom one.
 bool TitleHoldsLogo();
+
+// "Press any button" under the logo (any thread): not there, waiting, or a button was just pressed.
+enum class TitlePrompt { None, Waiting, Pressed };
+TitlePrompt TitlePromptNow();
 }

@@ -26,6 +26,7 @@ PICTURES = os.path.join(HERE, '..', '..', 'src', 'Title', 'TitlePictures.cpp')
 LOGO, TILTED, LOGO_COLORS, LOGO_LAYOUT = ('UI_O_menu_title_logo_o_u_ncg.bin', 'd_2d_UI_O_menu_title_logo2_o_u_ncg.bin',
                                           'd_2d_UI_O_menu_title_logo_o_u_ncl.bin', 'UI_O_menu_title_logo_u.bncl')
 FILES, FILES_COLORS = 'UI_O_menu_select_o_d_ncg.bin', 'd_2d_UI_O_menu_select_o_d_ncl.bin'
+BACK, BACK_COLORS = 'd_2d_UI_O_menu_common_o_d_nce_ncg.bin', 'd_2d_UI_O_menu_common_o_d_ncl.bin'
 
 
 # ---- What the ROM has ----
@@ -550,6 +551,52 @@ class Title:
                 self.m.shown.append((common.rgb(palette[px]), px > 0, whole, '%s %d' % (file, i)))
 
     # -- the file select --
+    def back(self):
+        """The file select's button to the title: Deluxe's arrow for going back on the DS's plate, in the DS's colors (the second
+        ones are for the moment it is pressed). The DS has it as three sprites: the arrow, the plate and its shadow."""
+        n, over = 32 * S, 4                             # (drawn this much larger, for smooth edges)
+        big = n * over
+        y, x = np.mgrid[:big, :big].astype(np.float32) / (S * over) + .5 / (S * over)
+
+        def smaller(a):
+            return a.reshape((n, over, n, over) + a.shape[2:]).mean((1, 3))
+
+        def plate(x0, y0, x1, y1, r):
+            dx, dy = np.abs(x - (x0 + x1) / 2) - (x1 - x0) / 2 + r, np.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2 + r
+            return np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) + np.minimum(np.maximum(dx, dy), 0) <= r
+
+        shape = self.m.d.icon('PaReturnBtn', 'ReturnArrow_00')[..., 3].astype(np.uint8)
+        ys, xs = np.nonzero(shape > 127)
+        shape = shape[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        h = 17.4                                        # (the arrow's height without its edge)
+        w = h * shape.shape[1] / shape.shape[0]
+        size = tuple(int(round(v * S * over)) for v in (w, h))
+        arrow = np.zeros((big, big), bool)
+        left, top = (int(round((16 - v / 2) * S * over)) for v in (w, h))
+        arrow[top:top + size[1], left:left + size[0]] = np.asarray(Image.fromarray(shape).resize(size, Image.LANCZOS)) > 127
+        edge = grow(arrow.astype(np.float32), 1.15 * S * over) > .5
+        low = int(.8 * S * over)                        # (thicker to the lower right, as the DS's)
+        edge[low:, low:] |= edge[:-low, :-low]
+        whole, inner = plate(2, 2, 30, 30, 2.2), plate(3, 3, 29, 29, 1.6)
+        light = x + y < 32                              # which of the bevel's two sides
+        rivets = [(px, py) for px in (6, 26) for py in (6, 26)]
+        knob = np.any([np.hypot(x - px, y - py) <= 1.15 for px, py in rivets], 0)
+        under = np.any([np.hypot(x - px - .75, y - py - .75) <= 1.2 for px, py in rivets], 0)
+
+        for row in (0, 1):
+            colors = common.rgb(self.m.palette(BACK_COLORS, row, 16)).astype(np.float32)
+
+            def painted(parts):
+                a, show = np.zeros((big, big, 3), np.float32), np.zeros((big, big), np.float32)
+                for mask, color in parts:
+                    a[mask], show[mask] = colors[color], 1
+                a, show = smaller(a), smaller(show)
+                return np.concatenate([a / np.maximum(show, 1e-3)[..., None], show[..., None] * 255], -1)
+            for cell, parts in ((0, [(edge, 11), (arrow, 12)]),
+                                (16, [(whole & ~light, 13), (whole & light, 15), (inner, 14), (under, 13), (knob, 15)]),
+                                (32, [(whole, 1)])):
+                self.m.sprite((BACK, cell), (32, 32), ((BACK_COLORS, row),), lambda box: [painted(parts)])
+
     def files(self, message_file):
         # The words, each of one sprite or two (the pictures have every sprite twice, the second for a shadow).
         words = [('World', ((135, 32, 16), (143, 16, 16))), ('New', ((119, 32, 16), (127, 32, 16))), ('File', ((95, 32, 16), (103, 32, 16))),
@@ -623,4 +670,5 @@ def add(m, rom_path, logo=None):
     if logo:
         t.title_logo()
     t.dialogs()
+    t.back()
     t.files(m.files['data.bmg'])
