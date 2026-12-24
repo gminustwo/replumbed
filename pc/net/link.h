@@ -23,6 +23,8 @@ struct Setup
     uint32_t program = 0;               // of the game: both sides need the same
     bool loopback = false;              // tests: only this computer
     int port = 0;                       // tests: in place of the first one, so that several can run at once
+    std::string service;                // tests: another room service ("": the ports')
+    bool direct = false;                // tests: without its relay
     int lagMs = 0, jitterMs = 0, lossPercent = 0;       // tests: of what this side sends
 };
 void Begin(const Setup& setup);
@@ -53,6 +55,18 @@ bool Failed();                          // the others are gone
 int Quality();                          // 0 to 3
 
 // ---- the program's
+struct OnlineView                       // Way::Online, for the screen
+{
+    enum Phase { Off, Opening, Waiting, AskCode, Connecting, Linked, Failed } phase = Off;
+    bool host = false;
+    std::string code;                   // the host's room
+    std::string trouble;                // why it failed, or the last try did
+};
+OnlineView OnlineNow();
+constexpr size_t kCodeLength = 6;
+std::string CleanCode(const std::string& typed);        // what of it can be a code's
+bool EnterCode(const std::string& typed);               // to join; false: that isn't one
+
 bool Open();                            // as a host, looking, or linked
 bool Together();                        // with someone: the game must not stop, nor go back
 double Later();                         // seconds that the game's next frame should come later, to stay beside the others

@@ -56,7 +56,7 @@ public:
     Lan(bool loopback, int port) : only(loopback), first(port > 0 ? port : kFirstPort) {}
     ~Lan() override { if (s != INVALID_SOCKET) closesocket(s); }
 
-    bool Open(bool host) override
+    bool Open(bool host, int) override
     {
 #ifdef _WIN32
         static const bool started = [] { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d) == 0; }();

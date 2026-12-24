@@ -19,6 +19,7 @@
 #include <deque>
 #include <filesystem>
 #include <climits>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -193,6 +194,9 @@ struct Options
     struct RewindStep { long frame; int pictures; };
     std::vector<RewindStep> rewindScript;
     int linkPort = 0;           // --link-port (tests)
+    std::string linkService;    // --link-service (tests)
+    bool linkDirect = false;    // --link-direct (tests)
+    std::string linkWay;        // --link-way (tests)
     int linkLag = 0, linkJitter = 0, linkLoss = 0;      // --link-faults MS:MS:PERCENT (tests): of what goes to other consoles
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
@@ -391,6 +395,9 @@ void Usage()
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
         "  --link-port N      (tests) the first UDP port of the link's in place of 29531\n"
         "  --match-poke A=V@N (tests) write this 32-bit value (hex) at the Nth frame of a match, the same one for both players\n"
+        "  --link-way local|online (tests) without asking\n"
+        "  --link-service URL (tests) another room service, --link-direct: without its relay\n"
+        "  --link-code FILE   (tests) the host writes its room's code there, who joins reads it\n"
         "  --link-log FILE    (tests) writes where all that is in a level is, for each frame of a match\n"
         "  --link-faults A:B:C  (tests) what goes to other consoles is A ms late, up to B more, and C % of it is lost\n"
         "  --rewind-script S  (tests) \"F:N,F:N\": after frame F rewind for N pictures\n"
@@ -908,12 +915,31 @@ void host::SaveWritten(const uint8_t* data, uint32_t len, uint32_t, uint32_t, vo
 }
 
 FILE* linkLog = nullptr;        // --link-log
+std::string linkCode;           // --link-code
 struct MatchPoke { uint32_t address, value; long step; };
 std::vector<MatchPoke> matchPokes;      // --match-poke
 
 // What the game asks of the link to other consoles, on its own thread.
+// (tests) The room's code from the host's program to the other's.
+void PassCode()
+{
+    static std::string last;
+    const link::OnlineView v = link::OnlineNow();
+    if (v.phase == link::OnlineView::Waiting && v.code != last)
+    {
+        std::ofstream(linkCode) << (last = v.code);
+    }
+    else if (v.phase == link::OnlineView::AskCode)
+    {
+        std::string code;
+        std::ifstream(linkCode) >> code;
+        if (code != last && link::EnterCode(code)) last = code;
+    }
+}
+
 uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
 {
+    if (!linkCode.empty()) PassCode();
     switch (call)
     {
     case PC_LINK_HOST:
@@ -1179,6 +1205,10 @@ int main(int argc, char** argv)
             }
         }
         else if (a == "--link-port") opt.linkPort = atoi(next().c_str());
+        else if (a == "--link-service") opt.linkService = next();
+        else if (a == "--link-direct") opt.linkDirect = true;
+        else if (a == "--link-way") opt.linkWay = next();
+        else if (a == "--link-code") linkCode = next();
         else if (a == "--match-poke")
         {
             MatchPoke k{};
@@ -1275,8 +1305,11 @@ int main(int argc, char** argv)
     linkSetup.program = game::Program();
     linkSetup.loopback = testRun;
     linkSetup.port = opt.linkPort;
+    linkSetup.service = opt.linkService;
+    linkSetup.direct = opt.linkDirect;
     linkSetup.lagMs = opt.linkLag, linkSetup.jitterMs = opt.linkJitter, linkSetup.lossPercent = opt.linkLoss;
     link::Begin(linkSetup);
+    link::SetWay(opt.linkWay == "online" ? link::Way::Online : link::Way::Local);
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
         if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
         if (replaying) return 0;        // (it did all of that the first time)

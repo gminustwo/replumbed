@@ -27,6 +27,7 @@
 #include <utility>
 
 #include "carrier.h"
+#include "netrelay.h"
 
 namespace link
 {
@@ -464,9 +465,15 @@ void Run()
         const auto take = [&](uint64_t from, const uint8_t* data, size_t size) { got.emplace_back(from, std::vector<uint8_t>(data, data + size)); };
         if (c) c->Wait(g.setup.lagMs || g.setup.jitterMs ? 1 : 4, take);
         else std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        const std::vector<uint64_t> lost = c ? c->Gone() : std::vector<uint64_t>();
         std::lock_guard<std::mutex> hold(g.lock);
         if (g.carrier.get() == c)
+        {
             for (const auto& d : got) Receive(d.first, d.second.data(), d.second.size());
+            for (const uint64_t address : lost)
+                for (size_t i = g.peers.size(); i-- > 0;)
+                    if (g.peers[i].address == address) Lose(i, "the connection closed");
+        }
         Tick(Now());
     }
 }
@@ -493,11 +500,12 @@ void Close()
     g.news.notify_all();
 }
 
-bool OpenCarrier(bool host)
+bool OpenCarrier(bool host, uint32_t game)
 {
     Close();
-    g.carrier = MakeLan(g.setup.loopback, g.setup.port);
-    if (g.carrier && g.carrier->Open(host))
+    g.mark = g.setup.program ^ game * 0x9E3779B1u;
+    g.carrier = g.way == Way::Online ? MakeOnline(g.setup, g.mark) : MakeLan(g.setup.loopback, g.setup.port);
+    if (g.carrier && g.carrier->Open(host, 1 + g.most))
     {
         if (!g.thread.joinable()) g.thread = std::thread(Run);
         return true;
@@ -523,6 +531,7 @@ void Finish()
     }
     if (g.thread.joinable()) g.thread.join();
     g.old.clear();
+    nr_shutdown();
 }
 
 void SetWay(Way way)
@@ -540,10 +549,9 @@ Way GetWay()
 bool Host(uint32_t game, const void* info, int size, int most)
 {
     std::lock_guard<std::mutex> hold(g.lock);
-    if (!OpenCarrier(true)) return false;
-    g.mark = g.setup.program ^ game * 0x9E3779B1u;
-    g.session = (uint32_t)g.dice() | 1;
     g.most = std::clamp(most, 1, kConsoles - 1);
+    if (!OpenCarrier(true, game)) return false;
+    g.session = (uint32_t)g.dice() | 1;
     g.infoSize = std::clamp(size, 0, kInfo);
     memcpy(g.info, info, (size_t)g.infoSize);
     g.frames->Host();
@@ -557,8 +565,7 @@ bool Host(uint32_t game, const void* info, int size, int most)
 bool Look(uint32_t game)
 {
     std::lock_guard<std::mutex> hold(g.lock);
-    if (!OpenCarrier(false)) return false;
-    g.mark = g.setup.program ^ game * 0x9E3779B1u;
+    if (!OpenCarrier(false, game)) return false;
     g.scanned = 0;
     g.state = State::Looking;
     fprintf(stderr, "link: looking for a game\n");
