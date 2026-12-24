@@ -348,7 +348,8 @@ std::vector<Row> PrelaunchRows(const Model&)
 
 std::vector<Row> GameRows(const Model& m)
 {
-    std::vector<Row> rows = {Make(Row::Heading, "Saving"), SwitchRow("Autosave", "game.autosave", true)};
+    std::vector<Row> rows = {Make(Row::Heading, "Saving"), SwitchRow("Autosave", "game.autosave", true),
+                             Make(Row::Heading, "Play"), SwitchRow("Rewind", "game.rewind", true)};
     if (m.inGame)
     {
         rows.push_back(Make(Row::Heading, "Files"));
@@ -1537,6 +1538,26 @@ void DrawMessages(ImDrawList* dl, ImVec2 size, double now)
     shown = 1.0f;
 }
 
+// While rewinding: how far it still goes, in the middle of the lower edge (between the level's progress and the item).
+void DrawRewind(ImDrawList* dl, const Model& m, ImVec2 size)
+{
+    if (open || m.rewind < 0.0f) return;
+    char text[16];
+    const int seconds = (int)m.rewind;
+    snprintf(text, sizeof text, "%d:%02d", seconds / 60, seconds % 60);
+    const float px = 30 * K, arrow = 17 * K, h = 46 * K, tw = look::Measure(px, "0:00").x, w = tw + 2 * arrow + 58 * K;
+    const ImVec2 a(std::floor((size.x - w) / 2), std::floor(size.y - h - 24 * K)), b(a.x + w, a.y + h);
+    Plate(dl, a, b, 9 * K);
+    const float mid = (a.y + b.y) / 2;
+    for (int i = 0; i < 2; i++)
+    {
+        const float x = a.x + 21 * K + i * arrow;
+        dl->AddTriangleFilled(ImVec2(x, mid), ImVec2(x + arrow, mid - 11 * K), ImVec2(x + arrow, mid + 11 * K), C(menu::kInk));
+    }
+    const ImVec2 z = look::Measure(px, text);
+    look::Text(dl, px, ImVec2(b.x - 20 * K - z.x, mid - z.y / 2), C(menu::kInk), text);
+}
+
 // The achievements that were earned, one after the other: a plate that comes down from the top.
 const float kAwardTop = 206;        // below the score, the time and Mega Mario's meter
 struct EarnedPlate { int achievement; double since; };
@@ -1856,6 +1877,7 @@ void Frame(Model& m, int dw, int dh, double now)
     }
     DrawTitlePrompt(dl, m, size, now);
     DrawPhoneCode(dl, size);
+    DrawRewind(dl, m, size);
     DrawAwards(dl, size, now);
     DrawMessages(dl, size, now);
     DrawCountdown(dl, size, now);

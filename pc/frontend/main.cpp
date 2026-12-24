@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <filesystem>
 #include <climits>
 #include <map>
@@ -64,6 +65,7 @@ extern "C" {
 #include "level.h"
 #include "level_layer.h"
 #include "retro.h"
+#include "rewind.h"
 #include "savestate.h"
 #include "ui.h"
 #include "title.h"
@@ -96,6 +98,7 @@ std::atomic<bool> playerChosen{false};   // on the file select: Luigi (settings.
 namespace
 {
 render::Capture* theCapture = nullptr;   // the played console's picture capture
+bool replaying = false;                  // the game plays frames again, to go back through them (the game's thread)
 
 // What the crash report says about the game (crash.cpp): set as the game runs.
 long crashFrame = 0;
@@ -184,10 +187,13 @@ struct Options
     // --state-script "F:save:N,F:load:N" (tests): save or load a state before frame F
     struct StateStep { long frame; bool save; int slot; };
     std::vector<StateStep> stateScript;
+    // --rewind-script "F:N,F:N" (tests): after frame F the rewind button is held for N pictures
+    struct RewindStep { long frame; int pictures; };
+    std::vector<RewindStep> rewindScript;
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
     // --ui-script "P:key Down,P:pad a,P:shot name,..." (tests): keys and a made-up controller's buttons before the window's pass P
-    // (down for 3 passes; "hold a": to the end), the mouse ("move X:Y", "click X:Y" in thousandths of the window, "wheel N"), the window's picture after
+    // (down for 3 passes; "hold a": to the end or "release a"), the mouse ("move X:Y", "click X:Y" in thousandths of the window, "wheel N"), the window's picture after
     // the pass (DIR/name.png of --ui-shots), or "quit".
     struct UiStep { long pass; std::string verb, arg; };
     std::vector<UiStep> uiScript;
@@ -379,6 +385,7 @@ void Usage()
         "  --play             start the game at once, without the launcher\n"
         "  --load-state N     start the game from save state slot N (1-8)\n"
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
+        "  --rewind-script S  (tests) \"F:N,F:N\": after frame F rewind for N pictures\n"
         "  --ui-script S      (tests, with --hidden) \"P:key Down,P:pad a,P:shot name,P:quit\": input for the window's pass P\n"
         "  --ui-shots DIR     (tests, with --hidden) save the launcher's pages as pictures in DIR, then stop\n"
         "                     (with --ui-shot-at F: the game starts, and the menu's pages at frame F)\n"
@@ -1097,6 +1104,18 @@ int main(int argc, char** argv)
                 p = comma + 1;
             }
         }
+        else if (a == "--rewind-script")
+        {
+            const std::string v = next();
+            for (size_t p = 0; p < v.size();)
+            {
+                size_t comma = v.find(',', p);
+                if (comma == std::string::npos) comma = v.size();
+                Options::RewindStep st{};
+                if (sscanf(v.substr(p, comma - p).c_str(), "%ld:%d", &st.frame, &st.pictures) == 2) opt.rewindScript.push_back(st);
+                p = comma + 1;
+            }
+        }
         else if (a == "--help" || a == "-h") { Usage(); return 0; }
         else if (!a.empty() && a[0] == '-') { fprintf(stderr, "unknown option %s\n", a.c_str()); Usage(); return 2; }
         else opt.rom = a;
@@ -1170,6 +1189,7 @@ int main(int argc, char** argv)
     controls::Load(settings);
     achievements::Setup(host::UserDir);
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t, uint32_t) {
+        if (replaying) return;          // (it did all of that the first time)
         if (event == PC_EVENT_ACHIEVEMENT) achievements::FromGame(a);
         else if (event == PC_EVENT_CHARACTER)
         {
@@ -1423,7 +1443,10 @@ int main(int argc, char** argv)
             e.button.x = x, e.button.y = y;
             SDL_PushEvent(&e);
         }
-        else if (!pads.empty())
+        else if (pads.empty()) return;
+        else if (const SDL_GameControllerAxis axis = SDL_GameControllerGetAxisFromString(st.arg.c_str()); axis != SDL_CONTROLLER_AXIS_INVALID)
+            SDL_JoystickSetVirtualAxis(SDL_GameControllerGetJoystick(pads[0]), axis, down ? 32767 : axis >= SDL_CONTROLLER_AXIS_TRIGGERLEFT ? -32768 : 0);
+        else
             SDL_JoystickSetVirtualButton(SDL_GameControllerGetJoystick(pads[0]), SDL_GameControllerGetButtonFromString(st.arg.c_str()), down);
     };
     // Before a pass's events, and after its picture is drawn (false: the script ends the program).
@@ -1436,8 +1459,8 @@ int main(int argc, char** argv)
         for (const Options::UiStep& st : opt.uiScript)
         {
             if (st.pass != uiPass || st.verb == "shot" || st.verb == "quit") continue;
-            uiScriptInput(st, true);
-            if (st.verb != "hold") uiHeld.push_back({uiPass + 3, st});
+            uiScriptInput(st, st.verb != "release");
+            if (st.verb != "hold" && st.verb != "release") uiHeld.push_back({uiPass + 3, st});
         }
     };
     auto uiScriptAfter = [&](int dw, int dh) {
@@ -1950,7 +1973,7 @@ int main(int argc, char** argv)
         states::Extra extra;
     };
     std::mutex stateLock;
-    bool stateAsked = false;
+    std::atomic<bool> stateAsked{false};
     StateAsk stateAsk;
     std::vector<std::string> gameMessages;
     size_t stateScriptNext = 0;
@@ -1998,6 +2021,7 @@ int main(int argc, char** argv)
         }
         std::vector<u8> modules;
         std::string when;
+        past::Clear();
         if (soft3d) soft3d->SetupRenderThread(nds->GPU);
         const std::string why = states::Load(*nds, a.slot, modules, &when);
         if (cap3d) cap3d->RenderFrame(nds->GPU);   // (the console's scene now: loaded, or as it was)
@@ -2052,6 +2076,60 @@ int main(int argc, char** argv)
         }
         doState(std::move(a));
     };
+    // What goes with the picture of the frame that the console has just made (logs: say what changed).
+    auto showFrame = [&](const nsmb::GameState& gs, bool logs) {
+        if (!theCapture) return;
+        theCapture->SetTopWidth(nsmb::FrameViewWidth());
+        theCapture->SetGameWidth(nsmb::FrameGameWidth());
+        theCapture->SetTopShift(nsmb::FrameShift());
+        // In a level: its whole terrain for the renderer (screen/level.cpp).
+        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage;
+        const int wasBG = levelLayer.bg;
+        static render::LevelLayer lastRead;
+        if (opt.logTileChanges && levelLayer.bg >= 0) lastRead = levelLayer;
+        if (!(opt.levelLayer && inLevel && nsmb::ReadLevelLayer(levelLayer))) levelLayer.bg = -1;
+        if (logs && opt.logTileChanges && levelLayer.bg >= 0 && lastRead.bg >= 0 &&
+            lastRead.chunks.size() == levelLayer.chunks.size() &&
+            !memcmp(lastRead.chunkTable, levelLayer.chunkTable, sizeof levelLayer.chunkTable))
+        {
+            // (tests) every tile changed since the frame before: where (pixels), old and new
+            // tile numbers and the first BG map entry each is drawn with
+            int logged = 0;
+            for (int place = 0; place < 512 && logged < 16; place++)
+            {
+                const size_t c = levelLayer.chunkTable[place];
+                for (int k = 0; k < 256 && logged < 16; k++)
+                {
+                    const uint16_t was = lastRead.chunks[c * 256 + k], now = levelLayer.chunks[c * 256 + k];
+                    if (was == now) continue;
+                    auto entry = [&](const render::LevelLayer& l, uint16_t t) {
+                        return (size_t)t * 4 + 3 < l.entries.size() ? (uint64_t)l.entries[(size_t)t * 4] << 48 | (uint64_t)l.entries[(size_t)t * 4 + 1] << 32 | (uint64_t)l.entries[(size_t)t * 4 + 2] << 16 | l.entries[(size_t)t * 4 + 3] : ~0ull;
+                    };
+                    fprintf(stderr, "test: tile changed at (%d, %d): %03X -> %03X (entries %016llX -> %016llX), frame %ld\n",
+                            (place % 32) * 256 + (k % 16) * 16, (place / 32) * 256 + (k / 16) * 16, was, now,
+                            (unsigned long long)entry(lastRead, was), (unsigned long long)entry(levelLayer, now), frame + 1);
+                    logged++;
+                }
+            }
+        }
+        if (logs && (levelLayer.bg >= 0) != (wasBG >= 0))
+        {
+            if (levelLayer.bg >= 0)
+                fprintf(stderr, "render: the level's terrain (BG%d) drawn from the whole level: %zu chunks, %zu tiles%s, frame %ld\n",
+                        levelLayer.bg, levelLayer.chunks.size() / 256, levelLayer.entries.size() / 4,
+                        levelLayer.loopMask != 0xFFFF ? ", a level that loops" : "", frame + 1);
+            else if (inLevel)
+                fprintf(stderr, "render: the level's terrain drawn from the DS's map, frame %ld\n", frame + 1);
+        }
+        // (the one read after the frame before, unless a level ended or began: then this one)
+        if (levelLayer.bg < 0 || levelLayerShown.bg < 0) levelLayerShown = levelLayer;
+        theCapture->SetLevelLayer(levelLayerShown);
+        levelLayerShown = levelLayer;
+        theCapture->SetBottomFocus(gs.bottomMenu);
+        theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
+        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1);
+    };
+    past::Input playedInput{0, 0};        // what the last frame was played with
     auto runGameFrame = [&]() -> bool
     {
             u32 keys = liveKeys.load();
@@ -2089,10 +2167,12 @@ int main(int argc, char** argv)
             if (game::ResetWanted(resetParameter) || frame + 1 == opt.resetAt)
             {
                 fprintf(stderr, "game: starts again (parameter %08X), frame %ld\n", resetParameter, frame + 1);
+                past::Clear();
                 SwitchOn(*nds, opt.rom, !testRun, resetParameter);
                 nds->Start();
             }
             nds->RunFrame();
+            playedInput = {keys, touch};
             if (!game::Stopped().empty())
             {
                 fprintf(stderr, "game: error: it stopped: %s, frame %ld\n", game::Stopped().c_str(), frame + 1);
@@ -2199,58 +2279,7 @@ int main(int argc, char** argv)
                     fprintf(stderr, "state: the pause menu %s, frame %ld\n", gs.paused ? "opened" : "closed", frame + 1);
                     lastPaused = gs.paused;
                 }
-                if (theCapture)
-                {
-                    theCapture->SetTopWidth(nsmb::FrameViewWidth());
-                    theCapture->SetGameWidth(nsmb::FrameGameWidth());
-                    theCapture->SetTopShift(nsmb::FrameShift());
-                    // In a level: its whole terrain for the renderer (screen/level.cpp).
-                    const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage;
-                    const int wasBG = levelLayer.bg;
-                    static render::LevelLayer lastRead;
-                    if (opt.logTileChanges && levelLayer.bg >= 0) lastRead = levelLayer;
-                    if (!(opt.levelLayer && inLevel && nsmb::ReadLevelLayer(levelLayer))) levelLayer.bg = -1;
-                    if (opt.logTileChanges && levelLayer.bg >= 0 && lastRead.bg >= 0 &&
-                        lastRead.chunks.size() == levelLayer.chunks.size() &&
-                        !memcmp(lastRead.chunkTable, levelLayer.chunkTable, sizeof levelLayer.chunkTable))
-                    {
-                        // (tests) every tile changed since the frame before: where (pixels), old and new
-                        // tile numbers and the first BG map entry each is drawn with
-                        int logged = 0;
-                        for (int place = 0; place < 512 && logged < 16; place++)
-                        {
-                            const size_t c = levelLayer.chunkTable[place];
-                            for (int k = 0; k < 256 && logged < 16; k++)
-                            {
-                                const uint16_t was = lastRead.chunks[c * 256 + k], now = levelLayer.chunks[c * 256 + k];
-                                if (was == now) continue;
-                                auto entry = [&](const render::LevelLayer& l, uint16_t t) {
-                                    return (size_t)t * 4 + 3 < l.entries.size() ? (uint64_t)l.entries[(size_t)t * 4] << 48 | (uint64_t)l.entries[(size_t)t * 4 + 1] << 32 | (uint64_t)l.entries[(size_t)t * 4 + 2] << 16 | l.entries[(size_t)t * 4 + 3] : ~0ull;
-                                };
-                                fprintf(stderr, "test: tile changed at (%d, %d): %03X -> %03X (entries %016llX -> %016llX), frame %ld\n",
-                                        (place % 32) * 256 + (k % 16) * 16, (place / 32) * 256 + (k / 16) * 16, was, now,
-                                        (unsigned long long)entry(lastRead, was), (unsigned long long)entry(levelLayer, now), frame + 1);
-                                logged++;
-                            }
-                        }
-                    }
-                    if ((levelLayer.bg >= 0) != (wasBG >= 0))
-                    {
-                        if (levelLayer.bg >= 0)
-                            fprintf(stderr, "render: the level's terrain (BG%d) drawn from the whole level: %zu chunks, %zu tiles%s, frame %ld\n",
-                                    levelLayer.bg, levelLayer.chunks.size() / 256, levelLayer.entries.size() / 4,
-                                    levelLayer.loopMask != 0xFFFF ? ", a level that loops" : "", frame + 1);
-                        else if (inLevel)
-                            fprintf(stderr, "render: the level's terrain drawn from the DS's map, frame %ld\n", frame + 1);
-                    }
-                    // (the one read after the frame before, unless a level ended or began: then this one)
-                    if (levelLayer.bg < 0 || levelLayerShown.bg < 0) levelLayerShown = levelLayer;
-                    theCapture->SetLevelLayer(levelLayerShown);
-                    levelLayerShown = levelLayer;
-                    theCapture->SetBottomFocus(gs.bottomMenu);
-                    theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
-                    theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1);
-                }
+                showFrame(gs, true);
             }
             if (!opt.peek.empty() && frame + 1 >= opt.peekFrom && (frame + 1) % opt.peekEvery == 0)
             {
@@ -2446,6 +2475,188 @@ int main(int argc, char** argv)
             if (opt.frames >= 0 && frame >= opt.frames) return false;
             return true;
     };
+    // ---- rewinding (rewind.h), on the game's thread. A state from every few frames is put back and the frames after it are played
+    // again; their pictures are shown from the last to the first, while the ones before them are made.
+    struct Past
+    {
+        long number = 0;
+        render::Frame frame;
+    };
+    struct
+    {
+        bool on = false, moved = false;     // moved: the console is not where it was
+        bool atEnd = false;                 // there is nothing older
+        int held = 0;                       // pictures shown since it began
+        long at = 0;                        // the frame whose picture is shown
+        std::deque<std::unique_ptr<Past>> showing, coming, spare;
+        long from = 0, next = 1, last = 0;  // coming: played from the state after frame `from`, next is to be played, up to last
+        double began = 0;
+        long beganAt = 0;
+        uint64_t shown = 1ull << 40;        // the numbers that the pictures get: one after the other, for the ones drawn between them
+    } back;
+    std::atomic<bool> rewindOn{setting("game.rewind", "1") == "1"}, rewindHeld{false};
+    std::atomic<float> rewindLeft{-1.0f};   // seconds (-1: not rewinding)
+    // What the player goes back through: the main game, not the title, the minigames or Mario vs. Luigi.
+    auto canRewind = [&](const nsmb::GameState& gs) {
+        static const u32 vsMode = game::Symbol("_ZN4Game6vsModeE");
+        switch ((nsmb::Scene)gs.scene)
+        {
+        case nsmb::Scene::Stage: case nsmb::Scene::Save: case nsmb::Scene::World: case nsmb::Scene::Worldmap: case nsmb::Scene::Ending:
+        case nsmb::Scene::StageIntro: case nsmb::Scene::GameOver: return !gs.bothScreens && game::At<u32>(vsMode) == 0;
+        default: return false;
+        }
+    };
+    std::map<long, uLong> pastSums;         // (tests) of the game's memory after each frame
+    auto memorySum = [&]() {
+        // (less the program's own stack, which is remembered in it)
+        const u32 at = game::Symbol("PC_hostStack") - 0x02000000, end = at + 8;
+        return crc32(crc32(0, nds->MainRAM, at), nds->MainRAM + end, nds->MainRAMMask + 1 - end);
+    };
+    // After a frame of play, when its picture has been handed on.
+    auto rememberFrame = [&]() {
+        if (!rewindOn || !canRewind(lastState))
+        {
+            if (past::Newest()) past::Clear();
+            return;
+        }
+        const long number = past::Played(playedInput);
+        if (!opt.rewindScript.empty()) pastSums[number] = memorySum();
+        if (past::Due(number)) past::Keep(*nds, number, nsmb::SaveExtra());
+    };
+    auto playAgain = [&](long number) {
+        const past::Input was = past::InputOf(number);
+        nds->SetKeyMask(~was.keys & 0xFFF);
+        if (was.touch & 0x80000000u) nds->TouchScreen((u16)((was.touch >> 8) & 0xFF), (u16)(was.touch & 0xFF));
+        else nds->ReleaseScreen();
+        host::SaveWritesBlocked = replaying = true;
+        nds->RunFrame();
+        host::SaveWritesBlocked = replaying = false;
+        const nsmb::GameState gs = nsmb::ReadState();
+        nsmb::BottomAfterFrame(gs);
+        nsmb::AfterFrame(gs);
+        showFrame(gs, false);
+        while (nds->SPU.GetOutputSize() > 0 && nds->SPU.ReadOutput(sound.data(), (int)sound.size() / 2) > 0) {}
+        return gs;
+    };
+    // The console as it was after frame `at` or one before it: which (-1: there is none).
+    auto putBack = [&](long at) {
+        render::Capture3D* cap3d = dynamic_cast<render::Capture3D*>(&nds->GPU.GetRenderer3D());
+        SoftRenderer* soft3d = cap3d ? dynamic_cast<SoftRenderer*>(&cap3d->Inner()) : nullptr;
+        const long first = past::Oldest();
+        if (first < 0 || first > at) return -1L;
+        std::vector<u8> modules;
+        if (soft3d) soft3d->SetupRenderThread(nds->GPU);        // (as for a save state, above)
+        const long from = past::GoBack(*nds, at, modules);
+        if (cap3d) cap3d->RenderFrame(nds->GPU);
+        if (from < 0) return from;
+        back.moved = true;
+        nsmb::LoadExtra(modules);
+        levelLayer.bg = levelLayerShown.bg = -1;
+        return from;
+    };
+    // The pictures up to frame `last`. The first two after a state lack 3D: a frame shows the scene that the game drew in the one
+    // before it, and a part of the one it draws after a state was drawn before that.
+    const long kLacking = 2;
+    auto beginPast = [&](long last) {
+        back.from = putBack(last - kLacking - 1);
+        back.next = back.from + 1;
+        back.last = last;
+        if (back.from < 0) back.next = last + 1, back.atEnd = true;
+    };
+    auto makePast = [&](long frames) {
+        for (; frames > 0 && back.next <= back.last; frames--, back.next++)
+        {
+            playAgain(back.next);
+            if (back.next <= back.from + kLacking || !theCapture) continue;
+            std::unique_ptr<Past> p;
+            if (back.spare.empty()) p = std::make_unique<Past>();
+            else p = std::move(back.spare.back()), back.spare.pop_back();
+            p->number = back.next;
+            // (not one whose 3D is still from before the state: the game does not draw a scene in every frame while it loads)
+            const bool good = theCapture->Latest(p->frame) && (p->frame.three.whole || !(p->frame.features[0] & render::F_3D));
+            (good ? back.coming : back.spare).push_back(std::move(p));
+        }
+    };
+    // One picture back (two after three seconds) into out; false: there is no older one.
+    auto rewindStep = [&](render::Frame& out) {
+        if (!back.on)
+        {
+            back.on = true;
+            back.moved = back.atEnd = false;
+            back.held = 0;
+            back.shown++;
+            back.beganAt = back.at = past::Newest();
+            back.began = Now();
+            if (audio) SDL_ClearQueuedAudio(audio);
+            beginPast(back.at - 1);
+        }
+        const int steps = back.held++ > 180 ? 2 : 1;
+        bool got = false;
+        for (int i = 0; i < steps; i++)
+        {
+            while (back.showing.empty())
+            {
+                makePast(back.last);
+                std::swap(back.showing, back.coming);
+                if (back.atEnd) break;
+                beginPast(back.from + kLacking);
+            }
+            if (back.showing.empty()) break;
+            std::unique_ptr<Past> p = std::move(back.showing.back());
+            back.showing.pop_back();
+            back.at = p->number;
+            std::swap(out, p->frame);
+            back.spare.push_back(std::move(p));
+            got = true;
+        }
+        if (got) out.number = ++back.shown;
+        const long left = back.last + 1 - back.next, turns = std::max<long>(1, (long)back.showing.size() / steps);
+        makePast((left + turns - 1) / turns);
+        rewindLeft = (float)(std::max(0L, back.at - std::max(0L, past::Oldest() + kLacking + 1)) / kDsFps);
+        return got;
+    };
+    // The button is let go: the game goes on after the frame shown last.
+    auto rewindEnd = [&]() {
+        if (!back.on) return;
+        const double t0 = Now();
+        rewindLeft = -1.0f;
+        if (back.moved)
+        {
+            const long from = putBack(back.at - kLacking);
+            if (from < 0) fprintf(stderr, "rewind: error: there is nothing to go on from (frame %ld)\n", frame);
+            for (long n = from + 1; from >= 0 && n <= back.at; n++)
+            {
+                lastState = playAgain(n);
+                if (past::Due(n)) past::Keep(*nds, n, nsmb::SaveExtra());
+            }
+            if (!opt.rewindScript.empty())
+            {
+                if (!opt.shotDir.empty() && pastSums[back.at] != memorySum())
+                    MakeDirs(opt.shotDir), WriteFileAtomic(opt.shotDir + "/again_" + std::to_string(back.at) + ".bin", nds->MainRAM, nds->MainRAMMask + 1);
+                fprintf(stderr, "test: rewind: frame %ld was reached from %ld again, its memory %s\n", back.at, from,
+                        pastSums[back.at] == memorySum() ? "the same" : "error: another");
+            }
+            past::Forget(back.at);
+            gameMenu = lastState.menu;
+            autosavesSeen = game::GetValue(PC_OUT_AUTOSAVES);
+        }
+        back.on = false;
+        for (auto* list : {&back.showing, &back.coming})
+            for (; !list->empty(); list->pop_back()) back.spare.push_back(std::move(list->back()));
+        const past::Numbers n = past::Report();
+        fprintf(stderr, "rewind: %.1f s back in %.1f s, the game goes on after %.0f ms, frame %ld (%s); %d states in %.1f MB, each kept in %.1f ms, "
+                "packed in %.1f ms, put back in %.1f ms\n", (back.beganAt - back.at) / kDsFps, t0 - back.began, (Now() - t0) * 1000.0, frame,
+                nsmb::SceneName(lastState.scene), n.states, n.bytes / 1048576.0, n.keep, n.pack, n.back);
+    };
+    size_t rewindScriptNext = 0;
+    int rewindScriptLeft = 0;
+    // Whether the next picture is one from before.
+    auto rewindWanted = [&]() {
+        if (rewindScriptNext < opt.rewindScript.size() && !back.on && opt.rewindScript[rewindScriptNext].frame <= frame)
+            rewindScriptLeft = opt.rewindScript[rewindScriptNext++].pictures;
+        if (rewindScriptLeft > 0) return rewindScriptLeft--, true;
+        return rewindHeld.load() && !gamePaused.load() && rewindOn.load() && canRewind(lastState);
+    };
     auto sceneNow = [&]() {
         std::lock_guard<std::mutex> lock(sceneLock);
         return lastScene;
@@ -2640,6 +2851,7 @@ int main(int argc, char** argv)
         else if (key == "display.models") applyModels();
         else if (key == "display.hd") applyLook();
         else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
+        else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
         else if (key == "input.menu_buttons" && !menuButtonsGiven) opt.menuButtons = setting("input.menu_buttons", "auto");
@@ -2687,6 +2899,7 @@ int main(int argc, char** argv)
             for (;;)
             {
                 if (gameQuit.load()) break;
+                if (back.on && (gamePaused.load() || stateAsked || !rewindHeld.load()) && rewindScriptLeft <= 0) rewindEnd();
                 serviceStates();
                 if (gamePaused.load())
                 {
@@ -2703,13 +2916,20 @@ int main(int argc, char** argv)
                 // Over 4 frames behind (a long load, the window dragged): the clock lets the time go.
                 if (now - start > 4 / kDsFps) gameStart = now + lead - (done + 1) / kDsFps;
                 const double t0 = Now();
-                if (!runGameFrame())
+                const bool older = rewindWanted();
+                if (older && !rewindStep(work))
+                {
+                    SleepUntil(now + 1.0 / kDsFps);     // (as far back as it goes)
+                    continue;
+                }
+                if (!older) rewindEnd();
+                if (!older && !runGameFrame())
                 {
                     gameEnded = true;
                     break;
                 }
                 done++;
-                if (theCapture && theCapture->Latest(work))
+                if (theCapture && (older || theCapture->Latest(work)))
                 {
                     std::lock_guard<std::mutex> lock(handLock);
                     std::swap(hand[done % 3].frame, work);
@@ -2719,6 +2939,7 @@ int main(int argc, char** argv)
                 handNewest = done;
                 gameDone = done;
                 const double took = Now() - t0;
+                if (!older) rememberFrame();
                 lead = std::min(1.0 / kDsFps, std::max(lead * 0.998, took + 0.003));
                 gameLead = lead;
                 if (took > 0.1 && frameMirror.load() > 2)
@@ -2899,6 +3120,7 @@ int main(int argc, char** argv)
                 // and the player's choices in it.
                 uiModel.where = sceneNow();
                 uiModel.pads = pads;
+                uiModel.rewind = rewindLeft.load();
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
                 ui::Frame(uiModel, udw, udh, Now());
@@ -2947,7 +3169,7 @@ int main(int argc, char** argv)
         if (gamePaused.load())
         {
             steps = 0;
-            if (!threaded) serviceStates();
+            if (!threaded) rewindEnd(), serviceStates();
         }
         tInput = tRun = tStart;
         // The time this picture is shown at, for what it shows: a picture is shown a refresh after
@@ -2994,6 +3216,7 @@ int main(int argc, char** argv)
                 }
             }
             if (hotkeys::SelectTapped(Now())) k |= controls::BackBits();
+            rewindHeld = !ui::IsOpen() && (hotkeys::Holding(hotkeys::Rewind) || (in.held.count(SDL_SCANCODE_R) && !controls::KeyBits({SDL_SCANCODE_R})));
             if (ui::IsOpen()) k = 0, stickX = stickY = 0.0f, rightMouse = false;
             if (blockKeys)
             {
@@ -3012,8 +3235,22 @@ int main(int argc, char** argv)
         }
         for (int step = 0; step < steps && !threaded; step++)
         {
+            if (stateAsked) rewindEnd();
             serviceStates();
-            if (!runGameFrame()) { gameStopped = true; break; }
+            render::Frame before;
+            const bool older = rewindWanted();
+            if (older && !rewindStep(before))
+            {
+                gameDone++;
+                continue;
+            }
+            if (!older)
+            {
+                rewindEnd();
+                if (!runGameFrame()) { gameStopped = true; break; }
+                rememberFrame();
+            }
+            if (!between && theCapture && (older || theCapture->Latest(before))) std::swap(playFrame, before), newFrame = true;
             if (between)
             {
                 // The last two game frames, for the pictures drawn between them.
@@ -3021,7 +3258,8 @@ int main(int argc, char** argv)
                 if (theCapture)
                 {
                     std::swap(prevFrame, curFrame);
-                    newFrame = theCapture->Latest(curFrame) || newFrame;
+                    if (older) std::swap(curFrame, before), newFrame = true;
+                    else newFrame = theCapture->Latest(curFrame) || newFrame;
                     if (cutNext.exchange(false)) prevFrame = curFrame;
                 }
             }
@@ -3098,7 +3336,7 @@ int main(int argc, char** argv)
                             newFrame ? 1 : 0, (unsigned long long)prevFrame.number, (unsigned long long)curFrame.number);
                 }
             }
-            else if (theCapture->Latest(playFrame) || (lookChanged && playFrame.number))
+            else if (newFrame || (lookChanged && playFrame.number))
             {
                 playGL->Upload(playFrame);
                 lookChanged = false;
@@ -3401,6 +3639,7 @@ int main(int argc, char** argv)
     }
     gameQuit = true;
     if (gameThread.joinable()) gameThread.join();
+    past::Stop();
     const char* how = gameFailed ? "the game stopped" : toStart ? "back to the start screen" : host::StopRequested ? "the console stopped itself"
                     : quit ? "the window was closed" : "the frames given ran";
     if (const std::string slow = game::FaultPlaces(8); !slow.empty())

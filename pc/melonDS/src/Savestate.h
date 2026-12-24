@@ -49,6 +49,10 @@ public:
 
     bool Saving;
 
+    // nsmb-ds-decomp: only what the console goes on from. The 3D scene that is on the screen is left out (GPU3D.cpp): the frame
+    // after a load has none, and what it draws comes with the next (pc/frontend/rewind.cpp).
+    bool Brief = false;
+
     u32 CurSection;
 
     void Section(const char* magic);

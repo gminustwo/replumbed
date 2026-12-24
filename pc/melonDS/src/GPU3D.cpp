@@ -324,7 +324,7 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
         RenderSentPolygons.clear();
         RenderSentModels.clear();
         RenderSentJoints.clear();
-        SentWhole = false;
+        SentWhole = RenderWhole = false;
     }
 
     SoftRenderer* softRenderer = dynamic_cast<SoftRenderer*>(CurrentRenderer.get());
@@ -433,12 +433,22 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     file->Var32(&FlushRequest);
     file->Var32(&FlushAttributes);
 
-    for (Vertex& vtx : VertexRAM)
+    // nsmb-ds-decomp: of a brief one only what the game has sent of its next scene so far
+    const u32 firstVertex = file->Brief && CurRAMBank ? MaxVertices : 0, firstPolygon = file->Brief && CurRAMBank ? MaxPolygons : 0;
+    const u32 endVertex = file->Brief ? firstVertex + std::min(NumVertices, MaxVertices) : MaxVertices * 2;
+    const u32 endPolygon = file->Brief ? firstPolygon + std::min(NumPolygons, MaxPolygons) : MaxPolygons * 2;
+    if (file->Brief)
     {
-        vtx.DoSavestate(file);
+        bool nothing = SentPolygons.empty() && SentModels.empty() && !NumPolygons && !VertexNum;
+        file->Bool32(&nothing);
+        if (!file->Saving) SentWhole = nothing;
+    }
+    for (u32 i = firstVertex; i < endVertex; i++)
+    {
+        VertexRAM[i].DoSavestate(file);
     }
 
-    for(u32 i = 0; i < MaxPolygons*2; i++)
+    for(u32 i = firstPolygon; i < endPolygon; i++)
     {
         Polygon* poly = &PolygonRAM[i];
 
@@ -525,7 +535,11 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     }
 
     file->Var32(&RenderNumPolygons);
-    if (file->Saving)
+    if (file->Brief)        // nsmb-ds-decomp
+    {
+        if (!file->Saving) RenderNumPolygons = 0;
+    }
+    else if (file->Saving)
     {
         for (const Polygon* p : RenderPolygonRAM)
         {
@@ -2570,6 +2584,7 @@ void GPU3D::VBlank() noexcept
 
                 RenderNumPolygons = NumPolygons;
                 if (!SentWhole) ClearSent();      // nsmb-ds-decomp
+                RenderWhole = SentWhole;
                 RenderSentPolygons.swap(SentPolygons);
                 RenderSentModels.swap(SentModels);
                 RenderSentJoints.swap(SentJoints);

@@ -7,7 +7,8 @@
 // a tap of it (pressed and let go with no shortcut). A shortcut that fired keeps its buttons
 // from the game until they are let go (Back + RB must not also press R).
 //
-// The one for the graphics can be a single button that plays nothing (L3). It holds nothing back: Mario runs on.
+// The one for the graphics can be a single button that plays nothing (L3), and so can the one that rewinds, which counts while it
+// is held (L2). A single button holds nothing back: Mario runs on.
 //
 // A shortcut is changed by a 5-second countdown: whatever is held when it ends is the new one
 // (the user's choice, from msr2ds: "use a 5 second countdown timer and whatever combo is pressed
@@ -21,7 +22,7 @@
 
 namespace hotkeys
 {
-enum Action { SaveState, LoadState, NextSlot, PrevSlot, Menu, Look, Count };
+enum Action { SaveState, LoadState, NextSlot, PrevSlot, Menu, Look, Rewind, Count };
 const char* Name(int action);   // "Save state"
 
 // From the settings (the defaults where they have none), and back (only what differs).
@@ -32,6 +33,8 @@ void ResetDefaults();
 // Once a pass (main thread): the actions whose shortcut went down on a controller. While the
 // menu is open only the menu's own shortcut (it closes it) and the graphics' fire, on the start screen none.
 std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpen, double now, bool startScreen = false);
+// This shortcut's buttons are down (not in the menu): for the one that rewinds.
+bool Holding(int action);
 // This controller's buttons are held back from the game now.
 bool Muted(SDL_GameController* pad);
 // Back is part of a shortcut (it plays the DS's Select only as a tap), and the tap's Select now.
@@ -52,7 +55,7 @@ int InputFromText(const std::string& name);
 SDL_GameController* LastPad();
 
 // The countdown (5 seconds): at its end what is held on a controller becomes the shortcut
-// (fewer than two buttons, but for the graphics: it stays as it was). Finished: what happened, for a message.
+// (fewer than two buttons, but for the ones that can be a single one: it stays as it was). Finished: what happened, for a message.
 void CaptureStart(int action, double now);
 bool Capturing();
 int CaptureAction();

@@ -29,10 +29,11 @@ const Def kDefs[Count] = {
     {"prev_slot", "Previous slot", "back+dpleft"},
     {"menu", "Open the menu", "back+start"},
     {"look", "HD graphics on/off", "leftstick"},
+    {"rewind", "Rewind (hold)", "lefttrigger"},
 };
 
 Set combos[Count];
-bool was[Count] = {};
+bool was[Count] = {}, holding[Count] = {};
 std::map<SDL_GameController*, Set> mutedUntilUp;   // a shortcut that fired, per controller
 // Back as a modifier: when it went down, and whether a shortcut fired while it was held.
 bool backHeld = false, backUsed = false;
@@ -209,7 +210,7 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
             if (held[i].size() > best.size()) { best = held[i]; from = pads[i]; }
         const int a = capture.action;
         capture = Capture();
-        const bool alone = a == Look && best.size() == 1 && !controls::Plays(best[0]);
+        const bool alone = (a == Look || a == Rewind) && best.size() == 1 && !controls::Plays(best[0]);
         if (best.size() >= 2 || alone)
         {
             combos[a] = best;
@@ -235,6 +236,13 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
         for (const Set& h : held) sat[a] = sat[a] || (!combos[a].empty() && Contains(h, combos[a]));
     for (int a = 0; a < Count; a++)
     {
+        const bool goesOn = holding[a] && sat[a] && !startScreen && !menuOpen;
+        holding[a] = false;
+        if (goesOn && a == Rewind)
+        {
+            holding[a] = true;
+            continue;
+        }
         if (!sat[a] || was[a]) continue;
         if (startScreen || (menuOpen && a != Menu && a != Look)) continue;
         const bool alone = combos[a].size() == 1;
@@ -243,7 +251,8 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
         for (int o = 0; o < Count && !covered; o++)
             covered = o != a && sat[o] && combos[o].size() > combos[a].size() && Contains(combos[o], combos[a]);
         if (covered) continue;
-        fired.push_back(a);
+        holding[a] = true;
+        if (a != Rewind) fired.push_back(a);
         Fire(a, menuOpen ? " in the menu" : "");
         backUsed = true;
         for (size_t i = 0; i < pads.size(); i++)
@@ -260,6 +269,8 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
     }
     return fired;
 }
+
+bool Holding(int action) { return action >= 0 && action < Count && holding[action] && !capture.active; }
 
 bool Muted(SDL_GameController* pad)
 {

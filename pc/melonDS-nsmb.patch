@@ -61,21 +61,38 @@
 +        RenderSentPolygons.clear();
 +        RenderSentModels.clear();
 +        RenderSentJoints.clear();
-+        SentWhole = false;
++        SentWhole = RenderWhole = false;
 +    }
  
      SoftRenderer* softRenderer = dynamic_cast<SoftRenderer*>(CurrentRenderer.get());
      if (softRenderer && softRenderer->IsThreaded())
-@@ -424,7 +438,7 @@
-         vtx.DoSavestate(file);
+@@ -419,12 +433,22 @@
+     file->Var32(&FlushRequest);
+     file->Var32(&FlushAttributes);
+ 
+-    for (Vertex& vtx : VertexRAM)
++    // nsmb-ds-decomp: of a brief one only what the game has sent of its next scene so far
++    const u32 firstVertex = file->Brief && CurRAMBank ? MaxVertices : 0, firstPolygon = file->Brief && CurRAMBank ? MaxPolygons : 0;
++    const u32 endVertex = file->Brief ? firstVertex + std::min(NumVertices, MaxVertices) : MaxVertices * 2;
++    const u32 endPolygon = file->Brief ? firstPolygon + std::min(NumPolygons, MaxPolygons) : MaxPolygons * 2;
++    if (file->Brief)
+     {
+-        vtx.DoSavestate(file);
++        bool nothing = SentPolygons.empty() && SentModels.empty() && !NumPolygons && !VertexNum;
++        file->Bool32(&nothing);
++        if (!file->Saving) SentWhole = nothing;
++    }
++    for (u32 i = firstVertex; i < endVertex; i++)
++    {
++        VertexRAM[i].DoSavestate(file);
      }
  
 -    for(int i = 0; i < 2048*2; i++)
-+    for(u32 i = 0; i < MaxPolygons*2; i++)
++    for(u32 i = firstPolygon; i < endPolygon; i++)
      {
          Polygon* poly = &PolygonRAM[i];
  
-@@ -506,8 +520,8 @@
+@@ -506,12 +530,16 @@
          ClipMatrixDirty = true;
          UpdateClipMatrix();
  
@@ -86,7 +103,16 @@
      }
  
      file->Var32(&RenderNumPolygons);
-@@ -959,6 +973,28 @@
+-    if (file->Saving)
++    if (file->Brief)        // nsmb-ds-decomp
++    {
++        if (!file->Saving) RenderNumPolygons = 0;
++    }
++    else if (file->Saving)
+     {
+         for (const Polygon* p : RenderPolygonRAM)
+         {
+@@ -959,6 +987,28 @@
  
      int nverts = PolygonMode & 0x1 ? 4:3;
      int prev, next;
@@ -115,7 +141,7 @@
  
      // submitting a polygon starts the polygon pipeline
      // noting that for now we are only reserving one vertex slot
-@@ -1092,10 +1128,11 @@
+@@ -1092,10 +1142,11 @@
  
      // reject the polygon if it's not going to fit in polygon/vertex RAM
  
@@ -128,7 +154,7 @@
          return;
      }
  
-@@ -1207,6 +1244,7 @@
+@@ -1207,6 +1258,7 @@
  
      Polygon* poly = &CurPolygonRAM[NumPolygons++];
      poly->NumVertices = 0;
@@ -136,7 +162,7 @@
  
      poly->Attr = CurPolygonAttr;
      poly->TexParam = TexParam;
-@@ -2148,6 +2186,51 @@
+@@ -2148,6 +2200,51 @@
  
                  switch (entry.Command)
                  {
@@ -188,11 +214,12 @@
                  case 0x16: // load 4x4
                      if (MatrixMode == 0)
                      {
-@@ -2486,6 +2569,13 @@
+@@ -2486,6 +2583,14 @@
                  }
  
                  RenderNumPolygons = NumPolygons;
 +                if (!SentWhole) ClearSent();      // nsmb-ds-decomp
++                RenderWhole = SentWhole;
 +                RenderSentPolygons.swap(SentPolygons);
 +                RenderSentModels.swap(SentModels);
 +                RenderSentJoints.swap(SentJoints);
@@ -202,7 +229,7 @@
                  RenderFrameIdentical = false;
              }
              else
-@@ -2521,12 +2611,17 @@
+@@ -2521,12 +2626,17 @@
          if (FlushRequest)
          {
              CurRAMBank = CurRAMBank?0:1;
@@ -222,7 +249,7 @@
  
              FlushRequest = 0;
          }
-@@ -2581,6 +2676,11 @@
+@@ -2581,6 +2691,11 @@
      return ScrolledLine;
  }
  
@@ -301,7 +328,7 @@
  
      void WriteToGXFIFO(u32 val) noexcept;
  
-@@ -312,17 +353,37 @@
+@@ -312,17 +353,38 @@
      Polygon* LastStripPolygon = nullptr;
      u32 NumOpaquePolygons = 0;
  
@@ -327,6 +354,7 @@
 +    void ClearSent() { SentPolygons.clear(); SentModels.clear(); SentJoints.clear(); InModel = false; }
 +    u32 TagOwner = 0, TagPart = 0, TagRun = 0;
 +    bool SentWhole = true;      // not in the frame that a save state was made in: what was sent before that is not in it
++    bool RenderWhole = true;    // that, of the scene the renderer has now
 +    u32 RenderFlushAttributes = 0;
 +    u32 PolygonOrdinal = 0;   // nsmb-ds-recomp: polygons sent this frame, culled ones too
      u32 CurRAMBank = 0;
@@ -342,7 +370,7 @@
  
      u32 FlushRequest = 0;
      u32 FlushAttributes = 0;
-@@ -349,6 +410,9 @@
+@@ -349,6 +411,9 @@
      virtual void RenderFrame(GPU& gpu) = 0;
      virtual void RestartFrame(GPU& gpu) {};
      virtual u32* GetLine(int line) = 0;
@@ -383,3 +411,16 @@
      file->VarArray(SharedWRAM, SharedWRAMSize);
      file->VarArray(ARM7WRAM, ARM7WRAMSize);
  
+--- a/src/Savestate.h
++++ b/src/Savestate.h
+@@ -49,6 +49,10 @@
+ 
+     bool Saving;
+ 
++    // nsmb-ds-decomp: only what the console goes on from. The 3D scene that is on the screen is left out (GPU3D.cpp): the frame
++    // after a load has none, and what it draws comes with the next (pc/frontend/rewind.cpp).
++    bool Brief = false;
++
+     u32 CurSection;
+ 
+     void Section(const char* magic);
