@@ -31,9 +31,43 @@ struct PCLinkHost {
     unsigned char info[PC_LINK_INFO_SIZE];
 };
 
-// The program (pc/frontend) has this file too, and not what follows.
-#ifndef PC_LINK_PROGRAM
-struct GXOamAttr;
+// For the game only (the program has this file too).
+#ifdef NSMB_PC
+#include "Nitro/Gx.hpp"
+
 extern GXOamAttr* PC_headPictures[3];
 void PC_setupHeadPictures();
+
+// All consoles have to come to the same, and each knows where the others' cameras are. So all know how wide each one's view is.
+struct PCMatchOptions {
+    u8 controls;                // as MultiBootScene::Options
+    u8 soundMode;
+    u16 viewWidth;              // pixels
+};
+extern PCMatchOptions PC_matchOptions;
+const u8* PC_getMatchOptions(u8 controls, u8 soundMode);
+void PC_setMatchOptions(u32 aid, const void* options);
+
+void PC_sumMatch();
+extern struct PCMatchHud PC_matchHud;
 #endif
+
+// What all consoles have to have the same: PC_matchSum, 0 when there is nothing to compare. Each thing in the level has a part.
+struct PCMatchPart {
+    unsigned int guid, id;
+    int x, y;
+};
+#define PC_MATCH_PART_COUNT 256
+
+// PC_matchHud: what the HUD of Mario vs. Luigi shows. Of the pairs the first is Mario's.
+struct PCMatchHud {
+    int stars[2][6];            // the size of each, fx32, 0: not there: the large one, which stands for five, then the small ones
+    int starMoves[2][6];        // how far aside they are while they run into one, pixels
+    unsigned int lives[2];      // a bit for each head
+    int endless;                // nobody runs out of them
+    int coins;
+    int players[2];             // where on the strip, fx32 from 0 to 1; -1: not there
+    int bigStars[20];           // the same; the first is the one everybody looks for, the others were lost
+    int bigStarSize;            // the first one's, fx32
+    int away;                   // how far the strip and the item have left after a game, fx32 from 0 to 1
+};

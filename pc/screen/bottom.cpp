@@ -79,7 +79,7 @@ void BottomAfterFrame(const GameState& s)
     const Scene scene = (Scene)s.scene;
     onMap = scene == Scene::Worldmap && !s.bottomMenu;
     hudLate = s.hudLate;
-    storedItem = scene == Scene::Stage ? game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE") : 0;
+    storedItem = scene == Scene::Stage ? (&game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE"))[game::Var<uint32_t>("_ZN4Game13localPlayerIDE") & 1] : 0;
 }
 
 bool MapPanelOpen() { return panelOpen; }

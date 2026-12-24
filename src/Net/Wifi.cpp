@@ -531,6 +531,7 @@ BOOL updateSharedData(const void* data)
 {
     MI_CpuCopy8(data, sendData, WIFI_SHARED_DATA_SIZE);
     MI_CpuClear8(communicatingConsoles, sizeof(BOOL) * WIFI_CONSOLE_COUNT);
+    PC_sumMatch();
     u32 came = linkCall(PC_LINK_STEP, (u32)sendData, (u32)recvData);
     if (came == 0) {
         communicatingConsoleCount = 1;

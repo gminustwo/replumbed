@@ -24,6 +24,7 @@
 #include <mutex>
 #include <random>
 #include <thread>
+#include <utility>
 
 #include "carrier.h"
 
@@ -114,6 +115,7 @@ struct Shared
     double reported = 0;
     uint32_t steps = 0, stalls = 0;
     double stalled = 0, worst = 0;
+    double waited = 0;                                  // since the program last asked
 };
 Shared& g = *new Shared;                                // (never destroyed: the thread may still run at the end)
 
@@ -494,7 +496,7 @@ void Close()
 bool OpenCarrier(bool host)
 {
     Close();
-    g.carrier = MakeLan(g.setup.loopback);
+    g.carrier = MakeLan(g.setup.loopback, g.setup.port);
     if (g.carrier && g.carrier->Open(host))
     {
         if (!g.thread.joinable()) g.thread = std::thread(Run);
@@ -647,6 +649,7 @@ int Step(const uint8_t* packet, uint8_t (*packets)[kPacket], uint32_t check)
     {
         if (!g.waitSince) g.waitSince = began, g.stalls++;
         g.stalled += took;
+        g.waited += took;
     }
     if (!mask)
     {
@@ -711,6 +714,12 @@ double Later()
     double behind = 0;
     for (const Peer& p : g.peers) behind = std::max(behind, p.slack - g.slack);
     return behind < 0.002 ? 0 : std::min(behind * 0.02, 0.0004);
+}
+
+double Waited()
+{
+    std::lock_guard<std::mutex> hold(g.lock);
+    return std::exchange(g.waited, 0.0);
 }
 
 std::string Line()

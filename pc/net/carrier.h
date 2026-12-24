@@ -21,5 +21,5 @@ public:
     virtual void Wait(int ms, const Take& take) = 0;                    // for so long at most, and what has come
     virtual void Players(int count, bool open) { (void)count, (void)open; }     // of this host's game
 };
-std::unique_ptr<Carrier> MakeLan(bool loopback);
+std::unique_ptr<Carrier> MakeLan(bool loopback, int port);          // port: 0: the usual one
 }

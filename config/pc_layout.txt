@@ -43,6 +43,25 @@ src/Net/PacketCore.cpp _ZN3Net4Core22advancePacketSequencerEth 0xe1
 src/Net/Wifi.cpp _ZN4Wifi12setupSessionEi 0xce
 src/Net/Wifi.cpp _ZN4Wifi2MB18terminateFakeChildEv 0x82
 src/VS/VSStage.cpp _ZN7VSStage9loadFilesEv 0x1b4
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene15syncInputSchemeEi 0x44
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene16updateLoadGameSMEv 0x22a
+src/VS/VSConnectScene.cpp _ZN14VSConnectScene22syncInputSchemeWrapperEtPv 0x45
+src/Game/StageLayoutCamera.cpp _ZN11StageLayout16updateCameraSizeEl 0x3c
+src/Game/StageLayoutFollow.cpp _ZN11StageLayout12clampScrollXER11AffineLayerll 0x145
+src/Game/StageFX.cpp _ZN7StageFX10renderLoseEv 0x76
+src/Game/StageFX.cpp _ZN7StageFX11renderClearEv 0x42
+src/Game/StageFX.cpp _ZN7StageFX13renderTimesUpEv 0x31
+src/Game/StageFX.cpp _ZN7StageFX15renderLostLivesEv 0x275
+src/Game/StageFX.cpp _ZN7StageFX15renderVsTimesUpEv 0x3d
+src/Game/StageHUDDraw.cpp _ZN8StageHUD10renderItemEl 0x191
+src/Game/StageHUDDraw.cpp _ZN8StageHUD12renderButtonEl 0x4d
+src/Game/StageHUDDraw.cpp _ZN8StageHUD20renderBattleProgressEll 0x177
+src/Game/StageScene.cpp _ZN10StageScene14renderCountersEv 0x273
+src/VS/VSStatus.cpp _ZN8VSStatus10WinCounter6renderERKNS_10PlayerInfoE 0x1c9
+src/VS/VSStatus.cpp _ZN8VSStatus11StarCounter6renderERKNS_10PlayerInfoE 0x10d
+src/VS/VSStatus.cpp _ZN8VSStatus12LivesCounter6renderERKNS_10PlayerInfoE 0xab
+src/VS/VSStatus.cpp _ZN8VSStatus12PlayerStatus6renderEv 0xce
+src/VS/VSStatus.cpp _ZN8VSStatus8onRenderEv 0x21
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

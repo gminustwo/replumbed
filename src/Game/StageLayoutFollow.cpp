@@ -501,7 +501,7 @@ fx32 StageLayout::clampScrollX(AffineLayer& layer, fx32 x, s32 playerID)
         limit = Stage::lockedLeft[playerID];
 #ifdef NSMB_PC
     // A place that is narrower than a wide view: it is shown from its left end on (updateCamera sees to it at zoom 1).
-    if (PC_viewWidth() > FX32(GX_LCD_WIDTH)
+    if (PC_playerViewWidth(playerID) > FX32(GX_LCD_WIDTH)
         && Stage::scrollLimitRight[playerID] - limit < Stage::cameraWidth[playerID]) {
         stoppedX[playerID] = true;
         x += FX_Div(limit - corner.x, Stage::cameraZoom[playerID]);

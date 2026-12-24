@@ -22,6 +22,7 @@ struct Setup
 {
     uint32_t program = 0;               // of the game: both sides need the same
     bool loopback = false;              // tests: only this computer
+    int port = 0;                       // tests: in place of the first one, so that several can run at once
     int lagMs = 0, jitterMs = 0, lossPercent = 0;       // tests: of what this side sends
 };
 void Begin(const Setup& setup);
@@ -54,6 +55,7 @@ int Quality();                          // 0 to 3
 // ---- the program's
 bool Open();                            // as a host, looking, or linked
 bool Together();                        // with someone: the game must not stop, nor go back
-double Later();                         // seconds that the game's next frames should come later, to stay beside the others
+double Later();                         // seconds that the game's next frame should come later, to stay beside the others
+double Waited();                        // seconds that Step() has waited for the others since this was last asked
 std::string Line();                     // for the log and the settings: "2 players, 24 ms, ..."; empty: no link
 }

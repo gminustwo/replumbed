@@ -55,7 +55,6 @@ extern "C" {
 #include "state.h"
 #include "extra.h"
 #include "PC/Achievements.hpp"
-#define PC_LINK_PROGRAM
 #include "PC/Link.hpp"
 #include "PC/Values.hpp"
 #include "bottom.h"
@@ -193,6 +192,7 @@ struct Options
     // --rewind-script "F:N,F:N" (tests): after frame F the rewind button is held for N pictures
     struct RewindStep { long frame; int pictures; };
     std::vector<RewindStep> rewindScript;
+    int linkPort = 0;           // --link-port (tests)
     int linkLag = 0, linkJitter = 0, linkLoss = 0;      // --link-faults MS:MS:PERCENT (tests): of what goes to other consoles
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
@@ -389,6 +389,9 @@ void Usage()
         "  --play             start the game at once, without the launcher\n"
         "  --load-state N     start the game from save state slot N (1-8)\n"
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
+        "  --link-port N      (tests) the first UDP port of the link's in place of 29531\n"
+        "  --match-poke A=V@N (tests) write this 32-bit value (hex) at the Nth frame of a match, the same one for both players\n"
+        "  --link-log FILE    (tests) writes where all that is in a level is, for each frame of a match\n"
         "  --link-faults A:B:C  (tests) what goes to other consoles is A ms late, up to B more, and C % of it is lost\n"
         "  --rewind-script S  (tests) \"F:N,F:N\": after frame F rewind for N pictures\n"
         "  --ui-script S      (tests, with --hidden) \"P:key Down,P:pad a,P:shot name,P:quit\": input for the window's pass P\n"
@@ -904,6 +907,10 @@ void host::SaveWritten(const uint8_t* data, uint32_t len, uint32_t, uint32_t, vo
     if (!host::SaveWritesBlocked) saveWriter.Written(data, len);
 }
 
+FILE* linkLog = nullptr;        // --link-log
+struct MatchPoke { uint32_t address, value; long step; };
+std::vector<MatchPoke> matchPokes;      // --match-poke
+
 // What the game asks of the link to other consoles, on its own thread.
 uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
 {
@@ -937,11 +944,26 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
     case PC_LINK_CLOSE_ENTRY: link::CloseEntry(); return 0;
     case PC_LINK_STEP:
     {
-        // What all have to have the same: the game's random numbers, and where the players are.
-        static const uint32_t random = game::Symbol("_ZN3Net6randomE"), calls = game::Symbol("_ZN3Net15randomCallCountE"),
-                              stable = game::Symbol("_ZN3Net20packetTransIntegrityE");
-        const uint32_t sum = game::At<uint8_t>(stable) == 2 ? game::At<uint32_t>(random) * 31 + game::At<uint8_t>(calls) + 1 : 0;
-        return (uint32_t)link::Step((const uint8_t*)(uintptr_t)a, (uint8_t(*)[link::kPacket])(uintptr_t)b, sum);
+        static const uint32_t sum = game::Symbol("PC_matchSum");
+        const uint32_t came = (uint32_t)link::Step((const uint8_t*)(uintptr_t)a, (uint8_t(*)[link::kPacket])(uintptr_t)b, game::At<uint32_t>(sum));
+        static long step = 0;
+        if (came && game::At<uint32_t>(sum))
+        {
+            for (const MatchPoke& k : matchPokes)
+                if (k.step == step) game::At<uint32_t>(k.address) = k.value;
+            step++;
+        }
+        if (came && linkLog && game::At<uint32_t>(sum))
+        {
+            static const uint32_t count = game::Symbol("PC_matchPartCount"), parts = game::Symbol("PC_matchParts");
+            fprintf(linkLog, "%ld %08X\n", step - 1, game::At<uint32_t>(sum));
+            for (uint32_t i = 0; i < game::At<uint32_t>(count); i++)
+            {
+                const PCMatchPart& p = (&game::At<PCMatchPart>(parts))[i];
+                fprintf(linkLog, " %u:%u %.2f %.2f\n", p.guid, p.id, p.x / 4096.0, p.y / 4096.0);
+            }
+        }
+        return came;
     }
     case PC_LINK_END: link::End(); return 0;
     case PC_LINK_NUMBER: return (uint32_t)link::Me();
@@ -1156,6 +1178,14 @@ int main(int argc, char** argv)
                 p = comma + 1;
             }
         }
+        else if (a == "--link-port") opt.linkPort = atoi(next().c_str());
+        else if (a == "--match-poke")
+        {
+            MatchPoke k{};
+            const std::string v = next();
+            if (sscanf(v.c_str(), "%x=%x@%ld", &k.address, &k.value, &k.step) == 3) matchPokes.push_back(k);
+        }
+        else if (a == "--link-log") linkLog = fopen(next().c_str(), "w");
         else if (a == "--link-faults") sscanf(next().c_str(), "%d:%d:%d", &opt.linkLag, &opt.linkJitter, &opt.linkLoss);
         else if (a == "--rewind-script")
         {
@@ -1244,6 +1274,7 @@ int main(int argc, char** argv)
     link::Setup linkSetup;
     linkSetup.program = game::Program();
     linkSetup.loopback = testRun;
+    linkSetup.port = opt.linkPort;
     linkSetup.lagMs = opt.linkLag, linkSetup.jitterMs = opt.linkJitter, linkSetup.lossPercent = opt.linkLoss;
     link::Begin(linkSetup);
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
@@ -2715,7 +2746,7 @@ int main(int argc, char** argv)
         if (rewindScriptNext < opt.rewindScript.size() && !back.on && opt.rewindScript[rewindScriptNext].frame <= frame)
             rewindScriptLeft = opt.rewindScript[rewindScriptNext++].pictures;
         if (rewindScriptLeft > 0) return rewindScriptLeft--, true;
-        return rewindHeld.load() && !gamePaused.load() && rewindOn.load() && canRewind(lastState);
+        return rewindHeld.load() && !gamePaused.load() && rewindOn.load() && canRewind(lastState) && !link::Open();
     };
     auto sceneNow = [&]() {
         std::lock_guard<std::mutex> lock(sceneLock);
@@ -2732,10 +2763,12 @@ int main(int argc, char** argv)
         if (openIt)
         {
             ui::Open(false);
-            gamePaused = true;
+            const bool goesOn = link::Together();       // (the others' games do)
+            gamePaused = !goesOn;
             in = Input();
-            if (audio) SDL_ClearQueuedAudio(audio);
-            fprintf(stderr, "menu: opened (%s), the game waits (frame %ld, %s)\n", by, frameMirror.load(), sceneNow().c_str());
+            if (audio && !goesOn) SDL_ClearQueuedAudio(audio);
+            fprintf(stderr, "menu: opened (%s), the game %s (frame %ld, %s)\n", by, goesOn ? "goes on, with other players in it" : "waits",
+                    frameMirror.load(), sceneNow().c_str());
         }
         else
         {
@@ -2746,6 +2779,13 @@ int main(int argc, char** argv)
         }
     };
     auto askState = [&](bool save, int slot) {
+        if (link::Open())
+        {
+            // (the others can't go back with it)
+            fprintf(stderr, "states: not while there is a link to other players\n");
+            ui::Toast(save ? "Can't save a state while connected" : "Can't load a state while connected");
+            return;
+        }
         StateAsk a;
         a.save = save;
         a.slot = slot;
@@ -2989,6 +3029,8 @@ int main(int argc, char** argv)
                     break;
                 }
                 done++;
+                const double waited = link::Waited();   // (for the others: that is not the time a frame takes)
+                gameStart = gameStart.load() + link::Later();
                 if (theCapture && (older || theCapture->Latest(work)))
                 {
                     std::lock_guard<std::mutex> lock(handLock);
@@ -2998,7 +3040,7 @@ int main(int argc, char** argv)
                 }
                 handNewest = done;
                 gameDone = done;
-                const double took = Now() - t0;
+                const double took = std::max(0.0, Now() - t0 - waited);
                 if (!older) rememberFrame();
                 lead = std::min(1.0 / kDsFps, std::max(lead * 0.998, took + 0.003));
                 gameLead = lead;
@@ -3308,6 +3350,7 @@ int main(int argc, char** argv)
             {
                 rewindEnd();
                 if (!runGameFrame()) { gameStopped = true; break; }
+                if (between) gameStart = gameStart.load() + link::Later();
                 rememberFrame();
             }
             if (!between && theCapture && (older || theCapture->Latest(before))) std::swap(playFrame, before), newFrame = true;

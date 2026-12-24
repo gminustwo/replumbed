@@ -12,6 +12,12 @@
 #include "Sound/SNDInternal.hpp"
 #include "System/FS.hpp"
 #include "VS/VSStatus.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#define ON_SCREEN(x) (x) + PC_value(PC_TEXT_SHIFT)      // to the middle of a wide one
+#else
+#define ON_SCREEN(x) x
+#endif
 
 enum {
     BGM_CLEAR = 4,
@@ -101,7 +107,7 @@ static inline bool isScreenLeaving()
 
 static inline void draw(const GXOamAttr* picture, s32 x, s32 y)
 {
-    OAM::draw(picture, x, y, OAM::FLAGS_NONE, 0, 0, NULL, 0, NULL, OAM::SETTINGS_NONE);
+    OAM::draw(picture, ON_SCREEN(x), y, OAM::FLAGS_NONE, 0, 0, NULL, 0, NULL, OAM::SETTINGS_NONE);
 }
 
 StageFX::~StageFX()
@@ -249,7 +255,7 @@ void StageFX::updateVsTimesUp()
 
 void StageFX::renderVsTimesUp()
 {
-    OAM::draw(oamData, MIDDLE_X, targetY, OAM::FLAGS_NONE, 0, 0, (const Vec2*)&scale, 0, NULL, OAM::SETTINGS_NONE);
+    OAM::draw(oamData, ON_SCREEN(MIDDLE_X), targetY, OAM::FLAGS_NONE, 0, 0, (const Vec2*)&scale, 0, NULL, OAM::SETTINGS_NONE);
     renderLostLives();
 }
 
@@ -271,7 +277,7 @@ void StageFX::updateTimesUp()
 
 void StageFX::renderTimesUp()
 {
-    OAM::draw(MessagePictures::timeUp, MIDDLE_X, TIMES_UP_Y, OAM::FLAGS_NONE, 0, 0, (const Vec2*)&scale, 0, NULL,
+    OAM::draw(MessagePictures::timeUp, ON_SCREEN(MIDDLE_X), TIMES_UP_Y, OAM::FLAGS_NONE, 0, 0, (const Vec2*)&scale, 0, NULL,
               OAM::SETTINGS_NONE);
 }
 
@@ -350,7 +356,7 @@ void StageFX::renderLose()
     s32 x = position.x >> 12;
     s32 y = position.y >> 12;
     scale.x = ((FX32(1) - scale.y) >> 2) + FX32(1);
-    OAM::draw(oamData, x, y, OAM::FLAGS_NONE, palette, 0, (const Vec2*)&scale, 0, bottom, OAM::SETTINGS_NONE);
+    OAM::draw(oamData, ON_SCREEN(x), y, OAM::FLAGS_NONE, palette, 0, (const Vec2*)&scale, 0, bottom, OAM::SETTINGS_NONE);
     renderLostLives();
 }
 
@@ -412,7 +418,7 @@ void StageFX::updateClear()
 
 void StageFX::renderClear()
 {
-    OAM::draw(oamData, position.x >> 12, position.y, OAM::FLAGS_NONE, palette, 0, (const Vec2*)&scale, 0, NULL,
+    OAM::draw(oamData, ON_SCREEN(position.x >> 12), position.y, OAM::FLAGS_NONE, palette, 0, (const Vec2*)&scale, 0, NULL,
               OAM::SETTINGS_NONE);
     renderLostLives();
 }

@@ -33,6 +33,7 @@ struct HudPiece
     float light = 0.0f;                     // of the sheet: how much whiter
     uint32_t color = 0, edge = 0;           // 0xRRGGBB
     float radius = 0.0f, border = 0.0f;     // of a box's corners; how wide the edge is, inside
+    bool up = false;                        // an arrow that points up
     float rim = 0.0f;                       // of a box: how wide its edge's own edge is, in the same width
     uint32_t rimColor = 0;
 };

@@ -45,6 +45,9 @@ struct HudState
     bool head = false, boss = false;        // the player is shown there; the end is a boss
     bool item = false;                      // one is stored
     bool sheet = false;                     // a pack has the pictures for them (HdTextures::HudSheet)
+    bool match = false;                     // Mario vs. Luigi's: what it shows, and in the frame before
+    PCMatchHud vs = {}, vsBefore = {};
+    float alpha = 1.0f;                     // where between the two the picture is
     float extra = 0.0f;                     // how much wider than the DS's the view is
 };
 // Of a frame, between it and the one before (alpha: 0 to 1); item, sheet and extra are the caller's.

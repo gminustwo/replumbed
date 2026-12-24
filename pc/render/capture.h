@@ -17,6 +17,7 @@
 #include "GPU3D.h"
 #include "game_host.h"
 #include "level_layer.h"
+#include "PC/Link.hpp"
 
 namespace melonDS { class GPU; namespace GPU2D { class SoftRenderer; } }
 
@@ -129,6 +130,8 @@ struct Frame
     uint32_t hudDrawn = 0;                  // a bit for each one drawn, PC_HUD_MEGA_METER too
     int hudSlide = 0;                       // how far the game has them out of the picture (0 down to -kHudSlide)
     uint32_t hudValues[7] = {};             // what they show: PC_OUT_HUD_COINS and the ones after it
+    bool match = false;                     // it is Mario vs. Luigi's, which shows this
+    PCMatchHud matchHud = {};
     uint32_t files[2] = {0, 0};             // PC_OUT_FILES and PC_OUT_FILES_MORE
     int loops[3] = {0, 0, 0};               // how far the coins, the ? blocks and the bricks are in their motion, of 256
 };

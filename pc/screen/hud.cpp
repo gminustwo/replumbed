@@ -44,7 +44,7 @@ const float kItemMargin = 40, kStripMargin = 14;
 const float kMegaMeterHeight = 82;                      // of the game's own, at the top's middle
 
 // The sheet's cells (tools/elements/hud.py).
-enum SheetCell { White = 0, Gold = 10, Times = 20, Mario, Luigi, Coin, Clock, StarCoin, StarPlace, Flag, LuigiFlag, Boss };
+enum SheetCell { White = 0, Gold = 10, Times = 20, Mario, Luigi, Coin, Clock, StarCoin, StarPlace, Flag, LuigiFlag, Boss, Slash, Star };
 const float kCell = 64, kCellPixels = 256;
 const int kSheetAcross = 8;
 const float kStarWidth = 46;                            // a star coin in its cell, in units
@@ -315,6 +315,10 @@ HudState ReadHudState(const render::Frame* before, const render::Frame& frame, f
     const auto value = [](const render::Frame& f, int v) { return f.hudValues[v - PC_OUT_HUD_COINS]; };
     HudState h;
     h.drawn = frame.hudDrawn;
+    h.match = frame.match;
+    h.vs = h.vsBefore = frame.matchHud;
+    if (before && before->match && before->number + 1 == frame.number) h.vsBefore = before->matchHud;
+    h.alpha = alpha;
     h.coins = (int)value(frame, PC_OUT_HUD_COINS);
     h.time = (int)value(frame, PC_OUT_HUD_TIME);
     h.lives = (int)(value(frame, PC_OUT_HUD_LIVES) & 0xFFFF);
@@ -663,10 +667,152 @@ std::vector<HudPiece> LayoutWindow(const render::Frame* before, const render::Fr
     return out;
 }
 
+namespace
+{
+// Mario vs. Luigi: Mario's stars and lives on the left, Luigi's on the right, the coins between them, the strip with both players
+// and the big star, the item in store, and after a game the button to go on. The strip is as on the DS's lower screen, in its pixels.
+const float kVsPanelX = 9, kVsPanelY = 4, kVsPanelW = 239, kVsPanelH = 88, kVsLineY = 48, kVsStartX = 23.5f, kVsWidth = 209;
+
+struct MatchLayout : Layout
+{
+    float Place(int player) const
+    {
+        const float to = now.vs.players[player] / 4096.0f, from = now.vsBefore.players[player] / 4096.0f;
+        return kVsStartX + kVsWidth * (now.vs.players[player] >= 0 && now.vsBefore.players[player] >= 0 && std::fabs(to - from) < 0.02f ? from + (to - from) * now.alpha : to);
+    }
+
+    void DrawMatchStrip()
+    {
+        const float k = strip;
+        const auto box = [&](float x, float y, float w, float h, uint32_t color, float border = 0, uint32_t edge = 0) -> HudPiece& {
+            return Box((x - kVsPanelX) * k, (y - kVsPanelY) * k, w * k, h * k, color, border * k, edge);
+        };
+        HudPiece& panel = box(kVsPanelX, kVsPanelY, kVsPanelW, kVsPanelH, kPanel, 1.2f, kPanelEdge);
+        panel.sprites = 0.55f;
+        panel.radius = 7 * k * unit;
+        box(18, kVsLineY - 1, 220, 2, kNavy);
+        for (int x = 21; x < 237; x += 4) box((float)x, kVsLineY - 2, 1, 4, kNavy);
+        box(17, kVsLineY - 8, 2, 16, kNavy);
+        box(237, kVsLineY - 8, 2, 16, kNavy);
+        const float slid = 256.0f * now.vs.away / 4096.0f;
+        if (!now.sheet)
+        {
+            Screen(PC_HUD_PROGRESS, 1, kVsPanelX, kVsPanelY - slid, kVsPanelW, kVsPanelH, kVsPanelW * k / 2, kVsPanelH * k / 2, k);
+            return;
+        }
+        const auto picture = [&](int cell, float x, float y, float across) { Picture(cell, (x - kVsPanelX) * k, (y - kVsPanelY) * k, across * k / 62); };
+        for (int i = 1; i >= 0; i--)
+        {
+            if (now.vs.players[i] < 0) continue;
+            const float x = Place(i);
+            HudPiece& arrow = Add(HudPiece::Arrow, (x - 8 - kVsPanelX) * k, ((i ? kVsLineY + 1.5f : kVsLineY - 16.5f) - kVsPanelY) * k, 16 * k, 15 * k);
+            arrow.color = 0xF7E300;
+            arrow.border = 1.2f * k * unit;
+            arrow.up = i == 1;
+            picture(i ? Luigi : Mario, x, i ? 77 : 19, 22.5f);
+        }
+        for (int i = 19; i >= 0; i--)
+            if (now.vs.bigStars[i] >= 0)
+                picture(SheetCell::Star, kVsStartX + kVsWidth * now.vs.bigStars[i] / 4096.0f, kVsLineY, 26 * (i ? 1.0f : now.vs.bigStarSize / 4096.0f) * 62 / kStarWidth);
+    }
+
+    // One player's stars and lives, from the screen's side (at ox) inward.
+    void DrawSide(int player)
+    {
+        const float way = player ? -1.0f : 1.0f;
+        if (!now.sheet)
+        {
+            // (both rows are 80 pixels wide at most)
+            const float k = 1 / kUnit;
+            Screen(PC_HUD_STAR_COINS, 0, player ? 172 : 0, 0, 84, 18, way * 42 * k, 9 * k, k);
+            Screen(PC_HUD_LIVES, 0, player ? 172 : 0, 15, 84, 18, way * 42 * k, 26 * k, k);
+            return;
+        }
+        float x = 24;
+        if (now.vs.endless)
+        {
+            Picture(player ? Luigi : Mario, way * x, 27);
+            x += 50;
+        }
+        const int (&size)[6] = now.vs.stars[player];
+        if (size[0])
+        {
+            Picture(SheetCell::Star, way * (x + 6), 25, 1.3f * size[0] / 4096.0f);
+            x += 54;
+        }
+        for (int i = 0; i < 5; i++)
+            if (size[1 + i]) Picture(SheetCell::Star, way * (x + 40.0f * i) + now.vs.starMoves[player][1 + i] / 16.0f * 40.0f, 27, 0.85f * size[1 + i] / 4096.0f);
+        for (int i = 0; i < 5; i++)
+            if (now.vs.lives[player] >> i & 1) Picture(player ? Luigi : Mario, way * (24 + 40.0f * i), 76, 0.68f);
+    }
+
+    void DrawMatchCoins()
+    {
+        if (!now.sheet)
+        {
+            Screen(PC_HUD_COINS, 0, 146, 0, 48, 18, 0, 24, 1 / kUnit);
+            return;
+        }
+        const float left = -(47 + 3 * kGoldDigit) / 2;
+        Picture(Coin, left + 24, 23);
+        const int cells[3] = {Gold + std::clamp(now.vs.coins, 0, 9), Slash, Gold + 8};
+        for (int i = 0; i < 3; i++) Picture(cells[i], left + 47 + kGoldDigit * (i + 0.5f), 26);
+    }
+};
+
+std::vector<HudPiece> LayoutMatch(const HudSettings& s, const HudState& now, float width)
+{
+    const float unit = kUnit * s.scale;
+    const float inset = s.within169 ? std::max(0.0f, (width - 192.0f * 16.0f / 9.0f) / 2.0f) : 0.0f;
+    const float across = width - 2 * inset, high = 192.0f / unit;
+    MatchLayout l{{now, unit, std::clamp(across * 0.27f - 20.0f, 72.0f, 105.0f) / kPanelW / kUnit, {}}};
+    const auto drawn = [&](int piece) { return (now.drawn >> piece & 1) != 0; };
+    if (drawn(PC_HUD_STAR_COINS) || drawn(PC_HUD_LIVES))
+        for (int i = 0; i < 2; i++)
+        {
+            l.ox = i ? width - inset - kLeft * unit : inset + kLeft * unit;
+            l.oy = kTop * unit;
+            l.DrawSide(i);
+        }
+    if (drawn(PC_HUD_COINS) && s.place[PC_HUD_COINS] >= 0)
+    {
+        l.ox = width / 2;
+        l.oy = kTop * unit;
+        l.DrawMatchCoins();
+    }
+    const float away = now.vs.away / 4096.0f;
+    float edge[HudPlaceCount] = {};
+    for (int piece : {PC_HUD_ITEM, PC_HUD_PROGRESS})
+    {
+        const int place = s.place[piece];
+        if (place < 0 || !(drawn(piece) || piece == PC_HUD_ITEM) || away >= 1.0f) continue;
+        const bool top = place < 3, strip = piece == PC_HUD_PROGRESS;
+        const float w = strip ? kVsPanelW * l.strip : l.Width(piece), h = strip ? kVsPanelH * l.strip : l.Height(piece);
+        // (at the top it is below the counters)
+        if (edge[place] == 0) edge[place] = top ? kTop + 110 : strip ? kStripMargin : kItemMargin;
+        const int column = place % 3;
+        l.ox = inset + (column == 0 ? kItemMargin * unit : column == 2 ? across - (kItemMargin + w) * unit : (across - w * unit) / 2);
+        l.oy = ((top ? edge[place] : high - edge[place] - h) + (top ? -1.0f : 1.0f) * away * 2 * (edge[place] + h + 8)) * unit;
+        if (strip) l.DrawMatchStrip();
+        else l.DrawItem();
+        edge[place] += h + kGap;
+    }
+    if (drawn(PC_HUD_CONTINUE))
+    {
+        l.ox = width / 2;
+        l.oy = 0;
+        const float k = 0.62f / kUnit / s.scale;                // (whatever the HUD's size)
+        l.Screen(PC_HUD_CONTINUE, 1, 0, 60, 256, 56, 0, 172 / kUnit / s.scale, k);
+    }
+    return std::move(l.out);
+}
+}
+
 std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away)
 {
     // (all of it comes and goes with the DS's upper screen's counters)
     if (!s.show || away >= 1.0f || !(now.drawn >> PC_HUD_IN_PLAY & 1)) return {};
+    if (now.match) return LayoutMatch(s, now, width);
     const float unit = kUnit * s.scale;
     const float inset = s.within169 ? std::max(0.0f, (width - 192.0f * 16.0f / 9.0f) / 2.0f) : 0.0f;
     const float across = width - 2 * inset, high = 192.0f / unit;

@@ -30,6 +30,7 @@ constexpr int32_t kAspect43 = 0x1555;         // 4/3, the game's own
 
 bool enabled = false;
 std::atomic<float> viewWidth{256.0f};
+std::atomic<float> wantedWidth{256.0f}, heldWidth{0.0f};      // in a match the width stays what it was at its start
 std::atomic<float> frameViewWidth{256.0f};
 std::atomic<float> frameGameWidth{256.0f};
 float frameShift = 0.0f;
@@ -69,6 +70,8 @@ void SetTileColumns(int columns) { game::SetValue(PC_TILE_COLUMNS, std::clamp(co
 void SetViewWidth(float px)
 {
     px = enabled ? std::clamp(px, 256.0f, kMaxViewWidth) : 256.0f;
+    wantedWidth = px;
+    if (heldWidth > 0.0f) px = heldWidth;
     if (std::fabs(px - viewWidth.load()) < 0.05f) return;
     viewWidth = px;
     game::SetValue(PC_VIEW_WIDTH, Fx(px));
@@ -83,6 +86,15 @@ float FrameShift() { return frameShift; }
 
 void AfterFrame(const GameState& gs)
 {
+    static const uint32_t vsMode = game::Symbol("_ZN4Game6vsModeE"), localPlayer = game::Symbol("_ZN4Game13localPlayerIDE"),
+                          widths = game::Symbol("PC_playerViewWidths");
+    const bool match = gs.scene == (uint16_t)Scene::Stage && game::At<int32_t>(vsMode) != 0;
+    const float held = match ? (&game::At<int32_t>(widths))[game::At<uint32_t>(localPlayer) & 1] / 4096.0f : 0.0f;
+    if (held != heldWidth)
+    {
+        heldWidth = held;
+        SetViewWidth(wantedWidth);
+    }
     const float width = viewWidth;
     const bool wide = enabled && width > 256.0f;
     const bool level = gs.scene == (uint16_t)Scene::Stage;

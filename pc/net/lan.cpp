@@ -53,7 +53,7 @@ sockaddr_in Address(uint32_t ip, uint16_t port)
 class Lan : public Carrier
 {
 public:
-    explicit Lan(bool loopback) : only(loopback) {}
+    Lan(bool loopback, int port) : only(loopback), first(port > 0 ? port : kFirstPort) {}
     ~Lan() override { if (s != INVALID_SOCKET) closesocket(s); }
 
     bool Open(bool host) override
@@ -79,7 +79,7 @@ public:
         const uint32_t ip = only ? INADDR_LOOPBACK : INADDR_ANY;
         for (int i = 0; i < (host ? kPorts : 1); i++)
         {
-            const sockaddr_in a = Address(ip, host ? (uint16_t)(kFirstPort + i) : 0);
+            const sockaddr_in a = Address(ip, host ? (uint16_t)(first + i) : 0);
             if (bind(s, (const sockaddr*)&a, sizeof a) == 0) return true;
         }
         return false;
@@ -96,7 +96,7 @@ public:
         std::vector<uint32_t> places = {INADDR_LOOPBACK};
         if (!only) Networks(places);
         for (const uint32_t ip : places)
-            for (int i = 0; i < kPorts; i++) Send((uint64_t)ip << 16 | (uint16_t)(kFirstPort + i), data);
+            for (int i = 0; i < kPorts; i++) Send((uint64_t)ip << 16 | (uint16_t)(first + i), data);
     }
 
     void Wait(int ms, const Take& take) override
@@ -120,6 +120,7 @@ public:
 private:
     Socket s = INVALID_SOCKET;
     bool only;
+    const int first;                        // the ports a host may have: this one and the ones after it
 
     // The broadcast address of each network this computer is in.
     static void Networks(std::vector<uint32_t>& out)
@@ -157,5 +158,5 @@ private:
 };
 }
 
-std::unique_ptr<Carrier> MakeLan(bool loopback) { return std::make_unique<Lan>(loopback); }
+std::unique_ptr<Carrier> MakeLan(bool loopback, int port) { return std::make_unique<Lan>(loopback, port); }
 }

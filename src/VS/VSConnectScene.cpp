@@ -1,5 +1,8 @@
 // ov052
 #include "VS/VSConnectScene.hpp"
+#ifdef NSMB_PC
+#include "PC/Link.hpp"
+#endif
 #include "Game/BottomScreen.hpp"
 #include "Game/Entrance.hpp"
 #include "Game/Game.hpp"
@@ -276,6 +279,9 @@ void VSConnectScene::syncInputScheme(int aid)
         Game::controls[aid] = Game::controls[0];
     else
         Game::controls[aid] = received->controls;
+#ifdef NSMB_PC
+    PC_setMatchOptions(aid, received);
+#endif
     receivedMask |= 1 << aid;
 }
 
@@ -426,7 +432,11 @@ void VSConnectScene::updateLoadGameSM()
         step = LOAD_SENDING_OPTIONS;
         // fall through
     case LOAD_SENDING_OPTIONS:
+#ifdef NSMB_PC
+        if (optionsBuffer.send(PC_getMatchOptions(options.controls, options.soundMode)))
+#else
         if (optionsBuffer.send((u8*)&options))
+#endif
             step = LOAD_AWAITING_OPTIONS;
         break;
     case LOAD_AWAITING_OPTIONS: {
@@ -987,7 +997,11 @@ s32 VSConnectScene::onCreate()
     for (s32 i = 0; i < BSSID_SIZE; i++)
         parentBssid[i] = 0;
     parentIndex = 0;
+#ifdef NSMB_PC
+    optionsBuffer.create(sizeof(PCMatchOptions), syncInputSchemeWrapper, this);
+#else
     optionsBuffer.create(sizeof(options), syncInputSchemeWrapper, this);
+#endif
     options.controls = Game::controls[0];
     options.soundMode = Save::optionSave.soundMode;
     receivedMask = 0;

@@ -933,7 +933,8 @@ void main()
         else
         {
             vec2 side = normalize(vec2(size.y, size.x / 2.0));
-            d = max(-vAt.y, dot(vec2(abs(vAt.x - size.x / 2.0) - size.x / 2.0, vAt.y), side));
+            float y = edge.a > 0.5 ? size.y - vAt.y : vAt.y;
+            d = max(-y, dot(vec2(abs(vAt.x - size.x / 2.0) - size.x / 2.0, y), side));
         }
         c = vec4(mix(edge.rgb, color.rgb, border > 0.0 ? clamp(0.5 - d - border, 0.0, 1.0) : 1.0), 1.0);
         float rim = how.w * uTopScale.y;
@@ -1596,7 +1597,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         if (p.kind == HudPiece::Box) color(p.rimColor, 1.0f);
         else items.insert(items.end(), {p.sx, p.sy, p.sw, p.sh});
         color(p.color, p.sprites);
-        color(p.edge, p.light);
+        color(p.edge, p.kind == HudPiece::Arrow ? (p.up ? 1.0f : 0.0f) : p.light);
         items.insert(items.end(), {(float)p.kind, p.radius, p.border, p.rim});
     }
     Fill(HudItems, items.data(), items.size() * sizeof(float));
