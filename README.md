@@ -169,6 +169,10 @@ the same. So are the world map's star coins and their number.
 The pipes (`tools/elements/pipes.py`) are drawn from that game's models, in all three colors, with their joints and the small
 ones; the DS's crossings and broken ends, which it doesn't have, are put together from them.
 
+The signs after "World 1-", on the map and on a level's start card, are that game's too (`tools/elements/places.py`): tower,
+castle, ghost house, pipe, mushroom house and arrow. The cannon is drawn from its model of one, and Bowser's castle is its castle
+with Bowser's emblem. Its pictures of them are small: with [Upscayl](https://upscayl.org) installed they are enlarged sharply.
+
 The pack also has that game's lettering: for the words of the file select, the pause menus and the game's questions
 (`tools/elements/menu.py`) and for the port's settings, which use Inter without a pack. The title's logo and the "© 2006
 Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at the start (`tools/elements/nintendo.py`), which Deluxe

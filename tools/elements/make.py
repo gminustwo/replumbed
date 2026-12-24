@@ -30,6 +30,7 @@ import make_pack
 import menu
 import nsbmd
 import pipes
+import places
 import rom
 import title
 from deluxe import Deluxe
@@ -485,6 +486,41 @@ class Maker:
             for cell in range(first, last + 1, 8):
                 self.sprite((name, cell), (32, 16), (p,), blank)
 
+    def places(self, signs):
+        """The signs in "World 1-": on the map, on a level's start card and on its own lower screen."""
+        size = (16, 16)
+        MAP, DEMO, DOWN = ('UI_O_1P_%s_ncg.bin' % n for n in ('course_select_u', 'course_in_demo_o_u', 'game_in_d'))
+
+        # Some are drawn twice, a pixel further the second time: that is their shadow. Others have a black one of their own. Each
+        # has half a pixel of shadow in itself, so that nothing light of the second one shows beside the first.
+        pictures, half = {}, S // 2
+        for name, a in signs.items():
+            a = self.fit(a, size, (0, 0, 15.5, 15.5))
+            black = np.pad(a * [0, 0, 0, 1], ((half, 0), (half, 0), (0, 0)))[:-half, :-half].astype(np.float32)
+            over(black, a, 0, 0)
+            pictures[name] = black
+
+        def sign(at, name, palette):
+            self.sprite(at, size, (palette,), lambda box: [pictures[name]])
+
+        def shadow(at, name, palette):
+            self.sprite(at, size, (palette,), lambda box: [pictures[name] * [0, 0, 0, 1]])
+
+        for cell, name in ((84, 'pipe'), (88, 'house'), (96, 'ghost'), (100, 'cannon'), (108, 'tower'), (116, 'castle'), (340, 'arrow')):
+            sign((MAP, cell), name, (SELECT, 3))
+        sign((MAP, 120), 'bowser', (SELECT, 0))
+        for cell, name, row in ((92, 'house', 3), (104, 'cannon', 3), (124, 'bowser', 0)):
+            shadow((MAP, cell), name, (SELECT, row))
+        for cell, name in ((44, 'tower'), (84, 'pipe'), (88, 'house'), (92, 'ghost'), (96, 'cannon'), (100, 'castle')):
+            sign((DEMO, cell), name, (INTRO, 0))
+        sign((DEMO, 80), 'bowser', (INTRO, 3))
+        for cell, name in ((80, 'bowser'), (88, 'house'), (92, 'ghost'), (96, 'cannon'), (100, 'castle')):
+            shadow((DEMO, cell), name, (INTRO, 1))
+        for cell, name in ((22, 'tower'), (58, 'bowser'), (66, 'pipe'), (70, 'house'), (78, 'ghost'), (82, 'cannon'), (90, 'castle')):
+            sign((DOWN, cell), name, (GAME, 8))
+        for cell, name in ((62, 'bowser'), (74, 'house'), (86, 'cannon')):
+            shadow((DOWN, cell), name, (GAME, 8))
+
     def wide(self, parts, size, palettes, make):
         """A picture of several sprites: (file, cell, w, h, x, y), ..."""
         whole = make()
@@ -565,13 +601,15 @@ def main():
         del args[i:i + 2]
     if len(args) < 3:
         sys.exit(__doc__)
-    with ProcessPoolExecutor(2) as ex:
+    with ProcessPoolExecutor(3) as ex:
         others = ex.submit(start, args[0], args[1], logo)
+        signs = ex.submit(places.make, args[1])
         m = Maker(args[0], args[1])
         pipe = ex.submit(pipes.make, {k: v for k, v in m.files.items() if k.endswith('.nsbtx')}, args[1])
         m.blocks()
         m.things()
         m.counters()
+        m.places(signs.result())
         m.hud()
         for name, param, data, colors, picture in pipe.result():
             m.square(name, param, data, colors, [picture])
