@@ -15,7 +15,7 @@
 #include "System/FS.hpp"
 #include "System/Touch.hpp"
 #ifdef NSMB_PC
-#include "PC/View.hpp"
+#include "PC/TitleRows.hpp"
 #endif
 
 enum File {                                 // UI_O_menu_title
@@ -191,6 +191,16 @@ s32 TitleScene::onCreate()
     SND::Internal::setLuigiSounds(false);
     SND::loadSounds(BGM_SELECT, GROUP_TITLE_SE);
     SND::playBGM(BGM_SELECT, false);
+#ifdef NSMB_PC
+    if (PC_hasTitleRows() && menuSelection != ITEM_MARIO_GAME) {
+        // Back to the file select, from where the player went there.
+        readFiles();
+        loadFileSelect();
+        menu = FILE_SELECT;
+        state = FILES_BEGIN;
+        fileSelection = menuSelection == ITEM_MINIGAMES ? PC_SELECT_MINIGAMES : PC_SELECT_MARIO_VS_LUIGI;
+    }
+#endif
     return true;
 }
 

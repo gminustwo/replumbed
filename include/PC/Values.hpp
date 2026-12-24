@@ -42,7 +42,32 @@ enum PCValue {
     // For pc/game/Watch.cpp.
     PC_ACHIEVEMENT_ROUND,       // 0: achievements are off; with another number than before, all that hold are told again
     PC_ACHIEVEMENT_CHIMES,      // how often the sound for one was asked for
+
+    // The file select, whose rows are one below the other here (pc/game/TitleRows.cpp, pc/screen/files.cpp).
+    PC_LUIGI,                   // who plays the file that is chosen: 1 Luigi
+    PC_OUT_FILES,               // bit 31: it is shown; how far its first three rows are out to the right, 10 bits each, in pixels
+    PC_OUT_FILES_MORE,          // the same for the other two; bits 20-26: how far all is on its way to the places of the menus for
+                                // copying and erasing, 0 to 64; bits 28-31: the file that is selected, 15: none
     PC_VALUE_COUNT
+};
+
+// Where the game draws those of the file select's pieces that the DS doesn't have: their middles on the upper screen.
+enum PCFilesPlace {
+    PC_FILES_MINIGAMES_Y = 24,              // both rows at x 128
+    PC_FILES_MARIO_VS_LUIGI_Y = 64,
+    PC_FILES_HEAD_Y = 112,
+    PC_FILES_HEAD_X = 40,
+    PC_FILES_LEFT_X = 80,
+    PC_FILES_RIGHT_X = 120
+};
+
+// Where the program says that the lower screen is touched when it is one of these: on the bar above, which takes no touches.
+enum PCFileTouch {
+    PC_TOUCH_MINIGAMES,
+    PC_TOUCH_MARIO_VS_LUIGI,
+    PC_TOUCH_CHARACTER,
+    PC_TOUCH_COUNT,
+    PC_TOUCH_ROW_HEIGHT = 6                 // each is so many lines, from the top on
 };
 
 // What the DS draws as flat pictures and the program may have a model for, and how those move.
@@ -89,5 +114,14 @@ enum PCHudPiece {
     PC_HUD_FLAG,                        // of the checkpoint, on the strip
     PC_HUD_MAP_ITEM,                    // on the world map: the stored item, and the circle around it
     PC_HUD_MAP_CIRCLE,
-    PC_HUD_IN_PLAY                      // only in PC_OUT_HUD_DRAWN: the picture isn't fading in or out
+    PC_HUD_IN_PLAY,                     // only in PC_OUT_HUD_DRAWN: the picture isn't fading in or out
+
+    // The file select (PC_OUT_FILES): its rows, the two buttons below them, and who plays with the arrows beside.
+    PC_HUD_ROW,
+    PC_HUD_ROW_COUNT = 5,
+    PC_HUD_COPY = PC_HUD_ROW + PC_HUD_ROW_COUNT,
+    PC_HUD_ERASE,
+    PC_HUD_HEAD,
+    PC_HUD_HEAD_LEFT,
+    PC_HUD_HEAD_RIGHT
 };

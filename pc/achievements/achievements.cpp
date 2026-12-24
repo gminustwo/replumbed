@@ -71,10 +71,15 @@ bool Write()
     return !e;
 }
 
-// On the game's thread.
-void FromGame(uint32_t event, uint32_t a, uint32_t, uint32_t)
+void NewRound()
 {
-    if (event != PC_EVENT_ACHIEVEMENT || a >= PC_ACHIEVEMENT_COUNT) return;
+    game::SetValue(PC_ACHIEVEMENT_ROUND, on ? ++round : 0);
+}
+}
+
+void FromGame(uint32_t a)
+{
+    if (a >= PC_ACHIEVEMENT_COUNT) return;
     {
         std::lock_guard<std::mutex> l(lock);
         if (!on || when[a]) return;
@@ -86,12 +91,6 @@ void FromGame(uint32_t event, uint32_t a, uint32_t, uint32_t)
     retro::Earned();
 }
 
-void NewRound()
-{
-    game::SetValue(PC_ACHIEVEMENT_ROUND, on ? ++round : 0);
-}
-}
-
 int Count() { return PC_ACHIEVEMENT_COUNT; }
 const Info& Get(int i) { return kList[i]; }
 
@@ -100,7 +99,6 @@ void Setup(const std::string& userDir)
     std::lock_guard<std::mutex> l(lock);
     path = std::filesystem::u8path(userDir + "/achievements.txt");
     Read();
-    game::OnEvent(FromGame);
 }
 
 void SetOn(bool now)

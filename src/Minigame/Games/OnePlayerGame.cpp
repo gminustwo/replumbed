@@ -384,6 +384,9 @@ void OnePlayerGame::startEndSequence(s32 step)
 
 void OnePlayerGame::drawPauseHint()
 {
+#ifdef NSMB_PC
+    return;                             // the button on it isn't the one here
+#endif
     if (!pauseHintVisible)
         return;
     if (pauseHintBlinks < PAUSE_HINT_BLINKS) {

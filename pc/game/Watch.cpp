@@ -19,10 +19,19 @@
 #include "Game/Stage.hpp"
 #include "Game/StageItems.hpp"
 #include "Game/StageLayout.hpp"
+#include "Minigame/Games/BalloonRacing.hpp"
+#include "Minigame/Games/SnowballSlalom.hpp"
+#include "Minigame/Games/Wanted.hpp"
+#include "Minigame/Games/WhackAMonty.hpp"
+#include "Minigame/Games/WhichWiggler.hpp"
+#include "Minigame/OnePlayerGame.hpp"
+#include "Minigame/Sound.hpp"
+#include "Minigame/SoundIDs.hpp"
 #include "PC/Achievements.hpp"
 #include "PC/Values.hpp"
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
+#include "System/App.hpp"
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 #include "WorldMap/WorldMap.hpp"
@@ -108,7 +117,7 @@ struct Watch {
     u32 version;
     u32 round;                          // PC_ACHIEVEMENT_ROUND, and
     u32 chimes;                         // PC_ACHIEVEMENT_CHIMES, of the frame before
-    u32 earned[(PC_ACHIEVEMENT_COUNT + 31) / 32];                       // told already
+    u32 earned[3];                      // told already, as many as there were before the minigames'
     u16 poles[8];                       // World by world, a bit for each of watchPoles whose top was reached
 
     // The file.
@@ -153,16 +162,32 @@ struct Watch {
     bool guessed;
 };
 enum { WATCH_VERSION = 1 << 16 | sizeof(Watch) };       // to be raised when Watch changes
+enum { WATCH_MAIN_ACHIEVEMENTS = 96 };
+
+// What came later: zeros in a state from before.
+struct WatchPage : Watch {
+    u32 moreEarned[(PC_ACHIEVEMENT_COUNT + 31) / 32 - 3];
+
+    // The minigame that is played.
+    u16 minigame;                       // its scene, 0: none
+    bool minigameRuns;                  // it has begun and isn't over
+    u8 wonInRow;
+    s32 minigameStep;                   // EndSequence::Step
+    s32 minigameCoins;                  // both of the frame before
+    s32 minigameStars;
+};
 extern "C" {
-Watch PC_watch __attribute__((section(".stacks"), aligned(4096)));
+WatchPage PC_watch __attribute__((section(".stacks"), aligned(4096)));
 void PC_watchFrame();
 }
 
 static void watchEarned(u32 achievement)
 {
-    if (PC_watch.round == 0 || PC_watch.earned[achievement >> 5] >> (achievement & 31) & 1)
+    u32& earned = achievement < WATCH_MAIN_ACHIEVEMENTS ? PC_watch.earned[achievement >> 5]
+                                                        : PC_watch.moreEarned[(achievement - WATCH_MAIN_ACHIEVEMENTS) >> 5];
+    if (PC_watch.round == 0 || earned >> (achievement & 31) & 1)
         return;
-    PC_watch.earned[achievement >> 5] |= 1 << (achievement & 31);
+    earned |= 1 << (achievement & 31);
     PCH_event(PC_EVENT_ACHIEVEMENT, achievement, 0, 0);
 }
 
@@ -593,9 +618,120 @@ static void watchLevel()
     watchEnd();
 }
 
+// ---------------------------------------------------------------- the minigames
+
+struct WatchPoints { u16 game, achievement; u32 points; };
+static const WatchPoints watchPoints[] = {              // points, or in the games with levels how many are cleared
+    { Minigame::SCENE_LAKITU_LAUNCH, PC_ACH_LAKITU_11, 11 }, { Minigame::SCENE_LAKITU_LAUNCH, PC_ACH_LAKITU_22, 22 },
+    { Minigame::SCENE_DANGER_BOB_OMB, PC_ACH_DANGER_1111, 1111 }, { Minigame::SCENE_DANGER_BOB_OMB, PC_ACH_DANGER_4444, 4444 },
+    { Minigame::SCENE_WANTED, PC_ACH_WANTED_30, 30 }, { Minigame::SCENE_WHICH_WIGGLER, PC_ACH_WIGGLER_20, 20 },
+    { Minigame::SCENE_HIDE_AND_BOO_SEEK, PC_ACH_BOO_5, 5 }, { Minigame::SCENE_HIDE_AND_BOO_SEEK, PC_ACH_BOO_11, 11 },
+    { Minigame::SCENE_PUZZLE_PANEL, PC_ACH_PANEL_11, 11 }, { Minigame::SCENE_PUZZLE_PANEL, PC_ACH_PANEL_22, 22 },
+    { Minigame::SCENE_MARIOS_SLIDES, PC_ACH_SLIDES_10, 10 }, { Minigame::SCENE_MARIOS_SLIDES, PC_ACH_SLIDES_30, 30 },
+    { Minigame::SCENE_SORT_OR_SPLODE, PC_ACH_SORT_40, 40 }, { Minigame::SCENE_SORT_OR_SPLODE, PC_ACH_SORT_120, 120 },
+    { Minigame::SCENE_BOUNCE_AND_TROUNCE, PC_ACH_BOUNCE_30, 30 }, { Minigame::SCENE_BOUNCE_AND_TROUNCE, PC_ACH_BOUNCE_80, 80 },
+    { Minigame::SCENE_BOB_OMB_SQUAD, PC_ACH_SQUAD_20000, 20000 }, { Minigame::SCENE_BOB_OMB_SQUAD, PC_ACH_SQUAD_50000, 50000 },
+    { Minigame::SCENE_TRAMPOLINE_TIME, PC_ACH_TRAMPOLINE_10, 10 }, { Minigame::SCENE_TRAMPOLINE_TIME, PC_ACH_TRAMPOLINE_40, 40 }
+};
+static const WatchPoints watchCoins[] = {               // when they get more: the save may have so many already
+    { Minigame::SCENE_COINCENTRATION, PC_ACH_COINCENTRATION_22, 22 }, { Minigame::SCENE_COINCENTRATION, PC_ACH_COINCENTRATION_33, 33 },
+    { Minigame::SCENE_MEMORY_MATCH, PC_ACH_MEMORY_55, 55 },
+    { Minigame::SCENE_PICTURE_POKER, PC_ACH_POKER_44, 44 }, { Minigame::SCENE_PICTURE_POKER, PC_ACH_POKER_444, 444 },
+    { Minigame::SCENE_PAIR_A_GONE, PC_ACH_PAIR_99, 99 }
+};
+enum { MEMORY_LEVEL = 15, CLOCK_SECONDS = 50, WINS_IN_ROW = 3 };
+
+static inline void watchWin(bool won, u32 achievement)
+{
+    PC_watch.wonInRow = won ? PC_watch.wonInRow + 1 : 0;
+    PC_watch.minigameRuns = false;
+    if (PC_watch.wonInRow == WINS_IN_ROW)
+        watchEarned(achievement);
+}
+
+static void watchMinigame()
+{
+    WatchPage& watch = PC_watch;
+    Minigame::OnePlayerGame* game = Minigame::OnePlayerGame::current;
+    if (game == NULL || game->state != OBJECT_ACTIVE) {
+        if (watch.minigameRuns)                         // left before its end
+            watch.wonInRow = 0;
+        watch.minigame = 0;
+        watch.minigameRuns = false;
+        return;
+    }
+    bool isNew = watch.minigame != game->id;
+    if (isNew) {
+        watch.minigame = game->id;
+        watch.wonInRow = 0;
+    }
+    s32 step = game->endSequence.step;
+    bool ends = !isNew && step != watch.minigameStep;
+    s32 coins = game->coins;
+    s32 stars = game->stars;
+
+    for (u32 i = 0; i < sizeof(watchPoints) / sizeof(watchPoints[0]); i++) {
+        if (watchPoints[i].game == game->id && game->points >= watchPoints[i].points)
+            watchEarned(watchPoints[i].achievement);
+    }
+    for (u32 i = 0; i < sizeof(watchCoins) / sizeof(watchCoins[0]); i++) {
+        if (watchCoins[i].game == game->id && !isNew && coins > watch.minigameCoins && coins >= (s32)watchCoins[i].points)
+            watchEarned(watchCoins[i].achievement);
+    }
+    switch (game->id) {
+    case Minigame::SCENE_SNOWBALL_SLALOM: {
+        s32 state = static_cast<Minigame::SnowballSlalom*>(game)->state;
+        if (state == Minigame::SnowballSlalom::ROLL)
+            watch.minigameRuns = true;
+        else if (watch.minigameRuns && state == Minigame::SnowballSlalom::GOAL) {
+            watchEarned(PC_ACH_SLALOM_GOAL);
+            watchWin(true, PC_ACH_SLALOM_ROW);
+        } else if (watch.minigameRuns && state == Minigame::SnowballSlalom::TIME_UP)
+            watchWin(false, PC_ACH_SLALOM_ROW);
+        break;
+    }
+    case Minigame::SCENE_PAIR_A_GONE:
+        if (ends && step == Minigame::EndSequence::WIN)
+            watchWin(true, PC_ACH_PAIR_ROW);
+        else if (ends && step == Minigame::EndSequence::LOSE)
+            watchWin(false, PC_ACH_PAIR_ROW);
+        else if (step == Minigame::EndSequence::NONE)
+            watch.minigameRuns = true;
+        break;
+    case Minigame::SCENE_BALLOON_RACING:
+        if (static_cast<Minigame::BalloonRacing*>(game)->inGoal != 0)
+            watchEarned(PC_ACH_BALLOON_GOAL);
+        break;
+    case Minigame::SCENE_WHACK_A_MONTY: {
+        s32 score = static_cast<Minigame::WhackAMonty*>(game)->score;
+        if (score >= 44)
+            watchEarned(PC_ACH_MONTY_44);
+        if (score >= 77)
+            watchEarned(PC_ACH_MONTY_77);
+        break;
+    }
+    case Minigame::SCENE_WANTED:
+        if (static_cast<Minigame::Wanted*>(game)->time >= CLOCK_SECONDS)
+            watchEarned(PC_ACH_WANTED_TIME);
+        break;
+    case Minigame::SCENE_WHICH_WIGGLER:
+        if (static_cast<Minigame::WhichWiggler*>(game)->secondsLeft >= CLOCK_SECONDS)
+            watchEarned(PC_ACH_WIGGLER_TIME);
+        break;
+    case Minigame::SCENE_MEMORY_MATCH:                  // a star for each level
+        if (!isNew && stars > watch.minigameStars && stars >= MEMORY_LEVEL)
+            watchEarned(PC_ACH_MEMORY_15);
+        break;
+    }
+    watch.minigameStep = step;
+    watch.minigameCoins = coins;
+    watch.minigameStars = stars;
+}
+
 void PC_watchFrame()
 {
     Watch& watch = PC_watch;
+    bool inMinigames = App::getBootTarget() == App::BOOT_MINIGAMES;
     if (watch.version != WATCH_VERSION) {
         for (u32 i = 0; i < sizeof(Watch); i++)
             ((u8*)&watch)[i] = 0;
@@ -606,9 +742,19 @@ void PC_watchFrame()
         watch.round = PC_shared.values[PC_ACHIEVEMENT_ROUND];
         for (u32 i = 0; i < sizeof(watch.earned) / sizeof(watch.earned[0]); i++)
             watch.earned[i] = 0;
-    } else if (watch.chimes != chimes)
-        SND::playSFX(SFX_CORRECT);
+        for (u32 i = 0; i < sizeof(PC_watch.moreEarned) / sizeof(PC_watch.moreEarned[0]); i++)
+            PC_watch.moreEarned[i] = 0;
+    } else if (watch.chimes != chimes) {
+        if (inMinigames)
+            Minigame::Sound::playSFX(Minigame::Sound::SFX_SYS_CORRECT_CHIME);
+        else
+            SND::playSFX(SFX_CORRECT);
+    }
     watch.chimes = chimes;
+    if (inMinigames) {
+        watchMinigame();
+        return;
+    }
     u32 scene = Scene::currentSceneID;
     watchFile(scene == SCENE_WORLD_MAP || scene == SCENE_STAGE || scene == SCENE_STAGE_INTRO || scene == SCENE_ENDING);
     watchLevel();

@@ -53,6 +53,7 @@ extern "C" {
 #include "game_host.h"
 #include "state.h"
 #include "extra.h"
+#include "PC/Achievements.hpp"
 #include "PC/Values.hpp"
 #include "bottom.h"
 #include "hud.h"
@@ -66,6 +67,8 @@ extern "C" {
 #include "savestate.h"
 #include "ui.h"
 #include "title.h"
+#include "files.h"
+#include "minigames.h"
 #include "widescreen.h"
 #include "capture.h"
 #include "gl_renderer.h"
@@ -86,6 +89,8 @@ std::string UserDir = "user";
 std::atomic<bool> StopRequested{false};
 bool CoreDebugLog = false;
 std::atomic<bool> SaveWritesBlocked{false};
+std::atomic<bool> Blowing{false};
+std::atomic<bool> playerChosen{false};   // on the file select: Luigi (settings.ini [game] player)
 }
 
 namespace
@@ -1164,6 +1169,14 @@ int main(int argc, char** argv)
     hotkeys::Load(settings);
     controls::Load(settings);
     achievements::Setup(host::UserDir);
+    game::OnEvent([](uint32_t event, uint32_t a, uint32_t, uint32_t) {
+        if (event == PC_EVENT_ACHIEVEMENT) achievements::FromGame(a);
+        else if (event == PC_EVENT_CHARACTER)
+        {
+            host::playerChosen = a != 0;
+            game::SetValue(PC_LUIGI, a);
+        }
+    });
     achievements::SetOn(setting("achievements.on", "1") == "1");
     retro::Start(host::UserDir, NSMB_VERSION, testRun);
     if (opt.testCrash) fprintf(stderr, "test: --test-crash: the program will crash on purpose after 60 frames\n");
@@ -1783,6 +1796,8 @@ int main(int argc, char** argv)
     double panelIn = 0.0, panelClock = 0.0;
     render::Rect panelRect;
     bool panelTouch = false;
+    nsmb::MinigamePointer pointer;     // (screen/minigames.h)
+    bool rightMouse = false;
     std::string layoutShown;           // the last layout line logged
     double pictureClock = 0;           // the time the picture being drawn is shown at (see the main loop)
     int eventCount = 0;                // this picture's window events (for the slow line)
@@ -2233,7 +2248,8 @@ int main(int argc, char** argv)
                     theCapture->SetLevelLayer(levelLayerShown);
                     levelLayerShown = levelLayer;
                     theCapture->SetBottomFocus(gs.bottomMenu);
-                    theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap);
+                    theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
+                    theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.titleMenu == 1);
                 }
             }
             if (!opt.peek.empty() && frame + 1 >= opt.peekFrom && (frame + 1) % opt.peekEvery == 0)
@@ -2490,6 +2506,9 @@ int main(int argc, char** argv)
     const bool hudApart = !opt.dsHud && playGL;
     game::SetValue(PC_HUD_PIECES, hudApart ? 1 : 0);
     game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
+    // Who plays, as the player chose beside the files last.
+    host::playerChosen = setting("game.player") == "luigi";
+    game::SetValue(PC_LUIGI, host::playerChosen);
     // The texture pack (render/hdtex.h): user/textures/NAME.nsmbhd, the first there is unless the settings say which or none.
     auto applyTextures = [&]() {
         if (!playGL) return;
@@ -2799,6 +2818,12 @@ int main(int argc, char** argv)
                 {
                     if (menuTook || ui::IsOpen()) break;
                     if (e.type == SDL_MOUSEBUTTONDOWN) liveClick = true;
+                    pointer.Hide();
+                    if (e.type != SDL_MOUSEMOTION && e.button.button == SDL_BUTTON_RIGHT)
+                    {
+                        rightMouse = e.type == SDL_MOUSEBUTTONDOWN;
+                        break;
+                    }
                     int x = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x;
                     int y = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y;
                     bool down = e.type == SDL_MOUSEBUTTONDOWN ? true : e.type == SDL_MOUSEBUTTONUP ? false
@@ -2817,9 +2842,10 @@ int main(int argc, char** argv)
                             in.touchY = std::clamp((int)((py - panelRect.y) * 192.0f / panelRect.h), 0, 191);
                             break;
                         }
-                        const float sx = (px - screenLayout.botX) * screenLayout.botWide / screenLayout.w - screenLayout.botShift;
-                        const float sy = (py - screenLayout.botY) * 192.0f / screenLayout.h;
+                        float sx = (px - screenLayout.botX) * screenLayout.botWide / screenLayout.w - screenLayout.botShift;
+                        float sy = (py - screenLayout.botY) * 192.0f / screenLayout.h;
                         in.touching = down && sx >= 0 && sx < 256 && sy >= 0 && sy < 192;
+                        if (in.touching && playGL->Shown() && playGL->HudFrame()) nsmb::FilesTouch(*playGL->Shown(), sx, sy);
                         in.touchX = std::clamp((int)sx, 0, 255);
                         in.touchY = std::clamp((int)sy, 0, 191);
                         break;
@@ -2859,6 +2885,13 @@ int main(int argc, char** argv)
                     messages.swap(gameMessages);
                 }
                 for (const std::string& text : messages) ui::Toast(text);
+                if (host::playerChosen != (setting("game.player") == "luigi"))
+                {
+                    if (host::playerChosen) settings["game.player"] = "luigi";
+                    else settings.erase("game.player");
+                    fprintf(stderr, "settings: changed: [game] player -> %s\n", host::playerChosen ? "luigi" : "mario");
+                    saveSettings();
+                }
                 for (int a : achievements::TakeNew())
                     if (setting("achievements.popups", "1") == "1") ui::Award(a), achievements::Chime();
                 retro::SetWhere(sceneNow());
@@ -2936,6 +2969,7 @@ int main(int argc, char** argv)
         newFrame = false;
         {
             u32 k = controls::KeyBits(in.held);
+            float stickX = 0.0f, stickY = 0.0f;
             for (SDL_GameController* p : pads)
             {
                 // In menus the bottom button accepts on controllers other than Nintendo's (SDL's buttons
@@ -2951,10 +2985,16 @@ int main(int argc, char** argv)
                     st.menu = menu;
                 }
                 st.held &= now;
-                if (!hotkeys::Muted(p)) k |= now & ~st.held;
+                if (hotkeys::Muted(p)) continue;
+                k |= now & ~st.held;
+                for (const auto axis : {SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_RIGHTX})
+                {
+                    stickX += SDL_GameControllerGetAxis(p, axis) / 32767.0f;
+                    stickY += SDL_GameControllerGetAxis(p, (SDL_GameControllerAxis)(axis + 1)) / 32767.0f;
+                }
             }
             if (hotkeys::SelectTapped(Now())) k |= controls::BackBits();
-            if (ui::IsOpen()) k = 0;
+            if (ui::IsOpen()) k = 0, stickX = stickY = 0.0f, rightMouse = false;
             if (blockKeys)
             {
                 // (just after the menu: the button that closed it does not press anything in the game)
@@ -2963,8 +3003,12 @@ int main(int argc, char** argv)
             }
             blockedKeys &= k;
             k &= ~blockedKeys;
+            const bool minigames = playGL && playGL->Both();
+            pointer.Update(minigames, minigames && playGL->Shown()->touchBack, Now(), k, stickX, stickY);
+            host::Blowing = minigames && (pointer.Blows() || rightMouse);
             liveKeys = k;
-            liveTouch = in.touching && !ui::IsOpen() ? (0x80000000u | ((u32)in.touchX << 8) | (u32)in.touchY) : 0u;
+            if (pointer.Touches()) liveTouch = 0x80000000u | (u32)pointer.X() << 8 | (u32)pointer.Y();
+            else liveTouch = in.touching && !ui::IsOpen() ? (0x80000000u | ((u32)in.touchX << 8) | (u32)in.touchY) : 0u;
         }
         for (int step = 0; step < steps && !threaded; step++)
         {
@@ -3065,7 +3109,8 @@ int main(int argc, char** argv)
             // The view's width: the setting's, or the window's shape (taken by the game's next frame).
             if (opt.aspect == "auto" && dw > 0 && dh > 0) nsmb::SetViewWidth(192.0f * dw / dh);
             const int focus = playGL->Focus();
-            const float scale = std::max(0.25f, std::min(dw / (focus ? 256.0f : playGL->TopWidth()), dh / 192.0f));
+            const bool both = playGL->Both();       // (the minigames: one above the other)
+            const float scale = std::max(0.25f, std::min(dw / (focus || both ? 256.0f : playGL->TopWidth()), dh / (both ? 384.0f : 192.0f)));
             if (!gpuQueries[0]) glGenQueries(4, gpuQueries);
             const int qi = gpuQueryNext;
             gpuQueryNext = (gpuQueryNext + 1) % 4;
@@ -3087,8 +3132,9 @@ int main(int argc, char** argv)
             {
                 const bool on = hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
-                const bool map = on && nsmb::OnMapFrame(*playGL->Shown());
-                if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet());
+                const bool map = on && nsmb::OnMapFrame(*playGL->Shown()), files = on && nsmb::OnFilesFrame(*playGL->Shown());
+                if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
+                else if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet());
                 else if (on)
                 {
                     nsmb::HudState now = nsmb::ReadHudState(playGL->ShownBefore(), *playGL->Shown(), alpha);
@@ -3097,11 +3143,12 @@ int main(int argc, char** argv)
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
                     pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
                 }
-                if (!map)
+                if (!map && !files)
                     for (render::HudPiece& p : pieces) p.sprites *= hudSettings.opacity, p.ground *= hudSettings.opacity;
-                if (on)
+                if (on && !files)
                     for (render::HudPiece& p : nsmb::LayoutWindow(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet()))
                         pieces.push_back(p);
+                if (playGL->Focus() == 1 && !files) pieces.clear();     // (they are the upper screen's)
                 playGL->SetHud(on, std::move(pieces));
             }
             playGL->Draw(scale, alpha);
@@ -3114,10 +3161,11 @@ int main(int argc, char** argv)
             const int sw[2] = {playGL->Width(0), playGL->Width(1)}, h = playGL->Height();
             const int w = sw[1];   // (the bottom screen's: for the mouse)
             int sx[2], sy[2];
-            bool shown[2] = {focus == 0, focus == 1};
+            bool shown[2] = {both || focus == 0, both || focus == 1};
             sx[0] = (dw - sw[0]) / 2;
             sx[1] = (dw - sw[1]) / 2;
             sy[0] = sy[1] = (dh - h) / 2;
+            if (both) sy[0] = dh / 2 - h, sy[1] = dh / 2;
             for (int sc = 0; sc < 2; sc++)
                 if (!shown[sc]) sx[sc] = sy[sc] = -1000000;
             shownFbo = playGL->ScreenFbo(focus);
@@ -3141,7 +3189,7 @@ int main(int argc, char** argv)
             {
                 // The layout in the log once it holds for half a second (not every step of a resize).
                 char line[160];
-                snprintf(line, sizeof line, "the %s screen, %dx%d in %dx%d (%.2f:1)", focus ? "bottom (a menu of the game's)" : "top",
+                snprintf(line, sizeof line, "the %s screen, %dx%d in %dx%d (%.2f:1)", both ? "top and the bottom (minigames), each" : focus ? "bottom (a menu of the game's)" : "top",
                          sw[focus], h, dw, dh, sw[focus] / (double)std::max(1, h));
                 if (layoutPending != line)
                 {
@@ -3169,6 +3217,12 @@ int main(int argc, char** argv)
                 glViewport(0, 0, dw, dh);
                 glClearColor(0, 0, 0, 1);
                 glClear(GL_COLOR_BUFFER_BIT);
+                if (both && overlay)
+                {
+                    overlay->Begin(dw, dh);
+                    overlay->Backdrop(playGL->Screen(0), sw[0] / (float)std::max(1, h));
+                    overlay->End();
+                }
                 for (int sc = 0; sc < 2; sc++)
                 {
                     if (!shown[sc]) continue;
@@ -3177,6 +3231,7 @@ int main(int argc, char** argv)
                     glBlitFramebuffer(0, 0, sw[sc], h, sx[sc], yb, sx[sc] + sw[sc], yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                     // The bars beside a 4:3 picture whose edge is one color on each line: that color
                     // carried on (the white around the Nintendo logo), not black.
+                    if (both) continue;
                     if (sx[sc] > 0 && playGL->FillBar(sc, 0))
                         glBlitFramebuffer(0, 0, 1, h, 0, yb, sx[sc], yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                     if (sx[sc] + sw[sc] < dw && playGL->FillBar(sc, 1))
@@ -3199,6 +3254,7 @@ int main(int argc, char** argv)
                         overlay->Image(playGL->Screen(1), 256.0f, 192.0f, {0, 0, 256, 192}, {px, py, pw, ph}, t);
                         panelRect = {px, py, pw, ph};
                     }
+                    if (both) pointer.Draw(*overlay, {(float)sx[1], (float)sy[1], (float)w, (float)h}, Now());
                     overlay->End();
                 }
                 if (windowShot >= 0 && i == 0)

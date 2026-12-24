@@ -127,6 +127,12 @@ uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool click
         }
         return (pulse++ % 8) < 2 ? kKeyA : 0;
     case 1:   // the file select
+        // Back from the minigames or Mario vs. Luigi, the game begins with it.
+        if (!entered && !pending && gs.titleMenuPhase <= 1)
+        {
+            entered = true;
+            fprintf(stderr, "title: back to the file select\n");
+        }
         if (!entered)
         {
             // (not pressed: from a save state of before v0.0.1k, where it waited here)

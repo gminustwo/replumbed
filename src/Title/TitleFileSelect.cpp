@@ -12,6 +12,9 @@
 #include "System/Input.hpp"
 #include "System/Touch.hpp"
 #include "Title/TitleSounds.hpp"
+#ifdef NSMB_PC
+#include "PC/TitleRows.hpp"
+#endif
 
 enum File {                                 // UI_O_menu_select
     FILE_TOUCH_BOXES = 0x79D,
@@ -27,6 +30,12 @@ enum File {                                 // UI_O_menu_select
 #define LUIGI_BUTTONS (PAD_BUTTON_L | PAD_BUTTON_R)
 
 #define OAM_SIZE 0x400
+
+#ifdef NSMB_PC
+static inline s32 getSlideFrames() { return PC_hasTitleRows() ? PC_rowFrames() : FILES_SLIDE_FRAMES; }
+#else
+static inline s32 getSlideFrames() { return FILES_SLIDE_FRAMES; }
+#endif
 
 void TitleScene::leaveFileSelect()
 {
@@ -50,7 +59,7 @@ void TitleScene::leaveFileSelect()
 
 void TitleScene::slideFilesOut()
 {
-    if (slideTimer < FILES_SLIDE_FRAMES) {
+    if (slideTimer < getSlideFrames()) {
         slideTimer++;
         for (s32 i = 0; i < SAVE_FILE_COUNT; i++) {
             files[i].x = getFileDistance(slideTimer - i * FILE_DELAY);
@@ -63,6 +72,13 @@ void TitleScene::slideFilesOut()
         placeMessage();
         return;
     }
+#ifdef NSMB_PC
+    if (menuSelection == ITEM_MINIGAMES || menuSelection == ITEM_MARIO_VS_LUIGI) {
+        switchScene(menuSelection == ITEM_MINIGAMES ? SCENE_MINIGAMES : SCENE_VS_CONNECT, 0);
+        Game::fader.enableSubScreenFading();
+        return;
+    }
+#endif
     menu = MAIN_MENU;
     state = MAIN_LOADING;
 }
@@ -78,6 +94,14 @@ void TitleScene::finishFileButton()
         backHighlighted = false;
         return;
     }
+#ifdef NSMB_PC
+    if (PC_isModeSelected(*this)) {
+        menuSelection = fileSelection == PC_SELECT_MINIGAMES ? ITEM_MINIGAMES : ITEM_MARIO_VS_LUIGI;
+        state = FILES_LEAVE;
+        slideTimer = 0;
+        return;
+    }
+#endif
     switch (fileSelection) {
     case 0:
     case 1:
@@ -129,6 +153,12 @@ void TitleScene::setFileButtonDepth(s32 depth)
         backDepth = depth;
         return;
     }
+#ifdef NSMB_PC
+    if (PC_isModeSelected(*this)) {
+        menuButtons[fileSelection - PC_SELECT_MINIGAMES].x = depth;
+        return;
+    }
+#endif
     switch (fileSelection) {
     case 0:
     case 1:
@@ -147,7 +177,11 @@ void TitleScene::setFileButtonDepth(s32 depth)
 // Whoever holds L and R while choosing a file plays as Luigi.
 inline void TitleScene::chooseCharacter()
 {
-    if ((Input::getHeldKeys(Input::localConsoleID) & LUIGI_BUTTONS) == LUIGI_BUTTONS) {
+    bool luigi = (Input::getHeldKeys(Input::localConsoleID) & LUIGI_BUTTONS) == LUIGI_BUTTONS;
+#ifdef NSMB_PC
+    luigi = luigi || (PC_hasTitleRows() && PC_value(PC_LUIGI) != 0);        // (as shown beside the file)
+#endif
+    if (luigi) {
         Game::luigiMode = true;
         SND::playSFX(SFX_LUIGI_DECIDE, NULL);
     } else {
@@ -165,6 +199,17 @@ void TitleScene::selectFile()
             state = FILES_BUTTON_DOWN;
             goingBack = true;
             backHighlighted = true;
+#ifdef NSMB_PC
+        } else if (PC_hasTitleRows() && PC_touchedTitleRow() >= 0) {
+            s32 row = PC_touchedTitleRow();
+            if (row == PC_TOUCH_CHARACTER) {
+                PC_changeCharacter();
+                return;
+            }
+            fileSelection = PC_SELECT_MINIGAMES + row;
+            state = FILES_BUTTON_DOWN;
+            SND::stopBGM(MUSIC_FADE_FRAMES);
+#endif
         } else {
             s32 box = UI::bnbl->getBox(Touch::playerX[0], Touch::playerY[0]);
             switch (box) {
@@ -200,6 +245,10 @@ void TitleScene::selectFile()
             chooseCharacter();
         } else {
             SND::playSFX(SFX_ACCEPT, NULL);
+#ifdef NSMB_PC
+            if (PC_isModeSelected(*this))
+                SND::stopBGM(MUSIC_FADE_FRAMES);
+#endif
         }
         buttonTimer = TITLE_BUTTON_FRAMES;
         return;
@@ -209,6 +258,26 @@ void TitleScene::selectFile()
         backHighlighted = true;
     } else {
         u16 keys = Input::getPressedKeys(Input::localConsoleID);
+#ifdef NSMB_PC
+        if (PC_hasTitleRows()) {
+            if (keys & (PAD_KEY_LEFT | PAD_KEY_RIGHT) && oldSelection < SAVE_FILE_COUNT) {
+                PC_changeCharacter();
+                return;
+            }
+            // Between the files and the two buttons.
+            if (keys & PAD_KEY_DOWN && (oldSelection == SAVE_FILE_COUNT - 1 || oldSelection == PC_SELECT_MINIGAMES)) {
+                fileSelection = oldSelection == PC_SELECT_MINIGAMES ? PC_SELECT_MARIO_VS_LUIGI : PC_SELECT_MINIGAMES;
+                keys = 0;
+            } else if (keys & PAD_KEY_DOWN && oldSelection == PC_SELECT_MARIO_VS_LUIGI && isAnyFileSaved()) {
+                fileSelection = SELECT_COPY;
+                keys = 0;
+            } else if (keys & PAD_KEY_UP && oldSelection >= SELECT_COPY) {
+                fileSelection = oldSelection == PC_SELECT_MINIGAMES ? SAVE_FILE_COUNT - 1
+                                : oldSelection == PC_SELECT_MARIO_VS_LUIGI ? PC_SELECT_MINIGAMES : PC_SELECT_MARIO_VS_LUIGI;
+                keys = 0;
+            }
+        }
+#endif
         if (keys & PAD_KEY_DOWN && oldSelection < SELECT_COPY) {
             if (oldSelection + 1 == SELECT_COPY && !isAnyFileSaved())
                 return;
@@ -229,6 +298,10 @@ void TitleScene::selectFile()
 
 void TitleScene::slideFilesIn()
 {
+#ifdef NSMB_PC
+    if (Game::fader.isFading(1))                        // (back from the minigames or Mario vs. Luigi)
+        return;
+#endif
     if (slideTimer != 0) {
         slideTimer--;
         messageY = getMessageDistance(slideTimer);
@@ -265,7 +338,12 @@ void TitleScene::beginFileSelect()
     goingBack = false;
     backHighlighted = false;
     state = FILES_COME;
-    slideTimer = FILES_SLIDE_FRAMES;
+    slideTimer = getSlideFrames();
+#ifdef NSMB_PC
+    if (filesStay && PC_hasTitleRows())
+        slideTimer = TITLE_SLIDE_FRAMES;
+    menuSelection = ITEM_MARIO_GAME;
+#endif
 }
 
 void TitleScene::loadFileSelect()

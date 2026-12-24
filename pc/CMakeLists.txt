@@ -121,6 +121,8 @@ add_executable(nsmb-pc
     screen/widescreen.cpp
     screen/state.cpp
     screen/title.cpp
+    screen/files.cpp
+    screen/minigames.cpp
     screen/level.cpp
     screen/bottom.cpp
     screen/hud.cpp

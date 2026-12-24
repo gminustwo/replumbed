@@ -27,10 +27,12 @@ public:
     void Image(unsigned tex, float tw, float th, const Rect& src, const Rect& dst, float a = 1.0f);
     // A box with rounded corners: fill, then a border of this width inside its edge (colors RGBA 0-1).
     void Box(const Rect& dst, float radius, const float fill[4], float border, const float edge[4]);
+    // Around a picture that is narrower than the window: this texture (as wide as the window, its middle), out of focus and dark.
+    void Backdrop(unsigned tex, float aspect);
     void End();
 
 private:
-    unsigned Program = 0, Vao = 0;
+    unsigned Program = 0, Vao = 0, Sampler = 0;
     int W = 1, H = 1;
 };
 }

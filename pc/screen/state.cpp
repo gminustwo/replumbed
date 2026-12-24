@@ -8,6 +8,19 @@
 
 namespace nsmb
 {
+namespace
+{
+const uint32_t kBootMinigames = 1;      // App::BOOT_MINIGAMES
+const uint32_t kObjectId = 0xC;         // Base::id
+
+// The minigames for one player, from 0x154 on; the ones before them are menus.
+const uint16_t kFirstMenu = 0x148, kFirstMinigame = 0x154, kFirstVersus = 0x166;
+const char* const kMinigames[kFirstVersus - kFirstMinigame] = {
+    "Memory Match", "Wanted!", "Bob-omb Squad", "Lakitu Launch", "Sort or 'Splode", "Mario's Slides", "Bounce and Trounce",
+    "Snowball Slalom", "Coincentration", "Picture Poker", "Puzzle Panel", "Pair-a-Gone", "Trampoline Time", "Which Wiggler?",
+    "Hide and Boo Seek", "Balloon Racing", "Whack-a-Monty", "Danger, Bob-omb! Danger!"};
+}
+
 GameState ReadState()
 {
     GameState s;
@@ -17,13 +30,23 @@ GameState ReadState()
     static const uint32_t subSlotsLeft = game::Symbol("_ZN3OAM15objSlotsLeftSubE");
     static const uint32_t optionsStep = game::Symbol("_ZN11OptionsMenu4stepE");     // of the world map's options
     s.scene = game::At<uint16_t>(currentScene);
+    // The minigames are a program of their own, which has its own scenes.
+    static const uint32_t bootTarget = game::Symbol("_ZN3App10bootTargetE");
+    static const uint32_t minigameScene = game::Symbol("_ZN8Minigame5Scene12currentSceneE");
+    if (game::At<uint32_t>(bootTarget) == kBootMinigames)
+    {
+        const uint32_t object = game::At<uint32_t>(minigameScene);
+        s.scene = object ? game::At<uint16_t>(object + kObjectId) : (uint16_t)Scene::MinigameMenu;
+        s.bothScreens = s.menu = true;
+        s.touchBack = s.scene > kFirstMenu && s.scene < kFirstMinigame;
+        return s;
+    }
     const uint32_t left = game::At<uint16_t>(subSlotsLeft);
     s.subSprites = left <= 128 ? 128 - (int)left : 0;
     const Scene scene = (Scene)s.scene;
     const bool menuScene = scene == Scene::TitleScreen || scene == Scene::VSMenu || scene == Scene::VSConnect ||
                            scene == Scene::Save || scene == Scene::VSResults || scene == Scene::CorruptedSave ||
-                           scene == Scene::SoundTest ||
-                           (s.scene >= (uint16_t)Scene::MinigameMenu && s.scene < (uint16_t)Scene::Invalid);
+                           scene == Scene::SoundTest;
     // (the title scene also plays the intro, on the top screen, with nothing on the bottom one)
     s.bottomMenu = menuScene && s.subSprites > 0;
     if (scene == Scene::TitleScreen)
@@ -72,6 +95,7 @@ const char* SceneName(uint16_t scene)
     case Scene::Key: return "key";
     case Scene::Invalid: return "none yet";
     default:
+        if (scene >= kFirstMinigame && scene < kFirstVersus) return kMinigames[scene - kFirstMinigame];
         return scene >= (uint16_t)Scene::MinigameMenu && scene < (uint16_t)Scene::Invalid ? "the minigames" : "an unknown scene";
     }
 }

@@ -23,7 +23,7 @@ void main()
 
 const char* kFragment = R"(#version 330 core
 uniform sampler2D uTex;
-uniform int uMode;       // 0 the texture, 1 a rounded box
+uniform int uMode;       // 0 the texture, 1 a rounded box, 2 the texture out of focus
 uniform float uAlpha;
 uniform vec4 uRect;      // the box (window pixels, GL's: from the bottom left): x, y, w, h
 uniform float uRadius, uBorder;
@@ -36,6 +36,22 @@ void main()
     {
         vec4 c = texture(uTex, vUV);
         oColor = vec4(c.rgb, c.a * uAlpha);
+        return;
+    }
+    if (uMode == 2)
+    {
+        // Its small picture (8 pixels in 1 of a DS's), each point the average of those around it.
+        float level = log2(float(textureSize(uTex, 0).x) / 32.0);
+        vec3 sum = vec3(0.0);
+        float all = 0.0;
+        for (int y = -4; y <= 4; y++)
+            for (int x = -4; x <= 4; x++)
+            {
+                float w = exp(-float(x * x + y * y) / 6.0);
+                sum += textureLod(uTex, vUV + vec2(x, y) * vec2(0.6 / 32.0, 0.6 / 24.0), level).rgb * w;
+                all += w;
+            }
+        oColor = vec4(sum / all * uAlpha, 1.0);
         return;
     }
     // The distance to the box's rounded outline (inside: negative), for smooth edges.
@@ -69,6 +85,7 @@ Overlay::~Overlay()
 {
     if (Program) glDeleteProgram(Program);
     if (Vao) glDeleteVertexArrays(1, &Vao);
+    if (Sampler) glDeleteSamplers(1, &Sampler);
 }
 
 bool Overlay::Init(std::string& why)
@@ -93,6 +110,11 @@ bool Overlay::Init(std::string& why)
         return false;
     }
     glGenVertexArrays(1, &Vao);
+    glGenSamplers(1, &Sampler);
+    glSamplerParameteri(Sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glSamplerParameteri(Sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glSamplerParameteri(Sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(Sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     return true;
 }
 
@@ -138,6 +160,23 @@ void Overlay::Box(const Rect& dst, float radius, const float fill[4], float bord
     glUniform4f(glGetUniformLocation(Program, "uFill"), fill[0], fill[1], fill[2], fill[3]);
     glUniform4f(glGetUniformLocation(Program, "uEdge"), edge[0], edge[1], edge[2], edge[3]);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+void Overlay::Backdrop(unsigned tex, float aspect)
+{
+    if (!Program || !tex) return;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glBindSampler(0, Sampler);
+    glDisable(GL_BLEND);
+    const float seen = aspect * H / W;      // how much of its height the window has room for
+    glUniform1i(glGetUniformLocation(Program, "uMode"), 2);
+    glUniform1f(glGetUniformLocation(Program, "uAlpha"), 0.42f);
+    glUniform4f(glGetUniformLocation(Program, "uDst"), -1, 1, 1, -1);
+    glUniform4f(glGetUniformLocation(Program, "uSrc"), 0, 0.5f + seen / 2, 1, 0.5f - seen / 2);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glEnable(GL_BLEND);
+    glBindSampler(0, 0);
 }
 
 void Overlay::End()
