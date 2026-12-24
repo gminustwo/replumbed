@@ -8,3 +8,5 @@ src/Title/TitleSceneDraw.cpp _ZN10TitleScene15renderEraseMenuEv 0x3a2
 src/Title/TitleSceneDraw.cpp _ZN10TitleScene14renderCopyMenuEv 0x3ac
 src/Title/TitleSceneDraw.cpp _ZN10TitleScene16renderFileSelectEv 0x368
 src/Title/TitleDemo.cpp _ZN9TitleDemo14updateLogoOnlyEv 0xcf
+src/Net/Net.cpp _ZN3Net12updatePacketEv 0x99
+added pc/game/Watch.cpp

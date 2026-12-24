@@ -83,6 +83,7 @@ and levels are read from it. Windows only so far.
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
 - Enemy models from the player's own New Super Mario Bros. U Deluxe: see [Enemy models](#enemy-models).
 - The coins, blocks, pipes, items and HUD of that game too: see [Coins, blocks and HUD](#coins-blocks-and-hud).
+- Achievements, with or without a RetroAchievements account: see [Achievements](#achievements).
 - The left stick's button (L3) or Shift + F1 switches at once between all of these and the game's own graphics, also in the middle
   of a level (the settings' Video page: HD graphics; the Controls page changes the button). Only the artwork changes: the layout,
   the resolution and the wide view stay.
@@ -95,7 +96,7 @@ cmake --build build/pc/host
 ```
 
 `build/pc/host/nsmb-pc.exe` needs `SDL2.dll`, `zlib1.dll` and `libwinpthread-1.dll` beside it. Everything it writes goes into
-`user/` beside it: `saves`, `states`, `settings.ini` and one log for each session in `logs`.
+`user/` beside it: `saves`, `states`, `settings.ini`, `achievements.txt` and one log for each session in `logs`.
 
 Keys: arrows, X (A), Z (B), S (X), A (Y), Q (L), W (R), Enter (Start), Backspace (Select). F5 saves a state, F7 loads it,
 F6 changes the slot, F11 switches fullscreen, F8 writes a marker into the log. On a controller the buttons are the DS's by
@@ -194,6 +195,21 @@ python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png] [--
 `SHEET.png` shows every picture of the DS's beside its new one. `LOGO.png` is a large picture of the title's logo, with a clear
 background; without it the title keeps the DS's. What becomes what is in the tables of `tools/elements/make.py`.
 
+### Achievements
+
+77 of the 112 achievements of the game's [RetroAchievements](https://retroachievements.org/game/11729) set can be earned: those
+of the Mario game. The other 35 are for the minigames, which this build leaves out. They are listed, with the switches for them
+and for their pop-ups, on the settings' Achievements page. Without an account they are kept only here, in
+`user/achievements.txt`.
+
+- Logging in on that page (with the keyboard, or with a phone that reads the code on the screen, in the same network) sends
+  what is earned to the account, in Casual mode only, and also what was earned before. What can't be sent waits for the next
+  time. The password isn't kept, only the site's token, in `user/retroachievements.txt`; logging out deletes it.
+- The game itself says when something is earned: `pc/game/Watch.cpp` looks at its objects after every frame. The set's own
+  conditions are not used, so a few of the feats (a certain beach, cave or pipe) are this build's reading of their descriptions.
+- `pc/achievements/` keeps the list and talks to the site, as `nsmb-pc` and nothing else. The titles are this build's own until
+  the site's have been fetched. `NSMB_RA_HOST=127.0.0.1:PORT` has it talk to a stand-in server, for tests.
+
 ## About the game's code
 
 - Modules: `main` (0x02000000), `arm9b` (0x02043380, the engine and the SDK), `itcm` (0x01FF8000), 131 overlays. About
@@ -209,7 +225,8 @@ the changes), so everything in `pc/` is GPL-3.0-or-later too (`pc/LICENSE`). Its
 come from nsmb-ds-recomp, the earlier port of the same game; the start screen and the settings are drawn with
 [Dear ImGui](https://github.com/ocornut/imgui) (MIT) and, without an elements pack, in
 [Inter](https://github.com/rsms/inter) (OFL 1.1, `pc/third_party/fonts/Inter/OFL.txt`); and `pc/runtime/log.c` is adapted from
-[msr2ds](https://github.com/gminustwo/msr2ds).
+[msr2ds](https://github.com/gminustwo/msr2ds). The achievements use [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) for the
+site's requests and [QR Code generator](https://github.com/nayuki/QR-Code-generator) (MIT) for the phone's code.
 
 `config/symbols.txt` holds names and addresses found by the NSMB modding community, from
 [NSMB-Code-Reference](https://github.com/MammaMiaTeam/NSMB-Code-Reference). It has no license: only these facts are

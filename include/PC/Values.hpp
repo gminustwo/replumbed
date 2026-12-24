@@ -38,6 +38,10 @@ enum PCValue {
     PC_OUT_HUD_STAR_COINS,      // 10 bits each: their size, 128 at rest; 0x100 there, 0x200 bright
     PC_OUT_HUD_PROGRESS,        // fx32, 0 to 1; bit 16: the player is shown; bit 17: a boss is at the level's end
     PC_OUT_HUD_FLAG,            // the checkpoint's, in the same way; bits 16-23: how many pixels above the line it still is
+
+    // For pc/game/Watch.cpp.
+    PC_ACHIEVEMENT_ROUND,       // 0: achievements are off; with another number than before, all that hold are told again
+    PC_ACHIEVEMENT_CHIMES,      // how often the sound for one was asked for
     PC_VALUE_COUNT
 };
 

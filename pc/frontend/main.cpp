@@ -57,10 +57,12 @@ extern "C" {
 #include "bottom.h"
 #include "hud.h"
 #include "overlay.h"
+#include "achievements.h"
 #include "controls.h"
 #include "hotkeys.h"
 #include "level.h"
 #include "level_layer.h"
+#include "retro.h"
 #include "savestate.h"
 #include "ui.h"
 #include "title.h"
@@ -1147,6 +1149,9 @@ int main(int argc, char** argv)
     applySettings();
     hotkeys::Load(settings);
     controls::Load(settings);
+    achievements::Setup(host::UserDir);
+    achievements::SetOn(setting("achievements.on", "1") == "1");
+    retro::Start(host::UserDir, NSMB_VERSION, testRun);
     if (opt.testCrash) fprintf(stderr, "test: --test-crash: the program will crash on purpose after 60 frames\n");
 
     if (getenv("SDL_AUDIO_DRIVER") && !strcmp(getenv("SDL_AUDIO_DRIVER"), "dummy")) opt.mute = true;
@@ -1350,6 +1355,14 @@ int main(int argc, char** argv)
             e.key.keysym.scancode = SDL_GetScancodeFromName(st.arg.c_str());
             e.key.keysym.sym = SDL_GetKeyFromScancode(e.key.keysym.scancode);
             SDL_PushEvent(&e);
+        }
+        else if (st.verb == "type")
+        {
+            SDL_Event e{};
+            e.type = SDL_TEXTINPUT;
+            e.text.windowID = SDL_GetWindowID(window);
+            snprintf(e.text.text, sizeof e.text.text, "%s", st.arg.c_str());
+            if (down) SDL_PushEvent(&e);
         }
         else if (st.verb == "move" || st.verb == "click" || st.verb == "wheel")
         {
@@ -1560,6 +1573,7 @@ int main(int argc, char** argv)
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
                     if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
                     if (r.key == "display.elements") ui::UseElements(menuElements());
+                    if (r.key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
                     break;
                 default: break;
                 }
@@ -1975,6 +1989,7 @@ int main(int argc, char** argv)
         levelLayer.bg = -1;
         levelLayerShown.bg = -1;
         cutNext = true;
+        achievements::StateLoaded();
         if (audio) SDL_ClearQueuedAudio(audio);
         fprintf(stderr, "states: loaded slot %d (saved %s) at frame %ld, %s (%u), %.1f ms\n", a.slot, when.c_str(), frame,
                 nsmb::SceneName(lastState.scene), (unsigned)lastState.scene, (Now() - t0) * 1000.0);
@@ -2029,7 +2044,12 @@ int main(int argc, char** argv)
             const double frameInput = Now();
             if (!threaded) tInput = frameInput;
             for (const Options::Poke& k : opt.poke)
-                if (frame >= k.from && frame <= k.to) nds->ARM9Write32(k.addr, k.value);
+                if (frame >= k.from && frame <= k.to)
+                {
+                    // (0C000000 and on: the game's stacks and what is behind them, which the console doesn't have)
+                    if (k.addr >> 24 == 0x0C) game::At<u32>(k.addr) = k.value;
+                    else nds->ARM9Write32(k.addr, k.value);
+                }
             u32 resetParameter = 0;
             if (game::ResetWanted(resetParameter) || frame + 1 == opt.resetAt)
             {
@@ -2202,7 +2222,7 @@ int main(int argc, char** argv)
                 char item[32];
                 for (u32 addr : opt.peek)
                 {
-                    snprintf(item, sizeof item, " %08X=%08X", addr, nds->ARM9Read32(addr));
+                    snprintf(item, sizeof item, " %08X=%08X", addr, addr >> 24 == 0x0C ? game::At<u32>(addr) : nds->ARM9Read32(addr));
                     line += item;
                 }
                 fprintf(stderr, "test: peek frame %ld:%s\n", frame + 1, line.c_str());
@@ -2580,10 +2600,12 @@ int main(int argc, char** argv)
         }
         else if (key == "display.models") applyModels();
         else if (key == "display.hd") applyLook();
+        else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
         else if (key == "input.menu_buttons" && !menuButtonsGiven) opt.menuButtons = setting("input.menu_buttons", "auto");
     };
+    retro::SetPlaying(true);
     ui::Model uiModel;
     uiModel.texturePacks = texturePacks;
     uiModel.elementPacks = elementPacks;
@@ -2817,6 +2839,9 @@ int main(int argc, char** argv)
                     messages.swap(gameMessages);
                 }
                 for (const std::string& text : messages) ui::Toast(text);
+                for (int a : achievements::TakeNew())
+                    if (setting("achievements.popups", "1") == "1") ui::Award(a), achievements::Chime();
+                retro::SetWhere(sceneNow());
                 // The menu's picture for this pass (drawn over the game's when the screens are shown),
                 // and the player's choices in it.
                 uiModel.where = sceneNow();

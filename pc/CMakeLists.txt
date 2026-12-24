@@ -4,7 +4,7 @@ project(nsmb-pc LANGUAGES C CXX ASM RC)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "k")
+set(NSMB_PLAYTEST "l")
 
 if(NOT MINGW)
     message(FATAL_ERROR "Only Windows so far, with MSYS2's UCRT64 gcc.")
@@ -59,6 +59,20 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC third_party/imgui)
 target_link_libraries(imgui PUBLIC SDL2::SDL2)
 
+# rcheevos (MIT, third_party/rcheevos): what is said to RetroAchievements' site and what it answers. QR codes (MIT).
+add_library(rcheevos STATIC
+    third_party/rcheevos/src/api/rc_api_common.c
+    third_party/rcheevos/src/api/rc_api_runtime.c
+    third_party/rcheevos/src/api/rc_api_user.c
+    third_party/rcheevos/src/runtime/rc_format.c
+    third_party/rcheevos/src/runtime/rc_typed_value.c
+    third_party/rcheevos/src/util/md5.c
+    third_party/rcheevos/src/util/rc_compat.c
+    third_party/rcheevos/src/util/rc_util.c)
+target_include_directories(rcheevos PUBLIC third_party/rcheevos/include)
+add_library(qrcodegen STATIC third_party/qrcodegen/qrcodegen.c)
+target_include_directories(qrcodegen PUBLIC third_party/qrcodegen)
+
 # The game itself: src/ and pc/game, compiled for this computer by tools/pc/build.py. It goes into the program as it is.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_target(game-program ALL
@@ -97,6 +111,10 @@ add_executable(nsmb-pc
     frontend/hotkeys.cpp
     frontend/controls.cpp
     frontend/savestate.cpp
+    achievements/achievements.cpp
+    achievements/retro.cpp
+    achievements/phone.cpp
+    achievements/http.cpp
     host/game_host.cpp
     runtime/crash.cpp
     runtime/log.c
@@ -115,15 +133,15 @@ add_executable(nsmb-pc
     render/models.cpp
     melonDS/src/OpenGLSupport.cpp
     melonDS/src/frontend/glad/glad.c)
-target_include_directories(nsmb-pc PRIVATE melonDS/src frontend host runtime render screen icon ${NSMB_ROOT}/include
+target_include_directories(nsmb-pc PRIVATE melonDS/src frontend achievements host runtime render screen icon ${NSMB_ROOT}/include
                            ${CMAKE_CURRENT_BINARY_DIR})
 # melonDS's GL code includes its GL loader through this (PlatformOGL.h).
 target_compile_definitions(nsmb-pc PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/glad.h\"")
 if(TARGET SDL2::SDL2main)
     target_link_libraries(nsmb-pc PRIVATE SDL2::SDL2main)
 endif()
-# (comdlg32, shell32: the ROM's file dialog, opening the user folder)
-target_link_libraries(nsmb-pc PRIVATE game-program-object core imgui SDL2::SDL2 ZLIB::ZLIB ${ZSTD_LIBRARY} Threads::Threads OpenGL::GL comdlg32 shell32)
+# (comdlg32, shell32: the ROM's file dialog, opening the user folder; winhttp, ws2_32, iphlpapi: RetroAchievements)
+target_link_libraries(nsmb-pc PRIVATE game-program-object core imgui rcheevos qrcodegen SDL2::SDL2 ZLIB::ZLIB ${ZSTD_LIBRARY} Threads::Threads OpenGL::GL comdlg32 shell32 winhttp ws2_32 iphlpapi)
 # A window program: no console opens with it (the log is user/logs; from a console, main() sends what it prints there).
 set_target_properties(nsmb-pc PROPERTIES WIN32_EXECUTABLE TRUE)
 target_link_options(nsmb-pc PRIVATE -static-libgcc -static-libstdc++)
