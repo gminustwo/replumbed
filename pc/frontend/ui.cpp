@@ -1,9 +1,8 @@
 // The launcher and the in-game menu (ui.h).
 //
-// The look follows the game's: a sky-blue world with green hills and a brick ground behind the
-// launcher, ? block gold for what is chosen, Mario's red for the page tabs, white text with a
-// dark outline as the game's own. Everything is drawn here with ImGui's draw lists (no ImGui
-// widgets: the rows, their navigation and their look are this file's).
+// They look as Reluxe's do, the port of New Super Mario Bros. U Deluxe: a dark start screen with one button to play, and settings on
+// a green tab bar with rows in that game's lettering, on the start screen and over the game alike (look.h). Everything is drawn here
+// with ImGui's draw lists (no ImGui widgets: the rows, their navigation and their look are this file's).
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "ui.h"
@@ -31,269 +30,35 @@
 #include "controls.h"
 #include "hotkeys.h"
 #include "hud.h"
+#include "look.h"
 #include "savestate.h"
 
 namespace ui
 {
 namespace
 {
-// ---------------------------------------------------------------- the look
+namespace menu = look::menu;
+namespace start = look::start;
 
-constexpr ImU32 kSkyTop = IM_COL32(72, 128, 248, 255);
-constexpr ImU32 kSkyBottom = IM_COL32(150, 196, 255, 255);
-constexpr ImU32 kGold = IM_COL32(252, 188, 20, 255);       // a ? block
-constexpr ImU32 kGoldLight = IM_COL32(255, 226, 120, 255);
-constexpr ImU32 kGoldDark = IM_COL32(200, 118, 0, 255);
-constexpr ImU32 kBrown = IM_COL32(110, 52, 8, 255);
-constexpr ImU32 kRed = IM_COL32(226, 40, 32, 255);          // Mario's cap
-constexpr ImU32 kRedDark = IM_COL32(140, 16, 16, 255);
-constexpr ImU32 kGreen = IM_COL32(40, 184, 40, 255);
-constexpr ImU32 kGreenDark = IM_COL32(16, 112, 24, 255);
-constexpr ImU32 kInk = IM_COL32(20, 14, 10, 255);           // the outline of the game's text
-constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 255);
-constexpr ImU32 kDim = IM_COL32(186, 200, 236, 255);
-constexpr ImU32 kPanelTop = IM_COL32(28, 54, 150, 255);
-constexpr ImU32 kPanelBottom = IM_COL32(10, 22, 78, 255);
-constexpr ImU32 kBad = IM_COL32(255, 120, 100, 255);
-constexpr ImU32 kGood = IM_COL32(150, 240, 120, 255);
+const char* const kSupportUrl = "https://buymeacoffee.com/rengar";
 
 // The program's clock (main.cpp's Now()): seconds.
 double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-ImU32 Alpha(ImU32 c, float a)
-{
-    const int v = (int)std::clamp(a * (float)((c >> IM_COL32_A_SHIFT) & 0xFF), 0.0f, 255.0f);
-    return (c & ~IM_COL32_A_MASK) | ((ImU32)v << IM_COL32_A_SHIFT);
-}
-
 SDL_Window* window = nullptr;
 bool ready = false;
 bool open = false, launcher = false;
-float S = 1.0f;   // the scale: 1 at 1080 lines
-
-// Fonts: a rounded heavy face like the game's lettering, from the system (none is shipped).
-std::vector<unsigned char> fontData;
-std::string fontPath;
-ImFont* fBody = nullptr;
-ImFont* fSmall = nullptr;
-ImFont* fBig = nullptr;
-ImFont* fTitle = nullptr;
+float K = 1.0f, S = 1.0f;           // the settings' scale and the start screen's (1 at 720 lines)
 float fontsFor = 0.0f;
+float shown = 1.0f;                 // how much of the page being drawn shows (it fades in)
 
-bool LoadFontFile()
-{
-    std::vector<std::string> list;
-    if (const char* f = getenv("NSMB_UI_FONT")) list.push_back(f);
-#ifdef _WIN32
-    char windir[MAX_PATH] = "C:\\Windows";
-    GetWindowsDirectoryA(windir, sizeof windir);
-    for (const char* f : {"ARLRDBD.TTF", "seguibl.ttf", "segoeuib.ttf", "arialbd.ttf"})
-        list.push_back(std::string(windir) + "\\Fonts\\" + f);
-#elif defined(__APPLE__)
-    for (const char* f : {"/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-                          "/Library/Fonts/Arial Rounded Bold.ttf"})
-        list.push_back(f);
-#else
-    if (char* base = SDL_GetBasePath())
-    {
-        list.push_back(std::string(base) + "font.ttf");
-        list.push_back(std::string(base) + "../share/nsmb-pc/font.ttf");
-        SDL_free(base);
-    }
-    for (const char* f : {"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-                          "/usr/share/fonts/noto/NotoSans-Black.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf",
-                          "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
-                          "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"})
-        list.push_back(f);
-#endif
-    for (const std::string& path : list)
-    {
-        FILE* f = fopen(path.c_str(), "rb");
-        if (!f) continue;
-        fseek(f, 0, SEEK_END);
-        const long n = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        fontData.resize(n > 0 ? (size_t)n : 0);
-        const bool ok = n > 0 && fread(fontData.data(), 1, fontData.size(), f) == fontData.size();
-        fclose(f);
-        if (ok)
-        {
-            fontPath = path;
-            return true;
-        }
-    }
-    fontData.clear();
-    return false;
-}
+ImU32 C(int rgb, float a = 1.0f) { return look::Faded(look::Color(rgb), a * shown); }
+// How far a quick ease goes in this picture (about 90% of the way in a tenth of a second).
+float Ease() { return 1.0f - std::exp(-ImGui::GetIO().DeltaTime * 24.0f); }
+bool Over(ImVec2 a, ImVec2 b) { return ImGui::IsMouseHoveringRect(a, b, false); }
 
-void BuildFonts(float scale)
-{
-    ImGuiIO& io = ImGui::GetIO();
-    io.Fonts->Clear();
-    auto add = [&](float px) -> ImFont* {
-        if (fontData.empty())
-        {
-            ImFontConfig cfg;
-            cfg.SizePixels = px;
-            return io.Fonts->AddFontDefault(&cfg);
-        }
-        ImFontConfig cfg;
-        cfg.FontDataOwnedByAtlas = false;
-        cfg.OversampleH = 2;
-        cfg.OversampleV = 1;
-        return io.Fonts->AddFontFromMemoryTTF(fontData.data(), (int)fontData.size(), px, &cfg);
-    };
-    fBody = add(std::round(34.0f * scale));
-    fSmall = add(std::round(25.0f * scale));
-    fBig = add(std::round(50.0f * scale));
-    fTitle = add(std::round(96.0f * scale));
-    fontsFor = scale;
-}
-
-// Text with the game's dark outline.
-void Text(ImDrawList* dl, ImFont* font, ImVec2 at, ImU32 col, const char* text, float outline = -1.0f, const char* end = nullptr)
-{
-    const float px = font->FontSize;
-    if (outline < 0) outline = std::max(1.0f, px * 0.07f);
-    if (outline > 0)
-    {
-        const ImU32 ink = Alpha(kInk, ((col >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f);
-        for (int i = 0; i < 8; i++)
-        {
-            const float a = i * 3.14159265f / 4.0f;
-            dl->AddText(font, px, ImVec2(at.x + std::cos(a) * outline, at.y + std::sin(a) * outline), ink, text, end);
-        }
-    }
-    dl->AddText(font, px, at, col, text, end);
-}
-
-ImVec2 Measure(ImFont* font, const char* text, const char* end = nullptr)
-{
-    return font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text, end);
-}
-
-// Cuts text to fit w pixels ("...").
-std::string Fit(ImFont* font, const std::string& text, float w)
-{
-    if (Measure(font, text.c_str()).x <= w) return text;
-    std::string t = text;
-    while (!t.empty() && Measure(font, (t + "...").c_str()).x > w) t.pop_back();
-    return t + "...";
-}
-
-// Wrapped text, lines from the top; returns the height used.
-float Wrapped(ImDrawList* dl, ImFont* font, ImVec2 at, float w, ImU32 col, const std::string& text, int maxLines = 99)
-{
-    const float lh = font->FontSize * 1.18f;
-    float y = at.y;
-    size_t p = 0;
-    int lines = 0;
-    while (p < text.size() && lines < maxLines)
-    {
-        size_t best = p, q = p;
-        while (q <= text.size())
-        {
-            size_t sp = text.find(' ', q);
-            if (sp == std::string::npos) sp = text.size();
-            if (Measure(font, text.c_str() + p, text.c_str() + sp).x > w && best > p) break;
-            best = sp;
-            q = sp + 1;
-            if (sp >= text.size()) break;
-        }
-        if (best == p) best = std::min(text.size(), p + 1);
-        Text(dl, font, ImVec2(at.x, y), col, text.substr(p, best - p).c_str(), 0.0f);
-        y += lh;
-        lines++;
-        p = best + 1;
-    }
-    return y - at.y;
-}
-
-// A rounded box with a dark rim, as the game's buttons.
-void Box(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 top, ImU32 bottom, ImU32 rim, float round, float rimW)
-{
-    dl->AddRectFilled(ImVec2(a.x - rimW, a.y - rimW), ImVec2(b.x + rimW, b.y + rimW), rim, round + rimW);
-    const float mid = a.y + (b.y - a.y) * 0.5f;
-    dl->AddRectFilled(a, ImVec2(b.x, mid + round), top, round, ImDrawFlags_RoundCornersTop);
-    dl->AddRectFilled(ImVec2(a.x, mid), b, bottom, round, ImDrawFlags_RoundCornersBottom);
-}
-
-// A large panel: the same with a smooth gradient (top to bottom) and a gold rim.
-void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 top, ImU32 bottom, ImU32 rim, float round, float rimW)
-{
-    dl->AddRectFilled(ImVec2(a.x - rimW, a.y - rimW), ImVec2(b.x + rimW, b.y + rimW), rim, round + rimW);
-    // (the rounded ends first and taller, so the gradient covers their inner edges: no seam)
-    dl->AddRectFilled(a, ImVec2(b.x, a.y + round * 2), top, round, ImDrawFlags_RoundCornersTop);
-    dl->AddRectFilled(ImVec2(a.x, b.y - round * 2), b, bottom, round, ImDrawFlags_RoundCornersBottom);
-    dl->AddRectFilledMultiColor(ImVec2(a.x, a.y + round), ImVec2(b.x, b.y - round), top, top, bottom, bottom);
-}
-
-// A ? block.
-void Block(ImDrawList* dl, ImVec2 c, float size, float t)
-{
-    const float h = size / 2;
-    const ImVec2 a(c.x - h, c.y - h), b(c.x + h, c.y + h);
-    dl->AddRectFilled(ImVec2(a.x - size * 0.06f, a.y - size * 0.06f), ImVec2(b.x + size * 0.06f, b.y + size * 0.06f), kBrown, size * 0.16f);
-    dl->AddRectFilled(a, b, kGold, size * 0.12f);
-    dl->AddRectFilled(ImVec2(a.x, b.y - size * 0.16f), b, kGoldDark, size * 0.12f, ImDrawFlags_RoundCornersBottom);
-    for (int i = 0; i < 4; i++)
-        dl->AddCircleFilled(ImVec2(i % 2 ? b.x - size * 0.14f : a.x + size * 0.14f, i / 2 ? b.y - size * 0.24f : a.y + size * 0.14f),
-                            size * 0.045f, kBrown);
-    const float pulse = 0.85f + 0.15f * std::sin(t * 3.0f);
-    ImFont* f = fBig;
-    const float px = size * 0.72f;
-    const ImVec2 m = f->CalcTextSizeA(px, FLT_MAX, 0, "?");
-    const ImVec2 at(c.x - m.x / 2, c.y - m.y / 2 - size * 0.04f);
-    dl->AddText(f, px, ImVec2(at.x + size * 0.05f, at.y + size * 0.05f), kBrown, "?");
-    dl->AddText(f, px, at, Alpha(kWhite, pulse), "?");
-}
-
-void Cloud(ImDrawList* dl, ImVec2 c, float r)
-{
-    const ImU32 edge = IM_COL32(40, 60, 120, 255), fill = IM_COL32(255, 255, 255, 255);
-    const ImVec2 parts[] = {{-1.1f, 0.25f}, {-0.45f, -0.25f}, {0.3f, -0.35f}, {1.0f, 0.15f}, {0.0f, 0.3f}};
-    const float rs[] = {0.62f, 0.8f, 0.9f, 0.66f, 0.8f};
-    for (int pass = 0; pass < 2; pass++)
-        for (int i = 0; i < 5; i++)
-            dl->AddCircleFilled(ImVec2(c.x + parts[i].x * r, c.y + parts[i].y * r), rs[i] * r + (pass ? 0 : r * 0.08f), pass ? fill : edge, 32);
-}
-
-void Hill(ImDrawList* dl, ImVec2 base, float w, float h, ImU32 fill, ImU32 edge)
-{
-    dl->AddEllipseFilled(ImVec2(base.x, base.y), ImVec2(w / 2 + S * 4, h + S * 4), edge, 0.0f, 48);
-    dl->AddEllipseFilled(ImVec2(base.x, base.y), ImVec2(w / 2, h), fill, 0.0f, 48);
-    // (the game's hills have dark spots)
-    dl->AddEllipseFilled(ImVec2(base.x - w * 0.12f, base.y - h * 0.55f), ImVec2(w * 0.035f, h * 0.09f), edge, 0.0f, 16);
-    dl->AddEllipseFilled(ImVec2(base.x + w * 0.1f, base.y - h * 0.42f), ImVec2(w * 0.03f, h * 0.08f), edge, 0.0f, 16);
-}
-
-// The launcher's world: sky, clouds, hills, the brick ground.
-void World(ImDrawList* dl, ImVec2 size, float t)
-{
-    dl->AddRectFilledMultiColor(ImVec2(0, 0), size, kSkyTop, kSkyTop, kSkyBottom, kSkyBottom);
-    const float ground = size.y - 88.0f * S;
-    for (int i = 0; i < 5; i++)
-    {
-        const float speed = 8.0f + i * 3.0f;
-        float x = std::fmod(i * size.x * 0.27f + t * speed * S, size.x + 400 * S) - 200 * S;
-        Cloud(dl, ImVec2(x, size.y * (0.14f + 0.09f * (i % 3))), (34.0f + 8.0f * (i % 2)) * S);
-    }
-    Hill(dl, ImVec2(size.x * 0.1f, ground), size.x * 0.34f, 240 * S, kGreen, kGreenDark);
-    Hill(dl, ImVec2(size.x * 0.92f, ground), size.x * 0.3f, 300 * S, kGreen, kGreenDark);
-    Hill(dl, ImVec2(size.x * 0.75f, ground), size.x * 0.2f, 150 * S, IM_COL32(70, 200, 60, 255), kGreenDark);
-    // the ground: bricks
-    const float bh = 44.0f * S;
-    for (int row = 0; row * bh < size.y - ground; row++)
-    {
-        const float y = ground + row * bh;
-        dl->AddRectFilled(ImVec2(0, y), ImVec2(size.x, y + bh), row == 0 ? IM_COL32(214, 112, 40, 255) : IM_COL32(176, 82, 24, 255));
-        dl->AddLine(ImVec2(0, y), ImVec2(size.x, y), kBrown, 3.0f * S);
-        for (float x = (row % 2) * bh; x < size.x; x += bh * 2)
-            dl->AddLine(ImVec2(x, y), ImVec2(x, y + bh), kBrown, 3.0f * S);
-    }
-    Block(dl, ImVec2(size.x * 0.07f, ground - 330 * S + std::sin(t * 1.3f) * 6 * S), 70 * S, t);
-    Block(dl, ImVec2(size.x * 0.93f, ground - 400 * S + std::sin(t * 1.1f + 1) * 6 * S), 70 * S, t + 1);
-}
+// The screens: the start screen's own and the settings (in the game only these).
+enum class Screen { Start, Files, Settings } screen = Screen::Start;
 
 // ---------------------------------------------------------------- input
 
@@ -304,6 +69,7 @@ double navNext[NavCount];
 bool padBlocked = false;      // buttons held when the menu opened: nothing until all are let go
 int keysSkip = 0;             // the key that opened the menu (Esc) is not also its Back
 bool usingPad = false;        // the last input was a controller's
+bool cursor = false;          // it was not the mouse's: where the controller or the keyboard is shows
 SDL_GameController* hintPad = nullptr;
 double lastMouse = -100.0;
 bool cursorShown = true;
@@ -364,7 +130,7 @@ void ReadNav(const Model& m, double now)
         {
             nav[i] = true;
             navNext[i] = now + 0.4;
-            usingPad = true;
+            usingPad = cursor = true;
         }
         else if (held[i] && i <= Right && now >= navNext[i])
         {
@@ -393,10 +159,10 @@ void ReadNav(const Model& m, double now)
     set(Left, key(ImGuiKey_LeftArrow, true));
     set(Right, key(ImGuiKey_RightArrow, true));
     set(Accept, key(ImGuiKey_Enter, false) || key(ImGuiKey_KeypadEnter, false) || key(ImGuiKey_Space, false));
-    set(Back, key(ImGuiKey_Escape, false) || key(ImGuiKey_Backspace, false));
+    set(Back, key(ImGuiKey_Escape, false) || key(ImGuiKey_Backspace, false) || (!launcher && key(ImGuiKey_F1, false)));
     set(TabPrev, key(ImGuiKey_Q, false) || key(ImGuiKey_PageUp, false) || (key(ImGuiKey_Tab, false) && ImGui::GetIO().KeyShift));
-    set(TabNext, key(ImGuiKey_W, false) || key(ImGuiKey_PageDown, false) || (key(ImGuiKey_Tab, false) && !ImGui::GetIO().KeyShift));
-    if (kb) usingPad = false;
+    set(TabNext, key(ImGuiKey_E, false) || key(ImGuiKey_PageDown, false) || (key(ImGuiKey_Tab, false) && !ImGui::GetIO().KeyShift));
+    if (kb) usingPad = false, cursor = true;
 }
 
 // ---------------------------------------------------------------- settings
@@ -423,28 +189,32 @@ void Set(const char* key, const std::string& value, const char* def)
 
 struct Row
 {
-    enum Kind { Heading, Button, Toggle, Choice, Slider, Info, Progress, Binding } kind = Button;
+    enum Kind { Heading, Button, Switch, Choice, Info, Binding } kind = Button;
     std::string label, value;
+    std::string value2;               // Binding: the key (value: the controller's button); Heading: over them
     std::string problem;              // what is wrong with it, under the rows while it is selected
-    std::string value2;               // Binding: the key (value: the controller's button)
+    bool on = false;                  // Switch
+    bool changed = false;             // not as it was at first
     bool waiting = false;             // Binding: for the new one
     bool enabled = true;
-    bool big = false;                 // the launcher's Play
-    ImU32 valueColor = kWhite;
-    float fraction = -1.0f;           // Slider / Progress
-    int steps = 20;                   // Slider: from one end to the other
     std::function<void()> activate;   // accepted (or clicked)
-    std::function<void(int)> step;    // left / right (Toggle, Choice, Slider)
-    bool Selectable() const { return kind != Heading && kind != Info && kind != Progress; }
+    std::function<void(int)> step;    // left / right
+    bool Selectable() const { return kind != Heading && kind != Info; }
 };
 
-enum Tab { TabGame, TabStates, TabDisplay, TabHud, TabAudio, TabControls, TabCount };
-const char* const kTabNames[TabCount] = {"GAME", "SAVE STATES", "DISPLAY", "HUD", "AUDIO", "CONTROLS"};
+enum Tab { TabPrelaunch, TabGame, TabStates, TabVideo, TabHud, TabAudio, TabControls, TabQuit, TabCount };
+const char* const kTabNames[TabCount] = {"Prelaunch", "Gameplay", "Save states", "Video", "HUD", "Audio", "Controls", "Quit"};
 int tab = TabGame;
 int sel[TabCount] = {};
 float scrollY[TabCount] = {};
-bool quitArmed = false;
-const Model* model = nullptr;
+bool onTabs = true;                   // the cursor is on the tab bar, not in the page
+int quitAsked = 0;                    // the Quit page: 1 to the start screen, 2 to the desktop
+double pageSince = 0;                 // when the page came (it slides in)
+double changedAt = 0;                 // when a value last changed (its plate pops)
+bool bringIntoView = true;
+
+// The program has no Quit page before the game, and no Prelaunch page in it.
+bool Shows(int t) { return t != (launcher ? TabQuit : TabPrelaunch); }
 
 // The save state slots: what each holds, its picture as a texture.
 struct SlotView
@@ -502,13 +272,22 @@ Row Make(Row::Kind k, std::string label, std::string value = {})
     return r;
 }
 
-Row ToggleRow(const char* label, const char* key, bool def)
+Row Action(std::string label, std::function<void()> activate, std::string value = {})
 {
-    const bool on = Get(key, def ? "1" : "0") == "1";
-    Row r = Make(Row::Toggle, label, on ? "ON" : "OFF");
+    Row r = Make(Row::Button, std::move(label), std::move(value));
+    r.activate = std::move(activate);
+    return r;
+}
+
+Row SwitchRow(const char* label, const char* key, bool def)
+{
+    Row r = Make(Row::Switch, label);
+    r.on = Get(key, def ? "1" : "0") == "1";
+    r.changed = r.on != def;
     const std::string k = key;
+    const bool on = r.on;
     r.activate = [k, on, def] { Set(k.c_str(), on ? "0" : "1", def ? "1" : "0"); };
-    r.step = [r](int) { r.activate(); };
+    r.step = [k, on, def](int d) { if ((d > 0) != on) Set(k.c_str(), d > 0 ? "1" : "0", def ? "1" : "0"); };
     return r;
 }
 
@@ -520,6 +299,7 @@ Row ChoiceRow(const char* label, const char* key, const std::vector<std::pair<st
     for (size_t i = 0; i < values.size(); i++)
         if (values[i].first == now) at = (int)i;
     Row r = Make(Row::Choice, label, values[at].second);
+    r.changed = at != 0;
     const std::string k = key, def = values[0].first;
     auto vals = values;
     r.step = [k, def, vals, at](int d) {
@@ -530,141 +310,100 @@ Row ChoiceRow(const char* label, const char* key, const std::vector<std::pair<st
     return r;
 }
 
-std::string Upper(std::string s)
+// A number from lo to hi, in percent. (Accepted at its end it starts over; left and right stop there.)
+Row PercentRow(const char* label, const char* key, int lo, int hi, int by, int def)
 {
-    for (char& c : s)
-        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-    return s;
+    const int now = std::clamp(atoi(Get(key, std::to_string(def).c_str()).c_str()), lo, hi);
+    Row r = Make(Row::Choice, label, std::to_string(now) + "%");
+    r.changed = now != def;
+    const std::string k = key;
+    const auto set = [k, def](int v) { Set(k.c_str(), std::to_string(v), std::to_string(def).c_str()); };
+    r.step = [=](int d) { if (const int v = std::clamp(now + d * by, lo, hi); v != now) set(v); };
+    r.activate = [=] { set(now + by > hi ? lo : now + by); };
+    return r;
+}
+
+std::vector<Row> PrelaunchRows(const Model&)
+{
+    return {Make(Row::Heading, "Start screen"), SwitchRow("Skip the start screen", "launcher.skip", false),
+            Make(Row::Heading, "Files"), Action("Open the user folder", [] { requests.push_back({Act::OpenUserFolder}); })};
 }
 
 std::vector<Row> GameRows(const Model& m)
 {
-    std::vector<Row> rows;
-    if (!m.inGame)
+    std::vector<Row> rows = {Make(Row::Heading, "Saving"), SwitchRow("Autosave", "game.autosave", true)};
+    if (m.inGame)
     {
-        const bool romOk = !m.romPath.empty() && m.romProblem.empty();
-        Row play = Make(Row::Button, "Play");
-        play.big = true;
-        if (!romOk) play.value = "CHOOSE THE GAME'S ROM FIRST";
-        play.activate = [romOk] { requests.push_back({romOk ? Act::Play : Act::ChooseRom}); };
-        rows.push_back(play);
-        rows.push_back(Make(Row::Heading, "THE GAME"));
-        Row rom = Make(Row::Button, "ROM");
-        std::string name = m.romPath;
-        const size_t slash = name.find_last_of("/\\");
-        if (slash != std::string::npos) name = name.substr(slash + 1);
-        rom.value = m.romPath.empty() ? "NOT CHOSEN" : name;
-        rom.valueColor = m.romPath.empty() ? kGoldLight : m.romProblem.empty() ? kGood : kBad;
-        if (!m.romPath.empty()) rom.problem = m.romProblem;
-        rom.activate = [] { requests.push_back({Act::ChooseRom}); };
-        rows.push_back(rom);
-        rows.push_back(Make(Row::Heading, "STARTING"));
+        rows.push_back(Make(Row::Heading, "Files"));
+        rows.push_back(Action("Open the user folder", [] { requests.push_back({Act::OpenUserFolder}); }));
     }
-    else
-    {
-        Row resume = Make(Row::Button, "Resume");
-        resume.big = true;
-        resume.activate = [] { requests.push_back({Act::Resume}); };
-        rows.push_back(resume);
-    }
-    rows.push_back(ToggleRow("Autosave", "game.autosave", true));
-    rows.push_back(ToggleRow("Skip the launcher", "launcher.skip", false));
-    Row folder = Make(Row::Button, "Open the user folder", "SAVES, SETTINGS, LOGS");
-    folder.activate = [] { requests.push_back({Act::OpenUserFolder}); };
-    rows.push_back(folder);
-    Row quit = Make(Row::Button, m.inGame ? "Quit the game" : "Quit", quitArmed ? "CHOOSE AGAIN TO QUIT" : "");
-    quit.valueColor = kGoldLight;
-    quit.activate = [inGame = m.inGame] {
-        if (inGame && !quitArmed) quitArmed = true;
-        else requests.push_back({Act::Quit});
-    };
-    rows.push_back(quit);
     return rows;
 }
 
 std::vector<Row> StateRows(const Model& m)
 {
     RefreshSlots();
-    std::vector<Row> rows;
     const int slot = SlotNow();
     const states::Info& info = slots[slot].info;
-    Row s = Make(Row::Choice, "Slot", "SLOT " + std::to_string(slot) + "   " + (info.used ? info.when : "EMPTY"));
+    std::vector<Row> rows = {Make(Row::Heading, "Save states")};
+    Row s = Make(Row::Choice, "Slot", std::to_string(slot));
     s.step = [slot](int d) { SetSlot((slot - 1 + d + states::kSlots) % states::kSlots + 1); };
     s.activate = [s] { s.step(1); };
     rows.push_back(s);
-    if (m.inGame)
-    {
-        Row save = Make(Row::Button, "Save state", info.used ? "REPLACES SLOT " + std::to_string(slot) : "INTO SLOT " + std::to_string(slot));
-        save.activate = [slot] { requests.push_back({Act::SaveState, slot}); };
-        rows.push_back(save);
-        Row load = Make(Row::Button, "Load state", info.usable ? "" : info.used ? "CANNOT BE LOADED" : "EMPTY");
-        if (info.used && !info.usable) load.problem = info.why;
-        load.enabled = info.usable;
-        load.activate = [slot] { requests.push_back({Act::LoadState, slot}); };
-        rows.push_back(load);
-    }
-    else
-    {
-        Row play = Make(Row::Button, "Play from this state", info.usable ? "" : info.used ? "CANNOT BE LOADED" : "EMPTY");
-        if (info.used && !info.usable) play.problem = info.why;
-        play.enabled = info.usable && m.romProblem.empty() && !m.romPath.empty();
-        play.activate = [slot] { requests.push_back({Act::PlayFromState, slot}); };
-        rows.push_back(play);
-    }
-    if (info.used)
-    {
-        rows.push_back(Make(Row::Info, "Saved", info.when));
-        if (!info.where.empty()) rows.push_back(Make(Row::Info, "Where", info.where));
-        rows.push_back(Make(Row::Info, "By", info.version.empty() ? "?" : info.version));
-    }
+    if (m.inGame) rows.push_back(Action("Save state", [slot] { requests.push_back({Act::SaveState, slot}); }));
+    Row load = Action(m.inGame ? "Load state" : "Play from this state",
+                      [slot, inGame = m.inGame] { requests.push_back({inGame ? Act::LoadState : Act::PlayFromState, slot}); });
+    if (info.used && !info.usable) load.problem = info.why;
+    load.enabled = info.usable && (m.inGame || (m.romProblem.empty() && !m.romPath.empty()));
+    rows.push_back(load);
     return rows;
 }
 
-std::vector<Row> DisplayRows(const Model& m)
+std::vector<Row> VideoRows(const Model& m)
 {
-    std::vector<Row> rows;
-    rows.push_back(ChoiceRow("Screen shape", "display.aspect",
-                             {{"auto", "THE WINDOW'S"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (THE DS'S)"}}));
-    Row fs = ToggleRow("Fullscreen", "display.fullscreen", false);
-    rows.push_back(fs);
+    // ("auto": the first pack there is)
+    const auto packRow = [](const char* label, const char* key, const std::vector<std::string>& names) {
+        std::vector<std::pair<std::string, std::string>> packs = {{"auto", names[0]}, {"off", "Original"}};
+        for (size_t i = 1; i < names.size(); i++) packs.push_back({names[i], names[i]});
+        return ChoiceRow(label, key, packs);
+    };
+    std::vector<Row> rows = {Make(Row::Heading, "Display")};
+    rows.push_back(ChoiceRow("Aspect ratio", "display.aspect", {{"auto", "Window"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (original)"}}));
+    rows.push_back(SwitchRow("Fullscreen", "display.fullscreen", false));
     rows.push_back(ChoiceRow("Frame rate", "display.fps",
-                             {{"", "THE DISPLAY'S (" + std::to_string(m.displayHz) + ")"}, {"60", "60"}, {"90", "90"}, {"120", "120"},
-                              {"144", "144"}, {"native", "THE GAME'S OWN (59.8)"}}));
-    rows.push_back(ToggleRow("V-Sync", "display.vsync", true));
+                             {{"", "Display (" + std::to_string(m.displayHz) + ")"}, {"60", "60"}, {"90", "90"}, {"120", "120"}, {"144", "144"},
+                              {"native", "59.8 (original)"}}));
+    rows.push_back(SwitchRow("V-Sync", "display.vsync", true));
+    if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, "Screen", m.displayInfo));
+    if (m.texturePacks.empty() && m.elementPacks.empty() && m.modelPacks.empty()) return rows;
+    rows.push_back(Make(Row::Heading, "Graphics"));
     if (!m.texturePacks.empty())
     {
-        // ("auto": the first there is)
-        std::vector<std::pair<std::string, std::string>> packs = {{"auto", Upper(m.texturePacks[0])}, {"off", "THE GAME'S OWN"}};
-        for (size_t i = 1; i < m.texturePacks.size(); i++) packs.push_back({m.texturePacks[i], Upper(m.texturePacks[i])});
-        rows.push_back(ChoiceRow("Textures", "display.textures", packs));
-        if (Get("display.textures", "auto") != "off")
-            rows.push_back(ToggleRow("Textures in memory", "display.textures_in_memory", false));
+        rows.push_back(packRow("Textures", "display.textures", m.texturePacks));
+        if (Get("display.textures", "auto") != "off") rows.push_back(SwitchRow("Textures in memory", "display.textures_in_memory", false));
     }
-    if (!m.elementPacks.empty())
-    {
-        std::vector<std::pair<std::string, std::string>> packs = {{"auto", Upper(m.elementPacks[0])}, {"off", "THE GAME'S OWN"}};
-        for (size_t i = 1; i < m.elementPacks.size(); i++) packs.push_back({m.elementPacks[i], Upper(m.elementPacks[i])});
-        rows.push_back(ChoiceRow("Coins, blocks and HUD", "display.elements", packs));
-    }
-    if (!m.modelPacks.empty())
-    {
-        std::vector<std::pair<std::string, std::string>> packs = {{"auto", Upper(m.modelPacks[0])}, {"off", "THE GAME'S OWN"}};
-        for (size_t i = 1; i < m.modelPacks.size(); i++) packs.push_back({m.modelPacks[i], Upper(m.modelPacks[i])});
-        rows.push_back(ChoiceRow("Enemies", "display.models", packs));
-    }
-    if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, "Display", m.displayInfo));
+    if (!m.elementPacks.empty()) rows.push_back(packRow("Coins, blocks and HUD", "display.elements", m.elementPacks));
+    if (!m.modelPacks.empty()) rows.push_back(packRow("Enemies", "display.models", m.modelPacks));
     return rows;
 }
 
 std::vector<Row> AudioRows(const Model&)
 {
-    std::vector<Row> rows;
-    const int vol = std::clamp(atoi(Get("audio.volume", "100").c_str()), 0, 100);
-    Row v = Make(Row::Slider, "Volume", std::to_string(vol) + "%");
-    v.fraction = vol / 100.0f;
-    v.step = [vol](int d) { Set("audio.volume", std::to_string(std::clamp(vol + d * 5, 0, 100)), "100"); };
-    rows.push_back(v);
-    rows.push_back(ToggleRow("Mute", "audio.mute", false));
+    return {Make(Row::Heading, "Sound"), PercentRow("Volume", "audio.volume", 0, 100, 5, 100), SwitchRow("Mute", "audio.mute", false)};
+}
+
+std::vector<Row> QuitRows(const Model&)
+{
+    std::vector<Row> rows = {Make(Row::Heading, "Quit")};
+    if (!quitAsked)
+    {
+        rows.push_back(Action("Quit to Start Screen", [] { quitAsked = 1; }));
+        rows.push_back(Action("Quit to Desktop", [] { quitAsked = 2; }));
+        return rows;
+    }
+    rows.push_back(Action(quitAsked == 1 ? "Yes, quit to Start Screen" : "Yes, quit to Desktop",
+                          [to = quitAsked] { requests.push_back({to == 1 ? Act::QuitToStart : Act::Quit}); }));
+    rows.push_back(Action("Cancel", [] { quitAsked = 0; }));
     return rows;
 }
 
@@ -690,57 +429,47 @@ void PlacePiece(int piece, int place)
 
 std::vector<Row> HudRows(const Model&)
 {
-    std::vector<Row> rows;
-    Row move = Make(Row::Button, "Move the pieces", grid.active ? "" : "CHOOSE");
-    move.activate = [] { grid.active = true; grid.carrying = false; };
-    rows.push_back(move);
-    rows.push_back(ToggleRow("Show the HUD", "hud.show", true));
-    const int size = std::clamp(atoi(Get("hud.size", "100").c_str()), 50, 200);
-    Row s = Make(Row::Slider, "Size", std::to_string(size) + "%");
-    s.fraction = (size - 50) / 150.0f;
-    s.steps = 15;
-    s.step = [size](int d) { Set("hud.size", std::to_string(std::clamp(size + d * 10, 50, 200)), "100"); };
-    rows.push_back(s);
-    const int opacity = std::clamp(atoi(Get("hud.opacity", "100").c_str()), 10, 100);
-    Row o = Make(Row::Slider, "Opacity", std::to_string(opacity) + "%");
-    o.fraction = (opacity - 10) / 90.0f;
-    o.steps = 9;
-    o.step = [opacity](int d) { Set("hud.opacity", std::to_string(std::clamp(opacity + d * 10, 10, 100)), "100"); };
-    rows.push_back(o);
-    rows.push_back(ToggleRow("Within 16:9", "hud.within_16_9", false));
-    Row reset = Make(Row::Button, "Standard places", "PUT BACK");
-    reset.activate = [] {
+    std::vector<Row> rows = {Make(Row::Heading, "HUD"), SwitchRow("Show the HUD", "hud.show", true)};
+    rows.push_back(PercentRow("Size", "hud.size", 50, 200, 10, 100));
+    rows.push_back(PercentRow("Opacity", "hud.opacity", 10, 100, 10, 100));
+    rows.push_back(SwitchRow("Within 16:9", "hud.within_16_9", false));
+    rows.push_back(Make(Row::Heading, "Places"));
+    rows.push_back(Action("Move the pieces", [] { grid.active = true; grid.carrying = false; }));
+    rows.push_back(Action("Standard places", [] {
         for (int i = 0; i < PC_HUD_PIECE_COUNT; i++) PlacePiece(i, nsmb::HudDefaultPlace(i));
-        Toast("The HUD's standard places are back");
-    };
-    rows.push_back(reset);
+    }));
     return rows;
 }
 
-// The picture at the page's right side, with its input (the controller's while grid.active; the mouse's always).
+// What is chosen in the settings: ink and white around yellow.
+void Plate(ImDrawList* dl, ImVec2 a, ImVec2 b, float round, float alpha = 1.0f)
+{
+    dl->AddRectFilled(ImVec2(a.x - 3 * K, a.y - 3 * K), ImVec2(b.x + 3 * K, b.y + 3 * K), C(menu::kInk, alpha), round + 3 * K);
+    dl->AddRectFilled(ImVec2(a.x - 1.5f * K, a.y - 1.5f * K), ImVec2(b.x + 1.5f * K, b.y + 1.5f * K), C(menu::kWhite, alpha), round + 1.5f * K);
+    dl->AddRectFilledMultiColor(a, b, C(menu::kYellow, alpha), C(menu::kYellow, alpha), C(menu::kYellowLow, alpha), C(menu::kYellowLow, alpha));
+}
+
+// A card beside the rows; returns where its contents begin.
+float Card(ImDrawList* dl, ImVec2 a, ImVec2 b)
+{
+    const float r = 10 * K;
+    dl->AddRectFilled(a, b, C(menu::kCard, 0.97f), r);
+    dl->AddRectFilled(a, ImVec2(b.x, a.y + 6 * K), C(menu::kGreen), r, ImDrawFlags_RoundCornersTop);
+    dl->AddRect(a, b, C(menu::kLine), r, 0, std::max(1.0f, 1.3f * K));
+    return a.y + 20 * K;
+}
+
+// The HUD's page has it in the card, with its input (the controller's while grid.active; the mouse's always).
 void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
 {
     const ImGuiIO& io = ImGui::GetIO();
     const nsmb::HudSettings now = HudNow();
-    const float gap = 6 * S, chipH = fSmall->FontSize * 1.32f, trayH = chipH * 2 + gap * 3;
-    const ImVec2 va = a, vb(b.x, b.y - trayH - 14 * S), ta(a.x, b.y - trayH), tb = b;
-    const auto over = [&](ImVec2 p, ImVec2 q) { return ImGui::IsMouseHoveringRect(p, q, false); };
-
-    // the view: a level's sky, hills and ground
-    dl->AddRectFilled(ImVec2(va.x - 6 * S, va.y - 6 * S), ImVec2(vb.x + 6 * S, vb.y + 6 * S), kInk, 10 * S);
-    dl->AddRectFilled(ImVec2(va.x - 3 * S, va.y - 3 * S), ImVec2(vb.x + 3 * S, vb.y + 3 * S), grid.active ? kGold : kBrown, 8 * S);
-    dl->PushClipRect(va, vb, true);
-    dl->AddRectFilledMultiColor(va, vb, kSkyTop, kSkyTop, kSkyBottom, kSkyBottom);
-    const float ground = vb.y - 26 * S, vw = vb.x - va.x;
-    Hill(dl, ImVec2(va.x + vw * 0.26f, ground), vw * 0.3f, 110 * S, kGreen, kGreenDark);
-    Hill(dl, ImVec2(va.x + vw * 0.7f, ground), vw * 0.36f, 150 * S, kGreen, kGreenDark);
-    dl->AddRectFilled(ImVec2(va.x, ground), vb, IM_COL32(214, 112, 40, 255));
-    dl->AddRectFilled(ImVec2(va.x, ground), ImVec2(vb.x, ground + 8 * S), kGreen);
-    dl->PopClipRect();
+    const float px = 18 * K, gap = 5 * K, chipH = 27 * K, trayH = chipH * 2 + gap * 3;
+    const ImVec2 va = a, vb(b.x, std::min(b.y - trayH - 12 * K, a.y + (b.x - a.x) * 0.72f)), ta(a.x, vb.y + 12 * K), tb(b.x, ta.y + trayH);
 
     // The places, and where each piece's label is in them.
     ImVec2 pa[nsmb::HudPlaceCount + 1], pb[nsmb::HudPlaceCount + 1];    // (the last one: the tray)
-    const float pw = (vw - gap * 4) / 3, ph = (vb.y - va.y) * 0.42f;
+    const float vw = vb.x - va.x, pw = (vw - gap * 4) / 3, ph = (vb.y - va.y) * 0.44f;
     for (int p = 0; p < nsmb::HudPlaceCount; p++)
     {
         pa[p] = ImVec2(va.x + gap + (p % 3) * (pw + gap), p < 3 ? va.y + gap : vb.y - gap - ph);
@@ -748,10 +477,12 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
     }
     pa[nsmb::HudPlaceCount] = ta;
     pb[nsmb::HudPlaceCount] = tb;
-    dl->AddRectFilled(ta, tb, IM_COL32(8, 14, 50, 200), 8 * S);
+    dl->AddRectFilled(va, vb, C(menu::kBackdrop), 7 * K);
+    dl->AddRect(va, vb, C(grid.active ? menu::kYellow : menu::kLine), 7 * K, 0, std::max(1.0f, (grid.active ? 2.5f : 1.3f) * K));
+    dl->AddRectFilled(ta, tb, C(menu::kRowValue), 7 * K);
     const char* hidden = "Hidden";
-    const float hiddenW = Measure(fSmall, hidden).x + gap * 4;
-    Text(dl, fSmall, ImVec2(ta.x + gap * 2, (ta.y + tb.y - fSmall->FontSize) / 2), kDim, hidden, 0.0f);
+    const float hiddenW = look::Measure(px, hidden).x + gap * 5;
+    look::Text(dl, px, ImVec2(ta.x + gap * 2.5f, (ta.y + tb.y - px) / 2), C(menu::kDim), hidden);
 
     ImVec2 ca[PC_HUD_PIECE_COUNT], cb[PC_HUD_PIECE_COUNT];
     int stacked[nsmb::HudPlaceCount] = {}, trayed = 0;
@@ -769,12 +500,12 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
         // (a full place: closer together, so that all fit)
         int count = 0;
         for (int k = 0; k < PC_HUD_PIECE_COUNT; k++) count += now.place[k] == p;
-        const float step = std::min(chipH + gap * 0.6f, (ph - gap - chipH) / std::max(1, count - 1));
-        const float at = gap * 0.6f + (p < 3 ? stacked[p] : count - 1 - stacked[p]) * step;
+        const float step = std::min(chipH + gap, (ph - gap - chipH) / std::max(1, count - 1));
+        const float at = gap + (p < 3 ? stacked[p] : count - 1 - stacked[p]) * step;
         stacked[p]++;
         const float y = p < 3 ? pa[p].y + at : pb[p].y - at - chipH;
-        ca[i] = ImVec2(pa[p].x + gap * 0.6f, y);
-        cb[i] = ImVec2(pb[p].x - gap * 0.6f, y + chipH);
+        ca[i] = ImVec2(pa[p].x + gap, y);
+        cb[i] = ImVec2(pb[p].x - gap, y + chipH);
     }
 
     // The controller and the keyboard: to the nearest piece (or place) that way.
@@ -788,7 +519,7 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
             const ImVec2 m = middle(p[i], q[i]);
             const float along = (m.x - from.x) * dx + (m.y - from.y) * dy;
             const float aside = std::fabs((m.x - from.x) * dy) + std::fabs((m.y - from.y) * dx);
-            if (along > 4 * S && along + aside * 2.5f < least) { least = along + aside * 2.5f; best = i; }
+            if (along > 4 * K && along + aside * 2.5f < least) { least = along + aside * 2.5f; best = i; }
         }
         return best;
     };
@@ -822,13 +553,13 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
     static bool pressed = false;
     int hotPlace = -2;
     for (int p = 0; p <= nsmb::HudPlaceCount; p++)
-        if (over(pa[p], pb[p])) hotPlace = p == nsmb::HudPlaceCount ? nsmb::HudHidden : p;
+        if (Over(pa[p], pb[p])) hotPlace = p == nsmb::HudPlaceCount ? nsmb::HudHidden : p;
     const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
     if (grid.carrying)
     {
         if (hotPlace != -2 && (moved || io.MouseClicked[0])) grid.target = hotPlace;
         const bool dragged = pressed && io.MouseReleased[0] &&
-                             std::fabs(io.MousePos.x - pressedAt.x) + std::fabs(io.MousePos.y - pressedAt.y) > 12 * S;
+                             std::fabs(io.MousePos.x - pressedAt.x) + std::fabs(io.MousePos.y - pressedAt.y) > 12 * K;
         if ((io.MouseClicked[0] || dragged) && !usingPad)
         {
             if (hotPlace != -2) PlacePiece(grid.piece, hotPlace);
@@ -839,7 +570,7 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
     }
     else
         for (int i = PC_HUD_PIECE_COUNT - 1; i >= 0; i--)
-            if (over(ca[i], cb[i]))
+            if (Over(ca[i], cb[i]))
             {
                 if (moved && grid.active) grid.piece = i;
                 if (!io.MouseClicked[0]) break;
@@ -853,19 +584,22 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
     for (int p = 0; p <= nsmb::HudPlaceCount; p++)
     {
         const bool chosen = grid.carrying && (grid.target < 0 ? nsmb::HudPlaceCount : grid.target) == p;
-        if (grid.carrying) dl->AddRectFilled(pa[p], pb[p], chosen ? Alpha(kGold, 0.45f) : IM_COL32(255, 255, 255, 36), 8 * S);
-        dl->AddRect(pa[p], pb[p], chosen ? kWhite : IM_COL32(255, 255, 255, 110), 8 * S, 0, chosen ? 4 * S : 1.5f * S);
+        if (grid.carrying) dl->AddRectFilled(pa[p], pb[p], chosen ? C(menu::kGreen) : C(menu::kWhite, 0.06f), 6 * K);
+        dl->AddRect(pa[p], pb[p], chosen ? C(menu::kYellow) : C(menu::kLine, 0.8f), 6 * K, 0, std::max(1.0f, (chosen ? 2.5f : 1.0f) * K));
     }
     for (int i = 0; i < PC_HUD_PIECE_COUNT; i++)
     {
         const bool chosen = grid.active && grid.piece == i;
         const float dim = now.show ? 1.0f : 0.45f;
-        Box(dl, ca[i], cb[i], Alpha(chosen ? kGoldLight : IM_COL32(60, 100, 210, 255), dim), Alpha(chosen ? kGold : IM_COL32(40, 70, 170, 255), dim),
-            chosen ? kBrown : kInk, chipH * 0.3f, chosen ? 3 * S : 2 * S);
-        const std::string name = Fit(fSmall, nsmb::HudPieceName(i), cb[i].x - ca[i].x - 8 * S);
-        const ImVec2 ts = Measure(fSmall, name.c_str());
-        Text(dl, fSmall, ImVec2((ca[i].x + cb[i].x - ts.x) / 2, (ca[i].y + cb[i].y - ts.y) / 2), Alpha(kWhite, dim), name.c_str(),
-             chosen ? -1.0f : 0.0f);
+        if (chosen) Plate(dl, ca[i], cb[i], 5 * K, dim);
+        else
+        {
+            dl->AddRectFilled(ca[i], cb[i], C(menu::kRow, dim), 5 * K);
+            dl->AddRect(ca[i], cb[i], C(menu::kLine, dim), 5 * K, 0, std::max(1.0f, K));
+        }
+        const std::string name = look::Fit(px, nsmb::HudPieceName(i), cb[i].x - ca[i].x - 8 * K);
+        const ImVec2 z = look::Measure(px, name.c_str());
+        look::Text(dl, px, ImVec2((ca[i].x + cb[i].x - z.x) / 2, (ca[i].y + cb[i].y - z.y) / 2), C(chosen ? menu::kInk : menu::kWhite, dim), name.c_str());
     }
 }
 
@@ -875,8 +609,8 @@ std::vector<Row> ControlRows(const Model& m, double now)
 {
     std::vector<Row> rows;
     SDL_GameController* pad = hintPad ? hintPad : m.pads.empty() ? nullptr : m.pads[0];
-    Row head = Make(Row::Heading, "BUTTONS", "CONTROLLER");
-    head.value2 = "KEYBOARD";
+    Row head = Make(Row::Heading, "Buttons", "Controller");
+    head.value2 = "Keyboard";
     rows.push_back(head);
     for (int a : controls::Order())
     {
@@ -885,7 +619,7 @@ std::vector<Row> ControlRows(const Model& m, double now)
         if (controls::CaptureAction() == a)
         {
             char left[48];
-            snprintf(left, sizeof left, "%s %d", controls::CapturingKey() ? "PRESS A KEY..." : "PRESS A BUTTON...", (int)std::ceil(controls::CaptureLeft(now)));
+            snprintf(left, sizeof left, "%s  %d", controls::CapturingKey() ? "Press a key..." : "Press a button...", (int)std::ceil(controls::CaptureLeft(now)));
             (controls::CapturingKey() ? r.value2 : r.value) = left;
             r.waiting = true;
         }
@@ -897,37 +631,29 @@ std::vector<Row> ControlRows(const Model& m, double now)
         r.step = [](int d) { bindingColumn = d < 0 ? 0 : 1; };
         rows.push_back(r);
     }
-    Row standard = Make(Row::Button, "Standard buttons", "PUT BACK");
-    standard.activate = [] {
+    rows.push_back(Action("Standard buttons", [] {
         controls::ResetDefaults();
         if (settings) controls::Store(*settings);
         requests.push_back({Act::SettingChanged, 0, "controls"});
         Toast("The standard buttons are back");
-    };
-    rows.push_back(standard);
-    rows.push_back(ChoiceRow("Menu buttons", "input.menu_buttons",
-                             {{"auto", "A ACCEPTS, B GOES BACK"}, {"original", "THE DS'S (RIGHT BUTTON ACCEPTS)"}}));
-    rows.push_back(Make(Row::Heading, "CONTROLLER SHORTCUTS"));
+    }));
+    rows.push_back(Make(Row::Heading, "Menus"));
+    rows.push_back(ChoiceRow("Menu buttons", "input.menu_buttons", {{"auto", "A accepts, B goes back"}, {"original", "The DS's places"}}));
+    rows.push_back(Make(Row::Heading, "Shortcuts"));
     for (int a = 0; a < hotkeys::Count; a++)
     {
-        const bool capturing = hotkeys::CaptureAction() == a;
-        char left[64];
-        snprintf(left, sizeof left, "HOLD THE NEW BUTTONS... %d", (int)std::ceil(hotkeys::CaptureLeft(now)));
-        Row r = Make(Row::Button, hotkeys::Name(a), capturing ? std::string(left) : hotkeys::Label(a, pad));
-        r.valueColor = capturing ? kGoldLight : kWhite;
+        Row r = Action(hotkeys::Name(a), [a] { hotkeys::CaptureStart(a, Clock()); }, hotkeys::Label(a, pad));
         r.enabled = !m.pads.empty();
-        r.activate = [a] { hotkeys::CaptureStart(a, Clock()); };
         rows.push_back(r);
     }
-    Row reset = Make(Row::Button, "Standard shortcuts", "PUT BACK");
-    reset.activate = [] {
+    rows.push_back(Action("Standard shortcuts", [] {
         hotkeys::ResetDefaults();
         if (settings) hotkeys::Store(*settings);
         requests.push_back({Act::SettingChanged, 0, "hotkeys"});
         Toast("The standard shortcuts are back");
-    };
-    rows.push_back(reset);
-    if (m.pads.empty()) rows.push_back(Make(Row::Info, "Controllers", "none connected"));
+    }));
+    rows.push_back(Make(Row::Heading, "Controllers"));
+    if (m.pads.empty()) rows.push_back(Make(Row::Info, "Controller", "None connected"));
     for (SDL_GameController* p : m.pads)
     {
         const char* name = SDL_GameControllerName(p);
@@ -936,327 +662,625 @@ std::vector<Row> ControlRows(const Model& m, double now)
     return rows;
 }
 
-// ---------------------------------------------------------------- the menu
-
-struct Toast_
+std::vector<Row> Rows(const Model& m, double now)
 {
-    std::string text;
-    double start, until;
-};
-std::vector<Toast_> toasts;
+    switch (tab)
+    {
+    case TabPrelaunch: return PrelaunchRows(m);
+    case TabGame: return GameRows(m);
+    case TabStates: return StateRows(m);
+    case TabVideo: return VideoRows(m);
+    case TabHud: return HudRows(m);
+    case TabAudio: return AudioRows(m);
+    case TabControls: return ControlRows(m, now);
+    default: return QuitRows(m);
+    }
+}
+
+// ---------------------------------------------------------------- the settings
+
+bool Capturing() { return hotkeys::Capturing() || controls::Capturing(); }
 
 void SwitchTab(int t)
 {
-    tab = (t + TabCount) % TabCount;
-    quitArmed = false;
+    if (t != tab) pageSince = Clock();
+    tab = t;
+    quitAsked = 0;
+    bringIntoView = true;
     if (hotkeys::Capturing()) hotkeys::CaptureCancel();
     if (controls::Capturing()) controls::CaptureCancel();
     grid.active = grid.carrying = false;
 }
 
-float panelBottom = 0.0f;   // (the menu's panel, this pass: the messages go under it)
-
-void DrawMenu(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+void StepTab(int d)
 {
-    ImGuiIO& io = ImGui::GetIO();
-    const float t = (float)now;
-    // The panel: below the title in the launcher, in the middle over the game.
-    const float titleH = launcher ? std::min(220.0f * S, size.y * 0.24f) : 0.0f;
-    const float pw = std::min(size.x - 48 * S, 1400 * S);
-    const float ph = std::min(size.y - titleH - 150 * S, 780 * S);
-    const ImVec2 p0((size.x - pw) / 2, launcher ? titleH + 36 * S : (size.y - ph) / 2 - 20 * S), p1(p0.x + pw, p0.y + ph);
-    if (launcher)
-    {
-        const char* t1 = "NEW SUPER MARIO BROS.";
-        const ImVec2 ts = Measure(fTitle, t1);
-        const float tx = (size.x - ts.x) / 2, ty = std::max(16 * S, titleH - ts.y - 40 * S);
-        Text(dl, fTitle, ImVec2(tx + 6 * S, ty + 6 * S), kRedDark, t1, fTitle->FontSize * 0.06f);
-        Text(dl, fTitle, ImVec2(tx, ty), kWhite, t1, fTitle->FontSize * 0.06f);
-        const std::string t2 = "PC   " + m.version;
-        const ImVec2 t2s = Measure(fBody, t2.c_str());
-        Text(dl, fBody, ImVec2((size.x - t2s.x) / 2, ty + ts.y + 2 * S), kGold, t2.c_str());
-    }
-    Panel(dl, p0, p1, kPanelTop, kPanelBottom, kGold, 22 * S, 5 * S);
-    dl->AddRect(ImVec2(p0.x - 5 * S, p0.y - 5 * S), ImVec2(p1.x + 5 * S, p1.y + 5 * S), kBrown, 27 * S, 0, 3 * S);
+    int t = tab;
+    do t = (t + d + TabCount) % TabCount;
+    while (!Shows(t));
+    SwitchTab(t);
+}
 
-    // The tabs: Mario's red pills along the top.
-    float tx = p0.x + 26 * S;
-    const float tabH = fBody->FontSize * 1.5f, tabY = p0.y + 20 * S;
+const float kBarHeight = 46;
+bool plateThere = false;            // (the open tab's: at once where it belongs, when the settings open)
+
+// The tab bar: green with polka dots, the open tab on a white plate that slides to it.
+void DrawTabs(ImDrawList* dl, const Model& m, ImVec2 size)
+{
+    const float bar = kBarHeight * K, x0 = size.x / 2 - 640 * K, x1 = size.x / 2 + 640 * K;
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(size.x, bar), C(menu::kBar));
+    dl->PushClipRect(ImVec2(0, 0), ImVec2(size.x, bar), true);
+    int line = 0;
+    for (float y = 5 * K; y < bar + 4 * K; y += 22 * K * 0.87f, line++)
+        for (float x = std::fmod(size.x / 2, 22 * K) - 22 * K + (line % 2) * 11 * K; x < size.x + 4 * K; x += 22 * K)
+            dl->AddCircleFilled(ImVec2(x, y), 3.6f * K, C(menu::kDot, 0.6f), 10);
+    dl->PopClipRect();
+    dl->AddRectFilled(ImVec2(0, bar), ImVec2(size.x, bar + 3 * K), C(menu::kWhite));
+
+    SDL_GameController* pad = hintPad ? hintPad : m.pads.empty() ? nullptr : m.pads[0];
+    const std::string left = usingPad ? hotkeys::ButtonName(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, pad) : "Q";
+    const std::string right = usingPad ? hotkeys::ButtonName(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, pad) : "E";
+    const float capH = 24 * K, capGap = 16 * K, pad_ = 15 * K, gap = 2 * K, ph = 32 * K;
+    const float leftW = look::Cap(dl, ImVec2(), capH, left.c_str(), false), rightW = look::Cap(dl, ImVec2(), capH, right.c_str(), false);
+    const float room = x1 - x0 - leftW - rightW - capGap * 2 - 24 * K;
+    float px = 27 * K, wide = 0;
+    for (;; px -= K)                    // (all of them on the bar: smaller words if need be)
+    {
+        wide = -gap;
+        for (int i = 0; i < TabCount; i++)
+            if (Shows(i)) wide += look::Measure(px, kTabNames[i]).x + pad_ * 2 + gap;
+        if (wide <= room || px <= 16 * K) break;
+    }
+    float x = (x0 + x1 - wide) / 2;
+    const float y = (bar - ph) / 2, capY = (bar - capH) / 2;
+    const ImVec2 capA(x - capGap - leftW, capY), capB(x + wide + capGap, capY);
+    look::Cap(dl, capA, capH, left.c_str());
+    look::Cap(dl, capB, capH, right.c_str());
+    const bool click = ImGui::GetIO().MouseClicked[0] && !Capturing();
+    if (click && Over(capA, ImVec2(capA.x + leftW, capY + capH))) StepTab(-1);
+    if (click && Over(capB, ImVec2(capB.x + rightW, capY + capH))) StepTab(1);
+
+    // For the mouse only: a cross at the bar's end.
+    if (!usingPad && cursorShown && !cursor)
+    {
+        const float r = 13 * K;
+        const ImVec2 c(x1 - 27 * K, bar / 2);
+        const bool over = Over(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r));
+        if (over) dl->AddCircleFilled(c, r, C(menu::kWhite, 0.25f), 32);
+        look::DrawIcon(dl, look::Close, c, 17 * K, C(menu::kWhite));
+        if (over && click) nav[Back] = true, grid.active = grid.carrying = false;
+    }
+
+    float xs[TabCount] = {}, ws[TabCount] = {};
     for (int i = 0; i < TabCount; i++)
     {
-        const char* name = i == TabGame && !m.inGame ? "PLAY" : kTabNames[i];
-        const ImVec2 ns = Measure(fBody, name);
-        const ImVec2 a(tx, tabY), b(tx + ns.x + 40 * S, tabY + tabH);
-        const bool on = i == tab;
-        const bool hot = ImGui::IsMouseHoveringRect(a, b, false);
-        if (on) Box(dl, a, b, kRed, kRedDark, kInk, tabH / 2, 3 * S);
-        else if (hot) dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 40), tabH / 2);
-        Text(dl, fBody, ImVec2(a.x + 20 * S, a.y + (tabH - ns.y) / 2), on ? kWhite : kDim, name);
-        if (hot && io.MouseClicked[0] && !hotkeys::Capturing() && !controls::Capturing()) SwitchTab(i);
-        tx = b.x + 12 * S;
+        if (!Shows(i)) continue;
+        xs[i] = x;
+        ws[i] = look::Measure(px, kTabNames[i]).x + pad_ * 2;
+        x += ws[i] + gap;
+        if (click && Over(ImVec2(xs[i], y), ImVec2(xs[i] + ws[i], y + ph))) SwitchTab(i);
     }
-    if (nav[TabPrev]) SwitchTab(tab - 1);
-    if (nav[TabNext]) SwitchTab(tab + 1);
-
-    std::vector<Row> rows = tab == TabGame      ? GameRows(m)
-                          : tab == TabStates    ? StateRows(m)
-                          : tab == TabDisplay   ? DisplayRows(m)
-                          : tab == TabHud       ? HudRows(m)
-                          : tab == TabAudio     ? AudioRows(m)
-                                                : ControlRows(m, now);
-    // The selection: on a row that can be chosen.
-    int& cur = sel[tab];
-    auto selectable = [&](int i) { return i >= 0 && i < (int)rows.size() && rows[(size_t)i].Selectable(); };
-    if (!selectable(cur))
+    static float pillX = 0, pillW = 0, pillFor = 0;
+    if (!plateThere || pillFor != size.x) pillX = xs[tab], pillW = ws[tab], pillFor = size.x, plateThere = true;
+    pillX += (xs[tab] - pillX) * Ease();
+    pillW += (ws[tab] - pillW) * Ease();
+    dl->AddRectFilled(ImVec2(pillX, y), ImVec2(pillX + pillW, y + ph), C(menu::kWhite), ph / 2);
+    for (int i = 0; i < TabCount; i++)
     {
-        int best = -1;
-        for (int i = 0; i < (int)rows.size() && best < 0; i++)
-            if (selectable(i)) best = i;
-        cur = std::max(0, best);
+        if (!Shows(i)) continue;
+        if (i != tab && Over(ImVec2(xs[i], y), ImVec2(xs[i] + ws[i], y + ph)))
+            dl->AddRectFilled(ImVec2(xs[i], y), ImVec2(xs[i] + ws[i], y + ph), C(menu::kWhite, 0.18f), ph / 2);
+        const bool onPlate = i == tab && std::fabs(pillX - xs[i]) < ws[i] / 2;
+        look::Text(dl, px, ImVec2(xs[i] + pad_, y + (ph - px) / 2), C(onPlate ? menu::kGreen : menu::kWhite), kTabNames[i]);
+        if (i == tab && onTabs && cursor)
+            dl->AddRectFilled(ImVec2(xs[i] + pad_, y + ph + 3 * K), ImVec2(xs[i] + ws[i] - pad_, y + ph + 7 * K), C(menu::kYellow), 2 * K);
     }
+}
+
+void Arrow(ImDrawList* dl, ImVec2 c, float s, int dir, ImU32 color)
+{
+    dl->AddTriangleFilled(ImVec2(c.x + dir * s, c.y), ImVec2(c.x - dir * s * 0.6f, c.y - s), ImVec2(c.x - dir * s * 0.6f, c.y + s), color);
+}
+
+void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+{
+    ImGuiIO& io = ImGui::GetIO();
+    // Over the game: green, less of it at the right.
+    dl->AddRectFilledMultiColor(ImVec2(0, 0), size, C(menu::kBackdrop, launcher ? 1.0f : 0.82f), C(menu::kBackdrop, launcher ? 0.85f : 0.49f),
+                                C(menu::kBackdrop, launcher ? 0.85f : 0.49f), C(menu::kBackdrop, launcher ? 1.0f : 0.82f));
+    if (nav[TabPrev]) StepTab(-1);
+    if (nav[TabNext]) StepTab(1);
+    const bool capturing = Capturing();
+    if (onTabs && !capturing && (nav[Left] || nav[Right])) StepTab(nav[Left] ? -1 : 1);
+    DrawTabs(dl, m, size);
+
+    std::vector<Row> rows = Rows(m, now);
+    int& cur = sel[tab];
+    const auto selectable = [&](int i) { return i >= 0 && i < (int)rows.size() && rows[(size_t)i].Selectable(); };
+    const auto next = [&](int from, int d) {
+        for (int i = from + d; i >= 0 && i < (int)rows.size(); i += d)
+            if (selectable(i)) return i;
+        return -1;
+    };
+    if (!selectable(cur)) cur = std::max(0, next(-1, 1));
     const bool inGrid = tab == TabHud && grid.active;
-    const bool capturing = hotkeys::Capturing() || controls::Capturing();
+    bool entered = false;               // (this press was used up by going to the page or the tabs)
     if (!capturing && !inGrid)
     {
-        if (nav[Up])
-            for (int i = cur - 1; i >= 0; i--)
-                if (selectable(i)) { cur = i; quitArmed = false; break; }
-        if (nav[Down])
-            for (int i = cur + 1; i < (int)rows.size(); i++)
-                if (selectable(i)) { cur = i; quitArmed = false; break; }
+        if (onTabs && (nav[Down] || nav[Accept]))
+        {
+            cur = std::max(0, next(-1, 1));
+            onTabs = false;
+            entered = bringIntoView = true;
+        }
+        else if (!onTabs && nav[Up])
+        {
+            const int to = next(cur, -1);
+            if (to >= 0) cur = to;
+            else onTabs = true;
+            bringIntoView = true;
+        }
+        else if (!onTabs && nav[Down])
+        {
+            const int to = next(cur, 1);
+            if (to >= 0) cur = to;
+            bringIntoView = true;
+        }
     }
 
-    // The rows, with what is wrong with the selected one under them (and a picture beside them on the states page).
-    const float listX = p0.x + 30 * S, listY = tabY + tabH + 24 * S;
-    const std::string problem = rows.empty() || cur >= (int)rows.size() ? "" : rows[(size_t)cur].problem;
-    const float helpH = problem.empty() ? 16 * S : fSmall->FontSize * 1.18f * 3 + 24 * S;
-    const float listW = tab == TabStates ? pw * 0.56f : tab == TabHud ? pw * 0.4f : pw - 60 * S;
-    const float listH = p1.y - listY - helpH - 10 * S;
-    const float rowH = fBody->FontSize * 1.55f, headH = fSmall->FontSize * 1.9f, bigH = fBig->FontSize * 1.5f;
+    // The page slides in from the right.
+    const float slide = std::pow(1.0f - (float)std::clamp((now - pageSince) / 0.16, 0.0, 1.0), 3.0f);
+    shown = 1 - slide * 0.8f;
+    const float px0 = size.x / 2 - 604 * K + slide * 40 * K, px1 = size.x / 2 + 604 * K + slide * 40 * K;
+    const std::string problem = !onTabs && cur < (int)rows.size() ? rows[(size_t)cur].problem : "";
+    const float py0 = (kBarHeight + 26) * K, py1 = size.y - (problem.empty() ? 36 : 70) * K;
+    const bool beside = tab == TabStates || tab == TabHud;          // (a card beside the rows)
+    const float gutter = 16 * K, x = px0 + gutter, w = (beside ? (px1 - px0) * 0.56f : px1 - px0) - gutter;
+    const float h = 38 * K, gap = 7 * K, label = 25 * K, value = 23 * K, padX = 18 * K, round = 7 * K;
+    const bool table = tab == TabControls;
+    const float side = std::max(w * 0.36f, 150 * K), pair = w * 0.56f;      // the values' (with two of them: Binding)
+
     std::vector<float> ys;
     float y = 0;
-    for (const Row& r : rows)
-    {
-        ys.push_back(y);
-        y += r.kind == Row::Heading ? headH : r.big ? bigH + 10 * S : rowH;
-    }
-    const float total = y;
-    float& scroll = scrollY[tab];
-    if (!rows.empty())
-    {
-        const float top = ys[(size_t)cur], bottom = top + (rows[(size_t)cur].big ? bigH : rowH);
-        if (top - scroll < 0) scroll = top - (cur > 0 && rows[(size_t)cur - 1].kind == Row::Heading ? headH : 0);
-        if (bottom - scroll > listH) scroll = bottom - listH;
-    }
-    if (ImGui::IsMouseHoveringRect(ImVec2(listX, listY), ImVec2(listX + listW, listY + listH), false) && io.MouseWheel != 0)
-        scroll -= io.MouseWheel * rowH * 2;
-    scroll = std::clamp(scroll, 0.0f, std::max(0.0f, total - listH));
-
-    dl->PushClipRect(ImVec2(listX - 10 * S, listY), ImVec2(listX + listW + 10 * S, listY + listH), true);
-    const bool mouseMoved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
     for (size_t i = 0; i < rows.size(); i++)
     {
-        Row& r = rows[i];
-        const float ry = listY + ys[i] - scroll;
-        const float h = r.kind == Row::Heading ? headH : r.big ? bigH : rowH;
-        if (ry + h < listY || ry > listY + listH) continue;
-        const ImVec2 a(listX, ry), b(listX + listW, ry + h);
+        const bool heading = rows[i].kind == Row::Heading;
+        if (heading && i) y += 15 * K;
+        ys.push_back(y);
+        y += (heading ? label : h) + gap;
+    }
+    const float total = y - gap, page = py1 - py0;
+    float& scroll = scrollY[tab];
+    static float scrollTo[TabCount] = {};
+    float& want = scrollTo[tab];
+    if (bringIntoView && !rows.empty())
+    {
+        const bool first = next(cur, -1) < 0;
+        const float top = first ? 0 : ys[(size_t)cur] - (cur > 0 && rows[(size_t)cur - 1].kind == Row::Heading ? label + gap : 0) - 4 * K;
+        const float bottom = ys[(size_t)cur] + h + 4 * K;
+        if (bottom - want > page) want = bottom - page;
+        if (top < want) want = top;
+    }
+    bringIntoView = false;
+    if (io.MouseWheel != 0 && Over(ImVec2(px0, py0), ImVec2(px0 + gutter + w, py1))) want -= io.MouseWheel * (h + gap) * 2;
+    want = std::clamp(want, 0.0f, std::max(0.0f, total - page));
+    scroll += (want - scroll) * (slide > 0.9f ? 1.0f : Ease());
+    if (std::fabs(want - scroll) < 0.5f) scroll = want;
+
+    dl->PushClipRect(ImVec2(px0, py0 - 4 * K), ImVec2(px0 + gutter + w + 8 * K, py1 + 4 * K), true);
+    const auto top = [&](size_t i) { return std::floor(py0 + ys[i] - scroll); };
+    // The mouse: the row under it is the one selected.
+    const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0, inside = Over(ImVec2(px0, py0), ImVec2(px0 + gutter + w, py1));
+    int hovered = -1;
+    for (size_t i = 0; i < rows.size(); i++)
+        if (inside && !capturing && rows[i].Selectable() && Over(ImVec2(x, top(i)), ImVec2(x + w, top(i) + h))) hovered = (int)i;
+    const bool click = io.MouseClicked[0] && !usingPad;
+    if (hovered >= 0 && (moved || click) && !grid.carrying)
+    {
+        cur = hovered;
+        onTabs = false;
+        cursor = false;
+        if (!click || tab != TabHud) grid.active = false;
+        if (rows[(size_t)cur].kind == Row::Binding) bindingColumn = io.MousePos.x >= x + w - pair / 2;
+    }
+    const bool lit = !onTabs && !inGrid && selectable(cur);
+
+    // Under the words: the rows, then the selection, which eases from row to row.
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        const Row& r = rows[i];
+        const ImVec2 a(x, top(i)), b(x + w, a.y + h);
+        if (r.kind == Row::Heading || b.y < py0 || a.y > py1) continue;
+        const float dim = r.enabled ? 1.0f : 0.45f, vx = b.x - (r.kind == Row::Binding ? pair : side);
+        dl->AddRectFilled(a, b, C((int)i == hovered && !(lit && (int)i == cur) ? menu::kRowHot : menu::kRow, dim), round);
+        dl->AddRectFilled(ImVec2(vx, a.y), b, C(menu::kRowValue, dim), round, ImDrawFlags_RoundCornersRight);
+        dl->AddLine(ImVec2(vx, a.y + 1), ImVec2(vx, b.y - 1), C(menu::kLine, 0.8f * dim), std::max(1.0f, K));
+        if (r.kind == Row::Binding) dl->AddLine(ImVec2(vx + pair / 2, a.y + 1), ImVec2(vx + pair / 2, b.y - 1), C(menu::kLine, 0.8f * dim), std::max(1.0f, K));
+        dl->AddRect(a, b, C(menu::kLine, dim), round, 0, std::max(1.0f, 1.3f * K));
+    }
+    static float litY = 0, litShown = 0;
+    static int litTab = -1;
+    if (lit)
+    {
+        if (litTab != tab || litShown < 0.02f) litY = ys[(size_t)cur];
+        litTab = tab;
+        litY += (ys[(size_t)cur] - litY) * Ease();
+    }
+    else if (litTab != tab) litShown = 0;
+    litShown += ((lit ? 1.0f : 0.0f) - litShown) * Ease();
+    if (litShown > 0.02f && cur < (int)rows.size())
+    {
+        const bool two = rows[(size_t)cur].kind == Row::Binding;
+        const float ly = std::floor(py0 + litY - scroll), across = two ? pair / 2 : side;
+        const float vx = x + w - (two ? pair : side), plateX = two ? vx + bindingColumn * across : vx;
+        dl->AddRectFilled(ImVec2(x, ly), ImVec2(vx, ly + h), C(menu::kGreen, litShown), round, ImDrawFlags_RoundCornersLeft);
+        const float pop = 1 + 0.07f * std::pow(1.0f - (float)std::clamp((now - changedAt) / 0.14, 0.0, 1.0), 2.0f);
+        const ImVec2 c(plateX + across / 2, ly + h / 2), half(across / 2 * pop + K, h / 2 * pop + K);
+        Plate(dl, ImVec2(c.x - half.x, c.y - half.y), ImVec2(c.x + half.x, c.y + half.y), round, litShown);
+    }
+
+    // The words.
+    const Row* pressed = nullptr;
+    int step = 0;
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        const Row& r = rows[i];
+        const float ry = top(i);
+        const ImVec2 b(x + w, ry + h);
+        if (b.y < py0 || ry > py1) continue;
         if (r.kind == Row::Heading)
         {
-            Text(dl, fSmall, ImVec2(a.x + 6 * S, ry + headH - fSmall->FontSize * 1.35f), kGold, r.label.c_str());
-            if (!r.value2.empty())  // (over the two boxes of the rows under it: Row::Binding)
+            look::Text(dl, label, ImVec2(x + 4 * K, ry), C(menu::kYellow), r.label.c_str());
+            float end = b.x;
+            if (!r.value2.empty())      // (over the two values of the rows under it: Row::Binding)
+            {
+                end = b.x - pair - 14 * K;
+                const float cpx = 21 * K;
                 for (int c = 0; c < 2; c++)
                 {
-                    const std::string& v = c ? r.value2 : r.value;
-                    const float w = listW * 0.29f, x = b.x - 22 * S - (2 - c) * w - (1 - c) * 14 * S;
-                    Text(dl, fSmall, ImVec2(x + (w - Measure(fSmall, v.c_str()).x) / 2, ry + headH - fSmall->FontSize * 1.35f), kGold, v.c_str());
+                    const char* name = c ? r.value2.c_str() : r.value.c_str();
+                    look::Text(dl, cpx, ImVec2(b.x - pair * (0.75f - 0.5f * c) - look::Measure(cpx, name).x / 2, ry + (label - cpx) / 2), C(menu::kYellow), name);
                 }
-            dl->AddLine(ImVec2(a.x + 6 * S, ry + headH - 6 * S), ImVec2(b.x, ry + headH - 6 * S), Alpha(kGold, 0.5f), 2 * S);
+            }
+            const float from = x + 18 * K + look::Measure(label, r.label.c_str()).x, ly = ry + label * 0.55f;
+            if (from < end) dl->AddLine(ImVec2(from, ly), ImVec2(end, ly), C(menu::kLine, 0.7f), std::max(1.0f, 1.2f * K));
             continue;
         }
-        const bool hot = r.Selectable() && ImGui::IsMouseHoveringRect(a, b, false) && !capturing;
-        if (hot && mouseMoved && !grid.carrying) { if (cur != (int)i) quitArmed = false; cur = (int)i; grid.active = false; }
-        const bool on = (int)i == cur && r.Selectable();
-        ImFont* lf = r.big ? fBig : fBody;
-        if (on)
+        const bool here = lit && (int)i == cur;
+        const float dim = r.enabled ? 1.0f : 0.45f, cy = ry + h / 2, sw = r.kind == Row::Binding ? pair : side, vx = b.x - sw;
+        if (here) dl->AddCircleFilled(ImVec2(x + 10 * K, cy), 4 * K, C(menu::kYellow, dim), 12);
+        look::Text(dl, label, ImVec2(x + padX, cy - label / 2), C(menu::kWhite, dim), look::Fit(label, r.label, vx - x - padX - 12 * K).c_str());
+        const ImU32 vc = here ? C(menu::kInk, dim) : C(r.changed ? menu::kYellow : menu::kWhite, dim);
+        const auto middle = [&](const std::string& text, float at, float room, ImU32 color) {
+            const std::string t = look::Fit(value, text, room);
+            look::Text(dl, value, ImVec2(at - look::Measure(value, t.c_str()).x / 2, cy - value / 2), color, t.c_str());
+        };
+        const ImU32 arrow = here ? C(menu::kInk, dim) : C(menu::kWhite, 0.8f * dim);
+        switch (r.kind)
         {
-            Box(dl, a, b, kGoldLight, kGold, kBrown, h * 0.3f, 3 * S);
-            dl->AddRectFilled(ImVec2(a.x + 4 * S, b.y - h * 0.18f), ImVec2(b.x - 4 * S, b.y - 2 * S), Alpha(kGoldDark, 0.55f), h * 0.2f,
-                              ImDrawFlags_RoundCornersBottom);
-        }
-        else if (r.big) Box(dl, a, b, IM_COL32(60, 100, 210, 255), IM_COL32(40, 70, 170, 255), kInk, h * 0.3f, 3 * S);
-        const ImU32 lc = !r.enabled ? Alpha(on ? kBrown : kDim, 0.6f) : on ? kWhite : kWhite;
-        const float ly = a.y + (h - lf->FontSize) / 2;
-        if (on) Text(dl, lf, ImVec2(a.x + 22 * S, ly), lc, r.label.c_str(), lf->FontSize * 0.08f);
-        else Text(dl, lf, ImVec2(a.x + 22 * S, ly), lc, r.label.c_str());
-        // The value at the right: arrows for choices, a pill for toggles, a bar for sliders.
-        const float vr = b.x - 22 * S;
-        const float labelEnd = a.x + 22 * S + Measure(lf, r.label.c_str()).x + 30 * S;
-        ImU32 vc = r.enabled ? r.valueColor : Alpha(kDim, 0.7f);
-        if (on && vc == kWhite) vc = kWhite;
-        if (r.kind == Row::Toggle)
-        {
-            const bool v = r.value == "ON";
-            const float w = 110 * S, ph2 = rowH * 0.62f;
-            const ImVec2 ta(vr - w, a.y + (h - ph2) / 2), tb(vr, a.y + (h + ph2) / 2);
-            dl->AddRectFilled(ImVec2(ta.x - 3 * S, ta.y - 3 * S), ImVec2(tb.x + 3 * S, tb.y + 3 * S), kInk, ph2);
-            dl->AddRectFilled(ta, tb, v ? kGreen : IM_COL32(90, 90, 110, 255), ph2);
-            const float knob = ph2 * 0.42f;
-            dl->AddCircleFilled(ImVec2(v ? tb.x - ph2 / 2 : ta.x + ph2 / 2, (ta.y + tb.y) / 2), knob, kWhite, 24);
-            const ImVec2 vs = Measure(fSmall, r.value.c_str());
-            Text(dl, fSmall, ImVec2(v ? ta.x + 12 * S : tb.x - vs.x - 12 * S, (ta.y + tb.y - vs.y) / 2), kWhite, r.value.c_str());
-            if (hot && io.MouseClicked[0] && r.enabled && r.activate) r.activate();
-        }
-        else if (r.kind == Row::Slider)
-        {
-            const float w = std::min(360 * S, listW * 0.38f), bh = rowH * 0.28f;
-            const ImVec2 sa(vr - w, a.y + (h - bh) / 2), sb(vr, a.y + (h + bh) / 2);
-            dl->AddRectFilled(ImVec2(sa.x - 3 * S, sa.y - 3 * S), ImVec2(sb.x + 3 * S, sb.y + 3 * S), kInk, bh);
-            dl->AddRectFilled(sa, sb, IM_COL32(60, 60, 90, 255), bh);
-            dl->AddRectFilled(sa, ImVec2(sa.x + (sb.x - sa.x) * std::clamp(r.fraction, 0.0f, 1.0f), sb.y), kGreen, bh);
-            const ImVec2 vs = Measure(fBody, r.value.c_str());
-            Text(dl, fBody, ImVec2(sa.x - vs.x - 20 * S, a.y + (h - vs.y) / 2), kWhite, r.value.c_str());
-            if (hot && io.MouseDown[0] && ImGui::IsMouseHoveringRect(ImVec2(sa.x - 10 * S, a.y), ImVec2(sb.x + 10 * S, b.y), false) && r.step)
+        case Row::Switch:
+            for (int s = 0; s < 2; s++)
             {
-                const float want = std::clamp((io.MousePos.x - sa.x) / (sb.x - sa.x), 0.0f, 1.0f);
-                const int d = (int)std::lround((want - r.fraction) * r.steps);
-                if (d) r.step(d);
+                const ImVec2 sa(vx + sw * 0.5f * s + 4 * K, ry + 4 * K), sb(vx + sw * 0.5f * (s + 1) - 4 * K, b.y - 4 * K);
+                const bool chosen = r.on == (s == 1);
+                if (chosen) dl->AddRectFilled(sa, sb, C(here ? menu::kGreen : menu::kGreenDark, dim), 5 * K);
+                middle(s ? "On" : "Off", (sa.x + sb.x) / 2, sb.x - sa.x, chosen ? C(menu::kWhite, dim) : here ? C(menu::kInk, 0.55f * dim) : C(menu::kDim, dim));
             }
-        }
-        else if (r.kind == Row::Progress)
-        {
-            const float w = std::min(520 * S, listW * 0.55f), bh = rowH * 0.36f;
-            const ImVec2 sa(vr - w, a.y + (h - bh) / 2), sb(vr, a.y + (h + bh) / 2);
-            dl->AddRectFilled(ImVec2(sa.x - 3 * S, sa.y - 3 * S), ImVec2(sb.x + 3 * S, sb.y + 3 * S), kInk, bh);
-            dl->AddRectFilled(sa, sb, IM_COL32(60, 60, 90, 255), bh);
-            float f = r.fraction;
-            if (f < 0)   // (not known: a block that goes back and forth)
-            {
-                const float u = 0.5f + 0.5f * std::sin(t * 2.5f);
-                dl->AddRectFilled(ImVec2(sa.x + (sb.x - sa.x) * u * 0.75f, sa.y), ImVec2(sa.x + (sb.x - sa.x) * (u * 0.75f + 0.25f), sb.y), kGold, bh);
-            }
-            else dl->AddRectFilled(sa, ImVec2(sa.x + (sb.x - sa.x) * std::clamp(f, 0.0f, 1.0f), sb.y), kGold, bh);
-            const std::string v = Fit(fSmall, r.value, std::max(10.0f, sa.x - labelEnd - 10 * S));
-            const ImVec2 vs = Measure(fSmall, v.c_str());
-            Text(dl, fSmall, ImVec2(sa.x - vs.x - 16 * S, a.y + (h - vs.y) / 2), kWhite, v.c_str());
-        }
-        else if (r.kind == Row::Binding)
-        {
-            // Two boxes: the controller's button, the key.
-            const float w = listW * 0.29f, bh = rowH * 0.72f;
+            break;
+        case Row::Choice:
+            Arrow(dl, ImVec2(vx + 14 * K, cy), 6 * K, -1, arrow);
+            Arrow(dl, ImVec2(b.x - 14 * K, cy), 6 * K, 1, arrow);
+            middle(r.value, vx + sw / 2, sw - 52 * K, vc);
+            break;
+        case Row::Binding:
             for (int c = 0; c < 2; c++)
             {
-                const ImVec2 ba(vr - (2 - c) * w - (1 - c) * 14 * S, a.y + (h - bh) / 2), bb(ba.x + w, ba.y + bh);
-                const bool here = on && bindingColumn == c;
-                const bool wait = r.waiting && controls::CapturingKey() == (c == 1);
-                dl->AddRectFilled(ImVec2(ba.x - 3 * S, ba.y - 3 * S), ImVec2(bb.x + 3 * S, bb.y + 3 * S), here ? kWhite : kInk, bh * 0.4f);
-                dl->AddRectFilled(ba, bb, wait ? kRed : here ? IM_COL32(40, 70, 170, 255) : IM_COL32(24, 38, 96, 255), bh * 0.36f);
-                const std::string v = Fit(fSmall, c ? r.value2 : r.value, w - 16 * S);
-                const ImVec2 vs = Measure(fSmall, v.c_str());
-                Text(dl, fSmall, ImVec2((ba.x + bb.x - vs.x) / 2, (ba.y + bb.y - vs.y) / 2), v == "None" ? kGoldLight : kWhite, v.c_str(), 0.0f);
-                if (hot && ImGui::IsMouseHoveringRect(ba, bb, false))
-                {
-                    if (mouseMoved || io.MouseClicked[0]) bindingColumn = c;
-                    if (io.MouseClicked[0] && r.activate) r.activate();
-                }
+                const float at = vx + sw * (0.25f + 0.5f * c);
+                const bool chosen = here && bindingColumn == c, waits = r.waiting && controls::CapturingKey() == (c == 1);
+                if (waits) dl->AddRectFilled(ImVec2(at - sw / 4 + 4 * K, ry + 4 * K), ImVec2(at + sw / 4 - 4 * K, b.y - 4 * K), C(menu::kGreen), 5 * K);
+                middle(c ? r.value2 : r.value, at, sw / 2 - 20 * K, C(waits ? menu::kWhite : chosen ? menu::kInk : menu::kWhite, dim));
             }
+            break;
+        default:
+            if (!r.value.empty()) middle(r.value, vx + sw / 2, sw - 30 * K, here ? vc : C(menu::kDim, dim));
+            else if (r.kind == Row::Button) Arrow(dl, ImVec2(b.x - 14 * K, cy), 6 * K, 1, arrow);
+            break;
         }
-        else if (!r.value.empty())
+        // A click: on the value's side its arrow or its half there.
+        if (click && (int)i == hovered && r.enabled)
         {
-            ImFont* vf = r.kind == Row::Info ? fBody : fSmall;
-            const bool arrows = r.kind == Row::Choice;
-            const float arrowW = arrows ? 34 * S : 0;
-            const std::string v = Fit(vf, r.value, std::max(10.0f, vr - labelEnd - 2 * arrowW));
-            const ImVec2 vs = Measure(vf, v.c_str());
-            const float vx = vr - arrowW - vs.x;
-            Text(dl, vf, ImVec2(vx, a.y + (h - vs.y) / 2), r.kind == Row::Info ? kDim : vc, v.c_str());
-            if (arrows)
-            {
-                const float cy = a.y + h / 2, s2 = 10 * S;
-                const ImU32 ac = on ? kRed : kGold;
-                auto tri = [&](float cx, int dir) {
-                    dl->AddTriangleFilled(ImVec2(cx + dir * s2, cy), ImVec2(cx - dir * s2, cy - s2 * 1.2f), ImVec2(cx - dir * s2, cy + s2 * 1.2f), ac);
-                };
-                tri(vx - arrowW / 2 - 4 * S, -1);
-                tri(vr - arrowW / 2 + 6 * S, 1);
-                if (hot && io.MouseClicked[0] && r.step) r.step(io.MousePos.x < vx + vs.x / 2 ? -1 : 1);
-            }
+            pressed = &r;
+            const float at = io.MousePos.x - vx;
+            if (r.kind == Row::Choice && at >= 0) step = at < sw * 0.33f ? -1 : 1;
+            if (r.kind == Row::Switch && at >= 0) step = at < sw * 0.5f ? -1 : 1;
         }
-        if (r.kind == Row::Button && hot && io.MouseClicked[0] && r.enabled && r.activate) r.activate();
     }
     dl->PopClipRect();
-    // keyboard / controller
-    if (inGrid) {}                  // (the grid's: DrawHudGrid)
-    else if (!capturing && !rows.empty() && selectable(cur))
+    // The scroll bar, at the rows' left.
+    if (total > page + 1)
     {
-        Row& r = rows[(size_t)cur];
-        if (nav[Accept] && r.enabled && r.activate) r.activate();
-        else if ((nav[Left] || nav[Right]) && r.enabled && r.step && r.kind != Row::Button) r.step(nav[Left] ? -1 : 1);
+        const float t0 = py0 + 4 * K, len = page - 8 * K, vis = page / total, at = t0 + len * (1 - vis) * scroll / (total - page);
+        dl->AddRectFilled(ImVec2(px0 + 4 * K, t0), ImVec2(px0 + 7 * K, t0 + len), C(menu::kLine, 0.5f), 2 * K);
+        dl->AddRectFilled(ImVec2(px0 + 4 * K, at), ImVec2(px0 + 7 * K, at + len * vis), C(menu::kYellow), 2 * K);
+    }
+    if (!problem.empty())
+        look::Text(dl, 21 * K, ImVec2(x + 4 * K, py1 + 14 * K), C(menu::kYellow), look::Fit(21 * K, problem, px1 - x - 8 * K).c_str());
+
+    // The card beside the rows: where the HUD's pieces are, or the save state in the slot.
+    const ImVec2 ca(px0 + gutter + w + 26 * K, py0 + 32 * K), cb(px1, py1);
+    const float cp = 22 * K;
+    if (tab == TabHud) DrawHudGrid(dl, ImVec2(ca.x + cp, Card(dl, ca, cb)), ImVec2(cb.x - cp, cb.y - cp));
+    if (tab == TabStates)
+    {
+        const SlotView& v = slots[SlotNow()];
+        float cy = Card(dl, ca, cb);
+        const float cw = cb.x - ca.x - 2 * cp;
+        const std::string name = v.info.used ? v.info.when : "Empty";
+        look::Text(dl, 28 * K, ImVec2(ca.x + cp, cy), C(menu::kWhite), look::Fit(28 * K, name, cw).c_str());
+        cy += 40 * K;
+        if (v.tex && v.info.thumbH)
+        {
+            const float aspect = (float)v.info.thumbW / v.info.thumbH;
+            float iw = cw, ih = iw / aspect;
+            if (ih > cb.y - cy - 90 * K) ih = cb.y - cy - 90 * K, iw = ih * aspect;
+            const ImVec2 ia(ca.x + cp + (cw - iw) / 2, cy), ib(ia.x + iw, ia.y + ih);
+            dl->AddImage((ImTextureID)(intptr_t)v.tex, ia, ib, ImVec2(0, 0), ImVec2(1, 1), C(0xFFFFFF));
+            dl->AddRect(ia, ib, C(menu::kLine), 0, 0, std::max(1.0f, 1.3f * K));
+            cy = ib.y + 14 * K;
+        }
+        if (v.info.used)
+            for (std::string s : {v.info.where, v.info.version})
+                if (!s.empty())
+                {
+                    if (s[0] >= 'a' && s[0] <= 'z' && s != v.info.version) s[0] = (char)(s[0] - 'a' + 'A');
+                    look::Text(dl, 21 * K, ImVec2(ca.x + cp, cy), C(menu::kWhite, 0.92f), look::Fit(21 * K, s, cw).c_str());
+                    cy += 27 * K;
+                }
+    }
+    shown = 1.0f;
+
+    // What was chosen.
+    if (!pressed && lit && !capturing && !entered && rows[(size_t)cur].enabled)
+    {
+        const Row& r = rows[(size_t)cur];
+        if (nav[Accept]) pressed = &r;
+        else if ((nav[Left] || nav[Right]) && r.step) pressed = &r, step = nav[Left] ? -1 : 1;
+    }
+    if (pressed)
+    {
+        if (step && pressed->step) pressed->step(step);
+        else if (pressed->activate) pressed->activate();
+        if (pressed->kind != Row::Button && pressed->kind != Row::Binding) changedAt = now;
+        if (tab == TabQuit && pressed->kind == Row::Button) sel[tab] = 1;
     }
     if (nav[Back] && !inGrid)
     {
         if (hotkeys::Capturing()) hotkeys::CaptureCancel();
-        else if (quitArmed) quitArmed = false;
-        else if (!launcher) requests.push_back({Act::Resume});
+        else if (controls::Capturing()) controls::CaptureCancel();
+        else if (quitAsked) quitAsked = 0;
+        else if (launcher) screen = Screen::Start;
+        else requests.push_back({Act::Resume});
     }
-    // A scroll bar when the rows do not fit.
-    if (total > listH)
-    {
-        const float bx = listX + listW + 14 * S, bh = listH * listH / total, by = listY + (listH - bh) * scroll / std::max(1.0f, total - listH);
-        dl->AddRectFilled(ImVec2(bx, listY), ImVec2(bx + 6 * S, listY + listH), IM_COL32(255, 255, 255, 30), 3 * S);
-        dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + 6 * S, by + bh), Alpha(kGold, 0.8f), 3 * S);
-    }
-    if (tab == TabHud)
-    {
-        const float gx = listX + listW + 40 * S;
-        DrawHudGrid(dl, ImVec2(gx, listY + 8 * S), ImVec2(p1.x - 36 * S, listY + listH - 6 * S));
-    }
-    // The states page's picture: the chosen slot's.
-    if (tab == TabStates)
-    {
-        const int slot = SlotNow();
-        const SlotView& v = slots[slot];
-        const float px0 = listX + listW + 40 * S, pwid = p1.x - 30 * S - px0;
-        const float aspect = v.tex && v.info.thumbH ? (float)v.info.thumbW / v.info.thumbH : 4.0f / 3.0f;
-        float iw = pwid, ih = iw / aspect;
-        if (ih > listH - 50 * S) { ih = listH - 50 * S; iw = ih * aspect; }
-        const ImVec2 ia(px0 + (pwid - iw) / 2, listY + 8 * S), ib(ia.x + iw, ia.y + ih);
-        dl->AddRectFilled(ImVec2(ia.x - 6 * S, ia.y - 6 * S), ImVec2(ib.x + 6 * S, ib.y + 6 * S), kInk, 10 * S);
-        dl->AddRectFilled(ImVec2(ia.x - 3 * S, ia.y - 3 * S), ImVec2(ib.x + 3 * S, ib.y + 3 * S), kGold, 8 * S);
-        if (v.tex) dl->AddImage((ImTextureID)(intptr_t)v.tex, ia, ib);
-        else
-        {
-            dl->AddRectFilled(ia, ib, IM_COL32(20, 30, 70, 255));
-            Block(dl, ImVec2((ia.x + ib.x) / 2, (ia.y + ib.y) / 2), std::min(iw, ih) * 0.3f, t);
-        }
-        char cap[64];
-        snprintf(cap, sizeof cap, "SLOT %d", slot);
-        const ImVec2 cs = Measure(fBody, cap);
-        Text(dl, fBody, ImVec2((ia.x + ib.x - cs.x) / 2, ib.y + 14 * S), kWhite, cap);
-    }
-    if (!problem.empty())
-    {
-        const float hy = p1.y - helpH + 4 * S;
-        dl->AddLine(ImVec2(p0.x + 26 * S, hy - 8 * S), ImVec2(p1.x - 26 * S, hy - 8 * S), Alpha(kGold, 0.35f), 2 * S);
-        Wrapped(dl, fSmall, ImVec2(p0.x + 30 * S, hy + 4 * S), pw - 60 * S, kDim, problem, 3);
-    }
-    panelBottom = p1.y;
 }
 
-void DrawToasts(ImDrawList* dl, ImVec2 size, double now)
+// ---------------------------------------------------------------- the start screen
+
+enum Item { ItemPlay, ItemFiles, ItemCoffee, ItemSettings, ItemQuit, ItemRom, ItemFolder, ItemBack };
+int item = ItemPlay;                // where the controller or the keyboard is
+bool itemClicked = false;           // the mouse's button went down on it
+
+// Whether it is pressed; hot: the mouse is over it, or the cursor on it.
+bool Pressable(int id, ImVec2 a, ImVec2 b, bool& hot)
 {
-    toasts.erase(std::remove_if(toasts.begin(), toasts.end(), [&](const Toast_& t) { return now > t.until; }), toasts.end());
-    float y = open ? panelBottom + 70 * S : 30 * S;
-    for (const Toast_& t : toasts)
+    const bool over = Over(a, b);
+    if (over && ImGui::GetIO().MouseClicked[0]) item = id, itemClicked = true;
+    hot = over || (cursor && item == id);
+    if (over && itemClicked && item == id && ImGui::GetIO().MouseReleased[0]) return true;
+    return item == id && nav[Accept];
+}
+
+void Ring(ImDrawList* dl, int id, ImVec2 a, ImVec2 b, float round)
+{
+    if (!cursor || item != id) return;
+    const float g = 3 * S;
+    dl->AddRect(ImVec2(a.x - g, a.y - g), ImVec2(b.x + g, b.y + g), C(start::kGold), round + g, 0, std::max(1.5f, 2 * S));
+}
+
+enum class Kind { Primary, Secondary, Ghost };
+
+bool DrawButton(ImDrawList* dl, int id, const char* label, ImVec2 a, ImVec2 size, Kind kind, look::Icon icon, float px)
+{
+    const ImVec2 b(a.x + size.x, a.y + size.y);
+    bool hot = false;
+    const bool hit = Pressable(id, a, b, hot);
+    const float round = std::min(10 * S, size.y / 2);
+    int color = start::kText;
+    if (kind == Kind::Primary) dl->AddRectFilled(a, b, C(hot ? start::kAccentHigh : start::kAccent), round), color = 0xFFFFFF;
+    else if (kind == Kind::Secondary)
     {
-        const float a = (float)std::clamp(std::min((now - t.start) * 6.0, (t.until - now) * 3.0), 0.0, 1.0);
-        const ImVec2 ts = Measure(fBody, t.text.c_str());
-        const float w = ts.x + 60 * S, h = ts.y + 26 * S;
-        const ImVec2 pa((size.x - w) / 2, y - (1 - a) * 20 * S), pb(pa.x + w, pa.y + h);
-        Box(dl, pa, pb, Alpha(kGoldLight, a), Alpha(kGold, a), Alpha(kBrown, a), h * 0.3f, 3 * S);
-        Text(dl, fBody, ImVec2(pa.x + 30 * S, pa.y + 13 * S), Alpha(kWhite, a), t.text.c_str());
-        y += h + 14 * S;
+        dl->AddRectFilled(a, b, C(hot ? start::kSurfaceHigh : start::kSurface), round);
+        dl->AddRect(a, b, C(hot ? 0x545963 : start::kBorder), round, 0, std::max(1.0f, S));
     }
+    else
+    {
+        if (hot) dl->AddRectFilled(a, b, C(start::kSurfaceHigh), round);
+        else color = start::kTextDim;
+    }
+    Ring(dl, id, a, b, round);
+    const ImVec2 z = look::Measure(look::SemiBold, px, label);
+    const float iw = icon == look::None ? 0 : px * 1.05f, gap = icon == look::None ? 0 : px * 0.5f;
+    const float x = (a.x + b.x - z.x - iw - gap) / 2, y = (a.y + b.y) / 2;
+    look::DrawIcon(dl, icon, ImVec2(x + iw / 2, y), iw, C(color));
+    look::Text(dl, look::SemiBold, px, ImVec2(x + iw + gap, y - z.y / 2), C(color), label);
+    return hit;
+}
+
+// A round one with an icon; its name comes under it with the cursor.
+bool DrawRound(ImDrawList* dl, int id, look::Icon icon, ImVec2 a, float size, const char* name, float right)
+{
+    const ImVec2 b(a.x + size, a.y + size), c(a.x + size / 2, a.y + size / 2);
+    bool hot = false;
+    const bool hit = Pressable(id, a, b, hot);
+    dl->AddCircleFilled(c, size / 2, C(hot ? start::kSurfaceHigh : start::kSurface), 48);
+    if (cursor && item == id) dl->AddCircle(c, size / 2 + 3 * S, C(start::kGold), 48, std::max(1.5f, 2 * S));
+    look::DrawIcon(dl, icon, c, size * 0.46f, C(hot ? start::kText : start::kTextDim));
+    if (hot)
+    {
+        const float px = 12.5f * S;
+        const ImVec2 z = look::Measure(look::SemiBold, px, name);
+        ImVec2 ta(c.x - z.x / 2 - 8 * S, b.y + 8 * S);
+        const float w = z.x + 16 * S;
+        ta.x = std::min(ta.x, right - 8 * S - w);
+        const ImVec2 tb(ta.x + w, ta.y + z.y + 8 * S);
+        dl->AddRectFilled(ta, tb, C(start::kSurfaceHigh), 6 * S);
+        dl->AddRect(ta, tb, C(start::kBorder), 6 * S, 0, std::max(1.0f, S));
+        look::Text(dl, look::SemiBold, px, ImVec2(ta.x + 8 * S, ta.y + 4 * S), C(start::kText), name);
+    }
+    return hit;
+}
+
+const float kIconEdge = 0.098f;       // (free around the icon)
+
+void DrawBrand(ImDrawList* dl)
+{
+    const float x = 28 * S, y = 21 * S, z = 30 * S, px = 17 * S;
+    const float e = z * kIconEdge;
+    dl->AddImage(look::ProgramIcon(), ImVec2(x + e, y + e), ImVec2(x + z - e, y + z - e));
+    look::Text(dl, look::Bold, px, ImVec2(x + z + 10 * S, y + (z - px) / 2), C(start::kText), "nsmb-pc");
+}
+
+void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
+{
+    // Where each direction leads.
+    static const struct { int from; Nav way; int to; } kWays[] = {
+        {ItemPlay, Up, ItemSettings}, {ItemPlay, Down, ItemFiles}, {ItemFiles, Up, ItemPlay},
+        {ItemCoffee, Right, ItemSettings}, {ItemSettings, Left, ItemCoffee}, {ItemSettings, Right, ItemQuit}, {ItemQuit, Left, ItemSettings},
+        {ItemCoffee, Down, ItemPlay}, {ItemSettings, Down, ItemPlay}, {ItemQuit, Down, ItemPlay}};
+    if (item > ItemQuit) item = ItemPlay;
+    for (const auto& w : kWays)
+        if (item == w.from && nav[w.way]) { item = w.to; break; }
+
+    const float hero = 168 * S, title = 30 * S, sub = 15 * S, bw = 240 * S, bh = 52 * S;
+    const float total = hero + 30 * S + title * 1.25f + 10 * S + sub + 30 * S + bh + 14 * S + 30 * S;
+    const float top = 70 * S, bottom = size.y - 44 * S, cx = size.x / 2;
+    float y = top + std::max(0.0f, (bottom - top - total) / 2);
+    const float glow = hero * 1.7f;
+    dl->AddImage(look::Glow(), ImVec2(cx - glow, y + hero / 2 - glow), ImVec2(cx + glow, y + hero / 2 + glow));
+    DrawBrand(dl);
+    const float e = hero * kIconEdge;
+    const ImVec2 ia(std::floor(cx - hero / 2 + e), std::floor(y + e));
+    dl->AddImage(look::ProgramIcon(), ia, ImVec2(ia.x + hero - 2 * e, ia.y + hero - 2 * e));
+    y += hero + 30 * S;
+    look::TextCentered(dl, look::Bold, title, cx, y, C(start::kText), "New Super Mario Bros.");
+    y += title * 1.25f + 10 * S;
+    const bool game = !m.romPath.empty() && m.romProblem.empty();
+    look::TextCentered(dl, look::Regular, sub, cx, y, C(start::kTextDim),
+                       game ? "Running from your own copy (Nintendo DS, USA)." : "Your own copy of the game is needed (Nintendo DS, USA): its .nds file.");
+    y += sub + 30 * S;
+    if (DrawButton(dl, ItemPlay, game ? "Play" : "Choose the game", ImVec2(cx - bw / 2, y), ImVec2(bw, bh), Kind::Primary, game ? look::Play : look::Folder, 17 * S))
+        requests.push_back({game ? Act::Play : Act::ChooseRom});
+    y += bh + 12 * S;
+    const float fw = look::Measure(look::SemiBold, 13.5f * S, "Game files").x + 48 * S;
+    if (DrawButton(dl, ItemFiles, "Game files", ImVec2(cx - fw / 2, y), ImVec2(fw, 30 * S), Kind::Ghost, look::Folder, 13.5f * S))
+        screen = Screen::Files, item = ItemRom;
+
+    const float bz = 36 * S, by = 18 * S;
+    float bx = size.x - 28 * S - bz;
+    if (DrawRound(dl, ItemQuit, look::Close, ImVec2(bx, by), bz, "Quit", size.x)) requests.push_back({Act::Quit});
+    bx -= bz + 10 * S;
+    if (DrawRound(dl, ItemSettings, look::Gear, ImVec2(bx, by), bz, "Settings", size.x))
+    {
+        screen = Screen::Settings;
+        onTabs = true;
+        plateThere = false;
+        pageSince = Clock();
+    }
+    bx -= bz + 10 * S;
+    if (DrawRound(dl, ItemCoffee, look::Heart, ImVec2(bx, by), bz, "Buy Me a Coffee", size.x)) SDL_OpenURL(kSupportUrl);
+    const std::string version = "nsmb-pc " + m.version;
+    look::Text(dl, look::Regular, 12.5f * S, ImVec2(size.x - 28 * S - look::Measure(look::Regular, 12.5f * S, version.c_str()).x, size.y - 24 * S - 12.5f * S),
+               C(start::kTextFaint), version.c_str());
+}
+
+void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
+{
+    if (item < ItemRom) item = ItemRom;
+    if (nav[Down]) item = item == ItemBack ? ItemRom : ItemFolder;
+    if (nav[Up]) item = item == ItemFolder ? ItemRom : ItemBack;
+    DrawBrand(dl);
+    const float bz = 36 * S;
+    if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x) || nav[Back])
+    {
+        screen = Screen::Start;
+        item = ItemFiles;
+        return;
+    }
+    const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2;
+    float y = 92 * S;
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, y), C(start::kText), "Your game files");
+    y += 54 * S;
+    const auto card = [&](int id, look::Icon icon, const char* name, const std::string& line, bool good, const char* button) {
+        const float h = 68 * S, cw = 120 * S, ch = 38 * S, iz = 24 * S, tx = x + 20 * S + iz + 16 * S;
+        const ImVec2 a(x, y), b(x + w, y + h);
+        dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
+        dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
+        look::DrawIcon(dl, icon, ImVec2(x + 20 * S + iz / 2, y + h / 2), iz, C(start::kTextDim));
+        look::Text(dl, look::SemiBold, 15 * S, ImVec2(tx, y + 14 * S), C(start::kText), name);
+        float lx = tx, lw = b.x - 20 * S - cw - 16 * S - tx;
+        if (good)
+        {
+            look::DrawIcon(dl, look::Check, ImVec2(lx + 7 * S, y + 44 * S), 15 * S, C(start::kGood));
+            lx += 20 * S;
+            lw -= 20 * S;
+        }
+        look::Text(dl, look::Regular, 13 * S, ImVec2(lx, y + 36 * S), C(good ? start::kText : start::kTextDim), look::Fit(look::Regular, 13 * S, line, lw).c_str());
+        y += h + 10 * S;
+        return DrawButton(dl, id, button, ImVec2(b.x - 20 * S - cw, a.y + (h - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S);
+    };
+    const bool game = !m.romPath.empty() && m.romProblem.empty();
+    if (card(ItemRom, look::Box, "New Super Mario Bros. (USA)", game ? m.romPath : m.romProblem, game, game ? "Change" : "Choose"))
+        requests.push_back({Act::ChooseRom});
+    if (card(ItemFolder, look::Folder, "Saves, settings and logs", m.userDir, false, "Open")) requests.push_back({Act::OpenUserFolder});
+}
+
+// ---------------------------------------------------------------- over everything
+
+struct Message
+{
+    std::string text;
+    double since, until;
+};
+std::vector<Message> messages;
+
+void DrawMessages(ImDrawList* dl, ImVec2 size, double now)
+{
+    messages.erase(std::remove_if(messages.begin(), messages.end(), [&](const Message& t) { return now > t.until; }), messages.end());
+    const bool plain = open && screen != Screen::Settings;          // (the start screen's look)
+    // (over the settings at the bottom, away from the rows)
+    const bool below = open && !plain;
+    float y = plain ? 74 * S : below ? size.y - 24 * K : 24 * K;
+    for (const Message& t : messages)
+    {
+        shown = (float)std::clamp(std::min((now - t.since) * 6.0, (t.until - now) * 3.0), 0.0, 1.0);
+        const float k = plain ? S : K, px = (plain ? 13.5f : 23.0f) * k, room = size.x - 96 * k;
+        const std::string text = plain ? look::Fit(look::SemiBold, px, t.text, room) : look::Fit(px, t.text, room);
+        const ImVec2 z = plain ? look::Measure(look::SemiBold, px, text.c_str()) : look::Measure(px, text.c_str());
+        const float w = z.x + (plain ? 32 : 44) * k, h = z.y + (plain ? 20 : 13) * k;
+        if (below) y -= h;
+        const ImVec2 a(std::floor((size.x - w) / 2), y - (1 - shown) * (below ? -14 : 14) * k), b(a.x + w, a.y + h);
+        if (plain)
+        {
+            dl->AddRectFilled(a, b, C(start::kSurfaceHigh), 10 * k);
+            dl->AddRect(a, b, C(start::kBorder), 10 * k, 0, std::max(1.0f, k));
+            look::Text(dl, look::SemiBold, px, ImVec2(a.x + 16 * k, a.y + 10 * k), C(start::kText), text.c_str());
+        }
+        else
+        {
+            Plate(dl, a, b, 7 * k);
+            look::Text(dl, px, ImVec2(a.x + 22 * k, a.y + 6.5f * k), C(menu::kInk), text.c_str());
+        }
+        y += below ? -12 * k : h + 12 * k;
+    }
+    shown = 1.0f;
 }
 
 // While a shortcut is being changed: the countdown, big, over everything.
@@ -1264,19 +1288,18 @@ void DrawCountdown(ImDrawList* dl, ImVec2 size, double now)
 {
     if (!hotkeys::Capturing()) return;
     const double left = hotkeys::CaptureLeft(now);
-    char num[16];
-    snprintf(num, sizeof num, "%d", (int)std::ceil(left));
+    const std::string number = std::to_string((int)std::ceil(left));
     const std::string what = std::string("Hold the buttons for ") + hotkeys::Name(hotkeys::CaptureAction());
-    const float w = std::max(Measure(fBody, what.c_str()).x + 80 * S, 520 * S), h = 260 * S;
+    const float px = 25 * K, big = 70 * K, w = std::max(look::Measure(px, what.c_str()).x + 60 * K, 360 * K), h = 210 * K;
     const ImVec2 a((size.x - w) / 2, (size.y - h) / 2), b(a.x + w, a.y + h);
-    Panel(dl, a, b, kPanelTop, kPanelBottom, kGold, 24 * S, 5 * S);
-    Text(dl, fBody, ImVec2((size.x - Measure(fBody, what.c_str()).x) / 2, a.y + 26 * S), kWhite, what.c_str());
-    const ImVec2 ns = Measure(fTitle, num);
-    Text(dl, fTitle, ImVec2((size.x - ns.x) / 2, a.y + 70 * S), kGold, num);
+    dl->AddRectFilled(ImVec2(0, 0), size, C(0x000000, 0.55f));
+    const float y = Card(dl, a, b);
+    look::Text(dl, px, ImVec2((size.x - look::Measure(px, what.c_str()).x) / 2, y), C(menu::kWhite), what.c_str());
+    const ImVec2 middle(size.x / 2, y + px + 72 * K);
+    look::Text(dl, big, ImVec2(middle.x - look::Measure(big, number.c_str()).x / 2, middle.y - big / 2), C(menu::kYellow), number.c_str());
     // (a ring that empties)
-    const float frac = (float)(left / 5.0);
-    dl->PathArcTo(ImVec2(size.x / 2, a.y + 70 * S + ns.y / 2), ns.y * 0.75f, -1.5708f, -1.5708f + 6.2832f * frac, 48);
-    dl->PathStroke(Alpha(kGold, 0.7f), 0, 6 * S);
+    dl->PathArcTo(middle, 54 * K, -1.5708f, -1.5708f + 6.2832f * (float)(left / 5.0), 48);
+    dl->PathStroke(C(menu::kYellow, 0.8f), 0, 5 * K);
 }
 }
 
@@ -1301,8 +1324,8 @@ bool Init(SDL_Window* w, SDL_GLContext context)
     }
     // (the backend opens controllers for ImGui's own navigation: not used)
     ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, nullptr, 0);
-    const bool font = LoadFontFile();
-    fprintf(stderr, "menu: ready (Dear ImGui %s), its font %s\n", IMGUI_VERSION, font ? fontPath.c_str() : "ImGui's own (no system font found)");
+    look::Init();
+    fprintf(stderr, "menu: ready (Dear ImGui %s)\n", IMGUI_VERSION);
     ready = true;
     return true;
 }
@@ -1312,6 +1335,7 @@ void Shutdown()
     if (!ready) return;
     for (SlotView& v : slots)
         if (v.tex) glDeleteTextures(1, &v.tex), v.tex = 0;
+    look::Shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext();
@@ -1320,6 +1344,11 @@ void Shutdown()
 
 bool Ready() { return ready; }
 
+void UseElements(const std::string& pack)
+{
+    if (ready) look::UseLettering(pack);
+}
+
 bool Event(const SDL_Event& e)
 {
     if (!ready) return false;
@@ -1327,7 +1356,7 @@ bool Event(const SDL_Event& e)
     {
         lastMouse = Clock();
         if (!cursorShown) { SDL_ShowCursor(SDL_ENABLE); cursorShown = true; }
-        if (open) usingPad = false;
+        if (open) usingPad = cursor = false;
     }
     if (open && e.type == SDL_KEYDOWN && !e.key.repeat && controls::CaptureKey(e.key.keysym.scancode))
     {
@@ -1353,18 +1382,22 @@ void Open(bool asLauncher)
 {
     open = true;
     launcher = asLauncher;
-    quitArmed = false;
+    screen = asLauncher ? Screen::Start : Screen::Settings;
+    item = ItemPlay;
+    if (!Shows(tab)) tab = asLauncher ? TabPrelaunch : TabGame;
+    onTabs = true;
+    plateThere = false;
+    quitAsked = 0;
+    pageSince = Clock();
     padBlocked = true;
     keysSkip = 1;
     slotsDirty = true;
-    if (!asLauncher && tab == TabGame) sel[TabGame] = 0;   // (Resume)
     memset(navHeld, 0, sizeof navHeld);
 }
 
 void Close()
 {
     open = false;
-    quitArmed = false;
     if (hotkeys::Capturing()) hotkeys::CaptureCancel();
     if (controls::Capturing()) controls::CaptureCancel();
     grid.active = grid.carrying = false;
@@ -1376,8 +1409,8 @@ bool IsLauncher() { return open && launcher; }
 void Toast(const std::string& text, double seconds)
 {
     const double now = Clock();
-    if (toasts.size() >= 3) toasts.erase(toasts.begin());
-    toasts.push_back({text, now, now + seconds});
+    if (messages.size() >= 3) messages.erase(messages.begin());
+    messages.push_back({text, now, now + seconds});
 }
 
 int Slot() { return SlotNow(); }
@@ -1391,30 +1424,25 @@ void Frame(Model& m, int dw, int dh, double now)
 {
     if (!ready) return;
     settings = m.settings;
-    model = &m;
-    (void)dw;
-    // The fonts for this window's size (made again when it changes much).
-    int ww = 1, wh = 1;
-    SDL_GetWindowSize(window, &ww, &wh);
-    const float want = std::clamp((float)std::max(1, dh) / 1080.0f, 0.5f, 3.0f);
-    const float pointScale = (float)wh / (float)std::max(1, dh);   // (window points a pixel: 1 on Windows and Linux)
-    if (std::fabs(want - fontsFor) > fontsFor * 0.08f || !fBody)
+    // Inter for this window's size (made again when it changes).
+    const float want = std::clamp(std::min(std::max(1, dh) / 720.0f, std::max(1, dw) / 1100.0f), 0.4f, 6.0f);
+    if (std::fabs(want - fontsFor) > fontsFor * 0.01f)
     {
-        BuildFonts(want * pointScale);
+        look::BuildFonts(want);
         ImGui_ImplOpenGL3_DestroyFontsTexture();
         ImGui_ImplOpenGL3_CreateFontsTexture();
+        fontsFor = want;
     }
-    S = fontsFor;
     if (const std::string r = hotkeys::TakeCaptureResult(); !r.empty())
     {
-        Toast(r, 3.5);
+        if (!open) Toast(r, 3.5);
         if (settings) hotkeys::Store(*settings);
         requests.push_back({Act::SettingChanged, 0, "hotkeys"});
     }
     controls::CapturePads(m.pads, now);
     if (std::string r; controls::TakeChanged(r))
     {
-        if (!r.empty()) Toast(r, 3.5);
+        if (!r.empty() && !open) Toast(r, 3.5);         // (in the settings its row shows it)
         if (settings) controls::Store(*settings);
         requests.push_back({Act::SettingChanged, 0, "controls"});
     }
@@ -1423,6 +1451,8 @@ void Frame(Model& m, int dw, int dh, double now)
     ImGui::NewFrame();
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 size = io.DisplaySize;
+    S = std::min(size.y / 720.0f, size.x / 1100.0f);
+    K = std::min(size.y / 720.0f, size.x / 1280.0f);
     // The pointer hides after 10 seconds without moving.
     if (cursorShown && now - lastMouse > 10.0)
     {
@@ -1433,11 +1463,16 @@ void Frame(Model& m, int dw, int dh, double now)
     if (open)
     {
         ReadNav(m, now);
-        if (launcher) World(dl, size, (float)now);
-        else dl->AddRectFilled(ImVec2(0, 0), size, IM_COL32(0, 0, 20, 150));
-        DrawMenu(dl, m, size, now);
+        if (launcher) dl->AddRectFilled(ImVec2(0, 0), size, C(start::kBack));
+        switch (screen)
+        {
+        case Screen::Start: DrawStart(dl, m, size); break;
+        case Screen::Files: DrawFiles(dl, m, size); break;
+        case Screen::Settings: DrawSettings(dl, m, size, now); break;
+        }
+        if (io.MouseReleased[0]) itemClicked = false;
     }
-    DrawToasts(dl, size, now);
+    DrawMessages(dl, size, now);
     DrawCountdown(dl, size, now);
     ImGui::Render();
 }
@@ -1456,9 +1491,23 @@ std::vector<Request> Take()
 
 bool WantsMouse() { return open; }
 
-int PageCount() { return TabCount; }
+// (tests) Before the game: the start screen's two, then the settings'.
+int PageCount() { return launcher ? 2 + TabCount - 1 : TabCount - 1; }
 
-void ShowPage(int page) { SwitchTab(std::clamp(page, 0, TabCount - 1)); }
+void ShowPage(int page)
+{
+    page = std::clamp(page, 0, PageCount() - 1);
+    onTabs = false;
+    if (launcher && page < 2)
+    {
+        screen = page ? Screen::Files : Screen::Start;
+        return;
+    }
+    screen = Screen::Settings;
+    int left = launcher ? page - 2 : page;
+    for (int t = 0; t < TabCount; t++)
+        if (Shows(t) && left-- == 0) SwitchTab(t);
+}
 
 std::string ChooseRomFile(SDL_Window* w)
 {

@@ -177,7 +177,8 @@ struct Options
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
     // --ui-script "P:key Down,P:pad a,P:shot name,..." (tests): keys and a made-up controller's buttons before the window's pass P
-    // (down for 3 passes), its picture after it (DIR/name.png of --ui-shots), or "quit".
+    // (down for 3 passes; "hold a": to the end), the mouse ("move X:Y", "click X:Y" in thousandths of the window, "wheel N"), the window's picture after
+    // the pass (DIR/name.png of --ui-shots), or "quit".
     struct UiStep { long pass; std::string verb, arg; };
     std::vector<UiStep> uiScript;
 };
@@ -876,6 +877,34 @@ void host::SaveWritten(const uint8_t* data, uint32_t len, uint32_t, uint32_t, vo
     if (!host::SaveWritesBlocked) saveWriter.Written(data, len);
 }
 
+// From the game back to the start screen: the program starts again with it. The first one stays, without a window, until the last
+// one ends: whatever started it (Steam) sees the game running.
+int StartAgain()
+{
+#ifdef _WIN32
+    const DWORD kAgain = 77;            // (what the ones after the first end with, for the next)
+    if (GetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", nullptr, 0)) return (int)kAgain;
+    SetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", L"1");
+    DWORD code = kAgain;
+    while (code == kAgain)
+    {
+        std::wstring command = std::wstring(GetCommandLineW()) + L" --launcher";
+        STARTUPINFOW si{};
+        si.cb = sizeof si;
+        PROCESS_INFORMATION pi{};
+        if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return 1;
+        AllowSetForegroundWindow(pi.dwProcessId);
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &code);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+    return (int)code;
+#else
+    return 0;
+#endif
+}
+
 int main(int argc, char** argv)
 {
     // First of all: the DS's own addresses, before anything else gets them.
@@ -1259,6 +1288,15 @@ int main(int argc, char** argv)
             if (e.path().extension() == ".nsmbhd") elementPacks.push_back(e.path().stem().u8string());
         std::sort(elementPacks.begin(), elementPacks.end());
     }
+    // (the menu's lettering is in it, whether its elements are shown or not)
+    auto menuElements = [&]() -> std::string {
+        if (!opt.elements.empty() && opt.elements != "off") return opt.elements;
+        const std::string want = setting("display.elements", "auto");
+        for (const std::string& p : elementPacks)
+            if (want == "auto" || want == "off" || want == p) return host::UserDir + "/elements/" + p + ".nsmbhd";
+        return {};
+    };
+    ui::UseElements(menuElements());
     // The model packs in user/models.
     std::vector<std::string> modelPacks;
     {
@@ -1290,7 +1328,7 @@ int main(int argc, char** argv)
         return std::string("This is not New Super Mario Bros. (USA): it is ") + t + " (" + c + "), SHA-1 " + sha + ".";
     };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
-    bool showLauncher = ui::Ready() && !testRun && !opt.play && !opt.glTest;
+    bool showLauncher = ui::Ready() && (opt.launcher || (!testRun && !opt.play)) && !opt.glTest;
     long uiPass = 0;
     std::vector<std::pair<long, Options::UiStep>> uiHeld;   // (until which pass)
     if (!opt.uiScript.empty() && SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0) < 0)
@@ -1306,6 +1344,38 @@ int main(int argc, char** argv)
             e.key.keysym.sym = SDL_GetKeyFromScancode(e.key.keysym.scancode);
             SDL_PushEvent(&e);
         }
+        else if (st.verb == "move" || st.verb == "click" || st.verb == "wheel")
+        {
+            // (X:Y in thousandths of the window; the wheel's lines)
+            SDL_Event e{};
+            int x = 0, y = 0, w = 0, h = 0;
+            SDL_GetWindowSize(window, &w, &h);
+            if (st.verb == "wheel")
+            {
+                if (!down) return;
+                e.type = SDL_MOUSEWHEEL;
+                e.wheel.windowID = SDL_GetWindowID(window);
+                e.wheel.y = atoi(st.arg.c_str());
+                e.wheel.preciseY = (float)e.wheel.y;
+                SDL_PushEvent(&e);
+                return;
+            }
+            sscanf(st.arg.c_str(), "%d:%d", &x, &y);
+            x = x * w / 1000, y = y * h / 1000;
+            e.type = SDL_MOUSEMOTION;
+            e.motion.windowID = SDL_GetWindowID(window);
+            e.motion.x = x, e.motion.y = y;
+            SDL_PushEvent(&e);
+            if (st.verb == "move") return;
+            e = {};
+            e.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+            e.button.windowID = SDL_GetWindowID(window);
+            e.button.button = SDL_BUTTON_LEFT;
+            e.button.state = down ? SDL_PRESSED : SDL_RELEASED;
+            e.button.clicks = 1;
+            e.button.x = x, e.button.y = y;
+            SDL_PushEvent(&e);
+        }
         else if (!pads.empty())
             SDL_JoystickSetVirtualButton(SDL_GameControllerGetJoystick(pads[0]), SDL_GameControllerGetButtonFromString(st.arg.c_str()), down);
     };
@@ -1318,9 +1388,9 @@ int main(int argc, char** argv)
             else i++;
         for (const Options::UiStep& st : opt.uiScript)
         {
-            if (st.pass != uiPass || (st.verb != "key" && st.verb != "pad")) continue;
+            if (st.pass != uiPass || st.verb == "shot" || st.verb == "quit") continue;
             uiScriptInput(st, true);
-            uiHeld.push_back({uiPass + 3, st});
+            if (st.verb != "hold") uiHeld.push_back({uiPass + 3, st});
         }
     };
     auto uiScriptAfter = [&](int dw, int dh) {
@@ -1357,6 +1427,7 @@ int main(int argc, char** argv)
         m.modelPacks = modelPacks;
         m.settings = &settings;
         m.version = versionText;
+        m.userDir = AbsolutePath(host::UserDir);
         m.romPath = opt.rom;
         m.romProblem = romProblem(m.romPath);
         if (!m.romProblem.empty())
@@ -1454,6 +1525,7 @@ int main(int argc, char** argv)
                 }
             }
             m.pads = pads;
+            hotkeys::Tick(pads, true, Now());       // (a shortcut being changed; none does anything here)
             {
                 SDL_DisplayMode dm{};
                 if (SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &dm) == 0)
@@ -1480,12 +1552,13 @@ int main(int argc, char** argv)
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
                     if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
+                    if (r.key == "display.elements") ui::UseElements(menuElements());
                     break;
                 default: break;
                 }
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glViewport(0, 0, dw, dh);
-            glClearColor(0.28f, 0.5f, 0.97f, 1);
+            glClearColor(0.063f, 0.071f, 0.086f, 1);
             glClear(GL_COLOR_BUFFER_BIT);
             ui::Render();
             if (!uiScriptAfter(dw, dh)) quitLauncher = true;
@@ -1772,6 +1845,7 @@ int main(int argc, char** argv)
     char worstWhy[200] = "";   // where the worst picture's time went (ms)
     long perfFrames = 0;
     bool quit = false, gameFailed = false;
+    bool toStart = false;         // (quit: to the start screen)
     // Drawing between game frames: the clock's start, the game frames run, the last two frames.
     std::atomic<double> gameStart{0};
     std::atomic<long> gameDone{0}, perfGameFrames{0};
@@ -2459,6 +2533,7 @@ int main(int argc, char** argv)
         {
             const bool had = playGL && playGL->Textures().HasElements();
             applyTextures();
+            ui::UseElements(menuElements());
             if (playGL && had != playGL->Textures().HasElements()) applyModels();
         }
         else if (key == "display.models") applyModels();
@@ -2698,6 +2773,7 @@ int main(int argc, char** argv)
                     {
                     case ui::Act::Resume: setMenu(false); break;
                     case ui::Act::Quit: quit = true; break;
+                    case ui::Act::QuitToStart: quit = toStart = true; break;
                     case ui::Act::SaveState: askState(true, r.slot); break;
                     case ui::Act::LoadState:
                         askState(false, r.slot);
@@ -3151,7 +3227,7 @@ int main(int argc, char** argv)
     }
     gameQuit = true;
     if (gameThread.joinable()) gameThread.join();
-    const char* how = gameFailed ? "the game stopped" : host::StopRequested ? "the console stopped itself"
+    const char* how = gameFailed ? "the game stopped" : toStart ? "back to the start screen" : host::StopRequested ? "the console stopped itself"
                     : quit ? "the window was closed" : "the frames given ran";
     if (const std::string slow = game::FaultPlaces(8); !slow.empty())
         fprintf(stderr, "game: slow accesses to the DS's hardware, the most frequent: %s\n", slow.c_str());
@@ -3192,5 +3268,6 @@ int main(int argc, char** argv)
     nds.reset();
     SDL_Quit();
     log_finish(how);
+    if (toStart) return StartAgain();
     return gameFailed ? 3 : 0;
 }

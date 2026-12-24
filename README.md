@@ -71,11 +71,12 @@ and levels are read from it. Windows only so far.
   and what else it showed is on the upper one: in a level the progress strip, the lives, the score, the star coins
   and the stored item (Select drops it), on the map the world's overview (Select).
 - A level's HUD is arranged as New Super Mario Bros. U Deluxe's: lives, star coins and coins at the top left, score and time at
-  the top right. Its parts can be moved, sized, faded and hidden one by one (the menu's HUD page).
-- The game saves by itself after every level completed (the menu's GAME page turns it off).
+  the top right. Its parts can be moved, sized, faded and hidden one by one (the settings' HUD page).
+- The game saves by itself after every level completed (the settings' Gameplay page turns it off).
 - The view is as wide as the window, up to 21:9, in levels, on the world map, on the title screen and in the intro.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.
-- A launcher, a menu over the game (F1, Esc, or Back + Start), and 8 save states.
+- A start screen with Play, the game's files and the settings; the settings over the game (F1, Esc, or Back + Start), from which
+  it also goes back to the start screen; and 8 save states. All of it works with a controller, the keyboard and the mouse.
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
 - Enemy models from the player's own New Super Mario Bros. U Deluxe: see [Enemy models](#enemy-models).
 - The coins, blocks, items and HUD of that game too: see [Coins, blocks and HUD](#coins-blocks-and-hud).
@@ -92,7 +93,7 @@ cmake --build build/pc/host
 
 Keys: arrows, X (A), Z (B), S (X), A (Y), Q (L), W (R), Enter (Start), Backspace (Select). F5 saves a state, F7 loads it,
 F6 changes the slot, F11 switches fullscreen, F8 writes a marker into the log. On a controller the buttons are the DS's by
-place; in menus the bottom one accepts, but for Nintendo's controllers. The menu's CONTROLS page changes the keys and the
+place; in menus the bottom one accepts, but for Nintendo's controllers. The settings' Controls page changes the keys and the
 controller's buttons, and can give the stored item one of its own. `nsmb-pc --help` lists the options, among them those
 for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).
 
@@ -113,7 +114,7 @@ How it works:
 
 ### Texture packs
 
-A pack is one file, `user/textures/NAME.nsmbhd`; the menu's DISPLAY page chooses it. It has larger pictures for the tiles,
+A pack is one file, `user/textures/NAME.nsmbhd`; the settings' Video page chooses it. It has larger pictures for the tiles,
 sprites and 3D textures, found by what the game's own look like, so one picture serves every place that shows it, in every
 coloring. The program reads them as they are needed, or all at the start ("Textures in memory").
 
@@ -133,7 +134,7 @@ game's colors.
 
 ### Enemy models
 
-A model pack, `user/models/NAME.nsmbmodels`, has other models for the enemies; "Enemies" on the menu's DISPLAY page chooses it
+A model pack, `user/models/NAME.nsmbmodels`, has other models for the enemies; "Enemies" on the settings' Video page chooses it
 or the game's own. The game moves them as before: each joint of its model carries a part of the new one, so animations, sizes
 and hits stay the same. Goombas, Koopa Troopas, their shells, Boos and Podoboos are pictures on the DS; they get a model with
 animations of its own. Enemies without a counterpart keep their looks.
@@ -152,11 +153,15 @@ go with the coins and blocks (`tools/models/objects.py`): star coins, winged blo
 
 An elements pack, `user/elements/NAME.nsmbhd`, has New Super Mario Bros. U Deluxe's look for the coins, the ? blocks, bricks and
 other blocks, the items, switches and points, the goal pole, and the HUD: its digits and letters, Mario's and Luigi's faces, the
-coin, the clock and the star coins. "Coins, blocks and HUD" on the menu's DISPLAY page chooses it or the game's own look; the
+coin, the clock and the star coins. "Coins, blocks and HUD" on the settings' Video page chooses it or the game's own look; the
 3D objects follow it, and come from the model pack. Coins turn and blocks shine as smoothly as the display allows, in step with
 the game's. It works with a texture pack or without one, and wins where both have a picture. A level's HUD is put together from
 a sheet of that game's digits and icons (`tools/elements/hud.py`, `pc/screen/hud.cpp`); with the game's own look its places are
-the same.
+the same. So are the world map's star coins and their number.
+
+The pack also has that game's lettering: for the file select's words (`tools/elements/menu.py`) and for the port's settings, which
+use Inter without a pack. The title's logo and the "© 2006 Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at
+the start (`tools/elements/nintendo.py`), which Deluxe doesn't have, are drawn anew, sharp, in the DS's places and colors.
 
 Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do the
 terrain, the backgrounds and Mario.
@@ -165,10 +170,11 @@ As with the models, no pack is part of this repo. To make one, with Python 3 (`n
 the extracted files of your own copy (the folder with `Font`, `Model`, `Pack` and `Unit` in it):
 
 ```sh
-python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png]
+python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png] [--logo LOGO.png]
 ```
 
-`SHEET.png` shows every picture of the DS's beside its new one. What becomes what is in the tables of `tools/elements/make.py`.
+`SHEET.png` shows every picture of the DS's beside its new one. `LOGO.png` is a large picture of the title's logo, with a clear
+background; without it the title keeps the DS's. What becomes what is in the tables of `tools/elements/make.py`.
 
 ## About the game's code
 
@@ -182,8 +188,9 @@ python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png]
 
 The PC build stands on [melonDS](https://github.com/melonDS-emu/melonDS) 1.1 (GPL-3.0-or-later; `pc/melonDS-nsmb.patch` lists
 the changes), so everything in `pc/` is GPL-3.0-or-later too (`pc/LICENSE`). Its window, launcher, renderer and one-screen view
-come from nsmb-ds-recomp, the earlier port of the same game; the launcher and the menu are drawn with
-[Dear ImGui](https://github.com/ocornut/imgui) (MIT), and `pc/runtime/log.c` is adapted from
+come from nsmb-ds-recomp, the earlier port of the same game; the start screen and the settings are drawn with
+[Dear ImGui](https://github.com/ocornut/imgui) (MIT) and, without an elements pack, in
+[Inter](https://github.com/rsms/inter) (OFL 1.1, `pc/third_party/fonts/Inter/OFL.txt`); and `pc/runtime/log.c` is adapted from
 [msr2ds](https://github.com/gminustwo/msr2ds).
 
 `config/symbols.txt` holds names and addresses found by the NSMB modding community, from

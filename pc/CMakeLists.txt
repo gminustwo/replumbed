@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(nsmb-pc LANGUAGES C CXX ASM)
+project(nsmb-pc LANGUAGES C CXX ASM RC)
 
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
@@ -80,11 +80,20 @@ set_source_files_properties(host/game_program.S PROPERTIES
     COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${CMAKE_CURRENT_BINARY_DIR}/game.elf\""
     OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/game.elf)
 
+# The program's icon and Inter, for its screens.
+set_source_files_properties(frontend/look_files.S PROPERTIES
+    COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}"
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icon/icon.png")
+set_source_files_properties(icon/icon.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icon/icon.ico")
+
 # The whole program.
 add_executable(nsmb-pc
     frontend/main.cpp
     frontend/platform.cpp
     frontend/ui.cpp
+    frontend/look.cpp
+    frontend/look_files.S
+    icon/icon.rc
     frontend/hotkeys.cpp
     frontend/controls.cpp
     frontend/savestate.cpp
@@ -106,7 +115,7 @@ add_executable(nsmb-pc
     render/models.cpp
     melonDS/src/OpenGLSupport.cpp
     melonDS/src/frontend/glad/glad.c)
-target_include_directories(nsmb-pc PRIVATE melonDS/src frontend host runtime render screen ${NSMB_ROOT}/include
+target_include_directories(nsmb-pc PRIVATE melonDS/src frontend host runtime render screen icon ${NSMB_ROOT}/include
                            ${CMAKE_CURRENT_BINARY_DIR})
 # melonDS's GL code includes its GL loader through this (PlatformOGL.h).
 target_compile_definitions(nsmb-pc PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/glad.h\"")
