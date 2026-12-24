@@ -82,6 +82,8 @@ and levels are read from it. Windows only so far.
 - The game saves by itself after every level completed (the settings' Gameplay page turns it off).
 - The view is as wide as the window, up to 21:9, in levels, on the world map, in the pause menus, on the title screen and in the
   intro. A level's sounds go by it too: how loud each is and from which side.
+- Rewinding: while L2 is held (R on the keyboard) the game runs backward, on the map and in levels, and goes on from where the button
+  is let go. About the last five minutes are kept. The settings' Gameplay page turns it off, the Controls page changes the button.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.
 - A start screen with Play, the game's files and the settings; the settings over the game (F1, Esc, or Back + Start), from which
   it also goes back to the start screen; and 8 save states. All of it works with a controller, the keyboard and the mouse.
@@ -104,7 +106,7 @@ cmake --build build/pc/host
 `user/` beside it: `saves`, `states`, `settings.ini`, `achievements.txt` and one log for each session in `logs`.
 
 Keys: arrows, X (A), Z (B), S (X), A (Y), Q (L), W (R), Enter (Start), Backspace (Select). F5 saves a state, F7 loads it,
-F6 changes the slot, F11 switches fullscreen, F8 writes a marker into the log. On a controller the buttons are the DS's by
+F6 changes the slot, R held rewinds, F11 switches fullscreen, F8 writes a marker into the log. On a controller the buttons are the DS's by
 place; in menus the bottom one accepts, but for Nintendo's controllers. The settings' Controls page changes the keys and the
 controller's buttons, and can give the stored item one of its own. `nsmb-pc --help` lists the options, among them those
 for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).

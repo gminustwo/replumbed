@@ -67,6 +67,7 @@ struct EngineState
 struct Frame3D
 {
     bool valid = false;
+    bool whole = true;                                 // not the scene that a save state was made in the middle of, or before
     uint64_t number = 0;
     u32 RenderDispCnt = 0;
     u8 RenderAlphaRef = 0;

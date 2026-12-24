@@ -31,7 +31,7 @@ const Def kDefs[Count] = {
     {"up", "Up", "dpup", "Up"},
     {"down", "Down, duck", "dpdown", "Down"},
     {"r", "Look right (R)", "rightshoulder / righttrigger", "W"},
-    {"l", "Look left (L)", "leftshoulder / lefttrigger", "Q"},
+    {"l", "Look left (L)", "leftshoulder", "Q"},
     {"x", "Run (X)", "y", "S"},
     {"y", "Run (Y)", "x", "A"},
     {"item", "Use the stored item", "back", "Backspace / Right Shift"},

@@ -373,6 +373,7 @@ public:
     void ClearSent() { SentPolygons.clear(); SentModels.clear(); SentJoints.clear(); InModel = false; }
     u32 TagOwner = 0, TagPart = 0, TagRun = 0;
     bool SentWhole = true;      // not in the frame that a save state was made in: what was sent before that is not in it
+    bool RenderWhole = true;    // that, of the scene the renderer has now
     u32 RenderFlushAttributes = 0;
     u32 PolygonOrdinal = 0;   // nsmb-ds-recomp: polygons sent this frame, culled ones too
     u32 CurRAMBank = 0;

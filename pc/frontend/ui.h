@@ -38,6 +38,7 @@ struct Model
     // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
     float pictureX = 0, pictureY = 0, pictureH = 0;
+    float rewind = -1.0f;           // while rewinding: the seconds left to go back
 };
 
 // The player's choices, for the program to carry out.

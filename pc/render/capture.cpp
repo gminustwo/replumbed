@@ -64,6 +64,7 @@ void Frame3D::CopyState(const Frame3D& o)
 {
     ManualSort = o.ManualSort;
     valid = o.valid;
+    whole = o.whole;
     number = o.number;
     RenderDispCnt = o.RenderDispCnt;
     RenderAlphaRef = o.RenderAlphaRef;
@@ -99,6 +100,7 @@ void Capture3D::RenderFrame(melonDS::GPU& gpu)
     const GPU3D& g = gpu.GPU3D;
     Frame3D& f = Done;
     f.valid = true;
+    f.whole = g.RenderWhole;
     f.number = ++Count;
     f.RenderDispCnt = g.RenderDispCnt;
     f.RenderAlphaRef = g.RenderAlphaRef;
