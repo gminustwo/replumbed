@@ -80,6 +80,8 @@ and levels are read from it. Windows only so far.
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
 - Enemy models from the player's own New Super Mario Bros. U Deluxe: see [Enemy models](#enemy-models).
 - The coins, blocks, items and HUD of that game too: see [Coins, blocks and HUD](#coins-blocks-and-hud).
+- The left stick's button (L3) switches at once between all of these and the game's own graphics, also in the middle of a level
+  (the settings' Video page: HD graphics; the Controls page changes the button).
 
 Build it in MSYS2's UCRT64 shell (gcc, clang, lld, cmake, ninja, SDL2, zlib, and a Python 3):
 

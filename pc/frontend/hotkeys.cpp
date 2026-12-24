@@ -2,6 +2,7 @@
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "hotkeys.h"
+#include "controls.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -27,6 +28,7 @@ const Def kDefs[Count] = {
     {"next_slot", "Next slot", "back+dpright"},
     {"prev_slot", "Previous slot", "back+dpleft"},
     {"menu", "Open the menu", "back+start"},
+    {"look", "HD graphics on/off", "leftstick"},
 };
 
 Set combos[Count];
@@ -207,7 +209,8 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
             if (held[i].size() > best.size()) { best = held[i]; from = pads[i]; }
         const int a = capture.action;
         capture = Capture();
-        if (best.size() >= 2)
+        const bool alone = a == Look && best.size() == 1 && !controls::Plays(best[0]);
+        if (best.size() >= 2 || alone)
         {
             combos[a] = best;
             mutedUntilUp[from] = best;   // (it must not fire now, nor reach the game or the menu)
@@ -234,6 +237,8 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
     {
         if (!sat[a] || was[a]) continue;
         if (menuOpen && a != Menu) continue;
+        const bool alone = combos[a].size() == 1;
+        if (alone && controls::Plays(combos[a][0])) continue;       // (the game's since)
         bool covered = false;   // (a larger shortcut holding this one is down too: that one counts)
         for (int o = 0; o < Count && !covered; o++)
             covered = o != a && sat[o] && combos[o].size() > combos[a].size() && Contains(combos[o], combos[a]);
@@ -242,7 +247,7 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
         Fire(a, menuOpen ? " in the menu" : "");
         backUsed = true;
         for (size_t i = 0; i < pads.size(); i++)
-            if (Contains(held[i], combos[a])) mutedUntilUp[pads[i]] = combos[a];
+            if (!alone && Contains(held[i], combos[a])) mutedUntilUp[pads[i]] = combos[a];
     }
     for (int a = 0; a < Count; a++) was[a] = sat[a];
     for (size_t i = 0; i < pads.size(); i++)

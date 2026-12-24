@@ -1,4 +1,4 @@
-// Which buttons and keys play the DS's buttons (the menu's CONTROLS page), kept in settings.ini [controls]: for each action a
+// Which buttons and keys play the DS's buttons (the settings' Controls page), kept in settings.ini [controls]: for each action a
 // controller's buttons or triggers (SDL's names) and keys (SDL's names of their places on the keyboard).
 //
 // In menus the buttons that accept and go back stay where the controller has them, whatever they do in play, and Start stays
@@ -28,6 +28,7 @@ void ResetDefaults();
 // The actions a controller's buttons and sticks hold down. menu: in the game's menus, where the bottom button accepts and the
 // right one goes back, or the other way around (rightAccepts).
 uint32_t PadBits(SDL_GameController* pad, float deadzone, bool menu, bool rightAccepts);
+bool Plays(int input);                      // one of the actions is on this button or trigger (hotkeys.h)
 uint32_t BackBits();                        // what a tap of Back does
 uint32_t KeyBits(const std::set<SDL_Scancode>& held);
 

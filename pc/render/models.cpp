@@ -494,6 +494,9 @@ void Models::Pair(const Frame3D* before, const Frame3D& now, float scrollX, floa
     else if (follows) Find(*before, Before, false);
     else Before.clear();
     Find(now, Now, true);
+    if (Original)
+        for (std::vector<Thing>* list : {&Now, &Before})
+            list->erase(std::remove_if(list->begin(), list->end(), [](const Thing& t) { return !t.own; }), list->end());
     NowNumber = now.number;
     Gone.assign(now.Sent.size(), 0);
     for (const Thing& t : Now)

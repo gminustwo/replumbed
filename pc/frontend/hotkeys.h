@@ -7,6 +7,8 @@
 // a tap of it (pressed and let go with no shortcut). A shortcut that fired keeps its buttons
 // from the game until they are let go (Back + RB must not also press R).
 //
+// The one for the graphics can be a single button that plays nothing (L3). It holds nothing back: Mario runs on.
+//
 // A shortcut is changed by a 5-second countdown: whatever is held when it ends is the new one
 // (the user's choice, from msr2ds: "use a 5 second countdown timer and whatever combo is pressed
 // when the time is up becomes the command for that").
@@ -19,7 +21,7 @@
 
 namespace hotkeys
 {
-enum Action { SaveState, LoadState, NextSlot, PrevSlot, Menu, Count };
+enum Action { SaveState, LoadState, NextSlot, PrevSlot, Menu, Look, Count };
 const char* Name(int action);   // "Save state"
 
 // From the settings (the defaults where they have none), and back (only what differs).
@@ -50,7 +52,7 @@ int InputFromText(const std::string& name);
 SDL_GameController* LastPad();
 
 // The countdown (5 seconds): at its end what is held on a controller becomes the shortcut
-// (fewer than two buttons: it stays as it was). Finished: what happened, for a message.
+// (fewer than two buttons, but for the graphics: it stays as it was). Finished: what happened, for a message.
 void CaptureStart(int action, double now);
 bool Capturing();
 int CaptureAction();
