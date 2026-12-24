@@ -15,6 +15,9 @@ void log_drive(const char *path, char *out, size_t n);   /* what kind of drive p
 void log_tick(void);                    /* every 25 ms or so: the lines so far to the writer, every 100 ms */
 void log_crash_sync(void);              /* a crash: the lines so far reach the file; later ones go straight to it */
 void log_finish(const char *how);       /* the last line ("exit: ..."), then straight to the file */
+#ifndef _WIN32
+void log_give_back(void);               /* stderr and stdout as they were given, for the program that takes this one's place */
+#endif
 /* The settings file, all of it, at the start; and what a save changed (before and after: the file's text, malloc'd) */
 void log_settings_file(const char *path);
 char *log_read_text(const char *path);

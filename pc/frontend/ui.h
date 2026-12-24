@@ -28,6 +28,13 @@ struct Model
     std::string romPath;            // the ROM chosen ("" none)
     std::string romProblem;         // why it cannot be played ("" when it can)
     std::string userDir;
+    // the HD graphics from Deluxe (hd.h)
+    bool canMakeHd = false;         // the maker is there
+    std::string deluxe;             // the folder chosen ("" none)
+    std::string deluxeProblem;      // why there are no packs from it
+    bool hdMade = false;            // there are packs
+    float hdProgress = -1.0f;       // 0 to 1 while they are made
+    std::string programDir;
     // what the program runs with
     std::string displayInfo;        // "5120x2160 at 120 Hz"
     int displayHz = 60;
@@ -42,7 +49,7 @@ struct Model
     float pictureX = 0, pictureY = 0, pictureH = 0;
     float rewind = -1.0f;           // while rewinding: the seconds left to go back
     std::string ask;                // the game waits to hear how to play together: this ("": it doesn't)
-    link::OnlineView online;        // a room, or the way to one
+    together::OnlineView online;        // a room, or the way to one
     bool looksForOther = false;     // connecting for Mario vs. Luigi: the other player isn't there yet
     bool lost = false;              // ... or isn't anymore: only the message is on the screen
     std::string message;            // connecting for Mario vs. Luigi: what the game says
@@ -51,10 +58,12 @@ struct Model
 // The player's choices, for the program to carry out.
 enum class Act
 {
-    None, Play, Resume, Quit, QuitToStart, ChooseRom, SaveState, LoadState, PlayFromState, Fullscreen, OpenUserFolder,
+    None, Play, Resume, Quit, QuitToStart, SaveState, LoadState, PlayFromState, Fullscreen, OpenUserFolder,
     PlayTogether,     // slot: 0 not after all, 1 on the local network, 2 online
     EnterCode,        // key: the room's
     LeaveCode,
+    UseRom, UseDeluxe,          // key: the file, the folder
+    StopHd,
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
 };
 struct Request
@@ -95,7 +104,5 @@ bool WantsMouse();
 void ShowPage(int page);
 int PageCount();
 
-// The system's file dialog for the ROM (blocks until it is closed): "" when none was chosen.
-std::string ChooseRomFile(SDL_Window* window);
 void OpenFolder(const std::string& path);
 }

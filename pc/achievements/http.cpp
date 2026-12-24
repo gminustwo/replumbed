@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "http.h"
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
@@ -61,3 +62,76 @@ Reply Post(const std::string& url, const std::string& data, const std::string& c
     }
 }
 }
+#else
+#include <dlfcn.h>
+#include <mutex>
+
+namespace http
+{
+namespace
+{
+// libcurl as every system has it (its numbers have not changed since they exist), looked for when it is needed.
+struct Curl
+{
+    int (*init)(long) = nullptr;
+    void* (*open)() = nullptr;
+    int (*set)(void*, int, ...) = nullptr;
+    int (*perform)(void*) = nullptr;
+    int (*info)(void*, int, ...) = nullptr;
+    void (*close)(void*) = nullptr;
+    void* (*append)(void*, const char*) = nullptr;
+    void (*freeList)(void*) = nullptr;
+    bool ok = false;
+
+    Curl()
+    {
+        void* lib = nullptr;
+        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4"})
+            if ((lib = dlopen(name, RTLD_NOW | RTLD_LOCAL))) break;
+        if (!lib) return;
+        const auto get = [&](auto& f, const char* name) { return (f = (std::decay_t<decltype(f)>)dlsym(lib, name)) != nullptr; };
+        ok = get(init, "curl_global_init") && get(open, "curl_easy_init") && get(set, "curl_easy_setopt") && get(perform, "curl_easy_perform")
+             && get(info, "curl_easy_getinfo") && get(close, "curl_easy_cleanup") && get(append, "curl_slist_append")
+             && get(freeList, "curl_slist_free_all") && init(3) == 0;
+    }
+};
+constexpr int kUrl = 10002, kPostFields = 10015, kPostSize = 60, kHeaders = 10023, kUserAgent = 10018, kWriteFunction = 20011, kWriteData = 10001,
+              kNoSignal = 99, kTimeout = 13, kConnectTimeout = 78, kStatus = 0x200002;
+constexpr size_t kMost = 16 << 20;
+
+size_t Take(const char* data, size_t one, size_t count, void* to)
+{
+    std::string& body = *(std::string*)to;
+    if (body.size() + one * count > kMost) return 0;
+    body.append(data, one * count);
+    return one * count;
+}
+}
+
+Reply Post(const std::string& url, const std::string& data, const std::string& contentType, const std::string& userAgent)
+{
+    static const Curl curl;
+    Reply r;
+    void* const c = curl.ok ? curl.open() : nullptr;
+    if (!c) return r.error = 2, r;
+    void* const headers = curl.append(nullptr, ("Content-Type: " + contentType).c_str());
+    curl.set(c, kUrl, url.c_str());
+    curl.set(c, kPostFields, data.c_str());
+    curl.set(c, kPostSize, (long)data.size());
+    curl.set(c, kHeaders, headers);
+    curl.set(c, kUserAgent, userAgent.c_str());
+    curl.set(c, kWriteFunction, Take);
+    curl.set(c, kWriteData, &r.body);
+    curl.set(c, kNoSignal, 1L);
+    curl.set(c, kConnectTimeout, 10L);
+    curl.set(c, kTimeout, 45L);
+    long status = 0;
+    const int error = curl.perform(c);
+    if (error) r.error = (unsigned long)error;
+    else if (curl.info(c, kStatus, &status) == 0) r.status = (int)status;
+    curl.freeList(headers);
+    curl.close(c);
+    return r;
+}
+}
+#endif

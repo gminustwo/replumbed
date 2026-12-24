@@ -1,7 +1,7 @@
 """New Super Mario Bros. U Deluxe's signs for the places on the map (tower, castle, ...), as in "World 1-": for make.py.
 
 They are characters of its font of pictures, about 70 pixels wide. Upscayl (see tools/textures/enlarge.py) makes them four times as
-large; without it they are enlarged softly. Two are put together: the cannon from Deluxe's model of one, and Bowser's castle from its
+large; without it crisp.py does. Two are put together: the cannon from Deluxe's model of one, and Bowser's castle from its
 castle and Bowser's emblem.
 """
 import os
@@ -10,6 +10,7 @@ import tempfile
 import numpy as np
 from PIL import Image, ImageFilter
 
+import crisp
 import enlarge
 from deluxe import Deluxe
 
@@ -19,21 +20,21 @@ EDGE = 8                                        # empty pixels around each, befo
 
 def larger(pictures):
     """Four times as large. Outside of their black outlines they count as black, so nothing else gets into the edges."""
-    parts = {}
+    if not os.path.exists(enlarge.U):
+        return {name: crisp.enlarge(np.pad(a, ((EDGE, EDGE), (EDGE, EDGE), (0, 0))), 4) for name, a in pictures.items()}
+    parts, done = {}, {}
     for name, a in pictures.items():
         a = np.pad(a, ((EDGE, EDGE), (EDGE, EDGE), (0, 0))).astype(np.float32)
         parts['rgb', name] = Image.fromarray((a[..., :3] * a[..., 3:] / 255).astype(np.uint8))
         parts['alpha', name] = Image.fromarray(np.repeat(a[..., 3:], 3, -1).astype(np.uint8))
-    done = {k: p.resize((p.width * 4, p.height * 4), Image.BICUBIC) for k, p in parts.items()}
-    if os.path.exists(enlarge.U):
-        with tempfile.TemporaryDirectory() as work:
-            os.makedirs(work + '/in')
-            for (kind, name), p in parts.items():
-                p.save('%s/in/%s_%s.png' % (work, kind, name))
-            enlarge.run(work + '/in', work + '/out', 'upscayl-lite-4x')
-            for kind, name in parts:
-                with Image.open('%s/out/%s_%s.png' % (work, kind, name)) as p:
-                    done[kind, name] = p.convert('RGB')
+    with tempfile.TemporaryDirectory() as work:
+        os.makedirs(work + '/in')
+        for (kind, name), p in parts.items():
+            p.save('%s/in/%s_%s.png' % (work, kind, name))
+        enlarge.run(work + '/in', work + '/out', 'upscayl-lite-4x')
+        for kind, name in parts:
+            with Image.open('%s/out/%s_%s.png' % (work, kind, name)) as p:
+                done[kind, name] = p.convert('RGB')
     out = {}
     for name in pictures:
         rgb, alpha = (np.asarray(done[kind, name], np.float32) for kind in ('rgb', 'alpha'))

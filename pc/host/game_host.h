@@ -53,8 +53,16 @@ void SaveState(std::vector<uint8_t>& out);
 bool CheckState(const uint8_t* data, size_t size);
 void LoadState(const uint8_t* data, size_t size);       // after the console's state was loaded
 
-// The handler (an EXCEPTION_POINTERS*) for what ends the program while the game has its turn, and the game's stack where it
-// called the program last.
+// The handler for what ends the program while the game has its turn (it gets an EXCEPTION_POINTERS* in Windows, else a Signal*,
+// and then those of the whole program), and the game's stack where it called the program last.
+#ifndef _WIN32
+struct Signal
+{
+    int number;
+    void* info;             // siginfo_t*
+    void* context;          // ucontext_t*
+};
+#endif
 void OnFatal(long (*handler)(void*));
 // What the game tells the program (PCEvent of include/PC/Achievements.hpp), on the thread the game runs on.
 void OnEvent(uint32_t (*handler)(uint32_t event, uint32_t a, uint32_t b, uint32_t c));

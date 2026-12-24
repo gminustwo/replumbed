@@ -16,6 +16,7 @@
 #include <csignal>
 #include <dlfcn.h>
 #include <execinfo.h>
+#include <ucontext.h>
 #include <unistd.h>
 #endif
 
@@ -24,8 +25,9 @@ namespace
 std::string (*stateFn)() = nullptr;
 volatile long entered = 0;
 
+bool InGame(uint64_t addr) { return addr >= 0x10000000 && addr < 0x10800000; }
+
 #ifdef _WIN32
-bool InGame(DWORD64 addr) { return addr >= 0x10000000 && addr < 0x10800000; }
 
 // "program.dll+0x1a2b3c" for an address, the function's name in the game, or the bare address.
 void Where(DWORD64 addr, char* out, size_t n)
@@ -111,28 +113,55 @@ LONG WINAPI Handler(EXCEPTION_POINTERS* ep)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 #else
-void Handler(int sig)
+void Where(uint64_t addr, char* out, size_t n)
+{
+    Dl_info info{};
+    if (InGame(addr)) snprintf(out, n, "%s", game::Name((uint32_t)addr).c_str());
+    else if (dladdr((void*)addr, &info) && info.dli_fname)
+    {
+        const char* base = strrchr(info.dli_fname, '/');
+        snprintf(out, n, "%s+0x%lx", base ? base + 1 : info.dli_fname, (unsigned long)(addr - (uint64_t)info.dli_fbase));
+    }
+    else snprintf(out, n, "0x%lx (no module)", (unsigned long)addr);
+}
+
+void Report(int sig, siginfo_t* info, void* context)
 {
     if (entered) _exit(128 + sig);
     entered = 1;
     log_crash_sync();
-    fprintf(stderr, "crash: signal %d (%s)\n", sig, strsignal(sig));
-    void* frames[32];
-    int n = backtrace(frames, 32);
-    for (int i = 0; i < n; i++)
+    const greg_t* r = ((ucontext_t*)context)->uc_mcontext.gregs;
+    const uint64_t pc = (uint64_t)r[REG_RIP], sp = (uint64_t)r[REG_RSP];
+    char where[512];
+    Where(pc, where, sizeof where);
+    fprintf(stderr, "crash: signal %d (%s) at %s, thread %d\n", sig, strsignal(sig), where, (int)gettid());
+    if (sig == SIGSEGV || sig == SIGBUS)
+        fprintf(stderr, "crash: it %s address 0x%lx\n", r[REG_ERR] & 16 ? "executed" : r[REG_ERR] & 2 ? "wrote" : "read", (unsigned long)info->si_addr);
+    if (InGame(pc)) fprintf(stderr, "crash: in the game, the functions that led there:\n%s", game::Stack(sp, 32).c_str());
+    else
     {
-        Dl_info info{};
-        if (dladdr(frames[i], &info) && info.dli_fname)
+        void* frames[32];
+        const int n = backtrace(frames, 32);
+        bool on = false;                    // (from where it happened on: the first ones are this handler's)
+        for (int i = 0; i < n; i++) on |= (uint64_t)frames[i] == pc;
+        for (int i = 0, k = 0; i < n; i++)
         {
-            const char* base = strrchr(info.dli_fname, '/');
-            fprintf(stderr, "crash:   #%d %s+0x%lx\n", i, base ? base + 1 : info.dli_fname,
-                    (unsigned long)((char*)frames[i] - (char*)info.dli_fbase));
+            if (on && !k && (uint64_t)frames[i] != pc) continue;
+            if (InGame((uint64_t)frames[i])) break;
+            Where((uint64_t)frames[i], where, sizeof where);
+            fprintf(stderr, "crash:   #%d %s\n", k++, where);
         }
-        else fprintf(stderr, "crash:   #%d %p\n", i, frames[i]);
+        if (const std::string game = game::Stack(game::CallStack(), 32); !game.empty())
+            fprintf(stderr, "crash:   the game's last call of the program:\n%s", game.c_str());
     }
     if (stateFn) fprintf(stderr, "crash: the game: %s\n", stateFn().c_str());
     fprintf(stderr, "crash: the program ends here; this log has everything up to the crash\n");
     fflush(stderr);
+}
+
+void Handler(int sig, siginfo_t* info, void* context)
+{
+    Report(sig, info, context);
     signal(sig, SIG_DFL);
     raise(sig);
 }
@@ -148,7 +177,17 @@ void Install(std::string (*state)())
     SetUnhandledExceptionFilter(Handler);
     game::OnFatal([](void* info) -> long { return Handler((EXCEPTION_POINTERS*)info); });
 #else
-    for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) signal(sig, Handler);
+    struct sigaction action{};
+    action.sa_sigaction = Handler;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&action.sa_mask);
+    for (int sig : {SIGBUS, SIGILL, SIGFPE, SIGABRT}) sigaction(sig, &action, nullptr);
+    // (SIGSEGV is the game host's: the game's accesses to video memory come with it)
+    game::OnFatal([](void* what) -> long {
+        const game::Signal& s = *(const game::Signal*)what;
+        Report(s.number, (siginfo_t*)s.info, s.context);
+        return 0;
+    });
 #endif
 }
 }

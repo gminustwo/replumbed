@@ -380,10 +380,7 @@ def make_picture(pack, game, spec):
                                                         ' '.join('%d:%d' % (m[0], len(m[3])) for m in out))]
 
 
-def main():
-    if len(sys.argv) != 4:
-        raise SystemExit(__doc__)
-    rom, romfs, target = sys.argv[1:]
+def make(rom, romfs, target):
     files = {}
     for path, d in nsbmd.files(rom):
         name = os.path.basename(path)
@@ -407,4 +404,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) != 4:
+        raise SystemExit(__doc__)
+    make(*sys.argv[1:])

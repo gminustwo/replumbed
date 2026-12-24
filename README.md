@@ -2,7 +2,7 @@
 
 C++ that does what the code of *New Super Mario Bros.* (Nintendo DS, USA, `A2DE`) does, written from the game's own
 instructions and checked against them: the Mario game, Mario vs. Luigi, the minigames and the Nintendo libraries. It also
-builds into a program for Windows that plays the game on one wide screen: see [The PC build](#the-pc-build). Local work: it
+builds into a program for Windows and Linux that plays the game on one wide screen: see [The PC build](#the-pc-build). Local work: it
 holds no game data, but is written from game code.
 
 ## Setup
@@ -65,7 +65,7 @@ It doesn't build into a ROM. The PC build links it.
 
 `nsmb-pc` is this source compiled for the PC, with the rest of the DS (the second processor, sound, card, graphics hardware)
 from the [melonDS](https://melonds.kuribo64.net) core. The player needs their own ROM of the USA version: pictures, sounds
-and levels are read from it. Windows only so far.
+and levels are read from it. It runs on Windows and on Linux (x86-64, the Steam Deck too).
 
 - One screen: the upper one. The lower one takes its place while the game has a menu there (the file select, the options),
   and what else it showed is on the upper one: in a level the progress strip, the lives, the score, the star coins
@@ -88,9 +88,8 @@ and levels are read from it. Windows only so far.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.
 - A start screen with Play, the game's files and the settings; the settings over the game (F1, Esc, or Back + Start), from which
   it also goes back to the start screen; and 8 save states. All of it works with a controller, the keyboard and the mouse.
+- HD graphics from the player's own New Super Mario Bros. U Deluxe, which the program makes itself: see [HD graphics](#hd-graphics).
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
-- Enemy models from the player's own New Super Mario Bros. U Deluxe: see [Enemy models](#enemy-models).
-- The coins, blocks, pipes, items and HUD of that game too: see [Coins, blocks and HUD](#coins-blocks-and-hud).
 - Achievements, with or without a RetroAchievements account: see [Achievements](#achievements).
 - The left stick's button (L3) or Shift + F1 switches at once between all of these and the game's own graphics, also in the middle
   of a level (the settings' Video page: HD graphics; the Controls page changes the button). Only the artwork changes: the layout,
@@ -106,7 +105,13 @@ cmake --build build/pc/host
 ```
 
 `build/pc/host/nsmb-pc.exe` needs `SDL2.dll`, `zlib1.dll` and `libwinpthread-1.dll` beside it. Everything it writes goes into
-`user/` beside it: `saves`, `states`, `settings.ini`, `achievements.txt` and one log for each session in `logs`.
+`user/` beside it (or beside the AppImage): `saves`, `states`, `settings.ini`, `achievements.txt` and one log for each session in `logs`.
+
+The HD maker is a program of its own, in the folder `hd` beside the exe (without it the start screen doesn't offer HD graphics):
+`tools/hd/build.sh WORK` packs it, on each system for that one, into `WORK/hd`.
+
+For Linux, `tools/package/appimage.sh` builds an AppImage with all of it; its first lines say what it needs. The game's code
+(`game.elf`) is the Windows build's: save states go from one system to the other.
 
 Keys: arrows, X (A), Z (B), S (X), A (Y), Q (L), W (R), Enter (Start), Backspace (Select). F5 saves a state, F7 loads it,
 F6 changes the slot, R held rewinds, F11 switches fullscreen, F8 writes a marker into the log. On a controller the buttons are the DS's by
@@ -151,6 +156,20 @@ Mario vs. Luigi and the minigames' Vs. Battle ask first: Local or Online. Everyo
 
 `--link-way local|online` skips the question; the other `--link-` options are for tests (`nsmb-pc --help`).
 
+### HD graphics
+
+"HD graphics" on the start screen, or "Game files", asks for the folder of New Super Mario Bros. U Deluxe: the player's own copy, extracted
+(the folder with `Model` and `Pack` in it), or the folder of a port that has extracted it, such as Reluxe. The list marks a folder
+that has them. The program then makes both packs described below, [the enemies' models](#enemy-models) and [the coins, blocks and
+HUD](#coins-blocks-and-hud), in about a minute, and uses them; the game can be played meanwhile. It only reads that folder, which
+isn't needed afterwards.
+
+- The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that the player gave the
+  program's shortcut in Steam) is used instead, if it is that logo.
+- What Deluxe has no counterpart for, above all the backgrounds and most of the ground, stays the DS's. A [texture
+  pack](#texture-packs) is for those.
+- `tools/hd/nsmb_hd.py ROM ROMFS USER` does the same without the program.
+
 ### Texture packs
 
 A pack is one file, `user/textures/NAME.nsmbhd`; the settings' Video page chooses it. It has larger pictures for the tiles,
@@ -179,7 +198,7 @@ or the game's own. The game moves them as before: each joint of its model carrie
 and hits stay the same. Goombas, Koopa Troopas, their shells, Boos and Podoboos are pictures on the DS; they get a model with
 animations of its own. Enemies without a counterpart keep their looks.
 
-Packs hold another game's models, so none is part of this repo. To make one, with Python 3 (`numpy`, `zstandard`), from your ROM
+Packs hold another game's models, so none is part of this repo. [The start screen](#hd-graphics) makes one; to make one by hand, with Python 3 (`numpy`, `zstandard`), from your ROM
 and the extracted files (the folder with `Model` and `Pack` in it) of your own copy of New Super Mario Bros. U Deluxe:
 
 ```sh
@@ -204,7 +223,8 @@ ones; the DS's crossings and broken ends, which it doesn't have, are put togethe
 
 The signs after "World 1-", on the map and on a level's start card, are that game's too (`tools/elements/places.py`): tower,
 castle, ghost house, pipe, mushroom house and arrow. The cannon is drawn from its model of one, and Bowser's castle is its castle
-with Bowser's emblem. Its pictures of them are small: with [Upscayl](https://upscayl.org) installed they are enlarged sharply.
+with Bowser's emblem. Its pictures of them are small: they are enlarged by [Upscayl](https://upscayl.org) if it is installed, and by `crisp.py`
+otherwise.
 
 The pack also has that game's lettering: for the words of the file select, the pause menus and the game's questions
 (`tools/elements/menu.py`) and for the port's settings, which use Inter without a pack. The title's logo and the "© 2006
@@ -223,7 +243,7 @@ python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png] [--
 ```
 
 `SHEET.png` shows every picture of the DS's beside its new one. `LOGO.png` is a large picture of the title's logo, with a clear
-background; without it the title keeps the DS's. What becomes what is in the tables of `tools/elements/make.py`.
+background; without it the logo is drawn from the DS's. What becomes what is in the tables of `tools/elements/make.py`.
 
 ### Achievements
 

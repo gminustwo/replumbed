@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace link
+namespace together
 {
 namespace
 {

@@ -34,7 +34,7 @@ using Length = socklen_t;
 #define closesocket close
 #endif
 
-namespace link
+namespace together
 {
 namespace
 {
