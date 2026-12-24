@@ -163,9 +163,10 @@ the game's. It works with a texture pack or without one, and wins where both hav
 a sheet of that game's digits and icons (`tools/elements/hud.py`, `pc/screen/hud.cpp`); with the game's own look its places are
 the same. So are the world map's star coins and their number.
 
-The pack also has that game's lettering: for the words of the file select, the pause menus and the game's questions (`tools/elements/menu.py`) and for the port's settings, which
-use Inter without a pack. The title's logo and the "© 2006 Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at
-the start (`tools/elements/nintendo.py`), which Deluxe doesn't have, are drawn anew, sharp, in the DS's places and colors.
+The pack also has that game's lettering: for the words of the file select, the pause menus and the game's questions
+(`tools/elements/menu.py`) and for the port's settings, which use Inter without a pack. The title's logo and the "© 2006
+Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at the start (`tools/elements/nintendo.py`), which Deluxe
+doesn't have, are drawn anew, sharp, in the DS's places and colors.
 
 Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do the
 terrain, the backgrounds and Mario.
