@@ -359,6 +359,7 @@ void TitleScene::beginFileSelect()
     if (filesStay && PC_hasTitleRows())
         slideTimer = TITLE_SLIDE_FRAMES;
     menuSelection = ITEM_MARIO_GAME;
+    PC_forgetTitleRows();
 #endif
 }
 

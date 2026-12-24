@@ -157,6 +157,12 @@ static void loadPictures()
     *mark = LOADED;
 }
 
+// Another scene (the world map, a level) leaves the mark but not all of the pictures and palettes: the file select starts anew.
+void PC_forgetTitleRows()
+{
+    *(volatile u32*)(GX_VRAM_OBJ + TILE_MARK * TILE_UNIT) = 0;
+}
+
 bool PC_isModeSelected(const TitleScene& scene)
 {
     return scene.fileSelection >= PC_SELECT_MINIGAMES;

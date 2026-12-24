@@ -709,6 +709,8 @@ class Title:
             px = np.hstack([self.m.sprite_px(FILES, *part, True) for part in parts])
             ys, xs = np.nonzero(px)
             box = xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
+            if text == 'World':
+                box = 0, box[1], 45, box[3]                         # (its number follows at 48)
             for row in range(13):
                 colors = common.rgb(self.m.palette(FILES_COLORS, row, 16)).astype(int)
                 edge, fill = colors[1], colors[2]
@@ -721,7 +723,11 @@ class Title:
                 ah, aw = (int(v.max() - v.min()) + 1 for v in shown)
                 least = min(room[2] / aw, room[3] / ah)
                 most = min(px.shape[1] / aw, px.shape[0] / ah)          # (all of it has to stay on the sprites)
-                whole = self.m.fit(a, px.shape[::-1], room, min(1.0 if len(px[0]) == 16 or text == 'File' else 1.12, most / least))
+                if text.isdigit():                                      # (all as high, as the DS's: narrower where the sprite is)
+                    w = min(room[2], room[3] * aw / ah)
+                    whole = self.m.fit(a, px.shape[::-1], ((room[2] - w) / 2, room[1], w, room[3]), fill=True)
+                else:
+                    whole = self.m.fit(a, px.shape[::-1], room, min(1.0 if text in ('File', 'World') else 1.12, most / least))
                 x = 0
                 for tile, w, h in parts:
                     self.m.sprite((FILES, tile), (w, h), ((FILES_COLORS, row),), lambda box: [whole[:, x * S:(x + w) * S]])

@@ -4,7 +4,7 @@ project(nsmb-pc LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "t")
+set(NSMB_PLAYTEST "u")
 
 if(MINGW)
     enable_language(RC)
@@ -161,6 +161,7 @@ add_executable(nsmb-pc
     achievements/http.cpp
     host/game_host.cpp
     runtime/crash.cpp
+    runtime/in_memory.cpp
     runtime/log.c
     screen/widescreen.cpp
     screen/state.cpp

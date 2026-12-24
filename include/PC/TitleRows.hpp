@@ -20,3 +20,4 @@ void PC_changeCharacter();
 s32 PC_rowDistance(const TitleScene& scene, s32 row);
 s32 PC_rowFrames();                         // of all that
 void PC_drawTitleRows(const TitleScene& scene);
+void PC_forgetTitleRows();                  // they are loaded again before they are drawn next
