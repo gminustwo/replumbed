@@ -46,8 +46,11 @@ std::string Label(int action, SDL_GameController* pad);
 // A button's name on this controller (or the most recent one's): "Back", "Share", "Minus".
 std::string ButtonName(SDL_GameControllerButton button, SDL_GameController* pad = nullptr);
 // Buttons and triggers as numbers (SDL_GameControllerButton, or 100 + a trigger's axis): the ones held on a controller now,
-// one's name on it, and to and from the settings' text (SDL's names; -1: none by that name).
+// one's name on it, and to and from the settings' text (SDL's names; -1: none by that name). A light pull of a trigger is enough,
+// and a button that went down since the last picture is held, even if it is up again (WentDown: SDL's event says so).
 std::vector<int> Held(SDL_GameController* pad);
+void WentDown(SDL_JoystickID pad, int button);
+void PictureDone();                         // (those are over)
 std::string InputName(int input, SDL_GameController* pad);
 std::string InputText(int input);
 int InputFromText(const std::string& name);

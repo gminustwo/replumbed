@@ -950,6 +950,12 @@ void main()
         c *= clamp(0.5 - d, 0.0, 1.0);
     }
     c *= opacity;
+    uint bl = T(19) & 0xFFFFu, how2 = (bl >> 6) & 3u;
+    if ((bl & 0x10u) != 0u && how2 >= 2u)       // (the sprites are made lighter or darker)
+    {
+        float ev = float(min(T(20) & 0xFFu, 16u)) / 16.0;
+        c.rgb = how2 == 2u ? mix(c.rgb, vec3(c.a), ev) : c.rgb * (1.0 - ev);
+    }
     uint mb = T(20) >> 16;
     float f = float(min(mb & 0x1Fu, 16u)) / 16.0;
     if ((mb >> 14) == 1u) c.rgb = mix(c.rgb, vec3(c.a), f);
