@@ -44,6 +44,7 @@ struct Letters
     }
 };
 std::vector<Letters> letters;                   // the small ones first
+Letters outlined;                               // with their outline: black where that is
 std::string lettersOf;
 
 const Letters* For(float px)
@@ -90,6 +91,8 @@ void DropLettering()
 {
     for (Letters& l : letters) glDeleteTextures(1, &l.tex);
     letters.clear();
+    if (outlined.tex) glDeleteTextures(1, &outlined.tex);
+    outlined = Letters();
 }
 
 // The end of an elements pack (tools/elements/menu.py says what is in it).
@@ -125,6 +128,13 @@ bool ReadLettering(const std::string& path)
     size_t p = 4;
     const auto u16 = [&] { const int v = p + 2 <= d.size() ? d[p] | d[p + 1] << 8 : 0; p += 2; return v; };
     std::vector<Letters> read;
+    std::vector<unsigned char> seen;            // (of the outlined letters, until how light they are comes)
+    Letters edged;
+    const auto drop = [&] {
+        for (Letters& r : read) glDeleteTextures(1, &r.tex);
+        if (edged.tex) glDeleteTextures(1, &edged.tex);
+        return false;
+    };
     for (int n = 0; n < d[0] && n < 4; n++)
     {
         Letters l;
@@ -142,22 +152,36 @@ bool ReadLettering(const std::string& path)
             l.glyphs[c] = g;
         }
         if (l.line < 8 || w < 8 || h < 8 || w > 8192 || h > 8192 || p + (size_t)w * h > d.size())
-        {
-            for (Letters& r : read) glDeleteTextures(1, &r.tex);
-            return false;
-        }
+            return drop();
         // (an empty pixel around all of it, for the letters' edges)
         l.w = w + 2;
         l.h = h + 2;
         std::vector<unsigned char> px((size_t)l.w * l.h, 0);
         for (int y = 0; y < h; y++) memcpy(&px[(size_t)(y + 1) * l.w + 1], &d[p + (size_t)y * w], (size_t)w);
         p += (size_t)w * h;
-        l.tex = MakeTexture(l.w, l.h, px.data(), true);
-        read.push_back(std::move(l));
+        if (n == 2) seen = std::move(px);
+        else if (n == 3)
+        {
+            if (seen.size() != px.size()) return drop();
+            std::vector<unsigned char> both(px.size() * 4);
+            for (size_t i = 0; i < px.size(); i++)
+            {
+                both[i * 4] = both[i * 4 + 1] = both[i * 4 + 2] = px[i];
+                both[i * 4 + 3] = seen[i];
+            }
+            l.tex = MakeTexture(l.w, l.h, both.data(), false);
+            edged = std::move(l);
+        }
+        else
+        {
+            l.tex = MakeTexture(l.w, l.h, px.data(), true);
+            read.push_back(std::move(l));
+        }
     }
-    if (read.empty()) return false;
+    if (read.empty()) return drop();
     DropLettering();
     letters = std::move(read);
+    outlined = std::move(edged);
     return true;
 }
 
@@ -345,6 +369,34 @@ void Text(ImDrawList* dl, float px, ImVec2 at, ImU32 color, const char* text)
         x += g->advance * k;
     }
     dl->PopTextureID();
+}
+
+bool Outlined(ImDrawList* dl, float px, float spacing, ImVec2 middle, ImU32 color, const char* text)
+{
+    const Letters& l = outlined;
+    if (!l.tex) return false;
+    const float k = px / l.line;
+    float w = -spacing;
+    for (const char* p = text; *p;)
+        if (const Glyph* g = l.Find(NextCharacter(p))) w += g->advance * k + spacing;
+    float x = middle.x - w / 2;
+    const float y = middle.y - px / 2;
+    dl->PushTextureID((ImTextureID)(intptr_t)l.tex);
+    for (const char* p = text; *p;)
+    {
+        const Glyph* g = l.Find(NextCharacter(p));
+        if (!g) continue;
+        if (g->w > 0)
+        {
+            const ImVec2 a(x + (g->left - 1) * k, y - k), b(x + (g->left + g->w + 1) * k, y + (l.line + 1) * k);
+            const ImVec2 ua(g->x / l.w, g->y / l.h), ub((g->x + g->w + 2) / l.w, (g->y + l.line + 2) / l.h);
+            dl->PrimReserve(6, 4);
+            dl->PrimRectUV(a, b, ua, ub, color);
+        }
+        x += g->advance * k + spacing;
+    }
+    dl->PopTextureID();
+    return true;
 }
 
 std::string Fit(float px, const std::string& text, float w)

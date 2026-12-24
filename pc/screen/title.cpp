@@ -2,8 +2,8 @@
 // is played, any button on the title goes to the file select).
 //
 // The game's first menu (Mario Game, Mario vs. Luigi, Minigames, Options, on the bottom screen)
-// waits out of sight: the window shows the title screen with "Press any button" under the logo
-// (frontend/ui.cpp). The player's button then becomes A for that menu (its cursor starts on Mario
+// waits out of sight: the window shows the title screen with "Press any button to start" under the
+// logo (frontend/ui.cpp). The player's button then becomes A for that menu (its cursor starts on Mario
 // Game; the player's own keys do not reach it), so the game's sound comes with the press, and the
 // window shows the file select as it slides in, which does not get that press. B on the file select
 // goes back to the title screen, which waits for a button again.
@@ -32,6 +32,8 @@ uint32_t prevKeys = 0;
 bool hold = false;
 bool touchOk = true;
 std::atomic<TitlePrompt> prompt{TitlePrompt::None};
+std::atomic<bool> cameBack{false};
+int filesStay = 0;      // game frames the lower screen is still shown for, until the program's black covers the change
 }
 
 void TitleSaveExtra(ExtraWriter& w)
@@ -67,6 +69,22 @@ void SetTitleSkip(bool on) { enabled = on; }
 bool TitleHoldsLogo() { return hold; }
 bool TitleTouch() { return touchOk; }
 TitlePrompt TitlePromptNow() { return prompt; }
+bool TitleCameBack() { return cameBack; }
+
+void TitleAfterFrame(GameState& gs)
+{
+    if (enabled && entered && gs.scene == (uint16_t)Scene::TitleScreen && gs.titleMenu == 0 && !cameBack)
+    {
+        cameBack = true;
+        filesStay = 3;
+    }
+    if (filesStay > 0)
+    {
+        filesStay--;
+        gs.bottomMenu = true;
+    }
+    else if (hold) gs.bottomMenu = false;
+}
 
 uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool clicked)
 {
@@ -78,6 +96,7 @@ uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool click
     if (!enabled || gs.scene != (uint16_t)Scene::TitleScreen || gs.titleMenu < 0)
     {
         entered = pending = swallow = false;
+        cameBack = false;
         return keys;
     }
     const bool press = pressed != 0 || clicked;
@@ -85,7 +104,8 @@ uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool click
     switch (gs.titleMenu)
     {
     case 0:   // the game's first menu (Mario Game, Mario vs. Luigi, ...)
-        if (entered) fprintf(stderr, "title: back to the title screen\n");
+        if (entered)
+            fprintf(stderr, "title: back to the title screen\n");
         entered = swallow = false;
         hold = true;
         touchOk = false;
@@ -121,6 +141,7 @@ uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool click
             entered = true;
             pending = false;
             swallow = true;
+            cameBack = false;
             fprintf(stderr, "title: the file select\n");
         }
         if (swallow && (keys || touching))

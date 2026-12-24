@@ -35,7 +35,7 @@ struct Model
     std::vector<std::string> texturePacks;   // in user/textures, by name
     std::vector<std::string> elementPacks;   // in user/elements
     std::vector<std::string> modelPacks;     // in user/models, by name
-    // the title screen's "Press any button", and where the game's picture is in the window (its middle, top and height)
+    // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
     float pictureX = 0, pictureY = 0, pictureH = 0;
 };

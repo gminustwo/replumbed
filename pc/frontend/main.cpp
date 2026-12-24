@@ -156,6 +156,8 @@ struct Options
     long peekEvery = 60;
     long peekFrom = 0;
     struct Poke { u32 addr, value; long from, to; };
+    struct Touch { long frame; bool down; int x, y; };
+    std::vector<Touch> touch;   // --touch FRAME:X-Y,FRAME:-,... (tests): the lower screen touched from a frame on, or let go
     std::vector<Poke> poke;     // (tests) written before every frame from its frame on (each --poke its own)
     long pictureLog = 0;        // (tests) log this many pictures' timing from --picture-log-from on
     long pictureLogFrom = 0;
@@ -994,6 +996,18 @@ int main(int argc, char** argv)
                 p = comma + 1;
             }
             if (a == "--peek") opt.peekFrom = from;
+        }
+        else if (a == "--touch")
+        {
+            const std::string v = next();
+            for (size_t p = 0; p < v.size();)
+            {
+                const size_t e = std::min(v.find(',', p), v.size());
+                Options::Touch s{};
+                s.down = sscanf(v.substr(p, e - p).c_str(), "%ld:%d-%d", &s.frame, &s.x, &s.y) == 3;
+                opt.touch.push_back(s);
+                p = e + 1;
+            }
         }
         else if (a == "--aspect") opt.aspect = next();
         else if (a == "--menu-buttons") opt.menuButtons = next();
@@ -2033,6 +2047,12 @@ int main(int argc, char** argv)
                 for (const auto& step : opt.script)
                     if (step.first <= frame) keys = step.second;
             }
+            if (!opt.touch.empty())
+            {
+                touch = 0;
+                for (const auto& step : opt.touch)
+                    if (step.frame <= frame) touch = step.down ? 0x80000000u | (u32)(step.x & 0xFF) << 8 | (u32)(step.y & 0xFF) : 0u;
+            }
             // The title screen: any button goes to the file select (screen/title.cpp).
             keys = nsmb::TitleKeys(lastState, keys, (touch & 0x80000000u) != 0, liveClick.exchange(false));
             if (!nsmb::TitleTouch()) touch = 0;
@@ -2142,7 +2162,7 @@ int main(int argc, char** argv)
                 }
                 nsmb::GameState gs = nsmb::ReadState();
                 // (the title screen shown while it waits for a button, not the game's menu below it)
-                if (nsmb::TitleHoldsLogo()) gs.bottomMenu = false;
+                nsmb::TitleAfterFrame(gs);
                 lastState = gs;
                 nsmb::BottomAfterFrame(gs);
                 gameMenu = gs.menu;
@@ -3104,6 +3124,14 @@ int main(int argc, char** argv)
             shownW = sw[focus];
             shownH = h;
             uiModel.prompt = shown[0] ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
+            if (uiModel.prompt == nsmb::TitlePrompt::Waiting && playGL->Shown())
+            {
+                // (not before the title has come out of the black)
+                const render::Frame& f = *playGL->Shown();
+                const render::LineState& line = f.engine[f.engineAOnTop ? 0 : 1].lines[96];
+                if ((line.masterBright >> 14 == 2 && (line.masterBright & 31)) || ((line.blendCnt >> 6 & 3) == 3 && line.evy))
+                    uiModel.prompt = nsmb::TitlePrompt::None;
+            }
             uiModel.pictureX = dw * 0.5f;
             uiModel.pictureY = (float)sy[focus];
             uiModel.pictureH = (float)h;

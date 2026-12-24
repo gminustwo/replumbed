@@ -1439,31 +1439,70 @@ struct Message
 };
 std::vector<Message> messages;
 
-// "Press any button" under the title's logo, white with a dark edge as Deluxe writes over its pictures. It blinks once a
-// button is pressed, until the file select is there.
-void DrawTitlePrompt(ImDrawList* dl, const Model& m, double now)
+// "Press any button to start" under the title's logo, as Deluxe has its "Press L + R to start" (Layout/TitleMarioPlusLuigi: InText,
+// Loop and OutText, in frames of 60 a second; a screen is 720 high): it comes and goes over 10 frames, a little larger, and
+// breathes while it waits. After a button the title goes to black, and the file select comes out of it.
+void DrawTitlePrompt(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 {
+    constexpr float kChange = 10.0f, kLoop = 40.0f, kLarger = 0.0538f, kBreath = 0.07f, kBlackIn = 15.0f, kBlackOut = 15.0f;
     static nsmb::TitlePrompt was = nsmb::TitlePrompt::None;
-    static double since = 0.0;
+    static double since = 0.0, pressedAt = -1.0, uncoverAt = -1.0;      // uncoverAt: the black goes from then on
+    const auto smooth = [](float t) { return t * t * (3 - 2 * t); };
     if (m.prompt != was)
     {
+        const nsmb::TitlePrompt before = was;
         was = m.prompt;
-        since = now;
+        if (m.prompt == nsmb::TitlePrompt::Pressed) pressedAt = now, uncoverAt = -1.0;
+        else if (before == nsmb::TitlePrompt::Pressed && pressedAt >= 0.0)
+            uncoverAt = std::max(now + 2 / 60.0, pressedAt + (kChange + kBlackIn + 3) / 60.0);
+        if (before != nsmb::TitlePrompt::Waiting) since = now;
     }
-    if (open || m.prompt == nsmb::TitlePrompt::None || m.pictureH <= 0.0f) return;
-    const double t = now - since;
-    const bool pressed = m.prompt == nsmb::TitlePrompt::Pressed;
-    if (pressed && (int)(t * 15.0) % 2) return;
-    const char* text = "Press any button";
-    const float k = m.pictureH / 192.0f, px = 20.0f * k, edge = 1.25f * k;
-    const ImVec2 z = look::Measure(px, text), at(m.pictureX - z.x / 2, m.pictureY + 140.0f * k - z.y / 2);
-    const int around = 24;
-    for (int i = 0; i < around; i++)
+    static bool back = false;
+    if (const bool cameBack = nsmb::TitleCameBack(); cameBack != back)
     {
-        const float r = 6.2831853f * i / around;
-        look::Text(dl, px, ImVec2(at.x + std::cos(r) * edge, at.y + std::sin(r) * edge + 0.4f * k), C(0x101010), text);
+        back = cameBack;
+        if (back) pressedAt = now - 1.0, uncoverAt = now + 5 / 60.0;
     }
-    look::Text(dl, px, at, C(0xFFFFFF), text);
+    if (open || m.pictureH <= 0.0f) return;
+    const float k = m.pictureH / 720.0f;
+    if (m.prompt != nsmb::TitlePrompt::None)
+    {
+        const float t = (float)((now - since) * 60.0), left = m.prompt == nsmb::TitlePrompt::Pressed ? (float)((now - pressedAt) * 60.0) : 0.0f;
+        const float in = std::clamp(t / kChange, 0.0f, 1.0f), out = std::clamp(left / kChange, 0.0f, 1.0f);
+        const float round = std::fmod(t / kLoop + 0.5f, 1.0f), breath = smooth(1 - std::fabs(round * 2 - 1));
+        const float scale = (1 + kLarger * ((1 - smooth(in)) + smooth(out))) * (1 + kBreath * breath), shown = in * (1 - out);
+        const float px = 62.4f * k * scale, wider = -k * scale;
+        const ImVec2 at(m.pictureX, m.pictureY + 525.0f * k);
+        const char* text = "Press any button to start";
+        if (shown > 0.0f)
+        {
+            const ImU32 color = IM_COL32((int)(242 + 13 * breath + 0.5f), (int)(195 + 22.5f * breath + 0.5f), 0, (int)(shown * 255 + 0.5f));
+            // (its shadow: soft, a little below)
+            const int around = 12;
+            bool have = true;
+            for (int i = 0; i < around && have; i++)
+            {
+                const float a = 6.2831853f * i / around, r = (i % 2 ? 4.5f : 2.0f) * k;
+                have = look::Outlined(dl, px, wider, ImVec2(at.x + std::cos(a) * r, at.y + std::sin(a) * r + 4.0f * k),
+                                      IM_COL32(0, 0, 0, (int)(shown * 11 + 0.5f)), text);
+            }
+            if (!look::Outlined(dl, px, wider, at, color, text))
+            {
+                const ImVec2 z = look::Measure(px, text), to(at.x - z.x / 2, at.y - z.y / 2);       // (no elements pack)
+                for (int i = 0; i < 24; i++)
+                {
+                    const float r = 6.2831853f * i / 24;
+                    look::Text(dl, px, ImVec2(to.x + std::cos(r) * 4.5f * k, to.y + std::sin(r) * 4.5f * k), look::Color(0, shown), text);
+                }
+                look::Text(dl, px, to, color, text);
+            }
+        }
+    }
+    if (pressedAt < 0.0) return;
+    float black = std::clamp(((float)((now - pressedAt) * 60.0) - kChange) / kBlackIn, 0.0f, 1.0f);
+    if (uncoverAt >= 0.0 && now >= uncoverAt) black = 1 - std::clamp((float)((now - uncoverAt) * 60.0) / kBlackOut, 0.0f, 1.0f);
+    if (black > 0.0f) dl->AddRectFilled(ImVec2(0, 0), size, IM_COL32(0, 0, 0, (int)(black * 255 + 0.5f)));
+    else if (uncoverAt >= 0.0) pressedAt = -1.0;
 }
 
 void DrawMessages(ImDrawList* dl, ImVec2 size, double now)
@@ -1815,7 +1854,7 @@ void Frame(Model& m, int dw, int dh, double now)
         }
         if (io.MouseReleased[0]) itemClicked = false;
     }
-    DrawTitlePrompt(dl, m, now);
+    DrawTitlePrompt(dl, m, size, now);
     DrawPhoneCode(dl, size);
     DrawAwards(dl, size, now);
     DrawMessages(dl, size, now);

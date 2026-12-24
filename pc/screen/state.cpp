@@ -32,6 +32,7 @@ GameState ReadState()
         {
             s.titleMenu = (int8_t)(v & 0xFF);
             s.titleMenuPhase = (uint8_t)(v >> 8);
+            if (s.titleMenu > 0) s.bottomMenu = true;       // (its files have left, or are yet to come)
         }
     }
     // The pause menu of a level (on the upper screen) stops the actors with bit 7.
