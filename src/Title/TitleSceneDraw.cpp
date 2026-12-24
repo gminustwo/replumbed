@@ -7,7 +7,7 @@
 #include "System/Touch.hpp"
 #include "Title/TitlePictures.hpp"
 #ifdef NSMB_PC
-#include "PC/View.hpp"
+#include "PC/TitleRows.hpp"
 #endif
 
 #define MESSAGE_BAR_X 128
@@ -339,6 +339,30 @@ void TitleScene::renderFileSelect()
     if (state == FILES_BEGIN)
         return;
     text.draw();
+#ifdef NSMB_PC
+    if (PC_hasTitleRows()) {
+        for (s32 i = 0; i < SAVE_FILE_COUNT; i++) {
+            PCHud piece(PC_HUD_ROW + i);
+            Offset offset = files[i];
+            if (state == FILES_COME || state == FILES_LEAVE)
+                placeFile(i, 0, 0);                     // (the program slides them)
+            renderFile(i, getFilePalette(i));
+            files[i] = offset;
+        }
+        {
+            PCHud piece(PC_HUD_COPY);
+            UI::drawSub(OBJECT_COPY, copyPicture, getCopyButtonPalette(), leftButtonDepth, buttonsY + leftButtonDepth);
+        }
+        {
+            PCHud piece(PC_HUD_ERASE);
+            UI::drawSub(OBJECT_ERASE, erasePicture, getEraseButtonPalette(), rightButtonDepth, buttonsY + rightButtonDepth);
+        }
+        PC_drawTitleRows(*this);
+        renderBackButton();
+        renderMessageBar(BAR_PALETTE_SELECT);
+        return;
+    }
+#endif
     for (s32 i = 0; i < SAVE_FILE_COUNT; i++)
         renderFile(i, getFilePalette(i));
     UI::drawSub(OBJECT_COPY, copyPicture, getCopyButtonPalette(), leftButtonDepth, buttonsY + leftButtonDepth);

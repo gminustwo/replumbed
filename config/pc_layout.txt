@@ -8,5 +8,18 @@ src/Title/TitleSceneDraw.cpp _ZN10TitleScene15renderEraseMenuEv 0x3a2
 src/Title/TitleSceneDraw.cpp _ZN10TitleScene14renderCopyMenuEv 0x3ac
 src/Title/TitleSceneDraw.cpp _ZN10TitleScene16renderFileSelectEv 0x368
 src/Title/TitleDemo.cpp _ZN9TitleDemo14updateLogoOnlyEv 0xcf
+src/Title/TitleFileSelect.cpp _ZN10TitleScene13slideFilesOutEv 0xc6
+src/Title/TitleFileSelect.cpp _ZN10TitleScene16finishFileButtonEv 0xa9
+src/Title/TitleFileSelect.cpp _ZN10TitleScene17releaseFileButtonEv 0x77
+src/Title/TitleFileSelect.cpp _ZN10TitleScene18setFileButtonDepthEl 0x44
+src/Title/TitleFileSelect.cpp _ZN10TitleScene15pressFileButtonEv 0x68
+src/Title/TitleFileSelect.cpp _ZN10TitleScene10selectFileEv 0x2a5
+src/Title/TitleFileSelect.cpp _ZN10TitleScene12slideFilesInEv 0xf3
+src/Title/TitleFileSelect.cpp _ZN10TitleScene15beginFileSelectEv 0x98
+src/Title/TitleScene.cpp _ZN10TitleScene8onCreateEv 0x2da
+src/Minigame/Games/OnePlayerGame.cpp _ZN8Minigame13OnePlayerGame9preRenderEv 0xc9
+src/Minigame/Games/OnePlayerGame.cpp _ZN8Minigame13OnePlayerGame13drawPauseHintEv 0x69
+src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene8onUpdateEv 0x9a6
 src/Net/Net.cpp _ZN3Net12updatePacketEv 0x99
 added pc/game/Watch.cpp
+added pc/game/TitleRows.cpp

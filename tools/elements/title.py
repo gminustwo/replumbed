@@ -26,6 +26,7 @@ PICTURES = os.path.join(HERE, '..', '..', 'src', 'Title', 'TitlePictures.cpp')
 LOGO, TILTED, LOGO_COLORS, LOGO_LAYOUT = ('UI_O_menu_title_logo_o_u_ncg.bin', 'd_2d_UI_O_menu_title_logo2_o_u_ncg.bin',
                                           'd_2d_UI_O_menu_title_logo_o_u_ncl.bin', 'UI_O_menu_title_logo_u.bncl')
 FILES, FILES_COLORS = 'UI_O_menu_select_o_d_ncg.bin', 'd_2d_UI_O_menu_select_o_d_ncl.bin'
+MODES = 'UI_O_menu_title_o_d_ncg.bin'
 BACK, BACK_COLORS = 'd_2d_UI_O_menu_common_o_d_nce_ncg.bin', 'd_2d_UI_O_menu_common_o_d_ncl.bin'
 
 
@@ -632,6 +633,7 @@ class Title:
                     self.m.shown.append((common.rgb(self.m.palette(FILES_COLORS, 0, 16)[px]), px > 0, whole, text))
                 else:
                     del self.m.shown[-len(parts):]
+        self.modes()
         # The messages on the bar above: the game writes them, 256 pixels wide, into four sprites.
         fonts = [f for _, f in rom.narc('', self.code['_ZN2FS7Archive19messageCommonBinaryE'])]
         font = Font(rom.unpack(fonts[3][4:]))
@@ -653,6 +655,28 @@ class Title:
                 if part.any():
                     self.m.add(common.sprite_key(part), 2, 64, 32, part, palette, [whole[:, i * 64 * S:(i + 1) * 64 * S]])
             self.m.shown.append((common.rgb(palette[px]), px > 0, whole, text))
+
+
+    def modes(self):
+        """The two rows below the files: words of the DS's menu before it (its tiles are in rows of 32)."""
+        cells = self.m.cells(MODES, True)
+        for text, parts in (('Minigames', ((128, 32), (132, 32), (136, 32))), ('Mario Vs. Luigi', ((78, 32), (82, 32), (86, 32), (90, 32), (94, 16)))):
+            px = np.hstack([np.vstack([np.hstack(cells[tile + 32 * y:tile + 32 * y + w // 8]) for y in (0, 1)]) for tile, w in parts])
+            ys, xs = np.nonzero(px)
+            box = xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
+            for row in range(3):
+                palette = self.m.palette(FILES_COLORS, row, 16)
+                colors = common.rgb(palette).astype(int)
+                edge, fill = colors[1], colors[2]
+                a = self.line(text, 'MarioFontOutline_86', fill, edge, 104 * 2, (255, 176, 0) if fill[2] < 60 else fill * .86)
+                whole = self.m.fit(a, px.shape[::-1], box)
+                x = 0
+                for _, w in parts:
+                    part = px[:, x:x + w]
+                    self.m.add(common.sprite_key(part), 2, w, 16, part, palette, [whole[:, x * S:(x + w) * S]])
+                    x += w
+                if row == 0:
+                    self.m.shown.append((common.rgb(palette[px]), px > 0, whole, text))
 
 
 def straight(a):

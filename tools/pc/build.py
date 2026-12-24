@@ -237,6 +237,8 @@ def places_of(path, moved):
             for at in range(h[4], h[4] + h[5], 16):
                 name, value, length, info, _, section = struct.unpack_from('<IIIBBH', data, at)
                 name = data[strings + name:data.index(b'\0', strings + name)].decode()
+                if name in ('PC_rodata', 'PC_rodataEnd'):
+                    continue
                 if name.startswith('PC_was') and name[6:] in moved:
                     out.append(f'{value:x} {moved[name[6:]]:x} {name[6:]}')
                 elif section and info & 15 in (0, 1, 2) and name not in moved and section not in behind \
@@ -314,7 +316,10 @@ def main():
             for section in sections_of(f):
                 name = section[6:]
                 if name in moved[f]:
-                    out.append(f'. = ALIGN(16); PC_was{name} = .; BYTE(0xE9); LONG({name} - PC_was{name} - 5); . += {moved[f][name] - 5:#x};')
+                    # (its name stays the old place, from where it goes on to the new one: the game keeps pointers to functions in
+                    # its memory, and those in a save state have to fit the next programs too)
+                    out.append(f'. = ALIGN(16); PC_was{name} = .; {name} = .; BYTE(0xE9); LONG(PC_now{name} - PC_was{name} - 5); '
+                               f'. += {moved[f][name] - 5:#x};')
                 else:
                     out.append(f'"{f}"({section})')
         return out
@@ -324,14 +329,14 @@ def main():
         script += [f'.data.m{m} : ALIGN(32) {{ PC_data{m} = .;', *each(m, '.data .data.*'), f'"{OUT}/obj/assets.o"(.asset.m{m})',
                    f'. = ALIGN(32); PC_dataEnd{m} = .; }}']
     others = f'EXCLUDE_FILE({" ".join(chr(34) + f + chr(34) for f in added)}) ' if added else ''
-    script += ['.rodata : ALIGN(32) {', f'*({others}.rodata {others}.rodata.*)', '. = ALIGN(4);']
+    script += ['.rodata : ALIGN(32) { PC_rodata = .;', f'*({others}.rodata {others}.rodata.*)', '. = ALIGN(4);']
     for m in range(count):
         script += [f'PC_init{m} = .;', *(each(m, '.init_array') if m in modules else []), f'PC_initEnd{m} = .;']
     script += ['PC_modules = .;']
     for m in range(count):
         script += [' '.join(f'LONG({f"PC_{n}{m}" if m in modules or n.startswith("init") else 0});' for n in
                             ('text', 'textEnd', 'data', 'dataEnd', 'bss', 'bssEnd', 'init', 'initEnd'))]
-    script += [f'PC_moduleCount = .; LONG({count});', '*(.assetlist)', '}']
+    script += [f'PC_moduleCount = .; LONG({count});', '*(.assetlist)', 'PC_rodataEnd = .; }']
     for m in range(count):
         if m in modules:
             script += [f'.bss.m{m} (NOLOAD) : ALIGN(32) {{ PC_bss{m} = .;', *each(m, '.bss .bss.* COMMON'), f'. = ALIGN(32); PC_bssEnd{m} = .; }}']
@@ -341,7 +346,7 @@ def main():
         if m in modules:
             script += [f'.text.m{m} : ALIGN(16) {{ PC_text{m} = .;', *each(m, '.text .text.*'), f'PC_textEnd{m} = .; }}']
     if moved or added:
-        script += ['.text.moved : ALIGN(16) {', *(f'"{f}"(.text.{name})' for f in moved for name in moved[f]),
+        script += ['.text.moved : ALIGN(16) {', *(f'. = ALIGN(16); PC_now{name} = .; "{f}"(.text.{name})' for f in moved for name in moved[f]),
                    *(f'"{f}"(.text .text.* .rodata .rodata.*)' for f in added), '}']
     script += ['/DISCARD/ : { *(.comment) *(.note.GNU-stack) *(.llvm_addrsig) *(.eh_frame) }', '}']
     open(f'{OUT}/game.ld', 'w', newline='\n').write('\n'.join(script) + '\n')

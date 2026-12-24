@@ -73,6 +73,8 @@ public:
     float TopWidth() const { return TopWide; }
     // The screen the frame drawn wants shown (0 the top, 1 the bottom: a menu of the game's there).
     int Focus() const { return Current && Current->bottomFocus ? 1 : 0; }
+    // It wants both, one above the other.
+    bool Both() const { return Current && Current->bothScreens; }
     // The screen drawn wide (TopWidth): the top one, but for a 256-pixel picture moved to the
     // middle (Frame::topShift) while the bottom one is shown: then that one, its picture moved alike.
     int WideScreen() const { return Current && Current->bottomFocus && TopShift > 0.0f ? 1 : 0; }

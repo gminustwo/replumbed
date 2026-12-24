@@ -21,6 +21,8 @@ int Count();
 const Info& Get(int i);
 
 void Setup(const std::string& userDir);
+// PC_EVENT_ACHIEVEMENT: which one. (On the game's thread.)
+void FromGame(uint32_t achievement);
 // Off: nothing is earned, nor sent.
 void SetOn(bool on);
 bool On();

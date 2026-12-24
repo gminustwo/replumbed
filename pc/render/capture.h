@@ -121,11 +121,14 @@ struct Frame
     // In a level: its whole terrain, to draw that BG from rather than from the DS's map (level_layer.h).
     LevelLayer level;
     bool bottomFocus = false;               // a menu the game draws on the bottom screen is up: show that one
+    bool bothScreens = false;               // both are shown, one above the other (a minigame)
+    bool touchBack = false;                 // and there is an arrow to touch (nsmb::GameState)
     // In a level: its HUD's pieces (PC/Values.hpp: PCHudPiece), which the renderer can put elsewhere (GLRenderer::SetHud).
     bool hud = false;
     uint32_t hudDrawn = 0;                  // a bit for each one drawn, PC_HUD_MEGA_METER too
     int hudSlide = 0;                       // how far the game has them out of the picture (0 down to -kHudSlide)
     uint32_t hudValues[7] = {};             // what they show: PC_OUT_HUD_COINS and the ones after it
+    uint32_t files[2] = {0, 0};             // PC_OUT_FILES and PC_OUT_FILES_MORE
     int loops[3] = {0, 0, 0};               // how far the coins, the ? blocks and the bricks are in their motion, of 256
 };
 const int kHudSlide = 20;                   // (COUNTER_HEIGHT)
@@ -200,6 +203,7 @@ public:
     // The level's terrain, for the frames completed after this (the game's thread, as the frames are).
     void SetLevelLayer(const LevelLayer& l) { Level = l; }
     void SetBottomFocus(bool on) { BottomFocus = on; }
+    void SetBothScreens(bool on, bool touchBack) { BothScreens = on, TouchBack = touchBack; }
     void SetHud(bool on) { Hud = on; }
     // Called with every complete frame before it is handed over (on the game's thread).
     void SetFinish(void (*f)(Frame&)) { Finish = f; }
@@ -222,7 +226,7 @@ private:
     std::atomic<float> GameWidth{256.0f};
     std::atomic<float> TopShift{0.0f};
     LevelLayer Level;
-    std::atomic<bool> BottomFocus{false};
+    std::atomic<bool> BottomFocus{false}, BothScreens{false}, TouchBack{false};
     std::atomic<bool> Hud{false};
     void (*Finish)(Frame&) = nullptr;
 };

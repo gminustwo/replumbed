@@ -4,7 +4,7 @@ project(nsmb-pc LANGUAGES C CXX ASM RC)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "m")
+set(NSMB_PLAYTEST "n")
 
 if(NOT MINGW)
     message(FATAL_ERROR "Only Windows so far, with MSYS2's UCRT64 gcc.")
@@ -121,6 +121,8 @@ add_executable(nsmb-pc
     screen/widescreen.cpp
     screen/state.cpp
     screen/title.cpp
+    screen/files.cpp
+    screen/minigames.cpp
     screen/level.cpp
     screen/bottom.cpp
     screen/hud.cpp

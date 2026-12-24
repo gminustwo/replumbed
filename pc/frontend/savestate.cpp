@@ -139,7 +139,7 @@ void WriterLoop()
         l.unlock();
         const auto t0 = std::chrono::steady_clock::now();
         std::string header = "program=" + program + "\nrom=" + romSha1 + "\nidentity=" + identity + "\nsaved=" +
-                             std::to_string(job.savedAt) + "\nwhere=" + job.extra.where + "\n";
+                             std::to_string(job.savedAt) + "\nwhere=" + job.extra.where + "\nplaces=kept\n";
         std::vector<uint8_t> out(kMagic, kMagic + 8);
         Put32(out, kFormat);
         Put32(out, (uint32_t)header.size());
@@ -197,6 +197,9 @@ std::string Problem(const std::map<std::string, std::string>& keys)
     auto get = [&](const char* k) { auto it = keys.find(k); return it == keys.end() ? std::string() : it->second; };
     if (get("rom") != romSha1) return "It was saved with another copy of the game.";
     if (get("identity") != identity) return "It was saved by another version of the program (" + get("program") + ").";
+    // (up to v0.0.1m the title's memory has pointers to where that version had its changed functions)
+    if (get("places") != "kept" && get("program") != program && get("where").rfind("the title screen", 0) == 0)
+        return "It was saved on the title screen by another version of the program (" + get("program") + ").";
     return {};
 }
 }

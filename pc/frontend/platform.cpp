@@ -3,7 +3,9 @@
 // camera and AAC decoder, add-on cartridges).
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
@@ -238,7 +240,22 @@ void Camera_CaptureFrame(int, u32* frame, int width, int height, bool, void*)
 
 void Mic_Start(void*) {}
 void Mic_Stop(void*) {}
-int Mic_ReadInput(s16*, int, void*) { return 0; }
+// Silence, or wind as the minigames know it (src/Minigame/BlowDetector.cpp: isWind), who look at the last 1024 samples of 8000 a
+// second: as loud as can be, short waves of 5 samples and now and then one of 32.
+int Mic_ReadInput(s16* data, int count, void*)
+{
+    static double at = 0;                       // of those samples, in the pattern
+    const double pattern = 640.0;
+    count = std::min(count, 256);               // (no more than 5 ms ahead)
+    for (int i = 0; i < count; i++)
+    {
+        const bool high = at < 32.0 ? at < 16.0 : std::fmod(at - 32.0, 5.0) < 2.5;
+        data[i] = !host::Blowing ? 0 : high ? 0x7F00 : -0x7F00;
+        at += 8000.0 / 47606.0;
+        if (at >= pattern) at -= pattern;
+    }
+    return count;
+}
 
 AACDecoder* AAC_Init() { return nullptr; }
 void AAC_DeInit(AACDecoder*) {}

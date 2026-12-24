@@ -1,6 +1,6 @@
 #pragma once
 
-// The achievements of the main game: pc/game/Watch.cpp sees when one is earned, the program (pc/achievements) keeps them,
+// The achievements, those of the minigames at the end: pc/game/Watch.cpp sees when one is earned, the program (pc/achievements) keeps them,
 // shows them and sends them to RetroAchievements. Each has its number in that site's set for the game (game 11729).
 // X(name, number, points, title, description), in the order they are listed in.
 #define PC_WORLD_ACHIEVEMENTS(X, w, castle, coins, poles) \
@@ -75,7 +75,42 @@
     X(BACK_ROOM, 105057, 25, "On Solid Ground", "Start World 6's castle and reach its back room without standing on a moving platform or " \
         "being Mini Mario.") \
     X(WIGGLER_COINS, 105058, 10, "Wiggler Express", "Collect 400 coins while you ride the giant Wiggler in 7-3.") \
-    X(MONEYBAG, 105059, 2, "Money Well Earned", "Defeat a Moneybag and get a 1-Up from it.")
+    X(MONEYBAG, 105059, 2, "Money Well Earned", "Defeat a Moneybag and get a 1-Up from it.") \
+    X(SLALOM_GOAL, 510924, 2, "Snowball Slalom: Goal", "Reach the goal in Snowball Slalom.") \
+    X(SLALOM_ROW, 510925, 10, "Snowball Slalom: Three in a Row", "Reach the goal in Snowball Slalom three times in a row.") \
+    X(LAKITU_11, 510926, 2, "Lakitu Launch: 11", "Get 11 Spiny Eggs into the pipes in Lakitu Launch.") \
+    X(LAKITU_22, 510927, 10, "Lakitu Launch: 22", "Get 22 Spiny Eggs into the pipes in Lakitu Launch.") \
+    X(DANGER_1111, 510928, 2, "Danger, Bob-omb! Danger!: 1,111", "Score 1,111 in Danger, Bob-omb! Danger!") \
+    X(DANGER_4444, 510929, 10, "Danger, Bob-omb! Danger!: 4,444", "Score 4,444 in Danger, Bob-omb! Danger!") \
+    X(MONTY_44, 510930, 2, "Whack-a-Monty: 44", "Score 44 in Whack-a-Monty.") \
+    X(MONTY_77, 510931, 10, "Whack-a-Monty: 77", "Score 77 in Whack-a-Monty.") \
+    X(BALLOON_GOAL, 510992, 4, "Balloon Racing: Goal", "Reach the airship in Balloon Racing.") \
+    X(WANTED_30, 510932, 5, "Wanted!: Level 30", "Clear level 30 in Wanted!") \
+    X(WANTED_TIME, 510933, 5, "Wanted!: 50 Seconds", "Have 50 seconds on the clock in Wanted!") \
+    X(WIGGLER_20, 510934, 5, "Which Wiggler?: Level 20", "Clear level 20 in Which Wiggler?") \
+    X(WIGGLER_TIME, 510935, 5, "Which Wiggler?: 50 Seconds", "Have 50 seconds on the clock in Which Wiggler?") \
+    X(BOO_5, 510936, 2, "Hide and Boo Seek: Level 5", "Clear level 5 in Hide and Boo Seek.") \
+    X(BOO_11, 510937, 10, "Hide and Boo Seek: Level 11", "Clear level 11 in Hide and Boo Seek.") \
+    X(PANEL_11, 510938, 2, "Puzzle Panel: Level 11", "Clear level 11 in Puzzle Panel.") \
+    X(PANEL_22, 510939, 10, "Puzzle Panel: Level 22", "Clear level 22 in Puzzle Panel.") \
+    X(COINCENTRATION_22, 510940, 2, "Coincentration: 22", "Find 22 coins in Coincentration.") \
+    X(COINCENTRATION_33, 510941, 10, "Coincentration: 33", "Find 33 coins in Coincentration.") \
+    X(MEMORY_55, 510942, 2, "Memory Match: 55 Coins", "Own 55 coins in Memory Match.") \
+    X(MEMORY_15, 510943, 10, "Memory Match: Level 15", "Clear level 15 in Memory Match.") \
+    X(POKER_44, 510944, 2, "Picture Poker: 44 Coins", "Own 44 coins in Picture Poker.") \
+    X(POKER_444, 510945, 10, "Picture Poker: 444 Coins", "Own 444 coins in Picture Poker.") \
+    X(PAIR_ROW, 510946, 2, "Pair-a-Gone: Three in a Row", "Clear the table in Pair-a-Gone three times in a row.") \
+    X(PAIR_99, 510947, 10, "Pair-a-Gone: 99 Coins", "Own 99 coins in Pair-a-Gone.") \
+    X(SLIDES_10, 510948, 2, "Mario's Slides: 10", "Score 10 in Mario's Slides.") \
+    X(SLIDES_30, 510949, 10, "Mario's Slides: 30", "Score 30 in Mario's Slides.") \
+    X(SORT_40, 510950, 2, "Sort or 'Splode: 40", "Score 40 in Sort or 'Splode.") \
+    X(SORT_120, 510951, 10, "Sort or 'Splode: 120", "Score 120 in Sort or 'Splode.") \
+    X(BOUNCE_30, 510952, 2, "Bounce and Trounce: 30", "Score 30 in Bounce and Trounce.") \
+    X(BOUNCE_80, 510953, 10, "Bounce and Trounce: 80", "Score 80 in Bounce and Trounce.") \
+    X(SQUAD_20000, 510954, 2, "Bob-omb Squad: 20,000", "Score 20,000 in Bob-omb Squad.") \
+    X(SQUAD_50000, 510955, 10, "Bob-omb Squad: 50,000", "Score 50,000 in Bob-omb Squad.") \
+    X(TRAMPOLINE_10, 510956, 2, "Trampoline Time: 10", "Score 10 in Trampoline Time.") \
+    X(TRAMPOLINE_40, 510957, 10, "Trampoline Time: 40", "Score 40 in Trampoline Time.")
 
 enum PCAchievement {
 #define PC_ACHIEVEMENT_NAME(name, number, points, title, description) PC_ACH_##name,
@@ -86,5 +121,6 @@ enum PCAchievement {
 
 // What PCH_event tells the program.
 enum PCEvent {
-    PC_EVENT_ACHIEVEMENT = 1            // a: PCAchievement
+    PC_EVENT_ACHIEVEMENT = 1,           // a: PCAchievement
+    PC_EVENT_CHARACTER                  // the player chose who plays: a: 1 Luigi
 };

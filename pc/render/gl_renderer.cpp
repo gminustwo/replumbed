@@ -1569,7 +1569,7 @@ void GLRenderer::Draw(float scale, float alpha)
     }
     if (HudOn && HudFrame() && !HudPieces.empty())
     {
-        const int top = E[0].screen == 0 ? 0 : 1;
+        const int top = E[0].screen == Focus() ? 0 : 1;
         DrawHud(top, ew[top] / wide[top], h / 192.0f, ew[top], h, hi3d, wide);
     }
     glActiveTexture(GL_TEXTURE0);
@@ -1580,7 +1580,7 @@ void GLRenderer::Draw(float scale, float alpha)
     ScreenByScreen[E[1].screen] = byEngine[1];
 }
 
-// The HUD's pieces, over the top screen.
+// The HUD's pieces, over the screen that is shown.
 void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, const float* wide)
 {
     constexpr size_t kTexels = 5;           // of a piece, for kHudVertex

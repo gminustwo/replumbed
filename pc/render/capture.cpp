@@ -297,6 +297,8 @@ void Capture::DrawScanline(u32 line, GPU2D::Unit* unit)
         Building.topShift = TopShift;
         Building.level = Level;
         Building.bottomFocus = BottomFocus;
+        Building.bothScreens = BothScreens;
+        Building.touchBack = TouchBack;
         Building.hud = Hud;
         if (Finish) Finish(Building);
         Seen[0] |= Building.features[0];
@@ -324,6 +326,7 @@ void Capture::DrawSprites(u32 line, GPU2D::Unit* unit)
     Building.hudDrawn = game::GetValue(PC_OUT_HUD_DRAWN);
     Building.hudSlide = (int)game::GetValue(PC_OUT_HUD_SLIDE);
     for (int i = 0; i < 7; i++) Building.hudValues[i] = game::GetValue(PC_OUT_HUD_COINS + i);
+    for (int i = 0; i < 2; i++) Building.files[i] = game::GetValue(PC_OUT_FILES + i);
     for (int i = 0; i < 3; i++) Building.loops[i] = game::GetValue(PC_OUT_LOOPS) >> (8 * i) & 255;
     memcpy(e.palette + 512, &GPU.Palette[n ? 0x600 : 0x200], 512);
 

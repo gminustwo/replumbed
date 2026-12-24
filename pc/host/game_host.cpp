@@ -136,6 +136,7 @@ u64* gameStack = nullptr;                       // PC_gameStack, PC_hostStack, P
 u64* consoleStack = nullptr;
 u64* callStack = nullptr;
 u32 hostTable = 0;
+u32 constants = 0, constantsEnd = 0;     // the program's, in the game's memory
 u32 programSum = 0;                             // of the game's program: a save state is only for the same one
 void (*eventHandler)(u32, u32, u32, u32) = nullptr;
 bool given[60];                                 // which values SetValue was given
@@ -561,6 +562,9 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
             const u32 name = Get32(d + at), value = Get32(d + at + 4), size = Get32(d + at + 8);
             if (!name || !value) continue;
             const char* text = (const char*)d + strings + name;
+            if (!strncmp(text, "PC_was", 6)) continue;
+            if (!strncmp(text, "PC_now", 6)) text += 6;     // (a changed function: its name is the place it had)
+            else
             symbolAddress.emplace(text, value);
             symbols.push_back({ value, size, text });
         }
@@ -575,6 +579,8 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
     callStack = (u64*)(uintptr_t)Symbol("PC_callStack");
     if (!shared || !modules || !countAt || !assets || !table || !gameStack || !consoleStack || !callStack) { why = "the game's program is not complete"; return false; }
     moduleCount = Get32(&image[countAt - kMain]);
+    constants = Symbol("PC_rodata");
+    constantsEnd = Symbol("PC_rodataEnd");
 
     // The pictures and tables that are only in the ROM.
     for (u32 at = assets - kMain; Get32(&image[at + 8]) != 0; at += 16)
@@ -761,7 +767,12 @@ void LoadState(const u8* data, size_t size)
 {
     for (const auto& part : kKept) memset((void*)(uintptr_t)part.start, 0, part.size);
     for (size_t at = 8; at < size; at += 4 + kPage) memcpy((void*)(uintptr_t)Get32(data + at), data + at + 4, kPage);
-    // The program's own things in the game's memory are those of now.
+    // The program's own things in the game's memory are those of now, and so are its constants: another version's have the places
+    // that its changed functions had.
+    u32 other = 0;
+    for (u32 at = constants; at < constantsEnd; at++) other += At<u8>(at) != image[at - kMain];
+    if (other) fprintf(stderr, "states: %u bytes of the program's constants were another version's\n", other);
+    memcpy((void*)(uintptr_t)constants, &image[constants - kMain], constantsEnd - constants);
     memcpy((void*)(uintptr_t)hostTable, &image[hostTable - kMain], 18 * 8);
     for (int i = 0; i < 60; i++)
         if (given[i]) shared->values[i] = values[i];

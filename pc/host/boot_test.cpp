@@ -20,7 +20,7 @@ using namespace melonDS;
 namespace host
 {
 std::string UserDir = ".";
-std::atomic<bool> StopRequested{false}, SaveWritesBlocked{false};
+std::atomic<bool> StopRequested{false}, SaveWritesBlocked{false}, Blowing{false};
 bool CoreDebugLog = false;
 void SaveWritten(const uint8_t*, uint32_t, uint32_t, uint32_t, void*) {}
 }

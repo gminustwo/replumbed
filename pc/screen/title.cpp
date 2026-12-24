@@ -1,5 +1,5 @@
-// The title screen goes straight to the Mario game (user's choice, 2026-11-28: only the Mario game
-// is played, any button on the title goes to the file select).
+// The title screen goes straight to the file select (user's choice, 2026-11-28), which has the rows for
+// the minigames and Mario vs. Luigi (pc/game/TitleRows.cpp).
 //
 // The game's first menu (Mario Game, Mario vs. Luigi, Minigames, Options, on the bottom screen)
 // waits out of sight: the window shows the title screen with "Press any button to start" under the
@@ -127,6 +127,12 @@ uint32_t TitleKeys(const GameState& gs, uint32_t keys, bool touching, bool click
         }
         return (pulse++ % 8) < 2 ? kKeyA : 0;
     case 1:   // the file select
+        // Back from the minigames or Mario vs. Luigi, the game begins with it.
+        if (!entered && !pending && gs.titleMenuPhase <= 1)
+        {
+            entered = true;
+            fprintf(stderr, "title: back to the file select\n");
+        }
         if (!entered)
         {
             // (not pressed: from a save state of before v0.0.1k, where it waited here)
