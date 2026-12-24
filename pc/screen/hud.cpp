@@ -750,7 +750,8 @@ struct MatchLayout : Layout
     {
         if (!now.sheet)
         {
-            Screen(PC_HUD_COINS, 0, 146, 0, 48, 18, 0, 24, 1 / kUnit);
+            // (in the middle of the DS's screen, and so of the wide one: PC_hudX)
+            Screen(PC_HUD_COINS, 0, 104, 0, 48, 18, 0, 9 / kUnit, 1 / kUnit).sx = 104 + std::floor(now.extra / 2);
             return;
         }
         const float left = -(47 + 3 * kGoldDigit) / 2;
