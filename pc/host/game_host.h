@@ -56,6 +56,8 @@ void LoadState(const uint8_t* data, size_t size);       // after the console's s
 // The handler (an EXCEPTION_POINTERS*) for what ends the program while the game has its turn, and the game's stack where it
 // called the program last.
 void OnFatal(long (*handler)(void*));
+// What the game tells the program (PCEvent of include/PC/Achievements.hpp), on the thread the game runs on.
+void OnEvent(void (*handler)(uint32_t event, uint32_t a, uint32_t b, uint32_t c));
 uint64_t CallStack();
 
 struct Counters

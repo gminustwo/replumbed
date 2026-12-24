@@ -68,6 +68,8 @@ bool IsOpen();
 bool IsLauncher();
 // A short message at the top of the screen.
 void Toast(const std::string& text, double seconds = 2.5);
+// This achievement (pc/achievements) was earned: it is shown at the top of the screen for a while, one after the other.
+void Award(int achievement);
 // The save state slot the menu and the shortcuts use (settings states.slot), 1..8.
 int Slot();
 void SetSlot(int slot);

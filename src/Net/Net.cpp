@@ -4,6 +4,9 @@
 #include "System/App.hpp"
 #include "System/Heap.hpp"
 #include "System/Input.hpp"
+#ifdef NSMB_PC
+extern "C" void PC_watchFrame();        // at the end of every frame: achievements
+#endif
 
 u8 Net::currentLanguage;
 bool Net::taskManagerActive;
@@ -842,6 +845,9 @@ void update()
 
 void updatePacket()
 {
+#ifdef NSMB_PC
+    PC_watchFrame();
+#endif
     if (!(moduleState & MODULE_INITIALIZED))
         return;
     packetTick++;

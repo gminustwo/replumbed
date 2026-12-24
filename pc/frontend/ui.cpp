@@ -27,10 +27,13 @@
 #include "backends/imgui_impl_sdl2.h"
 #include "frontend/glad/glad.h"
 
+#include "PC/Achievements.hpp"
+#include "achievements.h"
 #include "controls.h"
 #include "hotkeys.h"
 #include "hud.h"
 #include "look.h"
+#include "retro.h"
 #include "savestate.h"
 
 namespace ui
@@ -73,6 +76,12 @@ bool cursor = false;          // it was not the mouse's: where the controller or
 SDL_GameController* hintPad = nullptr;
 double lastMouse = -100.0;
 bool cursorShown = true;
+
+// The login to RetroAchievements: what is typed so far, and where the next letter goes.
+enum class Field { None, User, Password } typing = Field::None;
+std::string typedUser, typedPassword;
+unsigned loginAsked = 0;              // (retro::Login's number, until its outcome is known)
+bool phoneCode = false;               // the code for a phone is shown
 
 bool AcceptIsRight(SDL_GameController* p, const Settings* s)
 {
@@ -145,6 +154,12 @@ void ReadNav(const Model& m, double now)
         if (hotkeys::Capturing() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) nav[Back] = true;
         return;
     }
+    if (typing != Field::None)          // (the keys are the text's: Event)
+    {
+        for (int i = 0; i < NavCount; i++)
+            if (nav[i]) typing = Field::None;
+        return;
+    }
     if (keysSkip > 0)
     {
         keysSkip--;
@@ -189,21 +204,23 @@ void Set(const char* key, const std::string& value, const char* def)
 
 struct Row
 {
-    enum Kind { Heading, Button, Switch, Choice, Info, Binding } kind = Button;
+    enum Kind { Heading, Button, Switch, Choice, Info, Binding, Text, Award } kind = Button;
     std::string label, value;
     std::string value2;               // Binding: the key (value: the controller's button); Heading: over them
     std::string problem;              // what is wrong with it, under the rows while it is selected
     bool on = false;                  // Switch
     bool changed = false;             // not as it was at first
-    bool waiting = false;             // Binding: for the new one
+    bool waiting = false;             // Binding: for the new one; Text: for letters
+    int award = 0;                    // Award: which achievement
+    std::vector<std::string> lines;   // Award: what it is for
     bool enabled = true;
     std::function<void()> activate;   // accepted (or clicked)
     std::function<void(int)> step;    // left / right
     bool Selectable() const { return kind != Heading && kind != Info; }
 };
 
-enum Tab { TabPrelaunch, TabGame, TabStates, TabVideo, TabHud, TabAudio, TabControls, TabQuit, TabCount };
-const char* const kTabNames[TabCount] = {"Prelaunch", "Gameplay", "Save states", "Video", "HUD", "Audio", "Controls", "Quit"};
+enum Tab { TabPrelaunch, TabGame, TabStates, TabVideo, TabHud, TabAudio, TabControls, TabAwards, TabQuit, TabCount };
+const char* const kTabNames[TabCount] = {"Prelaunch", "Gameplay", "Save states", "Video", "HUD", "Audio", "Controls", "Achievements", "Quit"};
 int tab = TabGame;
 int sel[TabCount] = {};
 float scrollY[TabCount] = {};
@@ -663,6 +680,149 @@ std::vector<Row> ControlRows(const Model& m, double now)
     return rows;
 }
 
+// ---------------------------------------------------------------- the achievements' page
+
+void StartLogin()
+{
+    typing = Field::None;
+    if (typedUser.empty() || typedPassword.empty()) return;
+    loginAsked = retro::Login(typedUser, typedPassword);
+    std::fill(typedPassword.begin(), typedPassword.end(), '\0');
+    typedPassword.clear();
+}
+
+void Type(Field field)
+{
+    typing = field;
+    if (field != Field::None) SDL_StartTextInput();
+}
+
+// A key or letters while one of the login's two is typed.
+void TypeEvent(const SDL_Event& e)
+{
+    std::string& text = typing == Field::User ? typedUser : typedPassword;
+    const auto add = [&](const char* from) {
+        for (; *from; from++)
+            if ((unsigned char)*from >= 0x20 && text.size() < 63) text += *from;
+    };
+    if (e.type == SDL_TEXTINPUT) add(e.text.text);
+    if (e.type != SDL_KEYDOWN) return;
+    switch (e.key.keysym.scancode)
+    {
+    case SDL_SCANCODE_BACKSPACE:
+        while (!text.empty() && ((unsigned char)text.back() & 0xC0) == 0x80) text.pop_back();
+        if (!text.empty()) text.pop_back();
+        break;
+    case SDL_SCANCODE_V:
+        if (e.key.keysym.mod & KMOD_CTRL)
+            if (char* pasted = SDL_GetClipboardText()) add(pasted), SDL_free(pasted);
+        break;
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER:
+    case SDL_SCANCODE_TAB:
+    case SDL_SCANCODE_DOWN:
+        if (typing == Field::User) Type(Field::Password), sel[TabAwards]++, bringIntoView = true;
+        else if (e.key.keysym.scancode != SDL_SCANCODE_TAB && e.key.keysym.scancode != SDL_SCANCODE_DOWN) StartLogin();
+        break;
+    case SDL_SCANCODE_UP:
+        if (typing == Field::Password) Type(Field::User), sel[TabAwards]--, bringIntoView = true;
+        break;
+    case SDL_SCANCODE_ESCAPE: typing = Field::None; break;
+    default: break;
+    }
+    keysSkip = 2;
+}
+
+// Into at most two lines of this width.
+std::vector<std::string> Lines(float px, const std::string& text, float w)
+{
+    if (look::Measure(px, text.c_str()).x <= w) return {text};
+    size_t cut = 0;
+    for (size_t at = text.find(' '); at != std::string::npos && look::Measure(px, text.substr(0, at).c_str()).x <= w; at = text.find(' ', at + 1)) cut = at;
+    if (!cut) return {look::Fit(px, text, w)};
+    return {text.substr(0, cut), look::Fit(px, text.substr(cut + 1), w)};
+}
+
+const float kAwardText = 19, kAwardLeft = 66, kAwardPoints = 92;      // of an achievement's row: its text, where it begins, the points' room
+
+std::vector<Row> AwardRows(const Model&)
+{
+    const retro::Status st = retro::Now();
+    const achievements::Sum sum = achievements::Total();
+    std::vector<Row> rows = {Make(Row::Heading, "Achievements"), SwitchRow("Achievements", "achievements.on", true)};
+    if (rows.back().on) rows.push_back(SwitchRow("Pop-ups", "achievements.popups", true));
+    rows.push_back(Make(Row::Info, "Earned", std::to_string(sum.earned) + " of " + std::to_string(sum.count)));
+    rows.push_back(Make(Row::Info, "Points", std::to_string(sum.points) + " of " + std::to_string(sum.allPoints)));
+
+    if (st.state != retro::State::Unavailable) rows.push_back(Make(Row::Heading, "RetroAchievements"));
+    if (st.loggedIn)
+    {
+        rows.push_back(Make(Row::Info, "Account", st.user));
+        if (st.state == retro::State::Offline) rows.push_back(Make(Row::Info, "Connection", "Offline"));
+        else if (st.points) rows.push_back(Make(Row::Info, "Casual points", std::to_string(st.points)));
+        if (st.waiting) rows.push_back(Make(Row::Info, "Not sent yet", std::to_string(st.waiting)));
+        rows.push_back(Action("Log out", [] { retro::Logout(); }));
+    }
+    else if (st.state != retro::State::Unavailable)
+    {
+        const bool busy = st.state == retro::State::Working;
+        for (const Field f : {Field::User, Field::Password})
+        {
+            Row r = Make(Row::Text, f == Field::User ? "Username" : "Password", f == Field::User ? typedUser : std::string(typedPassword.size(), '*'));
+            r.waiting = typing == f;
+            r.enabled = !busy;
+            r.problem = st.problem;
+            r.activate = [f] { Type(f); };
+            rows.push_back(r);
+        }
+        Row in = Action("Log in", StartLogin, busy ? "Logging in..." : "");
+        in.enabled = !busy && !typedUser.empty() && !typedPassword.empty();
+        in.problem = st.problem;
+        rows.push_back(in);
+        Row phone = Action("Log in with your phone", [] { phoneCode = true; retro::PhoneStart(); });
+        phone.enabled = !busy;
+        rows.push_back(phone);
+    }
+
+    static const struct { int first; const char* name; } kGroups[] = {
+        {PC_ACH_W1_TOWER, "World 1"}, {PC_ACH_W2_TOWER, "World 2"}, {PC_ACH_W3_TOWER, "World 3"}, {PC_ACH_W4_TOWER, "World 4"},
+        {PC_ACH_W5_TOWER, "World 5"}, {PC_ACH_W6_TOWER, "World 6"}, {PC_ACH_W7_TOWER, "World 7"}, {PC_ACH_W8_TOWER, "World 8"},
+        {PC_ACH_ALL_EXITS, "The whole game"}, {PC_ACH_RED_HOUSE, "Toad Houses"}, {PC_ACH_MEGA_METER, "In the levels"},
+        {PC_ACH_BOWSER_FIRE, "Bosses"}, {PC_ACH_SECRET_2_1, "Secret rooms"}, {PC_ACH_BEACH, "Feats"}};
+    const float room = (1208 - 16 - kAwardLeft - kAwardPoints - 14) * K;
+    for (int i = 0; i < achievements::Count(); i++)
+    {
+        for (const auto& g : kGroups)
+            if (g.first == i) rows.push_back(Make(Row::Heading, g.name));
+        Row r = Make(Row::Award, achievements::Title(i), std::to_string(achievements::Get(i).points));
+        r.award = i;
+        r.on = achievements::Has(i);
+        r.lines = Lines(kAwardText * K, achievements::Text(i), room);
+        r.activate = [] {};
+        rows.push_back(r);
+    }
+    return rows;
+}
+
+// A gold medal with a star, or the place for one.
+void Medal(ImDrawList* dl, ImVec2 c, float r, bool earned)
+{
+    dl->AddCircleFilled(c, r, C(earned ? menu::kInk : menu::kLine, earned ? 1.0f : 0.8f), 40);
+    dl->AddCircleFilled(c, r * 0.9f, C(earned ? menu::kWhite : menu::kRowValue), 40);
+    if (earned) dl->AddCircleFilled(c, r * 0.8f, C(menu::kYellowLow), 40), dl->AddCircleFilled(ImVec2(c.x, c.y - r * 0.03f), r * 0.72f, C(menu::kYellow), 40);
+    ImVec2 star[10];
+    for (int i = 0; i < 10; i++)
+    {
+        const float a = -1.5708f + 0.62832f * i, d = r * (i % 2 ? 0.27f : 0.6f);
+        star[i] = ImVec2(c.x + std::cos(a) * d, c.y + std::sin(a) * d + r * 0.03f);
+    }
+    const ImU32 color = C(earned ? menu::kWhite : menu::kLine, earned ? 1.0f : 0.8f);
+    for (int i = 0; i < 5; i++) dl->AddTriangleFilled(star[(i * 2 + 9) % 10], star[i * 2], star[i * 2 + 1], color);
+    ImVec2 inner[5];
+    for (int i = 0; i < 5; i++) inner[i] = star[i * 2 + 1];
+    dl->AddConvexPolyFilled(inner, 5, color);
+}
+
 std::vector<Row> Rows(const Model& m, double now)
 {
     switch (tab)
@@ -674,6 +834,7 @@ std::vector<Row> Rows(const Model& m, double now)
     case TabHud: return HudRows(m);
     case TabAudio: return AudioRows(m);
     case TabControls: return ControlRows(m, now);
+    case TabAwards: return AwardRows(m);
     default: return QuitRows(m);
     }
 }
@@ -691,6 +852,7 @@ void SwitchTab(int t)
     if (hotkeys::Capturing()) hotkeys::CaptureCancel();
     if (controls::Capturing()) controls::CaptureCancel();
     grid.active = grid.carrying = false;
+    typing = Field::None;
 }
 
 void StepTab(int d)
@@ -840,6 +1002,8 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     const bool table = tab == TabControls;
     const float side = std::max(w * 0.36f, 150 * K), pair = w * 0.56f;      // the values' (with two of them: Binding)
 
+    const auto high = [&](const Row& r) { return r.kind == Row::Award ? (38 + 22 * (float)r.lines.size()) * K : h; };
+    const auto across = [&](const Row& r) { return r.kind == Row::Binding ? pair : r.kind == Row::Award ? kAwardPoints * K : side; };
     std::vector<float> ys;
     float y = 0;
     for (size_t i = 0; i < rows.size(); i++)
@@ -847,7 +1011,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         const bool heading = rows[i].kind == Row::Heading;
         if (heading && i) y += 15 * K;
         ys.push_back(y);
-        y += (heading ? label : h) + gap;
+        y += (heading ? label : high(rows[i])) + gap;
     }
     const float total = y - gap, page = py1 - py0;
     float& scroll = scrollY[tab];
@@ -857,7 +1021,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     {
         const bool first = next(cur, -1) < 0;
         const float top = first ? 0 : ys[(size_t)cur] - (cur > 0 && rows[(size_t)cur - 1].kind == Row::Heading ? label + gap : 0) - 4 * K;
-        const float bottom = ys[(size_t)cur] + h + 4 * K;
+        const float bottom = ys[(size_t)cur] + high(rows[(size_t)cur]) + 4 * K;
         if (bottom - want > page) want = bottom - page;
         if (top < want) want = top;
     }
@@ -873,7 +1037,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0, inside = Over(ImVec2(px0, py0), ImVec2(px0 + gutter + w, py1));
     int hovered = -1;
     for (size_t i = 0; i < rows.size(); i++)
-        if (inside && !capturing && rows[i].Selectable() && Over(ImVec2(x, top(i)), ImVec2(x + w, top(i) + h))) hovered = (int)i;
+        if (inside && !capturing && rows[i].Selectable() && Over(ImVec2(x, top(i)), ImVec2(x + w, top(i) + high(rows[i])))) hovered = (int)i;
     const bool click = io.MouseClicked[0] && !usingPad;
     if (hovered >= 0 && (moved || click) && !grid.carrying)
     {
@@ -889,33 +1053,35 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     for (size_t i = 0; i < rows.size(); i++)
     {
         const Row& r = rows[i];
-        const ImVec2 a(x, top(i)), b(x + w, a.y + h);
+        const ImVec2 a(x, top(i)), b(x + w, a.y + high(r));
         if (r.kind == Row::Heading || b.y < py0 || a.y > py1) continue;
-        const float dim = r.enabled ? 1.0f : 0.45f, vx = b.x - (r.kind == Row::Binding ? pair : side);
+        const float dim = r.enabled ? 1.0f : 0.45f, vx = b.x - across(r);
         dl->AddRectFilled(a, b, C((int)i == hovered && !(lit && (int)i == cur) ? menu::kRowHot : menu::kRow, dim), round);
         dl->AddRectFilled(ImVec2(vx, a.y), b, C(menu::kRowValue, dim), round, ImDrawFlags_RoundCornersRight);
         dl->AddLine(ImVec2(vx, a.y + 1), ImVec2(vx, b.y - 1), C(menu::kLine, 0.8f * dim), std::max(1.0f, K));
         if (r.kind == Row::Binding) dl->AddLine(ImVec2(vx + pair / 2, a.y + 1), ImVec2(vx + pair / 2, b.y - 1), C(menu::kLine, 0.8f * dim), std::max(1.0f, K));
         dl->AddRect(a, b, C(menu::kLine, dim), round, 0, std::max(1.0f, 1.3f * K));
     }
-    static float litY = 0, litShown = 0;
+    static float litY = 0, litH = 0, litShown = 0;
     static int litTab = -1;
     if (lit)
     {
-        if (litTab != tab || litShown < 0.02f) litY = ys[(size_t)cur];
+        const float tall = high(rows[(size_t)cur]);
+        if (litTab != tab || litShown < 0.02f) litY = ys[(size_t)cur], litH = tall;
         litTab = tab;
         litY += (ys[(size_t)cur] - litY) * Ease();
+        litH += (tall - litH) * Ease();
     }
     else if (litTab != tab) litShown = 0;
     litShown += ((lit ? 1.0f : 0.0f) - litShown) * Ease();
     if (litShown > 0.02f && cur < (int)rows.size())
     {
         const bool two = rows[(size_t)cur].kind == Row::Binding;
-        const float ly = std::floor(py0 + litY - scroll), across = two ? pair / 2 : side;
-        const float vx = x + w - (two ? pair : side), plateX = two ? vx + bindingColumn * across : vx;
-        dl->AddRectFilled(ImVec2(x, ly), ImVec2(vx, ly + h), C(menu::kGreen, litShown), round, ImDrawFlags_RoundCornersLeft);
+        const float ly = std::floor(py0 + litY - scroll), all = across(rows[(size_t)cur]), one = two ? pair / 2 : all;
+        const float vx = x + w - all, plateX = two ? vx + bindingColumn * one : vx;
+        dl->AddRectFilled(ImVec2(x, ly), ImVec2(vx, ly + litH), C(menu::kGreen, litShown), round, ImDrawFlags_RoundCornersLeft);
         const float pop = 1 + 0.07f * std::pow(1.0f - (float)std::clamp((now - changedAt) / 0.14, 0.0, 1.0), 2.0f);
-        const ImVec2 c(plateX + across / 2, ly + h / 2), half(across / 2 * pop + K, h / 2 * pop + K);
+        const ImVec2 c(plateX + one / 2, ly + litH / 2), half(one / 2 * pop + K, litH / 2 * pop + K);
         Plate(dl, ImVec2(c.x - half.x, c.y - half.y), ImVec2(c.x + half.x, c.y + half.y), round, litShown);
     }
 
@@ -926,7 +1092,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     {
         const Row& r = rows[i];
         const float ry = top(i);
-        const ImVec2 b(x + w, ry + h);
+        const ImVec2 b(x + w, ry + high(r));
         if (b.y < py0 || ry > py1) continue;
         if (r.kind == Row::Heading)
         {
@@ -947,7 +1113,18 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
             continue;
         }
         const bool here = lit && (int)i == cur;
-        const float dim = r.enabled ? 1.0f : 0.45f, cy = ry + h / 2, sw = r.kind == Row::Binding ? pair : side, vx = b.x - sw;
+        const float dim = r.enabled ? 1.0f : 0.45f, cy = (ry + b.y) / 2, sw = across(r), vx = b.x - sw;
+        if (r.kind == Row::Award)
+        {
+            Medal(dl, ImVec2(x + kAwardLeft * K / 2, cy), 20 * K, r.on);
+            const float tx = x + kAwardLeft * K, room = vx - tx - 12 * K, small = kAwardText * K;
+            float ty = ry + 5 * K;
+            look::Text(dl, label, ImVec2(tx, ty), C(r.on ? menu::kYellow : menu::kWhite), look::Fit(label, r.label, room).c_str());
+            ty += label + 2 * K;
+            for (const std::string& line : r.lines) look::Text(dl, small, ImVec2(tx, ty), C(here ? menu::kWhite : menu::kDim), line.c_str()), ty += 22 * K;
+            look::Text(dl, label, ImVec2(vx + (sw - look::Measure(label, r.value.c_str()).x) / 2, cy - label / 2), C(here ? menu::kInk : r.on ? menu::kYellow : menu::kWhite), r.value.c_str());
+            continue;
+        }
         if (here) dl->AddCircleFilled(ImVec2(x + 10 * K, cy), 4 * K, C(menu::kYellow, dim), 12);
         look::Text(dl, label, ImVec2(x + padX, cy - label / 2), C(menu::kWhite, dim), look::Fit(label, r.label, vx - x - padX - 12 * K).c_str());
         const ImU32 vc = here ? C(menu::kInk, dim) : C(r.changed ? menu::kYellow : menu::kWhite, dim);
@@ -972,6 +1149,16 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
             Arrow(dl, ImVec2(b.x - 14 * K, cy), 6 * K, 1, arrow);
             middle(r.value, vx + sw / 2, sw - 52 * K, vc);
             break;
+        case Row::Text:
+        {
+            if (r.waiting) dl->AddRectFilled(ImVec2(vx + 4 * K, ry + 4 * K), ImVec2(b.x - 4 * K, b.y - 4 * K), C(menu::kGreen), 5 * K);
+            std::string text = r.value;             // (its end shows)
+            while (!text.empty() && look::Measure(value, text.c_str()).x > sw - 36 * K) text.erase(0, 1);
+            const float tw = look::Measure(value, text.c_str()).x, tx = vx + (sw - tw) / 2;
+            look::Text(dl, value, ImVec2(tx, cy - value / 2), r.waiting ? C(menu::kWhite) : vc, text.c_str());
+            if (r.waiting && std::fmod(now, 1.0) < 0.6) dl->AddRectFilled(ImVec2(tx + tw + 2 * K, cy - 11 * K), ImVec2(tx + tw + 4 * K, cy + 11 * K), C(menu::kYellow));
+            break;
+        }
         case Row::Binding:
             for (int c = 0; c < 2; c++)
             {
@@ -1050,7 +1237,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     {
         if (step && pressed->step) pressed->step(step);
         else if (pressed->activate) pressed->activate();
-        if (pressed->kind != Row::Button && pressed->kind != Row::Binding) changedAt = now;
+        if (pressed->kind == Row::Switch || pressed->kind == Row::Choice) changedAt = now;
         if (tab == TabQuit && pressed->kind == Row::Button) sel[tab] = 1;
     }
     if (nav[Back] && !inGrid)
@@ -1311,6 +1498,119 @@ void DrawMessages(ImDrawList* dl, ImVec2 size, double now)
     shown = 1.0f;
 }
 
+// The achievements that were earned, one after the other: a plate that comes down from the top.
+const float kAwardTop = 206;        // below the score, the time and Mega Mario's meter
+struct EarnedPlate { int achievement; double since; };
+std::vector<EarnedPlate> awards;
+constexpr double kAwardStays = 5.5;
+
+void DrawAwards(ImDrawList* dl, ImVec2 size, double now)
+{
+    if (awards.empty()) return;
+    EarnedPlate& a = awards.front();
+    if (open)                       // (it waits for the menu to close)
+    {
+        a.since = 0;
+        return;
+    }
+    if (a.since == 0) a.since = now;
+    const double t = now - a.since;
+    if (t > kAwardStays)
+    {
+        awards.erase(awards.begin());
+        return;
+    }
+    const std::string title = achievements::Title(a.achievement), points = std::to_string(achievements::Get(a.achievement).points);
+    const char* head = "Achievement earned!";
+    const float h = 74 * K, small = 20 * K, px = 29 * K, left = 74 * K, pw = 50 * K, right = pw + 32 * K;
+    const std::string name = look::Fit(px, title, size.x * 0.62f - left - right);
+    const float w = left + right + std::max(look::Measure(px, name.c_str()).x, look::Measure(small, head).x);
+    const auto ease = [](double v) { v = std::clamp(v, 0.0, 1.0); return 1.0f - (float)std::pow(1.0 - v, 3.0); };
+    const float in = std::min(ease(t / 0.35), ease((kAwardStays - t) / 0.35)), y = -h - 12 * K + (h + 12 * K + kAwardTop * K) * in;
+    const ImVec2 p(std::floor((size.x - w) / 2), std::floor(y)), q(p.x + w, p.y + h);
+    const float round = 16 * K;
+    dl->AddRectFilled(ImVec2(p.x - 5 * K, p.y - 5 * K), ImVec2(q.x + 5 * K, q.y + 5 * K), C(menu::kInk), round + 5 * K);
+    dl->AddRectFilled(ImVec2(p.x - 3 * K, p.y - 3 * K), ImVec2(q.x + 3 * K, q.y + 3 * K), C(menu::kWhite), round + 3 * K);
+    dl->AddRectFilled(p, q, C(menu::kBar), round);
+    dl->PushClipRect(ImVec2(p.x + round * 0.3f, p.y), ImVec2(q.x - round * 0.3f, q.y), true);
+    int line = 0;
+    for (float dy = 4 * K; dy < h + 4 * K; dy += 22 * K * 0.87f, line++)
+        for (float dx = (line % 2) * 11 * K; dx < w + 4 * K; dx += 22 * K)
+        {
+            const float corner = std::min(std::min(dx, w - dx), std::min(dy, h - dy));
+            if (corner > 5 * K) dl->AddCircleFilled(ImVec2(p.x + dx, p.y + dy), 3.6f * K, C(menu::kDot, 0.6f), 10);
+        }
+    dl->PopClipRect();
+    Medal(dl, ImVec2(p.x + left / 2 + 1 * K, (p.y + q.y) / 2), 27 * K, true);
+    look::Text(dl, small, ImVec2(p.x + left, p.y + 11 * K), C(menu::kYellow), head);
+    look::Text(dl, px, ImVec2(p.x + left, p.y + 33 * K), C(menu::kWhite), name.c_str());
+    const ImVec2 pa(q.x - pw - 16 * K, (p.y + q.y) / 2 - 17 * K), pb(pa.x + pw, pa.y + 34 * K);
+    Plate(dl, pa, pb, 7 * K);
+    look::Text(dl, 26 * K, ImVec2((pa.x + pb.x - look::Measure(26 * K, points.c_str()).x) / 2, pa.y + 4 * K), C(menu::kInk), points.c_str());
+}
+
+// (Where the login was is "Log out" now: the selection doesn't stay there.)
+void LoggedIn()
+{
+    Toast("Logged in to RetroAchievements");
+    sel[TabAwards] = 0;
+    bringIntoView = true;
+}
+
+// The code that a phone's camera reads, to log in to RetroAchievements there.
+void DrawPhoneCode(ImDrawList* dl, ImVec2 size)
+{
+    if (!phoneCode) return;
+    const retro::Phone p = retro::PhoneNow();
+    if (p.state == retro::Phone::Done || p.state == retro::Phone::Off)
+    {
+        phoneCode = false;
+        if (p.state == retro::Phone::Done) LoggedIn();
+        return;
+    }
+    const float side = 340 * K, w = 460 * K, h = side + (p.problem.empty() ? 130 : 164) * K;
+    const ImVec2 a((size.x - w) / 2, (size.y - h) / 2), b(a.x + w, a.y + h);
+    dl->AddRectFilled(ImVec2(0, 0), size, C(0x000000, 0.55f));
+    float y = Card(dl, a, b);
+    const auto middle = [&](float px, const std::string& text, int color) {
+        const std::string t = look::Fit(px, text, w - 32 * K);
+        look::Text(dl, px, ImVec2((size.x - look::Measure(px, t.c_str()).x) / 2, y), C(color), t.c_str());
+    };
+    middle(27 * K, "Log in with your phone", menu::kWhite);
+    y += 40 * K;
+    const ImVec2 ca((size.x - side) / 2, y);
+    dl->AddRectFilled(ca, ImVec2(ca.x + side, ca.y + side), C(menu::kWhite), 8 * K);
+    if (p.size && p.state == retro::Phone::Waiting)
+    {
+        // (whole pixels, with the free edge that readers need)
+        const float one = std::max(1.0f, std::floor(side / (p.size + 8))), at = (side - one * p.size) / 2;
+        const ImVec2 o(std::floor(ca.x + at), std::floor(ca.y + at));
+        for (int r = 0; r < p.size; r++)
+            for (int c = 0; c < p.size; c++)
+            {
+                int end = c;
+                while (end < p.size && p.dark[(size_t)(r * p.size + end)]) end++;
+                if (end > c) dl->AddRectFilled(ImVec2(o.x + c * one, o.y + r * one), ImVec2(o.x + end * one, o.y + (r + 1) * one), C(0x000000));
+                c = end;
+            }
+    }
+    y += side + 12 * K;
+    if (!p.problem.empty()) middle(21 * K, p.problem, menu::kYellow), y += 34 * K;
+    char left[32];
+    snprintf(left, sizeof left, "%d:%02d", p.secondsLeft / 60, p.secondsLeft % 60);
+    if (p.state != retro::Phone::Failed) middle(27 * K, p.state == retro::Phone::LoggingIn ? "Logging in..." : left, menu::kYellow);
+}
+
+// Its buttons, before the page under it gets them.
+void PhoneCodeInput()
+{
+    if (!phoneCode) return;
+    if (nav[Back] || ImGui::GetIO().MouseClicked[0]) phoneCode = false, retro::PhoneStop();
+    else if (nav[Accept]) retro::PhoneStart();
+    memset(nav, 0, sizeof nav);
+    ImGui::GetIO().MouseClicked[0] = false;
+}
+
 // While a shortcut is being changed: the countdown, big, over everything.
 void DrawCountdown(ImDrawList* dl, ImVec2 size, double now)
 {
@@ -1391,6 +1691,11 @@ bool Event(const SDL_Event& e)
         keysSkip = 2;
         return true;
     }
+    if (open && typing != Field::None && (e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT))
+    {
+        TypeEvent(e);
+        return true;
+    }
     ImGui_ImplSDL2_ProcessEvent(&e);
     if (!open) return false;
     switch (e.type)
@@ -1429,6 +1734,8 @@ void Close()
     if (hotkeys::Capturing()) hotkeys::CaptureCancel();
     if (controls::Capturing()) controls::CaptureCancel();
     grid.active = grid.carrying = false;
+    typing = Field::None;
+    if (phoneCode) phoneCode = false, retro::PhoneStop();
 }
 
 bool IsOpen() { return open; }
@@ -1440,6 +1747,8 @@ void Toast(const std::string& text, double seconds)
     if (messages.size() >= 3) messages.erase(messages.begin());
     messages.push_back({text, now, now + seconds});
 }
+
+void Award(int achievement) { awards.push_back({achievement, 0}); }
 
 int Slot() { return SlotNow(); }
 
@@ -1491,6 +1800,12 @@ void Frame(Model& m, int dw, int dh, double now)
     if (open)
     {
         ReadNav(m, now);
+        PhoneCodeInput();
+        if (std::string why; const int came = retro::Outcome(loginAsked, why))
+        {
+            loginAsked = 0;
+            if (came > 0) LoggedIn();
+        }
         if (launcher) dl->AddRectFilled(ImVec2(0, 0), size, C(start::kBack));
         switch (screen)
         {
@@ -1501,6 +1816,8 @@ void Frame(Model& m, int dw, int dh, double now)
         if (io.MouseReleased[0]) itemClicked = false;
     }
     DrawTitlePrompt(dl, m, now);
+    DrawPhoneCode(dl, size);
+    DrawAwards(dl, size, now);
     DrawMessages(dl, size, now);
     DrawCountdown(dl, size, now);
     ImGui::Render();

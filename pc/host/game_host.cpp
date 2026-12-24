@@ -93,6 +93,7 @@ constexpr u32 kItcm = 0x01FF0000, kMain = 0x02000000, kMainSize = 0x400000, kDtc
 constexpr u32 kHardware = 0x04000000, kHardwareEnd = 0x0A000000;
 constexpr u32 kArena = 0x021901E0;              // the game's own memory starts here; below it the program's variables
 constexpr u32 kStacks = 0x0C000000, kStackSize = 0x40000, kStackCount = 32, kScratch = 0x80000;
+constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize = 0x1000;      // what pc/game/Watch.cpp remembers
 constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
 constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
 
@@ -136,6 +137,7 @@ u64* consoleStack = nullptr;
 u64* callStack = nullptr;
 u32 hostTable = 0;
 u32 programSum = 0;                             // of the game's program: a save state is only for the same one
+void (*eventHandler)(u32, u32, u32, u32) = nullptr;
 bool given[60];                                 // which values SetValue was given
 DWORD gameThread = 0;                           // the thread that runs the game's turn now
 long (*fatal)(void*) = nullptr;
@@ -310,7 +312,11 @@ SYSV void StopGame(const char* why)
 }
 
 SYSV void LogText(const char* text) { fprintf(stderr, "game: says: %s\n", text); }
-SYSV u32 Event(u32, u32, u32, u32) { return 0; }
+SYSV u32 Event(u32 event, u32 a, u32 b, u32 c)
+{
+    if (eventHandler) eventHandler(event, a, b, c);
+    return 0;
+}
 
 // ---------------------------------------------------------------- plain accesses to the hardware
 // The volatile accesses and the SDK's copies come through the functions above. What else writes video memory or palettes
@@ -503,7 +509,7 @@ bool Reserve(std::string& why)
         && Map(kMain + kMainSize, 0x3E0000, section, 0) && Take(kDtcm, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Map(kShared, 0x10000, section, kMainSize - 0x10000)
         && Take(kHardware, kHardwareEnd - kHardware, MEM_RESERVE, PAGE_NOACCESS)
-        && Take(kStacks, kStackSize * kStackCount + kScratch, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+        && Take(kStacks, kStackSize * kStackCount + kScratch + kWatchSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Take(kCode, kCodeSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Take(kBios, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!ok)
@@ -702,6 +708,7 @@ std::string FaultPlaces(int count)
 }
 
 void OnFatal(long (*handler)(void*)) { fatal = handler; }
+void OnEvent(void (*handler)(u32, u32, u32, u32)) { eventHandler = handler; }
 u64 CallStack() { return callStack ? *callStack : 0; }
 
 // ---------------------------------------------------------------- save states
@@ -716,7 +723,7 @@ u32 Program()
 }
 
 constexpr u32 kPage = 4096;
-constexpr struct { u32 start, size; } kKept[] = { { kItcm, 0x10000 }, { kDtcm, 0x10000 }, { kStacks, kStackSize * kStackCount } };
+constexpr struct { u32 start, size; } kKept[] = { { kItcm, 0x10000 }, { kDtcm, 0x10000 }, { kStacks, kStackSize * kStackCount }, { kWatch, kWatchSize } };
 
 void SaveState(std::vector<u8>& out)
 {

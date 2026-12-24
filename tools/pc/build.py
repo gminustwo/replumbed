@@ -11,8 +11,8 @@ PC's differ: a shift by 32 or more leaves nothing, a division by 0 gives the div
 
 A save state has the addresses of functions and variables in it, so it fits only programs that have everything at the same
 place. config/pc_layout.txt keeps them there when functions change: those go behind everything else, and where each was, a
-jump to it takes up the same room. (Not for functions that are running while a state is saved.) While all else is where it
-was, game.elf.fits has the number of the program that the file is from, and that one's states (and those of all that fit it)
+jump to it takes up the same room. (Not for functions that are running while a state is saved.) A file that is new, "added",
+goes there too, with its tables; its variables have to be behind the stacks. While all else is where it was, game.elf.fits has the number of the program that the file is from, and that one's states (and those of all that fit it)
 can be loaded. After any other change it has a 0, and only the program's own states fit; --layout then begins anew: it writes
 the file for the program as it is, without such functions.
 """
@@ -40,7 +40,7 @@ FLAGS = '''--target=x86_64-unknown-linux-gnux32 -DNSMB_PC -march=x86-64-v2 -mno-
 REPLACED = {'src/Nitro/' + n + '.cpp' for n in ('Init', 'OsCache', 'OsException', 'OsProtection', 'OsReset', 'OsSystem', 'Svc',
                                                 'MiCpuCopy', 'FsOverlay')} | {'src/Runtime/Console.cpp', 'src/Runtime/Division.cpp'}
 CODE_START = 0x10000000
-STACKS_START = 0x0C000000
+STACKS_START, WATCH_START = 0x0C000000, 0x0C880000   # and what is behind them, in every save state (pc/host: kWatch)
 DATA_START, DATA_END = 0x02000000, 0x021901E0       # the main memory before the arena
 
 # ---------------------------------------------------------------- volatile accesses
@@ -204,8 +204,9 @@ def sections_of(path):
 
 
 def read_layout():
-    """The program it is from, the sum of where everything is, and the functions that have changed: unit -> name -> room."""
-    program, places, moved = 0, '', {}
+    """The program it is from, the sum of where everything is, the functions that have changed: unit -> name -> room, and the
+    units that are new."""
+    program, places, moved, added = 0, '', {}, []
     if os.path.exists(LAYOUT) and '--layout' not in sys.argv:
         for line in open(LAYOUT):
             part = line.split('#')[0].split()
@@ -213,18 +214,22 @@ def read_layout():
                 program = int(part[1], 16)
             elif part[:1] == ['places']:
                 places = part[1]
+            elif part[:1] == ['added']:
+                added.append(part[1])
             elif part:
                 moved.setdefault(part[0], {})[part[1]] = int(part[2], 16)
-    return program, places, moved
+    return program, places, moved, added
 
 
 def places_of(path, moved):
     """A sum of where everything in the program is and how large; for the functions that have changed (name -> room), where they
-    were and how large."""
+    were and how large. Without what is behind everything else, and without what is in no save state."""
     data = open(path, 'rb').read()
     shoff, = struct.unpack_from('<I', data, 32)
     size, count, _ = struct.unpack_from('<HHH', data, 46)
     heads = [struct.unpack_from('<10I', data, shoff + i * size) for i in range(count)]
+    names = heads[struct.unpack_from('<H', data, 50)[0]][4]
+    behind = {i for i, h in enumerate(heads) if data[names + h[0]:].startswith(b'.text.moved\0')}
     out = []
     for h in heads:
         if h[1] == 2:
@@ -234,7 +239,8 @@ def places_of(path, moved):
                 name = data[strings + name:data.index(b'\0', strings + name)].decode()
                 if name.startswith('PC_was') and name[6:] in moved:
                     out.append(f'{value:x} {moved[name[6:]]:x} {name[6:]}')
-                elif section and info & 15 in (0, 1, 2) and name not in moved:
+                elif section and info & 15 in (0, 1, 2) and name not in moved and section not in behind \
+                        and not WATCH_START <= value < CODE_START:
                     out.append(f'{value:x} {length:x} {name}')
     return hashlib.sha1('\n'.join(sorted(out)).encode()).hexdigest()
 
@@ -292,10 +298,11 @@ def main():
 
     script = ['ENTRY(PC_start)', 'SECTIONS {', f'. = {DATA_START:#x};']
     files = {m: [objects[p] for _, p in modules.get(m, [])] for m in range(count)}
-    files[0] += [objects[p] for p in ours]
-    every = [f for m in range(count) for f in files[m]] + [f'{OUT}/obj/assets.o']
+    program, places, moved, added = read_layout()
+    files[0] += [objects[p] for p in ours if p not in added]
+    added = [objects[p] for p in added]
+    every = [f for m in range(count) for f in files[m]] + added + [f'{OUT}/obj/assets.o']
 
-    program, places, moved = read_layout()
     moved = {objects[unit]: functions for unit, functions in moved.items()}
 
     def each(m, kinds):
@@ -316,7 +323,8 @@ def main():
             continue
         script += [f'.data.m{m} : ALIGN(32) {{ PC_data{m} = .;', *each(m, '.data .data.*'), f'"{OUT}/obj/assets.o"(.asset.m{m})',
                    f'. = ALIGN(32); PC_dataEnd{m} = .; }}']
-    script += ['.rodata : ALIGN(32) {', '*(.rodata .rodata.*)', '. = ALIGN(4);']
+    others = f'EXCLUDE_FILE({" ".join(chr(34) + f + chr(34) for f in added)}) ' if added else ''
+    script += ['.rodata : ALIGN(32) {', f'*({others}.rodata {others}.rodata.*)', '. = ALIGN(4);']
     for m in range(count):
         script += [f'PC_init{m} = .;', *(each(m, '.init_array') if m in modules else []), f'PC_initEnd{m} = .;']
     script += ['PC_modules = .;']
@@ -332,8 +340,9 @@ def main():
     for m in range(count):
         if m in modules:
             script += [f'.text.m{m} : ALIGN(16) {{ PC_text{m} = .;', *each(m, '.text .text.*'), f'PC_textEnd{m} = .; }}']
-    if moved:
-        script += ['.text.moved : ALIGN(16) {', *(f'"{f}"(.text.{name})' for f in moved for name in moved[f]), '}']
+    if moved or added:
+        script += ['.text.moved : ALIGN(16) {', *(f'"{f}"(.text.{name})' for f in moved for name in moved[f]),
+                   *(f'"{f}"(.text .text.* .rodata .rodata.*)' for f in added), '}']
     script += ['/DISCARD/ : { *(.comment) *(.note.GNU-stack) *(.llvm_addrsig) *(.eh_frame) }', '}']
     open(f'{OUT}/game.ld', 'w', newline='\n').write('\n'.join(script) + '\n')
     open(f'{OUT}/objects.rsp', 'w', newline='\n').write('\n'.join(f'"{f}"' for f in every) + '\n')
