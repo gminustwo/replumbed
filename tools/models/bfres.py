@@ -75,8 +75,8 @@ def linear(d, width, height, size, block_height):
     return np.where(at < len(a), a[np.minimum(at, len(a) - 1)], 0).astype(np.uint8).tobytes()
 
 
-def bntx(d):
-    """The textures of a BNTX file, by name."""
+def bntx(d, layer=0):
+    """The textures of a BNTX file, by name; of those with several layers, this one."""
     count, = struct.unpack_from('<I', d, 0x24)
     infos, = struct.unpack_from('<Q', d, 0x28)
     out = {}
@@ -86,6 +86,7 @@ def bntx(d):
         kind, _, w, h = struct.unpack_from('<4I', d, p + 0x1C)
         layout, = struct.unpack_from('<I', d, p + 0x34)
         total, = struct.unpack_from('<I', d, p + 0x50)
+        layers = max(struct.unpack_from('<I', d, p + 0x30)[0], 1)
         name, = struct.unpack_from('<Q', d, p + 0x60)
         where, = struct.unpack_from('<Q', d, p + 0x70)
         form = FORMATS.get(kind >> 8)
@@ -93,7 +94,8 @@ def bntx(d):
         if form is None:
             raise ValueError('%s: texture format %X is not known' % (name, kind))
         edge, size = BLOCK[form]
-        starts = [struct.unpack_from('<Q', d, where + 8 * m)[0] for m in range(mips)] + [0]
+        total //= layers
+        starts = [struct.unpack_from('<Q', d, where + 8 * m)[0] + min(layer, layers - 1) * total for m in range(mips)] + [0]
         starts[mips] = starts[0] + total
         levels = []
         tall = layout & 7

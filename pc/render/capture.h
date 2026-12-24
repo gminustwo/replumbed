@@ -125,6 +125,7 @@ struct Frame
     bool hud = false;
     uint32_t hudDrawn = 0;                  // a bit for each one drawn, PC_HUD_MEGA_METER too
     int hudSlide = 0;                       // how far the game has them out of the picture (0 down to -kHudSlide)
+    uint32_t hudValues[7] = {};             // what they show: PC_OUT_HUD_COINS and the ones after it
     int loops[3] = {0, 0, 0};               // how far the coins, the ? blocks and the bricks are in their motion, of 256
 };
 const int kHudSlide = 20;                   // (COUNTER_HEIGHT)

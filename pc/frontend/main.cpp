@@ -1518,6 +1518,7 @@ int main(int argc, char** argv)
             if (playContext) SDL_GL_DeleteContext(playContext);
             if (window) SDL_DestroyWindow(window);
             SDL_Quit();
+            states::FinishWrites();
             log_finish("closed in the launcher");
             return 0;
         }
@@ -1670,9 +1671,7 @@ int main(int argc, char** argv)
     struct { int topX, topY, botX, botY, w, h, dw, dh; float botWide, botShift; } screenLayout = {0, 0, 0, 0, 0, 0, 1, 1, 256.0f, 0.0f};
     // The world's overview panel (screen/bottom.h): how far it is in (0 out of sight, 1 in place,
     // moving in 0.24 s), its place in the window (drawable pixels) and whether the mouse touches it.
-    double panelIn = 0.0, panelClock = 0.0, mapSince = -1.0, itemHintUntil = 0.0;
-    int itemShown = 0;   // the stored item last seen in a level (its hint shows when it changes,
-    int itemHints = 0;   // the first 3 times a session)
+    double panelIn = 0.0, panelClock = 0.0;
     render::Rect panelRect;
     bool panelTouch = false;
     std::string layoutShown;           // the last layout line logged
@@ -2112,7 +2111,7 @@ int main(int argc, char** argv)
                     theCapture->SetLevelLayer(levelLayerShown);
                     levelLayerShown = levelLayer;
                     theCapture->SetBottomFocus(gs.bottomMenu);
-                    theCapture->SetHud(nsmb::LevelHud() && !gs.paused);
+                    theCapture->SetHud((nsmb::LevelHud() && !gs.paused) || nsmb::OnMap());
                 }
             }
             if (!opt.peek.empty() && frame + 1 >= opt.peekFrom && (frame + 1) % opt.peekEvery == 0)
@@ -2407,7 +2406,6 @@ int main(int argc, char** argv)
             }
         }
         if (file.empty() && elements.empty()) playGL->SetHd(false, why);
-        game::SetValue(PC_ELEMENTS, playGL->Textures().HasElements() ? 1 : 0);
         lookChanged = true;
         fprintf(stderr, "textures: %s\n", file.empty() ? "the game's own" : ("\"" + name + "\"").c_str());
         fprintf(stderr, "elements: %s (both opened in %.0f ms)\n", elements.empty() ? "the game's own" : ("\"" + elementsName + "\"").c_str(), (Now() - t) * 1000.0);
@@ -2907,12 +2905,21 @@ int main(int argc, char** argv)
                 }
             }
             glBeginQuery(GL_TIME_ELAPSED, gpuQueries[qi]);
-            // In a level: its HUD where the player wants it.
+            // In a level: its HUD where the player wants it. (On the map: the stored item.)
             {
                 const bool on = hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
-                if (on) pieces = nsmb::LayoutHud(hudSettings, playGL->HudDrawn(), nsmb::StoredItem() != 0, playGL->TopWidth(), playGL->HudAway(alpha), playGL->Textures().HasElements());
-                playGL->SetHud(on, std::move(pieces), hudSettings.opacity);
+                const bool map = on && nsmb::OnMapFrame(*playGL->Shown());
+                if (map) pieces = nsmb::LayoutMapItem(*playGL->Shown());
+                else if (on)
+                {
+                    nsmb::HudState now = nsmb::ReadHudState(playGL->ShownBefore(), *playGL->Shown(), alpha);
+                    now.item = nsmb::StoredItem() != 0;
+                    now.sheet = playGL->Textures().HudSheet() != 0;
+                    now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
+                    pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
+                }
+                playGL->SetHud(on, std::move(pieces), map ? 1.0f : hudSettings.opacity);
             }
             playGL->Draw(scale, alpha);
             glEndQuery(GL_TIME_ELAPSED);
@@ -2953,31 +2960,13 @@ int main(int argc, char** argv)
                 }
             }
             {
-                // The world's overview panel moves in or out (0.24 s), and the line saying how to open
-                // or close it (screen/bottom.h).
+                // The world's overview panel moves in or out (0.24 s; screen/bottom.h).
                 const double now = Now();
                 const double dt = panelClock > 0 ? std::min(now - panelClock, 0.1) : 0.0;
                 panelClock = now;
                 const bool want = nsmb::MapPanelOpen() && shown[0];
                 panelIn = std::clamp(panelIn + (want ? dt : -dt) / 0.24, 0.0, 1.0);
                 panelTouch = want && panelIn >= 1.0;
-                const bool map = nsmb::OnMap() && shown[0];
-                if (!map) mapSince = -1.0;
-                else if (mapSince < 0) mapSince = now;
-                // (in a level: once an item is stored, how to use it, for a few seconds)
-                const int item = nsmb::LevelHud() ? nsmb::StoredItem() : 0;
-                if (item != 0 && item != itemShown && itemHints < 3)
-                {
-                    itemHintUntil = now + 4.0;
-                    itemHints++;
-                }
-                itemShown = item;
-                const auto name = [&](int action) { return pads.empty() ? controls::KeyLabel(action) : controls::PadLabel(action, nullptr); };
-                const std::string select = name(controls::Select);
-                if (map && want) ui::Hint(select + ": close");
-                else if (map && now - mapSince < 6.0) ui::Hint(select + ": the world's overview", (float)std::min(1.0, (6.0 - (now - mapSince)) / 0.5));
-                else if (item != 0 && now < itemHintUntil) ui::Hint(name(controls::Item) + ": use the stored item", (float)std::min(1.0, (itemHintUntil - now) / 0.5));
-                else ui::Hint("");
             }
             for (int i = 0; i < std::max(1, presentsPerFrame); i++)
             {

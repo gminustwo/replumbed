@@ -18,7 +18,6 @@ enum PCValue {
     PC_HUD_PIECES,              // the program puts what a level's HUD is made of (PCHudPiece) where the player wants it
     PC_AUTOSAVE,                // the map saves after a level, and wherever else it would ask whether to
     PC_MODELS,                  // the program has models to draw in place of the DS's (its sign), and a bit for each PCModel
-    PC_ELEMENTS,                // the program has pictures for the HUD that show where a star coin is missing
     PC_TEST_WORLD,              // for tests, from 1 on: every level that is loaded is this one
     PC_TEST_LEVEL,
     PC_TEST_AREA,               // 0: the level's first
@@ -32,6 +31,13 @@ enum PCValue {
     PC_OUT_HUD_SLIDE,           // how far the counters have left the screen, in pixels: 0 down to -COUNTER_HEIGHT
     PC_OUT_AUTOSAVES,           // how often it did
     PC_OUT_LOOPS,               // how far the coins, the ? blocks and the bricks are in their motion: 8 bits each, from bit 0 on
+    PC_OUT_HUD_COINS,           // what a level's HUD shows
+    PC_OUT_HUD_TIME,
+    PC_OUT_HUD_LIVES,           // bit 16: Luigi's
+    PC_OUT_HUD_SCORE,
+    PC_OUT_HUD_STAR_COINS,      // 10 bits each: their size, 128 at rest; 0x100 there, 0x200 bright
+    PC_OUT_HUD_PROGRESS,        // fx32, 0 to 1; bit 16: the player is shown; bit 17: a boss is at the level's end
+    PC_OUT_HUD_FLAG,            // the checkpoint's, in the same way; bits 16-23: how many pixels above the line it still is
     PC_VALUE_COUNT
 };
 
@@ -68,7 +74,6 @@ enum PCOwnerKind {
 enum PCHudPiece {
     PC_HUD_COINS,
     PC_HUD_TIME,
-    PC_HUD_WORLD,                       // the number of the world and the level
     PC_HUD_PROGRESS,                    // the strip from the level's start to its end
     PC_HUD_LIVES,
     PC_HUD_SCORE,
@@ -76,5 +81,9 @@ enum PCHudPiece {
     PC_HUD_ITEM,                        // the one in store
     PC_HUD_PIECE_COUNT,
 
-    PC_HUD_MEGA_METER = PC_HUD_PIECE_COUNT      // only in PC_OUT_HUD_DRAWN: it stays at its place
+    PC_HUD_MEGA_METER = PC_HUD_PIECE_COUNT,     // only in PC_OUT_HUD_DRAWN: it stays at its place
+    PC_HUD_FLAG,                        // of the checkpoint, on the strip
+    PC_HUD_MAP_ITEM,                    // on the world map: the stored item, and the circle around it
+    PC_HUD_MAP_CIRCLE,
+    PC_HUD_IN_PLAY                      // only in PC_OUT_HUD_DRAWN: the picture isn't fading in or out
 };

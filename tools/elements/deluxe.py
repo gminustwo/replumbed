@@ -60,9 +60,23 @@ class Font:
                         c, g = struct.unpack_from('<IH', d, q + 4 + 8 * i)
                         self.map[c] = g
             p += size
-        t, = bfres.bntx(d[d.find(b'BNTX'):]).values()
+        self.pictures, self.cells = d[d.find(b'BNTX'):], {}
+        t, = bfres.bntx(self.pictures).values()
         self.mask = t.format == 'BC4'                       # (one channel: the outline's part, then the letter's)
         self.sheet = picture(t)[::-1]                       # (stored from the bottom up)
+
+    def cell(self, c):
+        """A character with all of the room it has in the font: light and how much it shows, 0 to 1."""
+        n, each = self.map[ord(c)], self.across * self.down
+        if n // each not in self.cells:
+            t, = bfres.bntx(self.pictures, n // each).values()
+            self.cells[n // each] = picture(t)[::-1].astype(np.float32) / 255
+        x, y = n % each % self.across * (self.w + 1), n % each // self.across * (self.h + 1)
+        g = self.cells[n // each][y + 1:y + 1 + self.h, x + 1:x + 1 + self.w]
+        if self.mask:
+            v = g[..., :3].max(-1) if g[..., 3].min() > .99 else g[..., 3]
+            return np.clip((v - .55) / .4, 0, 1), np.clip(v / .45, 0, 1)
+        return g[..., :3].max(-1), g[..., 3]
 
     def glyph(self, c):
         """A character: what is seen of it, light 0 to 1, and how much it shows, 0 to 1."""

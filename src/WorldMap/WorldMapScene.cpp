@@ -27,6 +27,9 @@
 #include "WorldMap/WorldmapPlayerModel.hpp"
 #ifdef NSMB_PC
 #include "PC/View.hpp"
+#define HUD_PIECE(piece, draws) do { PCHud hudPiece(piece); draws; } while (0)
+#else
+#define HUD_PIECE(piece, draws) draws
 #endif
 
 TextBox WorldMapScene::textBox;
@@ -357,8 +360,8 @@ s32 WorldMapScene::onRender()
 
     const GXOamAttr* item = inventoryPictures[Game::getPlayerInventoryPowerup(playerID)];
     if (item != NULL)
-        draw(PLACE_INVENTORY, item);
-    draw(PLACE_INVENTORY, WorldMapPictures::itemFrame);
+        HUD_PIECE(PC_HUD_MAP_ITEM, draw(PLACE_INVENTORY, item));
+    HUD_PIECE(PC_HUD_MAP_CIRCLE, draw(PLACE_INVENTORY, WorldMapPictures::itemFrame));
 
     if (Stage::challengeModeEnabled) {
         u8 palette = 8;

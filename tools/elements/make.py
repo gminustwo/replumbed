@@ -8,8 +8,7 @@ SHEET shows each picture of the DS's beside its new one.
 TABLES (below) say which picture of which of the ROM's files is what; the program finds them by their contents, as it does a
 texture pack's (pc/render/hdtex.cpp, which describes the file). A picture 8 DS pixels wide becomes 64 pixels wide.
 
-A level's counters are drawn wider than on the DS (pc/screen/hud.cpp), as Deluxe's digits are wider than its: their pictures
-are narrower by as much, and have a key of their own (COUNTER). Elsewhere the same digits have to fit in the DS's place.
+A level's HUD is put together from a sheet of its own (hud.py). Elsewhere Deluxe's digits have to fit in the DS's place.
 """
 import collections
 import os
@@ -24,14 +23,14 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '..', 'models')]
 import common
+import hud
 import make_pack
 import nsbmd
 import rom
 from deluxe import Deluxe
 
 S = 8                                   # new pixels to a DS pixel
-STRETCH = 1.25                          # pc/screen/hud.cpp: kStretch
-COUNTER = 1                             # pc/render/hdtex.cpp: kCounterKey
+HUD_SHEET = 1                           # pc/render/hdtex.cpp: kHudKey
 COIN, QUESTION, BRICK = 1, 2, 3         # the loops: pc/render/capture.h, Frame::loops
 COIN_FRAMES = 32
 
@@ -52,6 +51,20 @@ def resize(a, w, h):
     out = np.stack([np.asarray(Image.fromarray(parts[..., c]).resize((w, h), how)) for c in range(4)], -1)
     out[..., :3] /= np.maximum(out[..., 3:] / 255, 1e-3)
     return np.clip(out, 0, 255)
+
+
+def smooth(a):
+    """A picture of the DS's S times as large, with its steps rounded off (each doubling fills a corner that two sides agree on)."""
+    a = np.asarray(a, np.float32)
+    for _ in range(3):
+        p = np.pad(a, ((1, 1), (1, 1), (0, 0)), 'edge')
+        up, down, left, right = p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]
+        same = lambda x, y: (np.abs(x - y).sum(-1, keepdims=True) < 60)
+        mix = lambda x, y, u, v: np.where(same(x, y) & ~same(x, u) & ~same(y, v), x, a)
+        a = np.stack([np.stack([mix(left, up, down, right), mix(up, right, left, down)], 2),
+                      np.stack([mix(down, left, right, up), mix(right, down, up, left)], 2)], 1).reshape(a.shape[0] * 2, a.shape[1] * 2, 4)
+    h, w = a.shape[:2]
+    return resize(resize(a, w // 4, h // 4), w, h)
 
 
 def seen(a, least=8):
@@ -153,31 +166,30 @@ class Maker:
         variants = self.items.setdefault((key, kind, w, h, loop, len(frames), numbers.tobytes()), {})
         variants.setdefault(colors.tobytes(), tiles)
 
-    def sprite(self, at, size, palettes, make, four=True, loop=0, counter=False):
-        """at: (file, first cell); palettes: (file, row), ...; make(box, stretch): its pictures, for the part of it that the DS's
-        fills (x, y, width, height in DS pixels)."""
+    def sprite(self, at, size, palettes, make, four=True, loop=0):
+        """at: (file, first cell); palettes: (file, row), ...; make(box): its pictures, for the part of it that the DS's fills
+        (x, y, width, height in DS pixels)."""
         px = self.sprite_px(at[0], at[1], size[0], size[1], four)
         assert px.any(), at
         ys, xs = np.nonzero(px)
         box = (xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min())
         key = common.sprite_key(px)
-        for c in ((False, True) if counter else (False,)):
-            frames = make(box, STRETCH if c else 1.0)
-            for p in palettes:
-                pal = self.palette(p[0], p[1], 16 if four else 256)
-                self.add(common.mix(key, COUNTER) if c else key, 2, size[0], size[1], px, pal, frames, loop)
-            pal = self.palette(palettes[0][0], palettes[0][1], 16 if four else 256)
-            self.shown.append((common.rgb(pal[px]), px > 0, frames[0], '%s %d%s' % (at[0].replace('_ncg.bin', '')[-12:], at[1], ' c' if c else '')))
+        frames = make(box)
+        for p in palettes:
+            pal = self.palette(p[0], p[1], 16 if four else 256)
+            self.add(key, 2, size[0], size[1], px, pal, frames, loop)
+        pal = self.palette(palettes[0][0], palettes[0][1], 16 if four else 256)
+        self.shown.append((common.rgb(pal[px]), px > 0, frames[0], '%s %d' % (at[0].replace('_ncg.bin', '')[-12:], at[1])))
 
     # -- a picture put where the DS's is --
-    def fit(self, a, size, box, stretch=1.0, grow=1.0, low=False, fill=False):
+    def fit(self, a, size, box, grow=1.0, low=False, fill=False):
         """a as large as fits in the box (fill: just as large), in the middle of it (low: standing on its lower edge)."""
         a = seen(a)
         canvas = np.zeros((size[1] * S, size[0] * S, 4), np.float32)
         x, y, w, h = (v * S for v in box)
         ah, aw = a.shape[:2]
-        k = min(w * stretch / aw, h / ah) * grow
-        tw, th = (w, h) if fill else (aw * k / stretch, ah * k)
+        k = min(w / aw, h / ah) * grow
+        tw, th = (w, h) if fill else (aw * k, ah * k)
         tw, th = max(int(tw + .5), 1), max(int(th + .5), 1)
         px = int(round(x + (w - tw) / 2))
         py = int(round(y + h - th)) if low else int(round(y + (h - th) / 2))
@@ -185,7 +197,7 @@ class Maker:
         over(canvas, resize(a, tw, th), px, py)
         return canvas
 
-    def letters(self, text, size, font='MarioNumberFont', height=12.2, stretch=1.0, tint=None, slant=0.0, gap=-1.0, middle=None, widest=None, outline=True):
+    def letters(self, text, size, font='MarioNumberFont', height=12.2, tint=None, slant=0.0, gap=-1.0, middle=None, widest=None, outline=True):
         """Text in one of Deluxe's fonts, height DS pixels high (an ordinary letter with its outline): in the middle."""
         f = self.d.font(font)
         k = height * S / 84
@@ -211,7 +223,7 @@ class Maker:
             top_ = np.nonzero((cell[..., 3] if not (f.mask and cell[..., 3].min() > 250) else cell[..., 0]) > 5)[0].min()
             line.append((a, top_))
         width = sum((a[0].shape[1] if a else 30) + gap * 84 / 12 for a in line) - gap * 84 / 12
-        squeeze = 1 / stretch
+        squeeze = 1
         room = (widest or size[0]) * S
         if width * k * squeeze > room:
             squeeze = room / (width * k)
@@ -298,7 +310,7 @@ class Maker:
         # The same as objects.
         for t in THEMES:
             p = ((BLOCKS % t, 0),)
-            whole = lambda frames: lambda box, stretch: frames
+            whole = lambda frames: lambda box: frames
             for cell in (0, 4, 8, 12):
                 self.sprite(('A_block_ncg.bin', cell), (16, 16), p, whole(self.question[t]), False, QUESTION)
             for cell in (20, 64, 68, 72, 76):
@@ -308,14 +320,14 @@ class Maker:
                 self.sprite(('A_block_ncg.bin', cell), (16, 16), p, whole(self.coin), False, COIN)
                 self.sprite(('A_block_ncg.bin', cell), (16, 16), ((BLOCKS % t, 16),), whole(self.red_coin), False, COIN)
             for cell, what in ((0, 'brick'), (4, 'used'), (8, 'wood'), (12, 'question'), (20, 'red'), (24, 'used'), (28, 'stone')):
-                self.sprite(('A_block_hahen_ncg.bin', cell), (16, 16), p, lambda box, s: [self.fit(self.piece[t][what], (16, 16), box, grow=1.15)], False)
+                self.sprite(('A_block_hahen_ncg.bin', cell), (16, 16), p, lambda box: [self.fit(self.piece[t][what], (16, 16), box, grow=1.15)], False)
         for cell in (0, 8, 12, 16):
-            self.sprite(('I_minigame_block_ncg.bin', cell), (16, 16), ((BLOCKS % '', 0),), lambda b, s: self.question[''], False, QUESTION)
-        self.sprite(('I_minigame_block_ncg.bin', 4), (16, 16), ((BLOCKS % '', 0),), lambda b, s: [self.used['']], False)
+            self.sprite(('I_minigame_block_ncg.bin', cell), (16, 16), ((BLOCKS % '', 0),), lambda box: self.question[''], False, QUESTION)
+        self.sprite(('I_minigame_block_ncg.bin', 4), (16, 16), ((BLOCKS % '', 0),), lambda box: [self.used['']], False)
         world = (('I_enemy_B_ncl.bin', 48),)
         for cell in (272, 336, 400, 464):
-            self.sprite(('W_kinoko_ncg.bin', cell), (64, 64), world, lambda box, s: [self.fit(f, (64, 64), box, fill=True) for f in self.question['']], False, QUESTION)
-        self.sprite(('W_kinoko_ncg.bin', 208), (64, 64), world, lambda box, s: [self.fit(self.used[''], (64, 64), box, fill=True)], False)
+            self.sprite(('W_kinoko_ncg.bin', cell), (64, 64), world, lambda box: [self.fit(f, (64, 64), box, fill=True) for f in self.question['']], False, QUESTION)
+        self.sprite(('W_kinoko_ncg.bin', 208), (64, 64), world, lambda box: [self.fit(self.used[''], (64, 64), box, fill=True)], False)
 
         # The same as flat 3D models.
         for name, frames, how in (('I_hatena_block', [self.used['']], 0), ('I_hatena_normal', self.question[''], QUESTION),
@@ -361,7 +373,7 @@ class Maker:
         d = self.d
         stock = {k: d.icon('PaItemStockBtnDL', k + '_00').astype(np.float32) for k in ('Kinoko', 'MameKinoko', 'FireFlower', 'Star')}
         stock['1UP'] = d.icon('ResultMiniGame', '1UPKinoko_00').astype(np.float32)
-        put = lambda a, size, **k: lambda box, stretch: [self.fit(a, size, box, stretch, **k)]
+        put = lambda a, size, **k: lambda box: [self.fit(a, size, box, **k)]
         every = lambda row: tuple((BLOCKS % t, row) for t in THEMES)
         big, small = (32, 32), (16, 16)
         self.sprite(('I_item_ncg.bin', 0), big, every(0), put(stock['Kinoko'], big, low=True, grow=1.06), False)
@@ -377,6 +389,14 @@ class Maker:
         for cell, what, size, row in ((136, 'Kinoko', (64, 64), 9), (200, 'FireFlower', (64, 64), 10), (392, 'MameKinoko', big, 12)):
             self.sprite(('UI_O_1P_game_in_d_ncg.bin', cell), size, ((GAME, row),), put(stock[what], size))
 
+        course_select = 'UI_O_1P_course_select_u_ncg.bin'
+        for cell, what, size, row in ((272, 'Kinoko', big, 13), (288, 'FireFlower', big, 11), (336, 'MameKinoko', small, 12)):
+            self.sprite((course_select, cell), size, ((SELECT, row),), put(stock[what], size))
+        for cell, row in ((304, 12), (320, 13)):            # (the blue shell and the mega mushroom, which Deluxe doesn't have)
+            px, pal = self.sprite_px(course_select, cell, 32, 32, True), self.palette(SELECT, row, 16)
+            own = smooth(np.dstack([common.rgb(pal[px]), np.where(px > 0, 255, 0)]))
+            self.sprite((course_select, cell), big, ((SELECT, row),), lambda box: [own])
+
         # The switches, standing, half down and down.
         red = (('I_enemy_B_ncl.bin', 32),)
         for first, model in ((0, 'switch_P'), (14, 'switch_bikkuri'), (28, 'switch_hatena')):
@@ -390,16 +410,16 @@ class Maker:
         for i, text in enumerate(('100', '200', '400', '800', '1000', '2000', '4000', '8000')):
             thousand = i > 3
             self.sprite(('I_score_l_ncg.bin', i * 4), small, ((GAME, 2 if thousand else 0),),
-                        lambda box, s: [self.letters(text, small, height=8.6, tint=gold if thousand else None, gap=-1.6, middle=box[1] + box[3] / 2)])
+                        lambda box: [self.letters(text, small, height=8.6, tint=gold if thousand else None, gap=-1.6, middle=box[1] + box[3] / 2)])
         self.sprite(('OBJ_O_redcoin_number_ncg.bin', 0), small, ((GAME, 1),), self.digit('1', small, ((255, 120, 60), (255, 40, 10))))
         for i in range(1, 8):
             self.sprite(('OBJ_O_redcoin_number_ncg.bin', i * 4), small, ((GAME, 1),), self.digit(str(i + 1), small, ((255, 120, 60), (255, 40, 10))))
 
     def digit(self, c, size, tint=None, height=12.6):
-        return lambda box, stretch: [self.letters(c, size, stretch=stretch, tint=tint, height=height, middle=box[1] + box[3] / 2, widest=size[0] - .2)]
+        return lambda box: [self.letters(c, size, tint=tint, height=height, middle=box[1] + box[3] / 2, widest=size[0] - .2)]
 
     def counters(self):
-        """The HUD, the map's and the intro's text."""
+        """The numbers and the text of the map, the intro and the DS's own HUD."""
         d = self.d
         UP, DOWN, MAP, DEMO = ('UI_O_1P_%s_ncg.bin' % n for n in ('game_in_u', 'game_in_d', 'course_select_u', 'course_in_demo_o_u'))
         white, yellow = ((GAME, 0),), ((255, 250, 60), (255, 176, 0))
@@ -408,16 +428,16 @@ class Maker:
             for at in ((UP, i * 4), (DOWN, i * 2), (DEMO, i * 4), (MAP, i * 4), (UP, 304 + i * 4 if i < 9 else 272)):
                 # (the map has them in white and in yellow)
                 p = white if at[0] != MAP else ((SELECT, 0),)
-                self.sprite(at, slim, p, self.digit(c, slim), counter=True)
+                self.sprite(at, slim, p, self.digit(c, slim))
         for at in ((DOWN, 20), (DEMO, 40), (MAP, 112)):
-            self.sprite(at, slim, white, self.digit('2', slim), counter=True)
+            self.sprite(at, slim, white, self.digit('2', slim))
         for at, p in (((UP, 40), white), ((UP, 276), white), ((DOWN, 114), white), ((MAP, 232), white), ((DEMO, 164), white)):
-            self.sprite(at, (16, 16), p, lambda box, s: [self.letters('\u00d7', (16, 16), stretch=s, height=12.6, middle=box[1] + box[3] / 2)], counter=True)
+            self.sprite(at, (16, 16), p, lambda box: [self.letters('\u00d7', (16, 16), height=12.6, middle=box[1] + box[3] / 2)])
         for i, c in enumerate('12345678'):
             self.sprite((DEMO, 48 + i * 4), (16, 16), ((INTRO, 1), (GAME, 1), (SELECT, 1)), self.digit(c, (16, 16), yellow, 14))
             self.sprite((MAP, 40 + i * 4), (16, 16), ((SELECT, 1),), self.digit(c, (16, 16), yellow, 14))
             self.sprite((DOWN, 26 + i * 4), (16, 16), ((GAME, 6),), self.digit(c, (16, 16), yellow, 14))
-        text = lambda t, size, tint, height=17, **k: lambda box, s: [self.letters(t, size, 'MarioFontOutline_86', stretch=s, tint=tint, height=height, middle=box[1] + box[3] / 2, **k)]
+        text = lambda t, size, tint, height=17, **k: lambda box: [self.letters(t, size, 'MarioFontOutline_86', tint=tint, height=height, middle=box[1] + box[3] / 2, **k)]
         for i, c in enumerate('ABC'):
             self.sprite((MAP, 72 + i * 4), (16, 16), ((SELECT, 1),), text(c, (16, 16), yellow))
             self.sprite((DOWN, 476 + i * 4), (16, 16), ((GAME, 6),), text(c, (16, 16), yellow))
@@ -428,40 +448,42 @@ class Maker:
 
         # Pictures of several sprites, side by side.
         self.wide([(DEMO, 108, 32, 16, 0, 0), (DEMO, 116, 32, 16, 32, 0)], (64, 16), ((INTRO, 0),),
-                  lambda s: self.letters('World', (64, 16), 'MarioFontOutline_86', tint=yellow, height=15, middle=8, widest=58))
+                  lambda: self.letters('World', (64, 16), 'MarioFontOutline_86', tint=yellow, height=15, middle=8, widest=58))
         self.wide([(DOWN, 102, 32, 16, 0, 0), (DOWN, 110, 16, 16, 32, 0)], (48, 16), white,
-                  lambda s: self.letters('SCORE', (48, 16), 'MarioFontOutline_86', height=14.5, stretch=s, slant=.12, middle=8, widest=46), counter=True)
+                  lambda: self.letters('SCORE', (48, 16), 'MarioFontOutline_86', height=14.5, slant=.12, middle=8, widest=46))
         no_item = common.rgb(self.palette(GAME, 0, 16)[[int(np.bincount(self.sprite_px(DOWN, 408, 32, 8, True).ravel())[1:].argmax()) + 1]])[0]
         self.wide([(DOWN, 408, 32, 8, 0, 0), (DOWN, 412, 16, 8, 32, 0)], (48, 8), white,
-                  lambda s: self.letters('No Item', (48, 8), 'MarioFontOutline_86', tint=(no_item, no_item), height=11, middle=4, widest=47, outline=False))
+                  lambda: self.letters('No Item', (48, 8), 'MarioFontOutline_86', tint=(no_item, no_item), height=11, middle=4, widest=47, outline=False))
         mario, luigi = (d.icon('PaZanki_03', 'CharaIconS%s_00' % n) for n in ('Mario', 'Luigi'))
         face = lambda at, a, p: self.wide([(at[0], at[1], 16, 16, 0, 0), (at[0], at[2], 8, 16, 16, 0), (at[0], at[3], 16, 8, 0, 16), (at[0], at[4], 8, 8, 16, 16)],
-                                          (24, 24), (p,), lambda s: self.fit(a, (24, 24), (0, 0, 24, 24), s), counter=True)
+                                          (24, 24), (p,), lambda: self.fit(a, (24, 24), (0, 0, 24, 24)))
         face((DEMO, 168, 172, 176, 180), mario, (SELECT, 9))
         face((DOWN, 118, 122, 124, 126), mario, (GAME, 7))
         face((DOWN, 127, 131, 133, 135), luigi, (GAME, 7))
 
-        icon = lambda a, size, grow=1.0: lambda box, s: [self.fit(a, size, box, s, grow)]
-        self.sprite((UP, 44), (16, 16), ((GAME, 3),), icon(d.icon('ChallengeGameScene', 'CoinIcon_00'), (16, 16), 1.08), counter=True)
-        self.sprite((UP, 48), (16, 16), ((GAME, 6),), icon(d.icon('GameScene', 'Timer_00'), (16, 16), 1.08), counter=True)
-        star, missing = d.icon('CourseSelectScene', 'StarCoinIcon_00'), d.icon('CourseSelectScene', 'StarCoinBase_64x64')
+        icon = lambda a, size, grow=1.0: lambda box: [self.fit(a, size, box, grow)]
+        self.sprite((UP, 44), (16, 16), ((GAME, 3),), icon(d.icon('ChallengeGameScene', 'CoinIcon_00'), (16, 16), 1.08))
+        self.sprite((UP, 48), (16, 16), ((GAME, 6),), icon(d.icon('GameScene', 'Timer_00'), (16, 16), 1.08))
+        star = d.icon('CourseSelectScene', 'StarCoinIcon_00')
         self.sprite((DOWN, 436), (32, 32), ((GAME, 5),), icon(star, (32, 32)))
-        self.sprite((DOWN, 436), (32, 32), ((GAME, 14),), icon(missing, (32, 32), .94))     # (StageHUD::renderStarCoins)
         self.sprite((MAP, 168), (32, 32), ((SELECT, 2),), icon(star, (32, 32)))
         self.sprite((MAP, 352), (16, 16), ((SELECT, 2),), icon(star, (16, 16), 1.35))
         # Deluxe has nothing behind its text.
-        blank = lambda box, s: [np.zeros((16 * S, 32 * S, 4), np.float32)]
+        blank = lambda box: [np.zeros((16 * S, 32 * S, 4), np.float32)]
         for name, first, last, p in ((MAP, 140, 156, (SELECT, 3)), (DEMO, 124, 156, (INTRO, 0))):
             for cell in range(first, last + 1, 8):
                 self.sprite((name, cell), (32, 16), (p,), blank)
 
-    def wide(self, parts, size, palettes, make, counter=False):
+    def wide(self, parts, size, palettes, make):
         """A picture of several sprites: (file, cell, w, h, x, y), ..."""
-        whole = {1.0: make(1.0)}
-        if counter:
-            whole[STRETCH] = make(STRETCH)
+        whole = make()
         for name, cell, w, h, x, y in parts:
-            self.sprite((name, cell), (w, h), palettes, lambda box, s: [whole[s][y * S:(y + h) * S, x * S:(x + w) * S]], counter=counter)
+            self.sprite((name, cell), (w, h), palettes, lambda box: [whole[y * S:(y + h) * S, x * S:(x + w) * S]])
+
+    def hud(self):
+        """The sheet that the program puts a level's HUD together from."""
+        sheet = hud.sheet(self.d)
+        self.items[HUD_SHEET, 4, sheet.shape[1], sheet.shape[0], 0, 1, b''] = {b'': [sheet]}
 
     # ---- The file ----
     def write(self, path):
@@ -523,6 +545,7 @@ def main():
     m.blocks()
     m.things()
     m.counters()
+    m.hud()
     m.write(sys.argv[3])
     if len(sys.argv) > 4:
         m.sheet(sys.argv[4])

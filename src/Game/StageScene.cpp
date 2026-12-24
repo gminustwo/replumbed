@@ -1169,6 +1169,9 @@ void StageScene::renderCounters()
 {
     if (Scene::softResetting)
         return;
+#ifdef NSMB_PC
+    PC_hudDrawn |= 1 << PC_HUD_IN_PLAY;
+#endif
     if (Game::isVS()) {
         drawCounter(10, BattleCounterPictures::coins, 0);
         return;
@@ -1184,6 +1187,8 @@ void StageScene::renderCounters()
 #ifdef NSMB_PC
         // (where they are is the program's, and they leave the screen with the other pieces)
         PC_shared.values[PC_OUT_HUD_SLIDE] = counterY;
+        PC_shared.values[PC_OUT_HUD_COINS] = Game::getPlayerCoins(Game::localPlayerID);
+        PC_shared.values[PC_OUT_HUD_TIME] = Stage::getSecondsLeft();
         s32 shownY = PC_value(PC_HUD_PIECES) ? 0 : counterY;
         {
             PCHud piece(PC_HUD_COINS);

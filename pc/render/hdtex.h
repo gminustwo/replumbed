@@ -18,9 +18,6 @@
 
 namespace render
 {
-// The pieces of a level's HUD (PCHudPiece) that are drawn wider with elements (screen/hud.cpp), which have pictures made for it.
-constexpr uint32_t kWideCounters = 1u << 0 | 1u << 1 | 1u << 4 | 1u << 5;     // coins, time, lives, score
-
 struct EngineState;
 struct Frame;
 struct Frame3D;
@@ -38,6 +35,8 @@ public:
     void Close();
     bool IsOpen() const;
     bool HasElements() const;
+    // The elements' pictures for a level's HUD (tools/elements/hud.py; RGBA8, premultiplied): 0 without any.
+    unsigned HudSheet() const;
     // (making a pack) every state of the 2D engines and every 3D texture with a picture that is in neither the pack nor an
     // earlier one of these goes into this folder.
     void SetDump(const std::string& dir);

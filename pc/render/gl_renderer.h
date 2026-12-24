@@ -19,15 +19,20 @@
 
 namespace render
 {
-// A part of a screen's picture (a level's HUD: Frame::hud) and where it goes on the top one, in DS pixels.
+// A part of a level's HUD (Frame::hud) and where it goes on the top screen, in DS pixels: of a screen's picture, of the
+// elements' sheet (HdTextures::HudSheet), or a box or an arrow of one color with an edge.
 struct HudPiece
 {
+    enum Kind { Screen, Sheet, Box, Arrow } kind = Screen;
     int screen = 1;                         // 0 the top one, 1 the bottom one
-    float sx = 0, sy = 0, sw = 0, sh = 0;
+    float sx = 0, sy = 0, sw = 0, sh = 0;   // (of the sheet: in its pixels)
     float x = 0, y = 0, w = 0, h = 0;
     uint32_t layers = 0x10;                 // what of it: bits 0-3 the BGs, bit 4 the piece's sprites
     int piece = 0;                          // PCHudPiece
-    float sprites = 1.0f, ground = 1.0f;    // how opaque its sprites and its BGs are
+    float sprites = 1.0f, ground = 1.0f;    // how opaque its sprites (or the other kinds) and its BGs are
+    float light = 0.0f;                     // of the sheet: how much whiter
+    uint32_t color = 0, edge = 0;           // 0xRRGGBB
+    float radius = 0.0f, border = 0.0f;     // of a box's corners; how wide the edge is, inside
 };
 
 class GLRenderer
@@ -91,8 +96,9 @@ public:
     }
     // What of the HUD the frame drawn has, and how far it is out of the picture (0: not, 1: all of it).
     bool HudFrame() const { return Current && Current->hud && !E[0].fallback && !E[1].fallback; }
-    uint32_t HudDrawn() const { return Current ? Current->hudDrawn : 0; }
     float HudAway(float alpha) const;
+    const Frame* Shown() const { return Current; }
+    const Frame* ShownBefore() const { return Previous; }
     // Whether a screen shows melonDS's own picture this frame (a feature not drawn here yet).
     bool Fallback(int screen) const { return FallbackScreen[screen]; }
     // The 3D layer drawn by the GPU at the screens' size (on, the default), or melonDS's software 3D
@@ -123,6 +129,7 @@ private:
     void UploadEngine(int n, const Frame& f);
     void UploadLevel(const Frame& f);
     void FillMotion(int n, float alpha);
+    void DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, const float* wide);
     void BindEngine(int n, bool hud, bool hi3d, float scaleX, float scaleY, float wide);
     Engine E[2];
     // (how much smaller than its 8 pixels to one of the DS's the pack is drawn, as a level of its smaller copies)
@@ -136,6 +143,7 @@ private:
     bool HudOn = false;                     // (SetHud)
     std::vector<HudPiece> HudPieces;
     float HudOpacity = 1.0f;
+    unsigned HudProgram = 0, HudItems = 0, HudItemsTex = 0;
     unsigned ScreenByScreen[2] = {0, 0};    // by screen (top, bottom)
     int CurW[2] = {0, 0}, CurH = 0;   // (CurW by engine)
     float TopWide = 256.0f;
