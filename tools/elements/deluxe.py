@@ -41,12 +41,15 @@ class Font:
     """A .bffnt's characters."""
 
     def __init__(self, d):
-        self.map, p = {}, 0x14
+        self.map, self.widths, p = {}, {}, 0x14                 # widths: glyph -> (empty on the left, its own, to the next)
         for _ in range(struct.unpack_from('<H', d, 16)[0]):
             kind, size = d[p:p + 4], struct.unpack_from('<I', d, p + 4)[0]
             if kind == b'TGLP':
                 self.w, self.h = d[p + 8], d[p + 9]
                 _, _, _, self.across, self.down, _, self.sheet_h, _ = struct.unpack_from('<IHHHHHHI', d, p + 12)
+            elif kind == b'CWDH':
+                a, b = struct.unpack_from('<HH', d, p + 8)
+                self.widths.update({a + i: struct.unpack_from('<bBB', d, p + 16 + 3 * i) for i in range(b - a + 1)})
             elif kind == b'CMAP':
                 a, b, how = struct.unpack_from('<IIH', d, p + 8)
                 q = p + 24
@@ -65,7 +68,12 @@ class Font:
         self.mask = t.format == 'BC4'                       # (one channel: the outline's part, then the letter's)
         self.sheet = picture(t)[::-1]                       # (stored from the bottom up)
 
-    def cell(self, c):
+    def raw(self, c):
+        """A character of a font without outlines: how much of each pixel it covers, 0 to 1."""
+        assert self.mask
+        return self.cell(c, True)
+
+    def cell(self, c, whole=False):
         """A character with all of the room it has in the font: light and how much it shows, 0 to 1."""
         n, each = self.map[ord(c)], self.across * self.down
         if n // each not in self.cells:
@@ -73,6 +81,8 @@ class Font:
             self.cells[n // each] = picture(t)[::-1].astype(np.float32) / 255
         x, y = n % each % self.across * (self.w + 1), n % each // self.across * (self.h + 1)
         g = self.cells[n // each][y + 1:y + 1 + self.h, x + 1:x + 1 + self.w]
+        if self.mask and whole:
+            return g[..., :3].max(-1) if g[..., 3].min() > .99 else g[..., 3]
         if self.mask:
             v = g[..., :3].max(-1) if g[..., 3].min() > .99 else g[..., 3]
             return np.clip((v - .55) / .4, 0, 1), np.clip(v / .45, 0, 1)

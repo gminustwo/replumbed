@@ -50,9 +50,11 @@ struct HudState
 // Of a frame, between it and the one before (alpha: 0 to 1); item, sheet and extra are the caller's.
 HudState ReadHudState(const render::Frame* before, const render::Frame& frame, float alpha);
 
-// The world map's frames have one piece, the stored item, which stays where the game has it.
+// The world map's frames have the stored item, which stays where the game has it, the star coins found in the level under its
+// name, and how many are left to spend; MarkMapCounters gives the sprites of those two their owner (render::Capture::SetFinish).
 bool OnMapFrame(const render::Frame& frame);
-std::vector<render::HudPiece> LayoutMapItem(const render::Frame& frame);
+void MarkMapCounters(render::Frame& frame);
+std::vector<render::HudPiece> LayoutMap(const render::Frame* before, const render::Frame& frame, float alpha, bool sheet);
 
 // Where everything is now: width is the view's in DS pixels, away how far the pieces are out of the picture (0: not, 1: all).
 std::vector<render::HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away);

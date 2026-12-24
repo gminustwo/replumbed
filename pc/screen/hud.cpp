@@ -1,4 +1,4 @@
-// Where a level's HUD is and what it looks like (hud.h).
+// Where a level's HUD and the world map's counters are and what they look like (hud.h).
 //
 // Sizes are in units of 1/720 of the screen's height, those of New Super Mario Bros. U Deluxe's layouts (GameScene, PaZanki_02),
 // which say where its lives, star coins, coins, score and time are to each other; the pieces' places on the DS's screens were
@@ -47,12 +47,16 @@ const float kMegaMeterHeight = 82;                      // of the game's own, at
 enum SheetCell { White = 0, Gold = 10, Times = 20, Mario, Luigi, Coin, Clock, StarCoin, StarPlace, Flag, LuigiFlag, Boss };
 const float kCell = 64, kCellPixels = 256;
 const int kSheetAcross = 8;
+const float kStarWidth = 46;                            // a star coin in its cell, in units
 const float kDigit = 25.6f, kGoldDigit = 23.04f, kSpaced = 27.6f;       // from one digit to the next
 
 // The strip on the DS's lower screen: its panel, and in it the line from the start to the end.
 const float kPanelX = 7, kPanelY = 38, kPanelW = 242, kPanelH = 55;
 const float kStartX = 20, kStripWidth = 212;
-const uint32_t kNavy = 0x293194, kSand = 0xFFAD5A, kPanel = 0xB5B5B5, kPanelEdge = 0x404040, kRing = 0x34AE71, kDisc = 0xEBEBEB;
+const uint32_t kNavy = 0x293194, kSand = 0xFFAD5A, kPanel = 0xB5B5B5, kPanelEdge = 0x404040, kDisc = 0xFBFBFB, kRing = 0x38BA79, kRim = 0x007130;
+
+// The stored item's circle: its two rings together, and the outer one, of its width.
+const float kRingWidth = 0.082f, kRimWidth = 0.03f;
 
 std::string Get(const std::map<std::string, std::string>& settings, const std::string& key, const char* def)
 {
@@ -214,11 +218,13 @@ struct Layout
         }
     }
 
-    // Two circles, and what is in them. (Nothing hides less of the level.)
+    // A white disc in two rings, and what is in it. (Nothing hides less of the level.)
     void DrawItem()
     {
         const float h = kSources[PC_HUD_ITEM].height, k = h / 64, show = now.item ? 1.0f : 0.6f;
-        Circle(h / 2, h / 2, h, kDisc, 4 * k, kRing, show);
+        HudPiece& disc = Circle(h / 2, h / 2, h, kDisc, h * kRingWidth, kRing, show);
+        disc.rim = h * kRimWidth * unit;
+        disc.rimColor = kRim;
         Screen(PC_HUD_ITEM, 1, 183, 119, 66, 66, h / 2, h / 2, k).sprites = show;
     }
 
@@ -336,37 +342,194 @@ HudState ReadHudState(const render::Frame* before, const render::Frame& frame, f
 
 bool OnMapFrame(const render::Frame& frame) { return frame.hudDrawn >> PC_HUD_MAP_CIRCLE & 1; }
 
-std::vector<HudPiece> LayoutMapItem(const render::Frame& frame)
+namespace
 {
-    // The circle's sprites are 48 by 48 pixels, the circle in them is 38 across.
-    float x = 1e9f, y = 1e9f;
+// The owners MarkMapCounters gives, after PCHudPiece's (only this program knows them).
+enum MapPiece { MapStar = 64, MapCoin = 67, MapTimes, MapDigits };
+
+struct MapSprite
+{
+    bool there = false;
+    int tile = 0;
+    float x = 0, y = 0, w = 0, h = 0;       // on the DS's screen
+    float scale = 1.0f;
+};
+
+MapSprite ReadSprite(const uint16_t* oam, int i)
+{
+    static const uint8_t kW[12] = {8, 16, 32, 64, 16, 32, 32, 64, 8, 8, 16, 32}, kH[12] = {8, 16, 32, 64, 8, 8, 16, 32, 16, 32, 32, 64};
+    const uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1];
+    MapSprite s;
+    const int shape = a0 >> 14, twice = (a0 & 0x300) == 0x300 ? 2 : 1;
+    if (shape == 3 || (a0 & 0x300) == 0x200) return s;
+    s.there = true;
+    s.tile = (oam[i * 4 + 2] & 0x3FF) | (oam[i * 4 + 2] >> 12) << 12;      // and its palette
+    const int size = shape * 4 + (a1 >> 14), x = a1 & 0x1FF;
+    s.w = kW[size];
+    s.h = kH[size];
+    s.x = (float)(x >= 448 ? x - 512 : x) + s.w * (twice - 1) / 2;
+    s.y = (float)(a0 & 0xFF) + s.h * (twice - 1) / 2;
+    if (a0 & 0x100)
+    {
+        const int across = (int16_t)oam[(a1 >> 9 & 31) * 16 + 3];
+        s.scale = across > 0 ? 256.0f / across : 0.0f;
+    }
+    return s;
+}
+
+struct MapState
+{
+    MapSprite star[3], coin, times;
+    float digitsScale = 1.0f;
+    std::vector<int> digits;                // from the left
+    float digitsX = 0, digitsY = 0;         // where the first is
+};
+
+MapState ReadMap(const render::Frame& frame)
+{
+    MapState m;
     const render::EngineState& e = frame.engine[0];
-    const uint16_t* oam = (const uint16_t*)e.oam;
+    std::vector<MapSprite> digits;
+    for (int i = 0; i < 128; i++)
+    {
+        const int piece = (int)(e.owners[i].owner - PC_OWNER_HUD);
+        if (piece < MapStar || piece > MapDigits) continue;
+        MapSprite s = ReadSprite((const uint16_t*)e.oam, i);
+        s.tile = (int)e.owners[i].picture;
+        if (piece < MapCoin) m.star[piece - MapStar] = s;
+        else if (piece == MapCoin) m.coin = s;
+        else if (piece == MapDigits) digits.push_back(s);
+        else if (!m.times.there || s.x < m.times.x) m.times = s;
+    }
+    // (each of them is there twice, the second time as its shadow)
+    std::stable_sort(digits.begin(), digits.end(), [](const MapSprite& a, const MapSprite& b) { return a.x < b.x; });
+    for (size_t i = 0; i < digits.size(); i += 2) m.digits.push_back(digits[i].tile);
+    if (!digits.empty())
+    {
+        m.digitsScale = digits[0].scale;
+        m.digitsX = digits[0].x;
+        m.digitsY = digits[0].y;
+    }
+    return m;
+}
+}
+
+void MarkMapCounters(render::Frame& frame)
+{
+    if (!frame.hud || !OnMapFrame(frame)) return;
+    // The game's pictures of them (WorldMapPictures), each with its palette, and about where it draws them. (Their tiles come after
+    // others': the circle's first is its 59th.)
+    const int kFound = 2 << 12 | 41, kMissing = 2 << 12 | 88, kCoin = 2 << 12 | 42, kTimes = 58, kSpent = 1 << 12 | 46;
+    const int kCircle = 59;
+    render::EngineState& e = frame.engine[0];
+    MapSprite sprites[128];
+    int first = 0x400;
+    for (int i = 0; i < 128; i++)
+    {
+        sprites[i] = ReadSprite((const uint16_t*)e.oam, i);
+        if (sprites[i].there && e.owners[i].owner == (PC_OWNER_HUD | PC_HUD_MAP_CIRCLE)) first = std::min(first, (sprites[i].tile & 0x3FF) - kCircle);
+    }
+    if (first < 0 || first == 0x400) return;
+    bool counter = true;                    // (else the words for "all of them are spent")
+    for (MapSprite& s : sprites)
+    {
+        s.tile -= first;
+        if (s.there && s.tile == kSpent) counter = false;
+    }
+    for (int i = 0; i < 128; i++)
+    {
+        const MapSprite& s = sprites[i];
+        if (!s.there || e.owners[i].owner >= PC_OWNER_HUD) continue;
+        int piece = 0;
+        if ((s.tile == kFound || s.tile == kMissing) && s.y < 40 && s.x < 70) piece = MapStar + std::clamp((int)std::lround((s.x - 25) / 15), 0, 2);
+        else if (!counter || s.y < 140 || s.x > 90) continue;
+        else if (s.tile == kCoin && s.w == 32) piece = MapCoin;
+        else if (s.tile == kTimes && s.w == 16) piece = MapTimes;
+        else if (s.tile >= 0 && s.tile <= 9 && s.w == 8 && s.h == 16) piece = MapDigits;
+        if (piece) e.owners[i] = {PC_OWNER_HUD | (uint32_t)piece, 0, 0, (uint32_t)s.tile};
+    }
+}
+
+std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame& frame, float alpha, bool sheet)
+{
+    const HudState none;
+    Layout l{none, kUnit, 1.0f, {}};
+
+    MapState now = ReadMap(frame);
+    if (before && before->number + 1 == frame.number)
+    {
+        const MapState was = ReadMap(*before);
+        const auto between = [&](float from, float& to) { to = from + (to - from) * alpha; };
+        if (was.coin.there && now.coin.there) between(was.coin.scale, now.coin.scale);
+        if (was.times.there && now.times.there) between(was.times.scale, now.times.scale);
+        if (!was.digits.empty() && !now.digits.empty()) between(was.digitsScale, now.digitsScale);
+    }
+    const auto own = [&](int piece, float sx, float sy, float sw, float sh, float x, float y, float size) {
+        HudPiece p;
+        p.screen = 0;
+        p.piece = piece;
+        p.sx = sx, p.sy = sy, p.sw = sw, p.sh = sh;
+        p.w = sw * size, p.h = sh * size;
+        p.x = x - p.w / 2, p.y = y - p.h / 2;
+        l.out.push_back(p);
+    };
+
+    // The level's star coins, as wide together as its name above them (8 to 70).
+    for (int i = 0; i < 3; i++)
+    {
+        const MapSprite& s = now.star[i];
+        if (!s.there) continue;
+        const float across = 19.6f, x = 8 + across / 2 + i * (62 - across) / 2, y = 32.5f;
+        if (sheet) l.Picture((s.tile & 0x3FF) == 41 ? StarCoin : StarPlace, x / kUnit, y / kUnit, across / kUnit / kStarWidth);
+        else own(MapStar + i, s.x, s.y, s.w, s.h, x, y, across / 15);
+    }
+
+    // How many there are to spend: close together as a level's counters are.
+    if (now.coin.there)
+    {
+        const float x = 19, y = now.coin.y + now.coin.h / 2;
+        if (sheet) l.Picture(StarCoin, x / kUnit, y / kUnit, 20.5f * now.coin.scale / kUnit / kStarWidth);
+        else own(MapCoin, now.coin.x - 8, now.coin.y - 8, 48, 48, x, y, 1);
+    }
+    const float k = 1.4f, y = now.coin.y + now.coin.h / 2 + 1, after = 31;
+    if (now.times.there)
+    {
+        const float x = after + 9.0f * k * kUnit;
+        if (sheet) l.Picture(Times, x / kUnit, y / kUnit, k * now.times.scale);
+        else own(MapTimes, now.times.x, now.times.y, 17, 17, x, y, 1);
+    }
+    for (size_t i = 0; i < now.digits.size(); i++)
+    {
+        const float x = after + (18.0f + kDigit * (i + 0.5f)) * k * kUnit;
+        if (sheet) l.Picture(White + now.digits[i], x / kUnit, y / kUnit, k * now.digitsScale);
+        else own(MapDigits, now.digitsX + 8.0f * i, now.digitsY, 9, 17, x, y, 1);
+    }
+
+    // The stored item. (The circle's sprites are 48 by 48 pixels, the circle in them is 38 across.)
+    float left = 1e9f, top = 1e9f;
+    const render::EngineState& e = frame.engine[0];
     for (int i = 0; i < 128; i++)
     {
         if (e.owners[i].owner != (PC_OWNER_HUD | PC_HUD_MAP_CIRCLE)) continue;
-        const int at = oam[i * 4 + 1] & 0x1FF;
-        x = std::min(x, (float)(at >= 448 ? at - 512 : at));
-        y = std::min(y, (float)(oam[i * 4] & 0xFF));
+        const MapSprite s = ReadSprite((const uint16_t*)e.oam, i);
+        left = std::min(left, s.x);
+        top = std::min(top, s.y);
     }
-    if (x > 1000.0f) return {};
-    std::vector<HudPiece> out(2);
-    HudPiece& circle = out[0];
+    if (left > 1000.0f) return l.out;
+    HudPiece circle;
     circle.kind = HudPiece::Box;
-    circle.x = x + 5;
-    circle.y = y + 5;
+    circle.x = left + 5;
+    circle.y = top + 5;
     circle.w = circle.h = 38;
     circle.radius = 19;
-    circle.color = 0xFFFFFF;
-    circle.border = 2.8f;
+    circle.color = kDisc;
+    circle.border = 38 * kRingWidth;
     circle.edge = kRing;
-    HudPiece& item = out[1];
-    item.screen = 0;
-    item.piece = PC_HUD_MAP_ITEM;
-    item.x = item.sx = x;
-    item.y = item.sy = y;
-    item.w = item.sw = item.h = item.sh = 48;
-    return out;
+    circle.rim = 38 * kRimWidth;
+    circle.rimColor = kRim;
+    l.out.push_back(circle);
+    own(PC_HUD_MAP_ITEM, left, top, 48, 48, left + 24, top + 24, 1);
+    return l.out;
 }
 
 std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away)

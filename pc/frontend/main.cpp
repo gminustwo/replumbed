@@ -843,6 +843,7 @@ std::unique_ptr<NDS> MakeConsole(const std::vector<u8>& rom, const std::vector<u
     {
         auto cap = std::make_unique<render::Capture>(nds->GPU);
         theCapture = cap.get();
+        cap->SetFinish(nsmb::MarkMapCounters);
         nds->GPU.SetRenderer2D(std::move(cap));
         // The 3D scenes too (melonDS's threaded software 3D renderer inside), for the GPU's 3D layer.
         auto soft3d = std::make_unique<SoftRenderer>();
@@ -2905,12 +2906,12 @@ int main(int argc, char** argv)
                 }
             }
             glBeginQuery(GL_TIME_ELAPSED, gpuQueries[qi]);
-            // In a level: its HUD where the player wants it. (On the map: the stored item.)
+            // In a level: its HUD where the player wants it. (On the map: its counters and the stored item.)
             {
                 const bool on = hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
                 const bool map = on && nsmb::OnMapFrame(*playGL->Shown());
-                if (map) pieces = nsmb::LayoutMapItem(*playGL->Shown());
+                if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->Textures().HudSheet() != 0);
                 else if (on)
                 {
                     nsmb::HudState now = nsmb::ReadHudState(playGL->ShownBefore(), *playGL->Shown(), alpha);
