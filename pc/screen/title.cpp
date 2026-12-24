@@ -1,5 +1,5 @@
-// The title screen goes straight to the Mario game (user's choice, 2026-11-28: only the Mario game
-// is played, any button on the title goes to the file select).
+// The title screen goes straight to the file select (user's choice, 2026-11-28), which has the rows for
+// the minigames and Mario vs. Luigi (pc/game/TitleRows.cpp).
 //
 // The game's first menu (Mario Game, Mario vs. Luigi, Minigames, Options, on the bottom screen)
 // waits out of sight: the window shows the title screen with "Press any button to start" under the

@@ -1,4 +1,4 @@
-// The title screen goes straight to the Mario game (title.cpp): the game's own first menu
+// The title screen goes straight to the file select (title.cpp): the game's own first menu
 // (Mario Game, Mario vs. Luigi, Minigames, Options) is never shown.
 #pragma once
 #include <cstdint>

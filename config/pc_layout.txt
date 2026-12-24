@@ -19,6 +19,7 @@ src/Title/TitleFileSelect.cpp _ZN10TitleScene15beginFileSelectEv 0x98
 src/Title/TitleScene.cpp _ZN10TitleScene8onCreateEv 0x2da
 src/Minigame/Games/OnePlayerGame.cpp _ZN8Minigame13OnePlayerGame9preRenderEv 0xc9
 src/Minigame/Games/OnePlayerGame.cpp _ZN8Minigame13OnePlayerGame13drawPauseHintEv 0x69
+src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene8onUpdateEv 0x9a6
 src/Net/Net.cpp _ZN3Net12updatePacketEv 0x99
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp

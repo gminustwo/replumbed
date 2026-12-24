@@ -70,8 +70,13 @@ and levels are read from it. Windows only so far.
 - One screen: the upper one. The lower one takes its place while the game has a menu there (the file select, the options),
   and what else it showed is on the upper one: in a level the progress strip, the lives, the score, the star coins
   and the stored item (Select drops it), on the map the world's overview (Select).
-- The title screen stays until a button is pressed ("Press any button to start", as Deluxe has it), then comes the file select. The DS's first menu,
-  with the other games, is left out.
+- The title screen stays until a button is pressed ("Press any button to start", as Deluxe has it), then comes the file select, in
+  place of the DS's first menu: below the three files it has rows for the minigames and for Mario vs. Luigi. Left and right on a
+  file choose who plays it, Mario or Luigi; the choice is kept.
+- The minigames show both of the DS's screens, one above the other. The lower one is touched with the mouse, or with a pointer that
+  the sticks or the d-pad move: the button that accepts touches. Balloon Racing, which wants to be blown at, takes X, Y, L, R or the
+  mouse's right button for that. All 18 for one player can be played.
+- Mario vs. Luigi and the minigames for several players open, but there is no link to a second player yet.
 - A level's HUD is arranged as New Super Mario Bros. U Deluxe's: lives, star coins and coins at the top left, score and time at
   the top right; the progress strip is at the bottom left, the stored item at the bottom right. Its parts can be moved, sized, faded and hidden one by one (the settings' HUD page).
 - The game saves by itself after every level completed (the settings' Gameplay page turns it off).
@@ -140,7 +145,8 @@ python tools/textures/pack.py WORK NAME.nsmbhd
 
 `collect.py` takes the 3D textures from the ROM and the tiles and sprites from any number of dumps, each with what stands
 around it in the game, so that edges meet. `enlarge.py` runs the upscaler on them, and `pack.py` holds the result to the
-game's colors.
+game's colors. To enlarge more of the game
+later, `collect.py --seen` takes only what new dumps have, and `add.py` puts that pack's pictures into the first one.
 
 ### Enemy models
 
@@ -197,10 +203,9 @@ background; without it the title keeps the DS's. What becomes what is in the tab
 
 ### Achievements
 
-77 of the 112 achievements of the game's [RetroAchievements](https://retroachievements.org/game/11729) set can be earned: those
-of the Mario game. The other 35 are for the minigames, which this build leaves out. They are listed, with the switches for them
-and for their pop-ups, on the settings' Achievements page. Without an account they are kept only here, in
-`user/achievements.txt`.
+All 112 achievements of the game's [RetroAchievements](https://retroachievements.org/game/11729) set can be earned: 77 in the
+Mario game, 35 in the minigames. They are listed, with the switches for them and for their pop-ups, on the settings'
+Achievements page. Without an account they are kept only here, in `user/achievements.txt`.
 
 - Logging in on that page (with the keyboard, or with a phone that reads the code on the screen, in the same network) sends
   what is earned to the account, in Casual mode only, and also what was earned before. What can't be sent waits for the next

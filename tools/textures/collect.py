@@ -1,6 +1,8 @@
 """Step 1: the pictures to enlarge, from the dumps and the ROM.
 
-    python tools/textures/collect.py ROM WORK DUMP_FOLDER...
+    python tools/textures/collect.py ROM WORK DUMP_FOLDER... [--seen]
+
+--seen: of the 3D textures only those in the dumps, for a pack that is added to another (add.py).
 
 Everything is enlarged in its surroundings. A BG is drawn from 8x8 characters: each is cut out of a place where it stands
 next to what it most often stands next to (so its edges fit there), as a patch of 16x16 characters with 2 more around it. A
@@ -42,6 +44,8 @@ def patches_of(ids, flips):
 
 def different(a, f):
     """Which patches to keep to have one of each."""
+    if not len(a):
+        return np.zeros(0, np.int64)
     ids = hash_rows(a.reshape(len(a), -1).view(np.uint8), 11) ^ hash_rows(f.reshape(len(f), -1), 12)
     return np.unique(ids, return_index=True)[1]
 
@@ -289,6 +293,9 @@ def picture(c):
 
 
 def main():
+    seen = '--seen' in sys.argv
+    if seen:
+        sys.argv.remove('--seen')
     romfile, work, dumps = sys.argv[1], sys.argv[2], [d for a in sys.argv[3:] for d in sorted(glob.glob(a)) if os.path.isdir(d)]
     items, sheets = [], None
     chars, sprites, parts, spares, spare_parts = {}, {}, [], {}, []
@@ -346,7 +353,7 @@ def main():
                           px=area[PAD:-PAD, PAD:-PAD]))
     print('%d sprites in %d colorings, %d sheets' % (len(kept), len(sprites), sheets.n))
     have, count = {}, 0
-    for name, t in [(None, t) for t in dumped] + list(rom.all_textures(romfile)):
+    for name, t in [(None, t) for t in dumped] + ([] if seen else list(rom.all_textures(romfile))):
         # (first the ones seen in the game: the colors they really have)
         l = have.setdefault(t.key, [])
         if any(np.array_equal(o, t.colors) or like(o, t.colors) for o in l) or (name and l):

@@ -431,8 +431,16 @@ s32 LobbyScene::onUpdate()
         }
         break;
     case FAILED:
+#ifdef NSMB_PC
+        // There is no link to other consoles: the arrow leads back, as it does while the group waits.
+        if (backButton.isPressed(-1)) {
+            switchScene(SCENE_GROUP_MENU, 0, 0);
+            step = DONE;
+        }
+#else
         if (currentFader->isFadedIn())
             Net::signalTimeout();
+#endif
         break;
     }
 
