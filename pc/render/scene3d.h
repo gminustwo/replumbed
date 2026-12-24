@@ -26,6 +26,9 @@ public:
     const Frame3D& At(float alpha, float stretchFrom = 0.0f, float stretchTo = 0.0f);
     // Which of the frame's polygons are not in it (one for each; null or empty: all are), from the next At on.
     void Hide(const std::vector<char>* hidden) { Hidden = hidden && !hidden->empty() ? hidden : nullptr; }
+    // The game's curtain, which comes down and goes up between a pipe's two ends, is as wide as the DS's screen: what these parts
+    // (from up to end) draw goes on to both sides, until it reaches across the layer.
+    void SetCurtain(u32 from, u32 end) { CurtainFrom = from, CurtainEnd = end; }
     // Whether there is a scene to draw this way (after a save state is loaded the first frame has melonDS's polygons only).
     bool Ready() const { return Now && Now->valid && (!Now->Sent.empty() || Now->Polys.empty()); }
     bool Moves() const { return Moving; }
@@ -55,8 +58,10 @@ private:
     static void FindRuns(const Frame3D& f, std::vector<Run>& runs);
     void PairRuns(Run& now, const Run& before);
     void Emit(const melonDS::SentPolygon& p);
+    static void Widen(melonDS::Vertex* v, int n);
 
     const std::vector<char>* Hidden = nullptr;
+    u32 CurtainFrom = 0, CurtainEnd = 0;
     const Frame3D* Now = nullptr;
     const Frame3D* Before = nullptr;
     bool Moving = false;

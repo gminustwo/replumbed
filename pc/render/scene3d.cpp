@@ -364,6 +364,27 @@ void Scene3D::Pair(const Frame3D* before, const Frame3D& now, float scrollX, flo
     if (HeldTiles.size() > 128) HeldTiles.clear();       // (another place, not a pipe that breaks)
 }
 
+// A piece of the curtain, a rectangle, is made wider by its whole width as often as it takes; its picture repeats, so the waves at
+// its edge go on as they are.
+void Scene3D::Widen(Vertex* v, int n)
+{
+    const auto [l, r] = std::minmax_element(v, v + n, [](const Vertex& a, const Vertex& b) { return a.Position[0] < b.Position[0]; });
+    const s32 left = l->Position[0], right = r->Position[0], width = right - left;
+    const int u = l->TexCoords[0], across = r->TexCoords[0] - u;
+    for (int i = 0; i < n; i++)
+        if (v[i].Position[3] <= 0 || (v[i].Position[0] != left && v[i].Position[0] != right)) return;
+    if (width <= 0) return;
+    int more = 0;
+    while (more < 8 && (left - more * width > -l->Position[3] || right + more * width < r->Position[3])) more++;
+    while (more && (std::abs(u - more * across) > INT16_MAX || std::abs(u + (more + 1) * across) > INT16_MAX)) more--;
+    for (int i = 0; i < n; i++)
+    {
+        const int side = v[i].Position[0] == left ? -more : more;
+        v[i].Position[0] += side * width;
+        v[i].TexCoords[0] = (s16)(v[i].TexCoords[0] + side * across);
+    }
+}
+
 // GPU3D::SubmitPolygon. Strips need nothing of their own: what melonDS reuses of the polygon before is what it would find again.
 void Scene3D::Emit(const SentPolygon& p)
 {
@@ -384,6 +405,7 @@ void Scene3D::Emit(const SentPolygon& p)
         memcpy(v[i].TexCoords, p.Vertices[i].TexCoords, sizeof v[i].TexCoords);
         v[i].Clipped = false;
     }
+    if (p.Part >= CurtainFrom && p.Part < CurtainEnd) Widen(v, n);
     const bool line = n == 3 && (SamePlace(v[0], v[1]) || SamePlace(v[0], v[2]) || SamePlace(v[1], v[2]));
     const bool farToo = p.Attr & 1 << 12;
     if (!(n = ClipAgainst<2>(v, n, farToo)) || !(n = ClipAgainst<1>(v, n, farToo)) || !(n = ClipAgainst<0>(v, n, farToo))) return;
@@ -580,10 +602,12 @@ int Scene3D::DifferFromDS()
     std::vector<int> held;
     held.swap(HeldTiles);
     const std::vector<char>* hidden = std::exchange(Hidden, nullptr);      // (what other models stand in for is compared too)
+    const u32 curtain = std::exchange(CurtainEnd, 0);
     Hires = 16;
     const Frame3D& a = At(1.0f);
     Hires = 256;
     Hidden = hidden;
+    CurtainEnd = curtain;
     held.swap(HeldTiles);
     const Frame3D& b = *Now;
     int differ = std::abs((int)a.Polys.size() - (int)b.Polys.size());
