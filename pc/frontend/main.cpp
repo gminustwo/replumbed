@@ -57,6 +57,7 @@ extern "C" {
 #include "host.h"
 #include "log.h"
 #include "game_host.h"
+#include "in_memory.h"
 #include "state.h"
 #include "extra.h"
 #include "PC/Achievements.hpp"
@@ -1090,6 +1091,7 @@ int main(int argc, char** argv)
     game::Reserve(noRoom);
 #ifndef _WIN32
     signal(SIGPIPE, SIG_IGN);           // (a connection that closes is an error where it is used, not the program's end)
+    const long inMemory = KeepInMemory();
 #endif
 #ifdef _WIN32
     {
@@ -1302,6 +1304,9 @@ int main(int argc, char** argv)
     crash::Install(CrashState);
     fprintf(stderr, "start: the user folder (saves, settings, logs): %s\n", host::UserDir.c_str());
     LogPc();
+#ifndef _WIN32
+    if (inMemory) fprintf(stderr, "start: %ld kB of the program copied into its own memory (the AppImage's files can go before it does)\n", inMemory);
+#endif
     if (!noRoom.empty())
     {
         fprintf(stderr, "start: error: %s\n", noRoom.c_str());
