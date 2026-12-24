@@ -178,7 +178,7 @@ float Length(const float* m, int column)
 uint64_t KeyOf(bool own, uint32_t key) { return (uint64_t)own << 32 | key; }
 }
 
-bool Models::Open(const std::string& path, std::string& why)
+bool Models::Open(const std::string& path, bool enemies, bool objects, std::string& why)
 {
     Close();
     std::vector<uint8_t> data;
@@ -296,8 +296,10 @@ bool Models::Open(const std::string& path, std::string& why)
     }
     for (uint32_t i = 0; i < bindings && in.good; i++)
     {
-        const uint32_t own = in.Get<uint32_t>(), key = in.Get<uint32_t>(), model = in.Get<uint32_t>();
-        if (model >= List.size()) { in.good = false; break; }
+        const uint32_t use = in.Get<uint32_t>(), key = in.Get<uint32_t>(), model = in.Get<uint32_t>();
+        const bool own = use == 1;          // (0 an enemy, 1 one that the DS has flat pictures of, 2 an object)
+        if (model >= List.size() || use > 2) { in.good = false; break; }
+        if (!(use == 2 ? objects : enemies)) continue;
         Bindings[KeyOf(own, key)] = (int)model;
         if (own && key < PC_MODEL_COUNT && !List[model].motions.empty()) Pictures |= 1u << key;
     }

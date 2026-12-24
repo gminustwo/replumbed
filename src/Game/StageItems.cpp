@@ -188,6 +188,11 @@ bool Block::hit(fx32 x, fx32 y, s32 id, s32 kind, u8 direction, u8 small, s32 pl
             destroy(blockX, y, id, kind, direction, playerID, actorType);
         return false;
     }
+#ifdef NSMB_PC
+    // A player who starts right below a block hits it before there is a player: the DS reads on from address 0.
+    if (Game::getPlayer(playerID) == NULL)
+        return false;
+#endif
     Player& player = *Game::getPlayer(playerID);
     u32 itemDirection = getItemDirection(player, x + FX32(8), player.position.x, direction, actorType, false);
     u16 usedTile;

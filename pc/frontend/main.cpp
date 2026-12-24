@@ -159,6 +159,7 @@ struct Options
     long pictureLogFrom = 0;
     int checkBetween = 0;       // --check-between N (tests): CheckBetween, from N odd pixels on
     std::string textures;       // --textures FILE|off (tests): this texture pack, whatever the settings say
+    std::string elements;       // --elements FILE|off: likewise, the pack of the coins, the blocks and the HUD
     std::string models;         // --models FILE|off: this model pack instead of the settings' (tests)
     double perfEvery = 30.0;    // --perf-every S: seconds between the "perf:" lines (tests)
     long modelsReport = 0;      // --models-report N: every N frames, where the models are and where the DS's would be (tests)
@@ -921,6 +922,7 @@ int main(int argc, char** argv)
         else if (a == "--shot-between") opt.shotBetween = true;
         else if (a == "--ds-hud") opt.dsHud = true;
         else if (a == "--textures") opt.textures = next();
+        else if (a == "--elements") opt.elements = next();
         else if (a == "--texture-dump") opt.textureDump = next();
         else if (a == "--models") opt.models = next();
         else if (a == "--perf-every") opt.perfEvery = std::max(1.0, atof(next().c_str()));
@@ -1248,6 +1250,14 @@ int main(int argc, char** argv)
             if (e.path().extension() == ".nsmbhd") texturePacks.push_back(e.path().stem().u8string());
         std::sort(texturePacks.begin(), texturePacks.end());
     }
+    // The elements (coins, blocks, items, the HUD) in user/elements.
+    std::vector<std::string> elementPacks;
+    {
+        std::error_code none;
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/elements"), none))
+            if (e.path().extension() == ".nsmbhd") elementPacks.push_back(e.path().stem().u8string());
+        std::sort(elementPacks.begin(), elementPacks.end());
+    }
     // The model packs in user/models.
     std::vector<std::string> modelPacks;
     {
@@ -1342,6 +1352,7 @@ int main(int argc, char** argv)
         fprintf(stderr, "start: the launcher\n");
         ui::Model m;
         m.texturePacks = texturePacks;
+        m.elementPacks = elementPacks;
         m.modelPacks = modelPacks;
         m.settings = &settings;
         m.version = versionText;
@@ -1804,6 +1815,7 @@ int main(int argc, char** argv)
     const u32* top = nullptr;
     const u32* bottom = nullptr;
     bool newFrame = false, gameStopped = false;
+    bool lookChanged = false;           // by a pack: what is shown has to be drawn anew, also while the game is paused
     // Save states: asked for by the main thread (the menu, the shortcuts, the keys) or the test
     // script, carried out on the game's thread between two frames; its messages go to the menu.
     struct StateAsk
@@ -2364,21 +2376,41 @@ int main(int argc, char** argv)
                 if (want == "auto" || want == p) { name = p; file = host::UserDir + "/textures/" + p + ".nsmbhd"; break; }
             if (file.empty() && want != "auto") fprintf(stderr, "textures: error: there is no pack \"%s\" in user/textures\n", want.c_str());
         }
+        if (file == "off") file.clear();
+        // The elements' pictures go before the textures', or before the game's own: user/elements/NAME.nsmbhd, likewise.
+        const std::string wantElements = setting("display.elements", "auto");
+        std::string elements = opt.elements, elementsName = opt.elements;
+        if (elements.empty() && wantElements != "off")
+        {
+            for (const std::string& p : elementPacks)
+                if (wantElements == "auto" || wantElements == p) { elementsName = p; elements = host::UserDir + "/elements/" + p + ".nsmbhd"; break; }
+            if (elements.empty() && wantElements != "auto")
+                fprintf(stderr, "elements: error: there is no pack \"%s\" in user/elements\n", wantElements.c_str());
+        }
+        if (elements == "off") elements.clear();
         std::string why;
         playGL->Textures().Close();
-        if (file.empty() || file == "off")
-        {
-            playGL->SetHd(false, why);
-            fprintf(stderr, "textures: the game's own\n");
-            return;
-        }
         const double t = Now();
-        if (!playGL->SetHd(true, why) || !playGL->Textures().Open(file, setting("display.textures_in_memory") == "1", why))
+        const bool both = !file.empty() && !elements.empty();
+        auto open = [&](const std::string& textures, const std::string& other) {
+            return playGL->SetHd(true, why) && playGL->Textures().Open(textures, other, setting("display.textures_in_memory") == "1", why);
+        };
+        if (!file.empty() || !elements.empty())
         {
-            playGL->SetHd(false, why);
-            fprintf(stderr, "textures: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+            if (!open(file, elements))
+            {
+                fprintf(stderr, "textures: error: \"%s\" is not used: %s\n", both ? (name + "\" with \"" + elementsName).c_str() : file.empty() ? elementsName.c_str() : name.c_str(), why.c_str());
+                // (one of the two may still be good)
+                const bool one = both && open(file, ""), other = both && !one && open("", elements);
+                if (!one) file.clear();
+                if (!other) elements.clear();
+            }
         }
-        else fprintf(stderr, "textures: \"%s\" (opened in %.0f ms)\n", name.c_str(), (Now() - t) * 1000.0);
+        if (file.empty() && elements.empty()) playGL->SetHd(false, why);
+        game::SetValue(PC_ELEMENTS, playGL->Textures().HasElements() ? 1 : 0);
+        lookChanged = true;
+        fprintf(stderr, "textures: %s\n", file.empty() ? "the game's own" : ("\"" + name + "\"").c_str());
+        fprintf(stderr, "elements: %s (both opened in %.0f ms)\n", elements.empty() ? "the game's own" : ("\"" + elementsName + "\"").c_str(), (Now() - t) * 1000.0);
     };
     if (playGL) playGL->Textures().SetDump(opt.textureDump);
     applyTextures();
@@ -2388,19 +2420,23 @@ int main(int argc, char** argv)
         SDL_GL_MakeCurrent(window, playContext);
         const std::string want = setting("display.models", "auto");
         std::string file = opt.models, name = opt.models;
-        if (file.empty() && want != "off")
+        // (what goes with the coins, blocks and HUD is in the same pack: they need it with the DS's enemies as well)
+        const bool enemies = !file.empty() || want != "off", objects = playGL->Textures().HasElements();
+        if (file.empty() && (enemies || objects))
         {
             for (const std::string& p : modelPacks)
-                if (want == "auto" || want == p) { name = p; file = host::UserDir + "/models/" + p + ".nsmbmodels"; break; }
-            if (file.empty() && want != "auto") fprintf(stderr, "models: error: there is no pack \"%s\" in user/models\n", want.c_str());
+                if (want == "auto" || want == "off" || want == p) { name = p; file = host::UserDir + "/models/" + p + ".nsmbmodels"; break; }
+            if (file.empty() && want != "auto" && want != "off") fprintf(stderr, "models: error: there is no pack \"%s\" in user/models\n", want.c_str());
         }
         std::string why;
         const double t = Now();
         playGL->OtherModels().Close();
         if (file.empty() || file == "off" || !playGL->High3DActive()) fprintf(stderr, "models: the game's own\n");
-        else if (!playGL->OtherModels().Open(file, why)) fprintf(stderr, "models: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
-        else fprintf(stderr, "models: \"%s\" (%d models, opened in %.0f ms)\n", name.c_str(), playGL->OtherModels().Count(), (Now() - t) * 1000.0);
+        else if (!playGL->OtherModels().Open(file, enemies, objects, why)) fprintf(stderr, "models: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+        else fprintf(stderr, "models: \"%s\" (%s; %d models, opened in %.0f ms)\n", name.c_str(),
+                     !objects ? "enemies" : !enemies ? "objects" : "enemies and objects", playGL->OtherModels().Count(), (Now() - t) * 1000.0);
         game::SetValue(PC_MODELS, playGL->OtherModels().ForTheGame());
+        lookChanged = true;
     };
     applyModels();
     auto applyLive = [&](const std::string& key) {
@@ -2420,7 +2456,12 @@ int main(int argc, char** argv)
             soundMuted = setting("audio.mute") == "1";
             if (soundMuted && audio) SDL_ClearQueuedAudio(audio);
         }
-        else if (key == "display.textures" || key == "display.textures_in_memory") applyTextures();
+        else if (key == "display.textures" || key == "display.textures_in_memory" || key == "display.elements")
+        {
+            const bool had = playGL && playGL->Textures().HasElements();
+            applyTextures();
+            if (playGL && had != playGL->Textures().HasElements()) applyModels();
+        }
         else if (key == "display.models") applyModels();
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
@@ -2428,6 +2469,7 @@ int main(int argc, char** argv)
     };
     ui::Model uiModel;
     uiModel.texturePacks = texturePacks;
+    uiModel.elementPacks = elementPacks;
     uiModel.modelPacks = modelPacks;
     uiModel.settings = &settings;
     uiModel.inGame = true;
@@ -2820,7 +2862,8 @@ int main(int argc, char** argv)
             if (between)
             {
                 // Between the last two game frames, one game frame behind the clock.
-                if (newFrame) playGL->Upload(prevFrame, curFrame);
+                if (newFrame || (lookChanged && curFrame.number)) playGL->Upload(prevFrame, curFrame);
+                lookChanged = false;
                 if (newFrame && opt.modelsReport > 0 && curFrame.number % opt.modelsReport == 0) playGL->OtherModels().Report();
                 tUploaded = Now();
                 const double at = (pictureClock - gameStart.load()) * kDsFps - (double)(threaded ? shown : gameDone.load());
@@ -2835,9 +2878,10 @@ int main(int argc, char** argv)
                             newFrame ? 1 : 0, (unsigned long long)prevFrame.number, (unsigned long long)curFrame.number);
                 }
             }
-            else if (theCapture->Latest(playFrame))
+            else if (theCapture->Latest(playFrame) || (lookChanged && playFrame.number))
             {
                 playGL->Upload(playFrame);
+                lookChanged = false;
                 if (opt.modelsReport > 0 && playFrame.number % opt.modelsReport == 0) playGL->OtherModels().Report();
             }
             int dw = 0, dh = 0;
@@ -2867,7 +2911,7 @@ int main(int argc, char** argv)
             {
                 const bool on = hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
-                if (on) pieces = nsmb::LayoutHud(hudSettings, playGL->HudDrawn(), nsmb::StoredItem() != 0, playGL->TopWidth(), playGL->HudAway(alpha));
+                if (on) pieces = nsmb::LayoutHud(hudSettings, playGL->HudDrawn(), nsmb::StoredItem() != 0, playGL->TopWidth(), playGL->HudAway(alpha), playGL->Textures().HasElements());
                 playGL->SetHud(on, std::move(pieces), hudSettings.opacity);
             }
             playGL->Draw(scale, alpha);

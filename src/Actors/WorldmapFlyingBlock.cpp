@@ -8,6 +8,9 @@
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
 #include "System/Save.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum { FILE_HIT_BLOCK_MODEL = 0x52B, FILE_WINGS_ANIMATION = 0x5B5 };
 enum { ANIMATION_AIR, ANIMATION_LIQUID };
@@ -86,6 +89,9 @@ s32 WorldmapFlyingBlock::onRender()
         model = &usedModel;
     }
     placeFlyingBlock(*model, place, turned);
+#ifdef NSMB_PC
+    PC_modelVariant = 1;                    // the red one
+#endif
     model->render(&scale);
     return 1;
 }

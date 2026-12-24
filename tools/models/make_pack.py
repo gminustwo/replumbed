@@ -10,15 +10,18 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'elements')]
 import bfres  # noqa: E402
+import deluxe  # noqa: E402
 import nsbmd  # noqa: E402
 from enemies import MODELS, PICTURES  # noqa: E402
+from objects import OBJECTS  # noqa: E402
 
 VERSION = 1
 FORMATS = {'RGBA8': 0, 'BC1': 1, 'BC2': 2, 'BC3': 3, 'BC4': 4, 'BC5': 5, 'BC7': 7}
 MAX_BONES = 128
 CUT, ENV_IS_LIGHT = 1, 2
+IS_ENEMY, IS_PICTURE, IS_OBJECT = 0, 1, 2      # what a model is used for (Models::Open)
 
 
 def simple(name):
@@ -194,11 +197,72 @@ def arms(ds, model, pairs, shapes, options):
     return turns, angles
 
 
-def make_replacement(pack, game, files, spec):
+def turned(model, angle):
+    """The model turned around its height."""
+    c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+    r = np.array([[c, 0, s, 0], [0, 1, 0, 0], [-s, 0, c, 0], [0, 0, 0, 1]])
+    return model._replace(bones=[b._replace(world=r @ b.world) for b in model.bones],
+                          shapes=[s._replace(position=s.position @ r[:3, :3].T, normal=s.normal @ r[:3, :3].T) for s in model.shapes])
+
+
+def tile(game, name):
+    """The first picture of a loop in the common tileset, as a texture."""
+    for d in bfres.sarc(bfres.yaz0(open(game.folder + '/Unit/Pa0_jyotyu.szs', 'rb').read())).values():
+        at = d.find(b'BNTX\0\0\0\0')
+        found = bfres.bntx(d[at:]) if at >= 0 else {}
+        if name in found:
+            return texture(name, deluxe.picture(found[name])[:found[name].width])
+    raise KeyError(name)
+
+
+def texture(name, a):
+    """A square picture as a texture."""
+    a, size, mips = a.astype(np.float32), len(a), []
+    while True:
+        mips.append(np.clip(a + .5, 0, 255).astype(np.uint8).tobytes())
+        if len(a) == 1:
+            return bfres.Texture(name, size, size, 'RGBA8', True, (2, 3, 4, 5), mips)
+        a = (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
+
+
+def red(a):
+    """The yellow made red; white stays."""
+    a = a.astype(np.float32)
+    white = a[..., :3].min(-1, keepdims=True)
+    return np.concatenate([white + (a[..., :1] - white) * [1, .12, .16], a[..., 3:]], -1)
+
+
+def on_top(lower, upper):
+    """A picture over one of a single color."""
+    show = upper[..., 3:] / 255
+    return np.concatenate([upper[..., :3] * show + lower[0, 0, :3] * (1 - show), np.full_like(show, 255)], -1)
+
+
+def cube(front):
+    """A block of 16 with this front on all of its sides (the DS's is one, which shows on the map; Deluxe's is only seen from the front)."""
+    turns = [np.array(r, float) for r in ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]],
+                                          [[0, 0, -1], [0, 1, 0], [1, 0, 0]], [[1, 0, 0], [0, 0, 1], [0, -1, 0]], [[1, 0, 0], [0, 0, -1], [0, 1, 0]])]
+    side, n = (front.position + [0, 0, 8]) * 7.5 / 8, len(front.position)
+    return front._replace(position=np.concatenate([side @ r.T for r in turns]), normal=np.concatenate([front.normal @ r.T for r in turns]),
+                          uv=[np.tile(u, (6, 1)) for u in front.uv], color=None, joints=np.tile(front.joints, (6, 1)), weights=np.tile(front.weights, (6, 1)),
+                          index=np.concatenate([front.index.reshape(-1, 3) + n * i for i in range(6)]))
+
+
+def make_replacement(pack, game, files, spec, use=IS_ENEMY):
     ds_names, file_name, model_name, joints_spec, options = spec
     file = game.model(file_name)
-    model = file.models[model_name]
-    shapes = [s for s in model.shapes if s.name not in options.get('hide', ())]
+    for old, new in options.get('sharper', {}).items():
+        file.textures[old] = tile(game, new)
+    for new, old in options.get('red', {}).items():
+        file.textures[new] = texture(new, red(deluxe.picture(file.textures[old])))
+    for new, lower, upper in options.get('one', []):
+        file.textures[new] = texture(new, on_top(deluxe.picture(file.textures[lower]), deluxe.picture(file.textures[upper])))
+        for m in file.models[model_name].materials:
+            if m.textures.get('_a0') == lower and m.textures.get('_a1') == upper:
+                m.textures.update({'_a0': new, **{'_a%d' % i: m.textures['_a%d' % (i + 1)] for i in range(1, 4)}})
+                m.wraps['_a0'] = m.wraps['_a1']
+    model = turned(file.models[model_name], options.get('turned', 0))
+    shapes = [cube(s) if s.name == options.get('cube') else s for s in model.shapes if s.name not in options.get('hide', ())]
     materials = [pack.material(file, m, options.get('looks', {}), options) for m in model.materials]
     for i, s in enumerate(shapes):
         if s.name in options.get('only', {}):
@@ -241,7 +305,7 @@ def make_replacement(pack, game, files, spec):
             if bones[0][1] < 0:                         # its root moves with nothing: it is at the model's place
                 bones[0] = (*bones[0][:2], -2, bones[0][3], bones[0][4], bones[0][5], size * bones[0][4] + shift)
             rest = [np.linalg.inv(j.rest) for j in ds.joints]
-            pack.bindings.append((0, ds.key, len(pack.models)))
+            pack.bindings.append((use, ds.key, len(pack.models)))
             pack.models.append(pack_model(ds_name, bones, rest, materials, shapes, ranges, corners, index, []))
             report.append('%-14s %08X  %-20s %5d faces  size %.3f (%.2f x %.2f)  %s' % (
                 ds_name, ds.key, model_name, len(index) // 3, size, *ratio,
@@ -310,7 +374,7 @@ def make_picture(pack, game, spec):
             frames.append(row)
         out.append((motion, laps, mask, np.array(frames)))
     packed = [(b.parent, -1, -1, -1, b.world[:3, 3], np.eye(3), (0, 0, 0)) for b in bones]
-    pack.bindings.append((1, number, len(pack.models)))
+    pack.bindings.append((IS_PICTURE, number, len(pack.models)))
     pack.models.append(pack_model(name, packed, [], materials, shapes, ranges, corners, index, out))
     return ['%-14s %8d  %-20s %5d faces  motions %s' % (name, number, '+'.join(p[1] for p in parts), len(index) // 3,
                                                         ' '.join('%d:%d' % (m[0], len(m[3])) for m in out))]
@@ -333,6 +397,8 @@ def main():
     pack.lights = {n: t for n, t in game.model('kuribo').textures.items() if n in ('lm_01e', 'lm_02e')}
     for spec in MODELS:
         print('\n'.join(make_replacement(pack, game, files, spec)))
+    for spec in OBJECTS:
+        print('\n'.join(make_replacement(pack, game, files, spec, IS_OBJECT)))
     for spec in PICTURES:
         print('\n'.join(make_picture(pack, game, spec)))
     os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)

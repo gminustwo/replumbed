@@ -18,6 +18,7 @@ enum PCValue {
     PC_HUD_PIECES,              // the program puts what a level's HUD is made of (PCHudPiece) where the player wants it
     PC_AUTOSAVE,                // the map saves after a level, and wherever else it would ask whether to
     PC_MODELS,                  // the program has models to draw in place of the DS's (its sign), and a bit for each PCModel
+    PC_ELEMENTS,                // the program has pictures for the HUD that show where a star coin is missing
     PC_TEST_WORLD,              // for tests, from 1 on: every level that is loaded is this one
     PC_TEST_LEVEL,
     PC_TEST_AREA,               // 0: the level's first
@@ -30,6 +31,7 @@ enum PCValue {
     PC_OUT_HUD_DRAWN,           // a bit for each PCHudPiece that is among the sprites loaded last
     PC_OUT_HUD_SLIDE,           // how far the counters have left the screen, in pixels: 0 down to -COUNTER_HEIGHT
     PC_OUT_AUTOSAVES,           // how often it did
+    PC_OUT_LOOPS,               // how far the coins, the ? blocks and the bricks are in their motion: 8 bits each, from bit 0 on
     PC_VALUE_COUNT
 };
 

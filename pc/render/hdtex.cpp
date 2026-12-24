@@ -7,6 +7,11 @@
 // colors (15 bits), u64 offset, u32 size of its picture (zstd of RGBA8 with each byte less the one
 // a pixel to the left; characters and sprites: 64x64 tiles one after the other).
 //
+// A pack of elements (tools/elements writes it) is "NSMBHD02": before the items its index has u32 pictures, each u64 offset,
+// u32 size; an item has u8 loop, u8 frames after its variants' number, and a variant u32, its first picture, in place of the
+// offset and the size: a loop's pictures follow each other, and which is drawn is up to the game's clocks (Clock), not to
+// which of the DS's four frames it shows. A picture with nothing to see has size 0.
+//
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #include "hdtex.h"
 
@@ -36,6 +41,7 @@
 
 #include <zstd.h>
 
+#include "PC/Values.hpp"
 #include "capture.h"
 #include "frontend/glad/glad.h"
 
@@ -78,22 +84,30 @@ uint64_t Hash(const uint8_t* p, size_t n, uint64_t seed)
     return Mix(h, h >> 32);
 }
 uint64_t CharKey(const uint8_t* px) { return Hash(px, 64, 1); }
+constexpr uint32_t kNothing = 1;          // (in the maps: a tile with nothing to see)
+const uint64_t kCounterKey = 1;           // (the elements have a sprite that is part of a counter by Mix(its key, this))
 uint64_t SpriteKey(const uint8_t* px, int w, int h) { return Hash(px, (size_t)w * h, 2 | (uint64_t)w << 8 | (uint64_t)h << 20); }
 }
 
 struct HdTextures::Impl
 {
-    struct Variant
+    struct Picture
     {
-        uint32_t colors;                 // (in Colors)
-        uint64_t offset;
-        uint32_t size;
+        uint64_t offset = 0;
+        uint32_t size = 0;
+        uint8_t pack = 0, kind = 0, cls = 0;
+        uint16_t tiles = 0;
         std::vector<uint32_t> slots;     // of its tiles; a texture's layer
         uint64_t used = 0;
     };
+    struct Variant
+    {
+        uint32_t colors;                 // (in Colors)
+        uint32_t picture;                // (in Pictures) its first
+    };
     struct Item
     {
-        uint8_t kind = 0, cls = 0;
+        uint8_t kind = 0, cls = 0, loop = 0, frames = 1;
         uint16_t w = 0, h = 0, colors = 0;
         uint32_t numbers = 0;            // (in Colors)
         std::vector<Variant> variants;
@@ -105,14 +119,18 @@ struct HdTextures::Impl
         uint64_t frame = 0;              // it was last wanted in
     };
 
-    // The pack
-    std::string Path;
-    std::vector<uint8_t> Whole;
+    // The packs: the textures, and the elements that go before them
+    struct Pack
+    {
+        std::vector<uint8_t> whole;
+        uint64_t length = 0;
 #ifdef _WIN32
-    HANDLE File = INVALID_HANDLE_VALUE;
+        HANDLE file = INVALID_HANDLE_VALUE;
 #else
-    int File = -1;
+        int file = -1;
 #endif
+    } Packs[2];
+    std::vector<Picture> Pictures;
     std::vector<Item> Items;
     std::vector<uint16_t> Colors;
     std::unordered_map<uint64_t, int32_t> ByKey;
@@ -121,8 +139,7 @@ struct HdTextures::Impl
     // On the GPU
     GLuint TileTex = 0, ClassTex[kClasses] = {}, MapBuf[2] = {}, MapTex[2] = {}, SprBuf[2] = {}, SprTex[2] = {}, XfBuf = 0, XfTex = 0;
     std::vector<uint32_t> FreeTiles, FreeLayers[kClasses];
-    struct Held { int32_t item, variant; };
-    std::vector<Held> InTiles, InTextures[kClasses];   // (variants that have their tiles or layer)
+    std::vector<uint32_t> InTiles, InTextures[kClasses];   // (pictures that have their tiles or layer)
     std::vector<float> Transforms;        // 12 a transform
     size_t TransformsSent = 0;
 
@@ -143,11 +160,12 @@ struct HdTextures::Impl
     std::unordered_map<uint64_t, Found> Cache;       // by picture and colors
     std::unordered_map<uint64_t, uint32_t> TexNow;   // this frame's 3D textures
     uint64_t Frame = 0;
+    int Clock[4] = {};                               // this frame's picture of each loop, of 256
 
     // Reading the pictures
     struct Job
     {
-        int32_t item, variant;
+        uint32_t picture;
         std::vector<uint8_t> px[kTileLevels + 9];
         int levels = 0;
         bool ok = false;
@@ -182,15 +200,16 @@ struct HdTextures::Impl
         for (std::thread& t : Workers) t.join();
         Workers.clear();
         Stop = false;
+        for (Pack& p : Packs)
+        {
 #ifdef _WIN32
-        if (File != INVALID_HANDLE_VALUE) CloseHandle(File);
-        File = INVALID_HANDLE_VALUE;
+            if (p.file != INVALID_HANDLE_VALUE) CloseHandle(p.file);
 #else
-        if (File >= 0) close(File);
-        File = -1;
+            if (p.file >= 0) close(p.file);
 #endif
-        Whole.clear();
-        Whole.shrink_to_fit();
+            p = Pack();
+        }
+        Pictures.clear();
         Items.clear();
         ByKey.clear();
         Colors.clear();
@@ -212,12 +231,12 @@ struct HdTextures::Impl
         Open_ = false;
     }
 
-    bool Read(uint64_t offset, void* to, size_t n)
+    static bool Read(const Pack& p, uint64_t offset, void* to, size_t n)
     {
-        if (!Whole.empty())
+        if (!p.whole.empty())
         {
-            if (offset + n > Whole.size()) return false;
-            memcpy(to, Whole.data() + offset, n);
+            if (offset + n > p.whole.size()) return false;
+            memcpy(to, p.whole.data() + offset, n);
             return true;
         }
 #ifdef _WIN32
@@ -225,52 +244,69 @@ struct HdTextures::Impl
         at.Offset = (DWORD)offset;
         at.OffsetHigh = (DWORD)(offset >> 32);
         DWORD got = 0;
-        return ReadFile(File, to, (DWORD)n, &got, &at) && got == n;
+        return ReadFile(p.file, to, (DWORD)n, &got, &at) && got == n;
 #else
-        return pread(File, to, n, (off_t)offset) == (ssize_t)n;
+        return pread(p.file, to, n, (off_t)offset) == (ssize_t)n;
 #endif
     }
 
-    bool OpenPack(const std::string& path, bool inMemory, std::string& why)
+    // Its items are added to the ones there are, in place of those with the same key.
+    bool ReadPack(int number, const std::string& path, bool inMemory, std::string& why)
     {
+        Pack& p = Packs[number];
 #ifdef _WIN32
         wchar_t wide[4096];
         MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide, 4096);
-        File = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, nullptr);
-        if (File == INVALID_HANDLE_VALUE) { why = "it could not be opened"; return false; }
+        p.file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, nullptr);
+        if (p.file == INVALID_HANDLE_VALUE) { why = "it could not be opened"; return false; }
         LARGE_INTEGER size;
-        GetFileSizeEx(File, &size);
-        const uint64_t length = (uint64_t)size.QuadPart;
+        GetFileSizeEx(p.file, &size);
+        p.length = (uint64_t)size.QuadPart;
 #else
-        File = open(path.c_str(), O_RDONLY);
-        if (File < 0) { why = "it could not be opened"; return false; }
-        const uint64_t length = (uint64_t)lseek(File, 0, SEEK_END);
+        p.file = open(path.c_str(), O_RDONLY);
+        if (p.file < 0) { why = "it could not be opened"; return false; }
+        p.length = (uint64_t)lseek(p.file, 0, SEEK_END);
 #endif
-        char magic[8];
+        char magic[8] = {};
         uint64_t at[2];
-        if (!Read(0, magic, 8) || memcmp(magic, "NSMBHD01", 8) || !Read(8, at, 16) || at[0] + at[1] > length)
+        const bool read = Read(p, 0, magic, 8) && Read(p, 8, at, 16), loops = !memcmp(magic, "NSMBHD02", 8);
+        if (!read || (!loops && memcmp(magic, "NSMBHD01", 8)) || at[0] > p.length || at[1] > p.length - at[0])
         {
             why = "it is not a texture pack of this version";
             return false;
         }
         std::vector<uint8_t> packed(at[1]);
-        if (!Read(at[0], packed.data(), packed.size())) { why = "it could not be read"; return false; }
+        if (!Read(p, at[0], packed.data(), packed.size())) { why = "it could not be read"; return false; }
         const unsigned long long n = ZSTD_getFrameContentSize(packed.data(), packed.size());
         if (n == ZSTD_CONTENTSIZE_ERROR || n == ZSTD_CONTENTSIZE_UNKNOWN || n > (1ull << 31)) { why = "its index is damaged"; return false; }
         std::vector<uint8_t> index(n);
         if (ZSTD_decompress(index.data(), n, packed.data(), packed.size()) != n) { why = "its index is damaged"; return false; }
-        size_t p = 0;
-        auto get = [&](void* to, size_t c) { if (p + c > index.size()) return false; memcpy(to, index.data() + p, c); p += c; return true; };
-        uint32_t items = 0;
-        bool good = get(&items, 4);
-        Items.reserve(items);
+        size_t o = 0;
+        auto get = [&](void* to, size_t c) { if (o + c > index.size()) return false; memcpy(to, index.data() + o, c); o += c; return true; };
+        const uint32_t firstPicture = (uint32_t)Pictures.size();
+        bool good = true;
+        auto picture = [&] {
+            Picture pic;
+            pic.pack = (uint8_t)number;
+            good = get(&pic.offset, 8) && get(&pic.size, 4) && pic.offset + pic.size <= p.length;
+            Pictures.push_back(std::move(pic));
+        };
+        uint32_t pictures = 0, items = 0;
+        if (loops)
+        {
+            good = get(&pictures, 4);
+            for (uint32_t i = 0; good && i < pictures; i++) picture();
+        }
+        good = good && get(&items, 4);
+        if (good) Items.reserve(Items.size() + std::min<size_t>(items, index.size() / 16));
         for (uint32_t i = 0; good && i < items; i++)
         {
             Item it;
             uint64_t key;
             uint16_t variants = 0;
-            good = get(&key, 8) && get(&it.kind, 1) && get(&it.cls, 1) && get(&it.w, 2) && get(&it.h, 2) && get(&it.colors, 2) && get(&variants, 2);
-            if (!good || it.cls >= kClasses) { good = false; break; }
+            good = get(&key, 8) && get(&it.kind, 1) && get(&it.cls, 1) && get(&it.w, 2) && get(&it.h, 2) && get(&it.colors, 2) && get(&variants, 2) &&
+                   (!loops || (get(&it.loop, 1) && get(&it.frames, 1)));
+            if (!good || it.cls >= kClasses || it.loop >= 4 || !it.frames) { good = false; break; }
             it.numbers = (uint32_t)Colors.size();
             Colors.resize(Colors.size() + it.colors);
             good = get(Colors.data() + it.numbers, it.colors * 2u);
@@ -279,8 +315,25 @@ struct HdTextures::Impl
                 Variant va;
                 va.colors = (uint32_t)Colors.size();
                 Colors.resize(Colors.size() + it.colors);
-                good = get(Colors.data() + va.colors, it.colors * 2u) && get(&va.offset, 8) && get(&va.size, 4) && va.offset + va.size <= length;
-                it.variants.push_back(std::move(va));
+                good = get(Colors.data() + va.colors, it.colors * 2u);
+                if (good && loops)
+                {
+                    good = get(&va.picture, 4) && va.picture + it.frames <= pictures;
+                    va.picture += firstPicture;
+                }
+                else if (good)
+                {
+                    va.picture = (uint32_t)Pictures.size();
+                    picture();
+                }
+                for (int f = 0; good && f < it.frames; f++)
+                {
+                    Picture& pic = Pictures[va.picture + f];
+                    pic.kind = it.kind;
+                    pic.cls = it.cls;
+                    pic.tiles = it.kind == 3 ? 1 : (uint16_t)((it.w / 8) * (it.h / 8));
+                }
+                it.variants.push_back(va);
             }
             if (it.variants.empty()) continue;
             ByKey[key] = (int32_t)Items.size();
@@ -289,11 +342,18 @@ struct HdTextures::Impl
         if (!good) { why = "its index is damaged"; return false; }
         if (inMemory)
         {
-            std::vector<uint8_t> all(length);
-            for (uint64_t o = 0; o < length; o += 64 << 20)
-                if (!Read(o, all.data() + o, (size_t)std::min<uint64_t>(64 << 20, length - o))) { why = "it could not be read"; return false; }
-            Whole = std::move(all);
+            std::vector<uint8_t> all(p.length);
+            for (uint64_t a = 0; a < p.length; a += 64 << 20)
+                if (!Read(p, a, all.data() + a, (size_t)std::min<uint64_t>(64 << 20, p.length - a))) { why = "it could not be read"; return false; }
+            p.whole = std::move(all);
         }
+        return true;
+    }
+
+    bool OpenPacks(const std::string& path, const std::string& elements, bool inMemory, std::string& why)
+    {
+        if (!path.empty() && !ReadPack(0, path, inMemory, why)) return false;
+        if (!elements.empty() && !ReadPack(1, elements, true, why)) return false;       // (small)
         MakeTextures();
         const int workers = std::clamp((int)std::thread::hardware_concurrency() / 2, 2, 8);
         for (int i = 0; i < workers; i++) Workers.emplace_back([this] { Work(); });
@@ -360,7 +420,7 @@ struct HdTextures::Impl
         glDeleteFramebuffers(1, &fbo);
         glFinish();
         FreeTiles.clear();
-        for (int i = kTileCount - 1; i >= 0; i--) FreeTiles.push_back((uint32_t)i);
+        for (int i = kTileCount - 1; i > 0; i--) FreeTiles.push_back((uint32_t)i);      // (tile 0 stays empty: kNothing)
         InTiles.clear();
         ResetTransforms();
     }
@@ -435,21 +495,20 @@ struct HdTextures::Impl
 
     void Decode(Job& j, ZSTD_DCtx* z)
     {
-        const Item& it = Items[j.item];
-        const Variant& v = it.variants[j.variant];
-        std::vector<uint8_t> packed(v.size);
-        const bool tex = it.kind == 3;
-        const int w = tex ? kClassSize[it.cls] : kTile, h = tex ? w : kTile * (it.w / 8) * (it.h / 8);
+        const Picture& p = Pictures[j.picture];
+        std::vector<uint8_t> packed(p.size);
+        const bool tex = p.kind == 3;
+        const int w = tex ? kClassSize[p.cls] : kTile, h = tex ? w : kTile * p.tiles;
         std::vector<uint8_t>& px = j.px[0];
         px.resize((size_t)w * h * 4);
-        if (!Read(v.offset, packed.data(), packed.size()) ||
-            ZSTD_decompressDCtx(z, px.data(), px.size(), packed.data(), packed.size()) != px.size()) return;
+        if (p.size && (!Read(Packs[p.pack], p.offset, packed.data(), packed.size()) ||
+                       ZSTD_decompressDCtx(z, px.data(), px.size(), packed.data(), packed.size()) != px.size())) return;
         for (int y = 0; y < h; y++)
         {
             uint8_t* row = &px[(size_t)y * w * 4];
             for (int x = 4; x < w * 4; x++) row[x] = (uint8_t)(row[x] + row[x - 4]);
         }
-        j.levels = tex ? 9 + it.cls : kTileLevels;
+        j.levels = tex ? 9 + p.cls : kTileLevels;
         // (tiles are a column of 64x64 ones: halved, none mixes with the next)
         for (int l = 1; l < j.levels; l++) Half(j.px[l - 1], j.px[l], w >> (l - 1), h >> (l - 1));
         j.ok = true;
@@ -554,24 +613,39 @@ struct HdTextures::Impl
         return f;
     }
 
-    // Its tiles (or layer) on the GPU, asked for if they are not there. False: no room.
+    // The one of its pictures that is on now.
+    const Picture& Now(const Found& f) const
+    {
+        const Item& it = Items[f.item];
+        return Pictures[it.variants[f.variant].picture + (it.loop ? Clock[it.loop] * it.frames >> 8 : 0)];
+    }
+
+    // Its tiles (or layer) on the GPU, asked for if they are not there: a loop's all at once. False: no room.
     bool Want(const Found& f)
     {
-        Item& it = Items[f.item];
-        Variant& v = it.variants[f.variant];
-        v.used = Frame;
-        if (!v.slots.empty()) return true;
-        const bool tex = it.kind == 3;
-        const size_t need = tex ? 1 : (size_t)(it.w / 8) * (it.h / 8);
-        std::vector<uint32_t>& pool = tex ? FreeLayers[it.cls] : FreeTiles;
-        std::vector<Held>& held = tex ? InTextures[it.cls] : InTiles;
+        const Item& it = Items[f.item];
+        const uint32_t first = it.variants[f.variant].picture;
+        for (uint32_t i = first; i < first + it.frames; i++) Pictures[i].used = Frame;
+        for (uint32_t i = first; i < first + it.frames; i++)
+            if (!WantPicture(i)) return false;
+        return true;
+    }
+
+    bool WantPicture(uint32_t number)
+    {
+        Picture& p = Pictures[number];
+        if (!p.slots.empty()) return true;
+        const bool tex = p.kind == 3;
+        const size_t need = p.tiles;
+        std::vector<uint32_t>& pool = tex ? FreeLayers[p.cls] : FreeTiles;
+        std::vector<uint32_t>& held = tex ? InTextures[p.cls] : InTiles;
         for (uint64_t age : {600, 60, 2})
         {
             if (pool.size() >= need) break;
             size_t keep = 0;
-            for (const Held& h : held)
+            for (const uint32_t h : held)
             {
-                Variant& o = Items[h.item].variants[h.variant];
+                Picture& o = Pictures[h];
                 if (o.used + age <= Frame)
                 {
                     pool.insert(pool.end(), o.slots.begin(), o.slots.end());
@@ -582,12 +656,11 @@ struct HdTextures::Impl
             held.resize(keep);
         }
         if (pool.size() < need) { NoRoom++; return false; }
-        v.slots.assign(pool.end() - need, pool.end());
+        p.slots.assign(pool.end() - need, pool.end());
         pool.resize(pool.size() - need);
-        held.push_back({f.item, f.variant});
+        held.push_back(number);
         Job j;
-        j.item = f.item;
-        j.variant = f.variant;
+        j.picture = number;
         Jobs.push_back(std::move(j));
         return true;
     }
@@ -631,28 +704,27 @@ struct HdTextures::Impl
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         for (const Job& j : Jobs)
         {
-            const Item& it = Items[j.item];
-            const Variant& v = it.variants[j.variant];
+            const Picture& p = Pictures[j.picture];
             if (!j.ok) continue;
-            if (it.kind == 3)
+            if (p.kind == 3)
             {
-                glBindTexture(GL_TEXTURE_2D_ARRAY, ClassTex[it.cls]);
+                glBindTexture(GL_TEXTURE_2D_ARRAY, ClassTex[p.cls]);
                 for (int l = 0; l < j.levels; l++)
-                    glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, (GLint)v.slots[0], kClassSize[it.cls] >> l, kClassSize[it.cls] >> l, 1,
+                    glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, (GLint)p.slots[0], kClassSize[p.cls] >> l, kClassSize[p.cls] >> l, 1,
                                     GL_RGBA, GL_UNSIGNED_BYTE, j.px[l].data());
                 LoadedTex++;
                 continue;
             }
             glBindTexture(GL_TEXTURE_2D_ARRAY, TileTex);
-            for (size_t i = 0; i < v.slots.size(); i++)
+            for (size_t i = 0; i < p.slots.size(); i++)
                 for (int l = 0; l < kTileLevels; l++)
                 {
                     const int s = kTile >> l;
-                    const uint32_t t = v.slots[i];
+                    const uint32_t t = p.slots[i];
                     glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, (GLint)(t % 32) * s, (GLint)(t / 32 % 32) * s, (GLint)(t / kLayerTiles), s, s, 1,
                                     GL_RGBA, GL_UNSIGNED_BYTE, j.px[l].data() + i * s * s * 4);
                 }
-            Loaded += (long)v.slots.size();
+            Loaded += (long)p.slots.size();
         }
         Jobs.clear();
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -766,7 +838,7 @@ struct HdTextures::Impl
                         const uint16_t* p = &e.pal[extPal ? 512 + slot * 4096 + row * 256 : c256 ? 0 : row * 16];
                         const Found& f = Get(key, e.palHash[ph], p, c256 ? 256 : 16);
                         if (f.item < 0) Fresh(e, key, ph);
-                        if (f.item >= 0 && Want(f)) v = (Items[f.item].variants[f.variant].slots[0] + 1) | f.transform << 16;
+                        if (f.item >= 0 && Want(f)) v = (Now(f).slots[0] + 1) | f.transform << 16;
                     }
                     if (e.map[at] != v)
                     {
@@ -798,6 +870,9 @@ struct HdTextures::Impl
         Engine& e = E[n];
         const uint16_t* oam = (const uint16_t*)s.oam;
         const uint32_t vmask = (uint32_t)s.objVram.size() - 1, disp = s.lines[0].dispCnt;
+        const bool elements = Packs[1].length != 0;
+        struct Drawn { uint64_t key; uint32_t x, y; } counters[128];
+        int drawn = 0;
         for (int i = 0; i < 128; i++)
         {
             const uint32_t a0 = oam[i * 4], a1 = oam[i * 4 + 1], a2 = oam[i * 4 + 2];
@@ -814,11 +889,28 @@ struct HdTextures::Impl
             const int row = a2 >> 12;
             const uint16_t* p = &e.pal[extPal ? 16896 + row * 256 : c256 ? 256 : 256 + row * 16];
             const int ph = extPal ? 96 + row : c256 ? 113 : 16 + row;
-            const uint64_t key = SpriteKey(px, w, h);
+            uint64_t key = SpriteKey(px, w, h);
+            if (elements && (s.owners[i].owner & 0xF0000000u) == PC_OWNER_HUD)
+            {
+                // The DS has the same picture once more behind each letter, a pixel down and to the right, for a shadow: not with
+                // letters that have a smooth outline.
+                bool shadow = false;
+                for (int k = 0; k < drawn && !shadow; k++)
+                    shadow = counters[k].key == key && counters[k].x + 1 == (a1 & 0x1FF) && counters[k].y + 1 == (a0 & 0xFF);
+                if (shadow && ByKey.count(key))
+                {
+                    for (int k = 0; k < w * h / 64; k++) out[k] = kNothing;
+                    continue;
+                }
+                counters[drawn++] = {key, a1 & 0x1FF, a0 & 0xFF};
+                if (kWideCounters >> (s.owners[i].owner & 31) & 1)
+                    if (const uint64_t own = Mix(key, kCounterKey); ByKey.count(own)) key = own;
+            }
             const Found& f = Get(key, e.palHash[ph], p, c256 ? 256 : 16);
             if (f.item < 0) Fresh(e, key, ph);
             const bool have = f.item >= 0 && Want(f);
-            for (int k = 0; k < w * h / 64; k++) out[k] = have ? (Items[f.item].variants[f.variant].slots[k] + 1) | f.transform << 16 : 0;
+            const Picture* now = have ? &Now(f) : nullptr;
+            for (int k = 0; k < w * h / 64; k++) out[k] = have ? (now->slots[k] + 1) | f.transform << 16 : 0;
         }
         if (!send) return;
         glBindBuffer(GL_TEXTURE_BUFFER, SprBuf[n]);
@@ -913,7 +1005,7 @@ struct HdTextures::Impl
             if (found.item < 0) DumpTexture(k->second, shape, a, an, b, bn, pal, left);
             if (found.item < 0 || !Want(found)) continue;
             const Item& item = Items[found.item];
-            TexNow[id] = 0x80000000u | (uint32_t)item.cls << 28 | item.variants[found.variant].slots[0] << 16 | found.transform;
+            TexNow[id] = 0x80000000u | (uint32_t)item.cls << 28 | Now(found).slots[0] << 16 | found.transform;
         }
     }
 
@@ -1009,6 +1101,7 @@ struct HdTextures::Impl
     {
         if (!Open_ && DumpDir.empty()) return;
         Frame++;
+        for (int i = 1; i < 4; i++) Clock[i] = f.loops[i - 1];
         if (Cache.size() > 200000 || Transforms.size() / 12 > kMaxTransforms - 8000) ResetTransforms();
         std::vector<uint16_t> pal(kPalSize);
         for (int n = 0; n < 2; n++)
@@ -1045,15 +1138,16 @@ struct HdTextures::Impl
 
 HdTextures::HdTextures() : I(new Impl) {}
 HdTextures::~HdTextures() = default;
-bool HdTextures::Open(const std::string& path, bool inMemory, std::string& why)
+bool HdTextures::Open(const std::string& path, const std::string& elements, bool inMemory, std::string& why)
 {
     I->CloseAll();
-    if (I->OpenPack(path, inMemory, why)) return true;
+    if (I->OpenPacks(path, elements, inMemory, why)) return true;
     I->CloseAll();
     return false;
 }
 void HdTextures::Close() { I->CloseAll(); }
 bool HdTextures::IsOpen() const { return I->Open_; }
+bool HdTextures::HasElements() const { return I->Open_ && I->Packs[1].length; }
 void HdTextures::SetDump(const std::string& dir) { I->DumpDir = dir; }
 void HdTextures::Prepare(const Frame& f) { I->Prepare(f); }
 unsigned HdTextures::MapTexture(int engine) const { return I->MapTex[engine]; }
