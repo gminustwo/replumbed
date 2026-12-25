@@ -1510,6 +1510,14 @@ int main(int argc, char** argv)
             ri.name = "OpenGL (the GPU renderer)";
             fprintf(stderr, "gpu: %s, %s, OpenGL %s\n", (const char*)glGetString(GL_VENDOR), (const char*)glGetString(GL_RENDERER),
                     (const char*)glGetString(GL_VERSION));
+            // NVIDIA's driver hands its work to a thread of its own once a program has drawn enough, and all stood still for a third of
+            // a second then: at the first world map. It doesn't for a program that wants to be told of errors at once.
+            if (const char* vendor = (const char*)glGetString(GL_VENDOR); vendor && strstr(vendor, "NVIDIA") && !getenv("OLDT"))
+            {
+                glEnable(0x92E0);           // GL_DEBUG_OUTPUT
+                glEnable(0x8242);           // GL_DEBUG_OUTPUT_SYNCHRONOUS
+                while (glGetError() != GL_NO_ERROR) {}
+            }
             // The launcher and the menu (not for tests: they never take input).
             if (!opt.hidden || !opt.uiShots.empty() || !opt.uiScript.empty()) ui::Init(window, playContext);
         }
