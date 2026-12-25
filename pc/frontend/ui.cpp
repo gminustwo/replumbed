@@ -63,7 +63,7 @@ float Ease() { return 1.0f - std::exp(-ImGui::GetIO().DeltaTime * 24.0f); }
 bool Over(ImVec2 a, ImVec2 b) { return ImGui::IsMouseHoveringRect(a, b, false); }
 
 // The screens: the start screen's own and the settings (in the game only these).
-enum class Screen { Start, Files, Browse, Settings } screen = Screen::Start;
+enum class Screen { Start, Files, Mods, Browse, Settings } screen = Screen::Start;
 
 // ---------------------------------------------------------------- input
 
@@ -1264,7 +1264,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemHd, ItemCoffee, ItemSettings, ItemQuit, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemCharacters, ItemFolder, ItemBack };
+enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemCoffee, ItemSettings, ItemQuit, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemFolder, ItemBack, ItemAdd, ItemCharacter };  // (the last: the first of them)
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1372,7 +1372,7 @@ struct
 } const kPicks[] = {{"New Super Mario Bros. (USA)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
                     {"New Super Mario Bros. Wii", hd::WiiFiles, Act::UseWii, ItemWii},
                     {"New Super Mario Bros. Wii: HD textures", hd::WiiTextures, Act::UseWiiTextures, ItemWiiTextures},
-                    {"Characters", nullptr, Act::AddCharacter, ItemCharacters}};
+                    {"Characters", nullptr, Act::AddCharacter, ItemAdd}};
 
 struct Browser
 {
@@ -1492,7 +1492,7 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
     const float bz = 36 * S;
     const auto leave = [&] {
         screen = browser.from;
-        item = browser.from == Screen::Files ? kPicks[(int)browser.what].item : browser.what == Pick::Rom ? ItemPlay : ItemHd;
+        item = browser.from != Screen::Start ? kPicks[(int)browser.what].item : browser.what == Pick::Rom ? ItemPlay : ItemHd;
     };
     item = ItemBack;
     const bool accept = nav[Accept];
@@ -1564,16 +1564,16 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     const bool game = !m.romPath.empty() && m.romProblem.empty();
     // The HD graphics: a way to them until there are some.
     const bool offerHd = game && m.canMakeHd && !m.hdMade && m.hdProgress < 0;
-    if (item == ItemHd && !offerHd) item = ItemPlay;
+    if ((item == ItemHd && !offerHd) || (item == ItemMods && !game)) item = ItemPlay;
     // Where each direction leads.
     static const struct { int from; Nav way; int to; } kWays[] = {
         {ItemPlay, Up, ItemSettings}, {ItemPlay, Down, ItemFiles}, {ItemFiles, Up, ItemPlay},
         {ItemCoffee, Right, ItemSettings}, {ItemSettings, Left, ItemCoffee}, {ItemSettings, Right, ItemQuit}, {ItemQuit, Left, ItemSettings},
         {ItemCoffee, Down, ItemPlay}, {ItemSettings, Down, ItemPlay}, {ItemQuit, Down, ItemPlay},
-        {ItemFiles, Right, ItemHd}, {ItemHd, Left, ItemFiles}, {ItemHd, Up, ItemPlay}};
+        {ItemFiles, Right, ItemMods}, {ItemMods, Left, ItemFiles}, {ItemMods, Up, ItemPlay}, {ItemMods, Right, ItemHd}, {ItemHd, Left, ItemMods}, {ItemHd, Up, ItemPlay}};
     if (item > ItemQuit) item = ItemPlay;
     for (const auto& w : kWays)
-        if (item == w.from && nav[w.way] && (w.to != ItemHd || offerHd)) { item = w.to; break; }
+        if (item == w.from && nav[w.way] && (w.to != ItemHd || offerHd) && (w.to != ItemMods || game)) { item = w.to; break; }
 
     const float hero = 168 * S, title = 30 * S, sub = 15 * S, bw = 240 * S, bh = 52 * S;
     const float total = hero + 30 * S + title * 1.25f + 10 * S + sub + 30 * S + bh + 14 * S + 30 * S;
@@ -1597,11 +1597,24 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
         else return Browse(m, Pick::Rom);
     }
     y += bh + 12 * S;
-    const float fw = look::Measure(look::SemiBold, 13.5f * S, "Game files").x + 48 * S, hw = look::Measure(look::SemiBold, 13.5f * S, "HD graphics").x + 48 * S;
-    float x = cx - (offerHd ? fw + 12 * S + hw : fw) / 2;
-    if (DrawButton(dl, ItemFiles, "Game files", ImVec2(x, y), ImVec2(fw, 30 * S), Kind::Ghost, look::Folder, 13.5f * S))
-        screen = Screen::Files, item = ItemRom;
-    if (offerHd && DrawButton(dl, ItemHd, "HD graphics", ImVec2(x + fw + 12 * S, y), ImVec2(hw, 30 * S), Kind::Ghost, look::Box, 13.5f * S)) return Browse(m, Pick::Deluxe);
+    struct Way { Item item; const char* name; look::Icon icon; bool there; };
+    const Way ways[] = {{ItemFiles, "Game files", look::Folder, true}, {ItemMods, "Mods", look::Star, game}, {ItemHd, "HD graphics", look::Box, offerHd}};
+    const auto wide = [&](const Way& w) { return look::Measure(look::SemiBold, 13.5f * S, w.name).x + 48 * S; };
+    float x = cx + 6 * S;
+    for (const Way& w : ways)
+        if (w.there) x -= (wide(w) + 12 * S) / 2;
+    for (const Way& w : ways)
+    {
+        if (!w.there) continue;
+        if (DrawButton(dl, w.item, w.name, ImVec2(x, y), ImVec2(wide(w), 30 * S), Kind::Ghost, w.icon, 13.5f * S))
+        {
+            if (w.item == ItemHd) return Browse(m, Pick::Deluxe);
+            screen = w.item == ItemMods ? Screen::Mods : Screen::Files;
+            item = w.item == ItemMods ? ItemAdd : ItemRom;
+            return;
+        }
+        x += wide(w) + 12 * S;
+    }
     if (m.hdProgress >= 0)
     {
         y += 30 * S + 14 * S;
@@ -1635,7 +1648,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     // (from the button to go back at the top down the list)
     const auto next = [&](int i, bool down) {
         do i = down ? (i == ItemBack ? ItemRom : std::min(i + 1, (int)ItemFolder)) : i == ItemBack || i == ItemRom ? ItemBack : i - 1;
-        while (!m.canMakeHd && (i == ItemDeluxe || i == ItemWii || i == ItemWiiTextures) || (!game && i == ItemCharacters));
+        while (!m.canMakeHd && (i == ItemDeluxe || i == ItemWii || i == ItemWiiTextures));
         return i;
     };
     if (nav[Down]) item = next(item, true);
@@ -1688,15 +1701,63 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
                  m.wiiTextures.empty() ? "Choose" : "Change"))
             return Browse(m, Pick::WiiTextures);
     }
-    if (game)
-    {
-        std::string names;
-        for (const std::string& n : m.characters) names += (names.empty() ? "" : ", ") + n;
-        if (card(ItemCharacters, look::Box, "Characters (optional)", m.makesCharacter ? "Making one..." : names.empty() ? "None yet." : names, !names.empty() && !m.makesCharacter, "Add")
-            && !m.makesCharacter)
-            return Browse(m, Pick::Character);
-    }
     if (card(ItemFolder, look::Folder, "Saves, settings and logs", m.userDir, false, "Open")) requests.push_back({Act::OpenUserFolder});
+}
+
+// What is added to the game: so far characters that play in Mario's place.
+void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
+{
+    const int count = (int)m.characters.size();
+    if (item != ItemBack && (item < ItemAdd || item >= ItemCharacter + count)) item = ItemAdd;
+    // (from the button to go back at the top to the one that adds, and down the list)
+    if (nav[Down]) item = item == ItemBack ? ItemAdd : std::min(item + 1, ItemCharacter + count - 1);
+    if (nav[Up]) item = item <= ItemAdd ? ItemBack : item - 1;
+    DrawBrand(dl);
+    const float bz = 36 * S;
+    if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x) || nav[Back])
+    {
+        screen = Screen::Start;
+        item = ItemMods;
+        return;
+    }
+    const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2, cw = 120 * S, ch = 38 * S;
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 92 * S), C(start::kText), "Mods");
+    look::Text(dl, look::SemiBold, 17 * S, ImVec2(x, 155 * S), C(start::kText), "Characters");
+    if (DrawButton(dl, ItemAdd, m.makesCharacter ? "Adding..." : "Add", ImVec2(x + w - 20 * S - cw, 146 * S), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S) && !m.makesCharacter)
+        return Browse(m, Pick::Character);
+
+    const float top = 196 * S, row = 62 * S;
+    const int fit = std::max(1, (int)((size.y - 32 * S - top) / row));
+    const float most = (float)std::max(0, count - fit), wheel = ImGui::GetIO().MouseWheel;
+    static float scroll = 0, want = 0;
+    if (wheel != 0) want -= wheel;
+    else if (cursor && item >= ItemCharacter) want = std::clamp(want, (float)std::max(0, item - ItemCharacter - fit + 1), (float)(item - ItemCharacter));
+    want = std::clamp(want, 0.0f, most);
+    scroll += (want - scroll) * Ease();
+    if (std::fabs(want - scroll) < 0.01f) scroll = want;
+    const ImVec2 a(x, top), b(x + w, top + (float)std::clamp(count, 1, fit) * row);
+    dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
+    dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
+    if (!count) look::Text(dl, look::Regular, 15 * S, ImVec2(x + 20 * S, top + row / 2 - 9 * S), C(start::kTextDim), "None yet");
+    const std::string plays = Get("game.player");
+    dl->PushClipRect(a, b, true);
+    for (int i = std::max(0, (int)scroll); i < std::min(count, (int)scroll + fit + 1); i++)
+    {
+        const std::string& name = m.characters[i];
+        const float y = top + ((float)i - scroll) * row, iz = 24 * S;
+        const bool on = plays == name;
+        if (i > (int)scroll) dl->AddLine(ImVec2(x + 20 * S, y), ImVec2(b.x - 20 * S, y), C(start::kBorder), std::max(1.0f, S));
+        look::DrawIcon(dl, on ? look::Check : look::Star, ImVec2(x + 20 * S + iz / 2, y + row / 2), iz * (on ? 0.8f : 1), C(on ? start::kGood : start::kTextDim));
+        look::Text(dl, look::SemiBold, 16 * S, ImVec2(x + 36 * S + iz, y + row / 2 - 10 * S), C(start::kText), look::Fit(look::SemiBold, 16 * S, name, w - 100 * S - iz - cw).c_str());
+        if (DrawButton(dl, ItemCharacter + i, on ? "Playing" : "Play as", ImVec2(b.x - 20 * S - cw, y + (row - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S))
+            Set("game.player", on ? "" : name, "");
+    }
+    dl->PopClipRect();
+    if (most > 0)
+    {
+        const float h = b.y - a.y - 16 * S, t = std::max(24 * S, h * fit / count), y = a.y + 8 * S + (h - t) * (scroll / most);
+        dl->AddRectFilled(ImVec2(b.x + 7 * S, y), ImVec2(b.x + 11 * S, y + t), C(start::kBorder), 2 * S);
+    }
 }
 
 // ---------------------------------------------------------------- over everything
@@ -2364,6 +2425,7 @@ void Frame(Model& m, int dw, int dh, double now)
         {
         case Screen::Start: DrawStart(dl, m, size); break;
         case Screen::Files: DrawFiles(dl, m, size); break;
+        case Screen::Mods: DrawMods(dl, m, size); break;
         case Screen::Browse: DrawBrowser(dl, m, size); break;
         case Screen::Settings: DrawSettings(dl, m, size, now); break;
         }
@@ -2394,20 +2456,20 @@ std::vector<Request> Take()
 
 bool WantsMouse() { return open || Asks(); }
 
-// (tests) Before the game: the start screen's two, then the settings'.
-int PageCount() { return launcher ? 2 + TabCount - 1 : TabCount - 1; }
+// (tests) Before the game: the start screen's three, then the settings'.
+int PageCount() { return launcher ? 3 + TabCount - 1 : TabCount - 1; }
 
 void ShowPage(int page)
 {
     page = std::clamp(page, 0, PageCount() - 1);
     onTabs = false;
-    if (launcher && page < 2)
+    if (launcher && page < 3)
     {
-        screen = page ? Screen::Files : Screen::Start;
+        screen = page == 2 ? Screen::Mods : page ? Screen::Files : Screen::Start;
         return;
     }
     screen = Screen::Settings;
-    int left = launcher ? page - 2 : page;
+    int left = launcher ? page - 3 : page;
     for (int t = 0; t < TabCount; t++)
         if (Shows(t) && left-- == 0) SwitchTab(t);
 }

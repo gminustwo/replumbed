@@ -52,6 +52,7 @@ extern "C" {
 }
 
 #include "build_info.h"
+#include "character.h"
 #include "crash.h"
 #include "hd.h"
 #include "host.h"
@@ -3058,6 +3059,28 @@ int main(int argc, char** argv)
     for (int who = 1 + (int)characters.size(); who > 0 && !host::playerChosen; who--)
         if (setting("game.player") == playerName(who)) host::playerChosen = who;
     game::SetValue(PC_LUIGI, host::playerChosen == 1);
+    // The words that a level is won with, with the name of the character that plays in Mario's place (character.h); their large pictures
+    // are one more in the packs.
+    character::ClearWords clearWords;
+    {
+        std::string why;
+        auto* cart = nds->GetNDSCart();
+        if (!cart || !clearWords.Open(const_cast<u8*>(cart->GetROM()), cart->GetROMLength(), why)) fprintf(stderr, "character: error: \"Mario Clear\" can't be changed: %s\n", why.c_str());
+    }
+    auto addClearWords = [&]() {
+        const character::Words& w = clearWords.Now();
+        if (w.pixels.empty() || !playGL || !playGL->Textures().IsOpen()) return;
+        int left = 0;
+        for (int wide : {64, 64, 64, 32})
+        {
+            std::vector<uint8_t> px;
+            for (int y = 0; y < w.kHeight; y++) px.insert(px.end(), &w.pixels[(size_t)y * w.kWidth + left], &w.pixels[(size_t)y * w.kWidth + left] + wide);
+            render::HdTextures::Coloring colorings[3];
+            for (int i = 0; i < 3; i++) colorings[i] = {w.palettes[i].data(), w.looks[i].rgba.data() + (size_t)left * w.kFiner * 4};
+            playGL->Textures().AddSprite(px.data(), wide, w.kHeight, colorings, 3, (size_t)w.kWidth * w.kFiner);
+            left += wide;
+        }
+    };
     // The texture pack (render/hdtex.h): user/textures/NAME.nsmbhd, the first there is unless the settings say which or none.
     auto applyTextures = [&]() {
         if (!playGL) return;
@@ -3102,6 +3125,7 @@ int main(int argc, char** argv)
         }
         if (file.empty() && elements.empty()) playGL->SetHd(false, why);
         lookChanged = true;
+        addClearWords();
         fprintf(stderr, "textures: %s\n", file.empty() ? "the game's own" : ("\"" + name + "\"").c_str());
         fprintf(stderr, "elements: %s (both opened in %.0f ms)\n", elements.empty() ? "the game's own" : ("\"" + elementsName + "\"").c_str(), (Now() - t) * 1000.0);
     };
@@ -3151,6 +3175,14 @@ int main(int argc, char** argv)
         if (file.empty() || !playGL->High3DActive()) { if (had) fprintf(stderr, "character: the game's own\n"); }
         else if (!playGL->Character().Open(file, true, true, why)) fprintf(stderr, "character: error: \"%s\" is not used: %s\n", playerName(who).c_str(), why.c_str());
         else fprintf(stderr, "character: \"%s\" (opened in %.0f ms)\n", who < 2 ? file.c_str() : playerName(who).c_str(), (Now() - t) * 1000.0);
+        const bool plays = playGL->Character().IsOpen();
+        const character::Parts parts = plays ? character::Read(file) : character::Parts();
+        nds->SPU.SetSwaps(parts.sounds);
+        game::SetValue(PC_OWN_JUMP, parts.sounds && parts.jumps);
+        const std::string called = !plays ? "" : who >= 2 && opt.character.empty() ? playerName(who) : std::filesystem::u8path(file).stem().u8string();
+        if (!clearWords.Set(called, parts.color, why)) fprintf(stderr, "character: \"Mario Clear\" stays: %s\n", why.c_str());
+        addClearWords();
+        if (plays) fprintf(stderr, "character: %s, %s\n", parts.sounds ? "sounds of its own" : "Mario's voice", playGL->Character().Flag() ? "a flag of its own" : "Mario's flag");
         game::SetValue(PC_MODELS, playGL->ModelsForTheGame());
         lookChanged = true;
     };
@@ -3489,6 +3521,9 @@ int main(int argc, char** argv)
             }
             eventPollTime += Now() - polled;   // (the last call, which found none)
             if (opt.hidden && opt.uiScript.empty()) in = Input();   // tests never read the keyboard or mouse
+            // (the game's list of the palettes for them, whose last two are theirs once they have flashed; a save state has its own)
+            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearMarioPalettesE"); rows[9] != clearWords.Row())
+                rows[8] = rows[9] = (uint8_t)clearWords.Row();
             if (ui::Ready())
             {
                 if (f1At >= 0.0 && (shiftDown() || Now() - f1At > kF1Waits))
@@ -3829,6 +3864,7 @@ int main(int argc, char** argv)
                     now.item = nsmb::StoredItem() != 0;
                     now.sheet = playGL->HasHudSheet();
                     now.face = face;
+                    now.ownFlag = face && playGL->Character().Flag();
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
                     pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
                     game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, playGL->TopWidth()));

@@ -5,6 +5,7 @@
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "imgui.h"
 
@@ -44,6 +45,10 @@ void Text(ImDrawList* dl, float px, ImVec2 at, ImU32 color, const char* text);
 std::string Fit(float px, const std::string& text, float w);        // cut to w, with "..."
 // The game's lettering with its black outline, around a point; spacing: pixels more between two letters. false: the pack has none.
 bool Outlined(ImDrawList* dl, float px, float spacing, ImVec2 middle, ImU32 color, const char* text);
+// A line of it as numbers from 0 to 1, as large as the pack has it: how light it is, and how much shows. Without one Inter's letters
+// with a line around them.
+struct Line { int w = 0, h = 0; std::vector<float> light, show; };
+Line Write(const std::string& text);
 // A key's or a button's name on a plate; returns its width.
 float Cap(ImDrawList* dl, ImVec2 at, float h, const char* name, bool draw = true);
 
@@ -54,7 +59,7 @@ void Text(ImDrawList* dl, Weight weight, float px, ImVec2 at, ImU32 color, const
 void TextCentered(ImDrawList* dl, Weight weight, float px, float x, float y, ImU32 color, const char* text);
 std::string Fit(Weight weight, float px, const std::string& text, float w);     // cut in the middle
 
-enum Icon { None, Play, Gear, Close, Folder, Box, Check, Heart, Back };
+enum Icon { None, Play, Gear, Close, Folder, Box, Check, Heart, Back, Star };
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 middle, float size, ImU32 color);
 
 ImTextureID ProgramIcon();

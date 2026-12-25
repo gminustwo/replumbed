@@ -46,6 +46,7 @@ struct HudState
     bool item = false;                      // one is stored
     bool sheet = false;                     // a pack has the pictures for them (HdTextures::HudSheet)
     bool face = false;                      // a character plays in Mario's place (GiveFace)
+    bool ownFlag = false;                   // and has a flag of its own
     bool match = false;                     // Mario vs. Luigi's: what it shows, and in the frame before
     PCMatchHud vs = {}, vsBefore = {};
     float alpha = 1.0f;                     // where between the two the picture is

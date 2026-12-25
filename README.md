@@ -180,21 +180,26 @@ played meanwhile. It only reads that folder, which isn't needed afterwards.
 - What neither has a counterpart for stays the DS's. A [texture pack](#texture-packs) is for that.
 - `tools/hd/nsmb_hd.py ROM ROMFS USER [--wii FILES] [--wii-textures FOLDER]` does the same without the program.
 
-### Characters
+### Mods
 
-Other characters can play in Mario's place. "Characters" on the start screen's "Game files" page makes one from a file, or the file is
-dropped on the start screen; the arrows beside the files then go through Mario, Luigi and those there are. A character does all that
-Mario does and is as tall and as fast as he is; its face is in the HUD and beside the file. Two kinds of files work:
+The start screen's "Mods" page has what is added to the game: characters.
+
+Other characters can play in Mario's place. "Add" on that page makes one from a file, or the file is dropped on the start screen; the
+arrows beside the files then go through Mario, Luigi and those there are, as "Play as" on the page does. A character does all that
+Mario does and is as tall and as fast as he is; its face is in the HUD and beside the file, its flag goes up on the castles and at the
+levels' middle, and a level ends with "NAME Clear" in its color. Two kinds of files work:
 
 - **A model with bones** (`.glb`, or a `.vrm` avatar), as Blender and most other 3D programs export it, of someone with a head, two arms and
   two legs. The bones are found by their names, as Mixamo, Rigify, 3ds Max's Biped, Unreal and VRoid give them; the arms may hang down.
   Beside `NAME.glb`, `NAME_fire.glb` is how the character looks with the Fire Flower, `NAME_shell.glb` with the blue shell and
-  `NAME_star.glb` while invincible. Without them it looks as always (and flashes while invincible).
+  `NAME_star.glb` while invincible. Without them it looks as always (and flashes while invincible). Sounds in place of Mario's voice are
+  `NAME_jump.wav`, `NAME_triple_jump.wav`, `NAME_spin_jump.wav`, `NAME_throw.wav`, `NAME_cannon.wav`, `NAME_climb.wav`, `NAME_balance.wav`,
+  `NAME_skid.wav`, `NAME_mega.wav`, `NAME_win.wav`, `NAME_burn.wav`, `NAME_eaten.wav`, `NAME_kiss.wav` and `NAME_opening.wav`: with one or
+  more of them the others are silent (but the game's jump and skid stay); with none Mario's voice stays.
 - **Sonic R** for the Sega Saturn, the player's own disc (its `.cue`, or the first track's `.bin` or `.iso`): Sonic, who is Super Sonic with the
-  Fire Flower.
+  Fire Flower, with that game's sounds in place of Mario's voice.
 
-A finished character is one file, `user/characters/NAME.nsmbcharacter`; those of others can be added the same way. Mario's voice and the
-words "Mario Clear" stay. `python tools/characters/make_character.py orig/baserom.nds FILE OUT` does the same without the program. No
+A finished character is one file, `user/characters/NAME.nsmbcharacter`; those of others can be added the same way. `python tools/characters/make_character.py orig/baserom.nds FILE OUT` does the same without the program. No
 character is part of this repo.
 
 ### Texture packs

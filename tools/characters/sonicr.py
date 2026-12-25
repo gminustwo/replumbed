@@ -17,6 +17,11 @@ PACKED = [0x50, 0xa29c, 0x14bb4, 0x1f4d4, 0x28ad0, 0x2fb08, 0x3a0b0, 0x46290, 0x
 LIGHTS = [0x598, 0x560, 0x600, 0x5e8, 0x520, 0x5c8, 0x550, 0x5f8, 0x530, 0x588]     # how long one is
 WHITE = 7                                               # its number in the palettes
 FINE = 8                                                # how much larger the pictures are made
+# The sounds of a race, in the tracks' LEV1.SFX and so on: a list of what is played for each, then a tone bank as Sega's sound driver has
+# them. The notes of its first voice, by what is heard.
+BANK = 0xea
+JUMP, RUSH, DASH, SKID, RING = 47, 54, 53, 37, 38
+VOICE = {'jump': JUMP, 'triple_jump': RUSH, 'spin_jump': RUSH, 'cannon': DASH, 'win': RING, 'skid': SKID}
 
 Racer = namedtuple('Racer', 'parts pictures palettes light motion')
 
@@ -52,6 +57,7 @@ class Game:
                 raise ValueError('this disc is not Sonic R')
             self.players = disc.read(*files['MISC/PLAYERS.BIN'])
             self.track = saturn.unpack(disc.read(*files['BEACH/TRACK1.BIN']))
+            self.bank = disc.read(*files['BEACH/LEV1.SFX'])[BANK:] if 'BEACH/LEV1.SFX' in files else b''
 
     def racer(self, who):
         d, at = self.players, MODELS[who]
@@ -73,6 +79,27 @@ class Game:
         colors, = struct.unpack_from('>I', self.track, 0x50)
         palettes = [np.frombuffer(self.track, '>u2', 16, colors + 8 * i) for i in struct.unpack_from('>4I', d, 0)]
         return Racer(parts, pictures, palettes, light, motion)
+
+
+    def note(self, note):
+        """One of the bank's sounds as it is played at this note: (-1 to 1, its rate)."""
+        d = self.bank
+        first, = struct.unpack_from('>H', d, 8)
+        for i in range(struct.unpack_from('b', d, first + 2)[0] + 1):
+            r = d[first + 4 + 32 * i:first + 36 + 32 * i]
+            if not r[0] <= note <= r[1]:
+                continue
+            at, end = struct.unpack_from('>I', r, 2)[0], struct.unpack_from('>H', r, 8)[0] + 1
+            eight, at = at >> 20 & 1, at & 0xfffff
+            a = np.frombuffer(d, 'i1' if eight else '>i2', end, at) / (128 if eight else 32768)
+            base, fine = struct.unpack_from('Bb', r, 25)
+            return a, 44100 * 2 ** ((note - base + fine / 128) / 12)
+        raise ValueError('this disc has other sounds than Sonic R')
+
+    def sounds(self):
+        """For voice.pack."""
+        found = {note: self.note(note) for note in set(VOICE.values())} if self.bank else {}
+        return {slot: found[note] for slot, note in VOICE.items() if found}
 
 
 def rgb(c):

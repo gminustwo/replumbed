@@ -18,6 +18,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
 #include <cmath>
 #include "Platform.h"
 #include "NDS.h"
@@ -248,6 +249,7 @@ void SPU::Reset()
 
     Capture[0].Reset();
     Capture[1].Reset();
+    for (Voice& v : Voices) v = Voice();
 
     NDS.ScheduleEvent(Event_SPU, false, 1024, 0, 0);
 }
@@ -285,6 +287,12 @@ void SPU::DoSavestate(Savestate* file)
 
     for (SPUCaptureUnit& capture : Capture)
         capture.DoSavestate(file);
+
+    if (!file->Saving)
+    {
+        for (Voice& v : Voices) v = Voice();
+        for (SPUChannel& channel : Channels) channel.Check = true, channel.Swapped = false;
+    }
 }
 
 
@@ -639,6 +647,14 @@ s32 SPUChannel::Run(u32 cycles)
     {
         Start();
         KeyOn = false;
+        Starts++;
+        Check = false;
+        Swapped = type < 3 && NDS.SPU.Swap(*this, true);
+    }
+    else if (Check)
+    {
+        Check = false;
+        Swapped = type < 3 && NDS.SPU.Swap(*this, false);
     }
 
     // 1 sample = 512 cycles at 16MHz
@@ -714,6 +730,8 @@ s32 SPUChannel::Run(u32 cycles)
             break;
         }
     }
+
+    if (Swapped) return 0;
 
     val <<= VolumeShift;
     val *= Volume;
@@ -850,8 +868,92 @@ void SPUCaptureUnit::Run(u32 cycles, s32 sample)
 }
 
 
+void SPU::SetSwaps(std::shared_ptr<const SoundSwaps> swaps)
+{
+    std::lock_guard<std::mutex> l(SwapsLock);
+    NextSwaps = std::move(swaps);
+    SwapsChanged = true;
+}
+
+void SPU::TakeSwaps()
+{
+    std::lock_guard<std::mutex> l(SwapsLock);
+    for (Voice& v : Voices) v = Voice();
+    Swaps = std::move(NextSwaps);
+    NextSwaps = nullptr;
+    SwapsChanged = false;
+    for (SPUChannel& c : Channels) c.Check = true;
+}
+
+bool SPU::Swap(const SPUChannel& channel, bool started)
+{
+    if (!Swaps) return false;
+    // (tools/characters/voice.py has the same)
+    const u32 size = channel.LoopPos + channel.Length;
+    u64 key = 0xCBF29CE484222325;
+    const auto add = [&](u32 word) {
+        for (int i = 0; i < 4; i++, word >>= 8) key = (key ^ (word & 0xFF)) * 0x100000001B3;
+    };
+    if (channel.SrcAddr < 0x4000) return false;
+    for (u32 i = 0; i < std::min(size, 256u); i += 4) add(NDS.ARM7Read32(channel.SrcAddr + i));
+    add(size);
+    const auto it = Swaps->Swaps.find(key);
+    if (it == Swaps->Swaps.end()) return false;
+    const SoundSwaps::Swap& swap = it->second;
+    if (!started || swap.Sound < 0) return true;
+    for (const Voice& v : Voices)
+        if (v.What == &swap && v.Since * 1000.0 < swap.Hold) return true;
+    Voice* to = &Voices[0];                         // the one that has been heard longest, or is over
+    for (Voice& v : Voices)
+    {
+        if (v.What == &swap) { to = &v; break; }    // (it starts over)
+        const auto left = [](const Voice& o) { return !o.What ? -2.0 : !o.Sound ? -1.0 : 1e6 - o.Since; };
+        if (left(v) < left(*to)) to = &v;
+    }
+    *to = Voice();
+    to->What = &swap;
+    to->Sound = &Swaps->Sounds[swap.Sound];
+    to->Channel = channel.Num;
+    to->Start = channel.Starts;
+    return true;
+}
+
+void SPU::MixVoices(u32 spucycles, s32& left, s32& right)
+{
+    constexpr double Second = 16756991.0;
+    for (Voice& v : Voices)
+    {
+        if (!v.What) continue;
+        v.Since += spucycles / Second;
+        if (!v.Sound)
+        {
+            if (v.Since * 1000.0 >= v.What->Hold) v = Voice();
+            continue;
+        }
+        // (as loud as the channel was at its loudest: what it has instead may be shorter)
+        const SPUChannel& c = Channels[v.Channel];
+        if (c.Starts == v.Start && (c.Cnt & (1u<<31)))
+        {
+            v.Volume = std::max(v.Volume, (s32)c.Volume << c.VolumeShift);
+            v.Pan = c.Pan;
+        }
+        const std::vector<s16>& s = v.Sound->Samples;
+        const size_t at = (size_t)v.At;
+        if (at + 1 >= s.size())
+        {
+            v.Sound = nullptr;
+            continue;
+        }
+        const s32 val = (s32)std::lround((s[at] + (s[at + 1] - s[at]) * (v.At - (double)at)) * v.Volume);
+        left += ((s64)val * (128 - v.Pan)) >> 10;
+        right += ((s64)val * v.Pan) >> 10;
+        v.At += v.Sound->Rate * (spucycles / Second);
+    }
+}
+
 void SPU::Mix(u32 spucycles)
 {
+    if (SwapsChanged) TakeSwaps();
     s32 left = 0, right = 0;
     s32 leftoutput = 0, rightoutput = 0;
 
@@ -876,6 +978,7 @@ void SPU::Mix(u32 spucycles)
             s32 channel = chan->DoRun(spucycles);
             chan->PanOutput(channel, left, right);
         }
+        if (Swaps) MixVoices(spucycles, left, right);
 
         // sound capture
         // TODO: other sound capture sources, along with their bugs

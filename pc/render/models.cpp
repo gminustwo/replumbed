@@ -321,6 +321,7 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
         const uint32_t use = in.Get<uint32_t>(), key = in.Get<uint32_t>(), model = in.Get<uint32_t>();
         const bool own = use == 1;          // (0 an enemy, 1 one that the DS has flat pictures of, 2 an object)
         if (use == 3 && model < Textures.size()) { FaceTexture = Textures[model]; continue; }      // (a character's head)
+        if (use == 4 && model < Textures.size()) { FlagTexture = Textures[model]; continue; }
         if (model >= List.size() || use > 3) { in.good = false; break; }
         if (!(use == 2 ? objects : enemies)) continue;
         Bindings[KeyOf(own, key)] = (int)model;
@@ -390,7 +391,7 @@ void Models::Close()
     List.clear();
     Bindings.clear();
     Pictures = 0;
-    FaceTexture = 0;
+    FaceTexture = FlagTexture = 0;
     Now.clear();
     Before.clear();
     Gone.clear();
@@ -503,6 +504,7 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         // (what the game hides has no polygons)
         if (it == Bindings.end() || (!s.Own && (s.End <= s.First || s.End > f.Sent.size()))) continue;
         if (s.FirstJoint + s.JointCount > f.Joints.size()) continue;
+        if (Above && Above->IsOpen() && Above->Bindings.count(KeyOf(s.Own, s.Key))) continue;
         const Model& m = List[it->second];
         Thing& t = out.emplace_back();
         t.model = it->second;

@@ -36,6 +36,7 @@ struct Letters
     int line = 0, w = 0, h = 0;                 // a line's height, the picture's size
     GLuint tex = 0;
     std::map<unsigned, Glyph> glyphs;
+    std::vector<unsigned char> light, show;     // (the outlined ones': the picture's two parts)
     const Glyph* Find(unsigned c) const
     {
         auto it = glyphs.find(c);
@@ -170,6 +171,8 @@ bool ReadLettering(const std::string& path)
                 both[i * 4 + 3] = seen[i];
             }
             l.tex = MakeTexture(l.w, l.h, both.data(), false);
+            l.light = std::move(px);
+            l.show = std::move(seen);
             edged = std::move(l);
         }
         else
@@ -411,6 +414,79 @@ std::string Fit(float px, const std::string& text, float w)
     return s + "...";
 }
 
+Line Write(const std::string& text)
+{
+    Line out;
+    if (!outlined.light.empty())
+    {
+        float widest = 0, w = 0;
+        for (const auto& [c, g] : outlined.glyphs) widest = std::max(widest, g.w);
+        const float closer = widest * 4 / 110, room = widest / 2;       // (as Deluxe sets such lines)
+        std::vector<std::pair<const Glyph*, float>> at;
+        for (const char* p = text.c_str(); *p;)
+            if (const Glyph* g = outlined.Find(NextCharacter(p))) at.push_back({g, room + w + g->left}), w += g->advance - closer;
+        out.w = (int)std::ceil(w + room * 3);
+        out.h = outlined.line;
+        out.light.assign((size_t)out.w * out.h, 0.0f);
+        out.show = out.light;
+        for (const auto& [g, x] : at)
+            for (int j = 0; j < out.h; j++)
+                for (int i = 0; i < (int)g->w; i++)
+                {
+                    const int to = (int)std::lround(x) + i;
+                    const size_t from = (size_t)((int)g->y + 1 + j) * outlined.w + (size_t)((int)g->x + 1 + i);
+                    if (to < 0 || to >= out.w || from >= outlined.light.size()) continue;
+                    float &l = out.light[(size_t)j * out.w + to], &s = out.show[(size_t)j * out.w + to];
+                    l = std::max(l, (float)outlined.light[from] / 255.0f);
+                    s = std::max(s, (float)outlined.show[from] / 255.0f);
+                }
+        return out;
+    }
+    static const ImWchar kRanges[] = {0x20, 0x17F, 0};
+    ImFontAtlas atlas;
+    ImFontConfig cfg;
+    cfg.FontDataOwnedByAtlas = false;
+    const float size = 96;
+    const int line = 7;
+    ImFont* font = atlas.AddFontFromMemoryTTF((void*)look_inter_bold, (int)(look_inter_bold_end - look_inter_bold), size, &cfg, kRanges);
+    unsigned char* px = nullptr;
+    int w = 0, h = 0;
+    atlas.GetTexDataAsAlpha8(&px, &w, &h);
+    if (!font || !px) return out;
+    float wide = 0;
+    for (const char* p = text.c_str(); *p;) wide += font->FindGlyph((ImWchar)NextCharacter(p))->AdvanceX;
+    out.w = (int)std::ceil(wide) + 4 * line;
+    out.h = (int)size + 4 * line;
+    out.light.assign((size_t)out.w * out.h, 0.0f);
+    float x = 2 * line;
+    for (const char* p = text.c_str(); *p;)
+    {
+        const ImFontGlyph* g = font->FindGlyph((ImWchar)NextCharacter(p));
+        const int u = (int)std::lround(g->U0 * w), v = (int)std::lround(g->V0 * h), gw = (int)std::lround((g->U1 - g->U0) * w), gh = (int)std::lround((g->V1 - g->V0) * h);
+        for (int j = 0; j < gh; j++)
+            for (int i = 0; i < gw; i++)
+            {
+                const int tx = (int)std::lround(x + g->X0) + i, ty = (int)std::lround(g->Y0) + 2 * line + j;
+                if (tx < 0 || ty < 0 || tx >= out.w || ty >= out.h) continue;
+                float& l = out.light[(size_t)ty * out.w + tx];
+                l = std::max(l, (float)px[(size_t)(v + j) * w + u + i] / 255.0f);
+            }
+        x += g->AdvanceX;
+    }
+    out.show = out.light;
+    for (int y = 0; y < out.h; y++)
+        for (int cx = 0; cx < out.w; cx++)
+            for (int j = -line; j <= line; j++)
+                for (int i = -line; i <= line; i++)
+                {
+                    const int fx = cx + i, fy = y + j;
+                    if (i * i + j * j > line * line || fx < 0 || fy < 0 || fx >= out.w || fy >= out.h) continue;
+                    float& s = out.show[(size_t)y * out.w + cx];
+                    s = std::max(s, out.light[(size_t)fy * out.w + fx]);
+                }
+    return out;
+}
+
 float Cap(ImDrawList* dl, ImVec2 at, float h, const char* name, bool draw)
 {
     const float px = h * 0.78f;
@@ -502,6 +578,17 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float z, ImU32 col)
         const float h = z * 0.34f;
         dl->AddLine(ImVec2(c.x - h, c.y), ImVec2(c.x - h * 0.3f, c.y + h * 0.7f), col, t * 1.2f);
         dl->AddLine(ImVec2(c.x - h * 0.3f, c.y + h * 0.7f), ImVec2(c.x + h, c.y - h * 0.6f), col, t * 1.2f);
+        break;
+    }
+    case Star:
+    {
+        dl->PathClear();
+        for (int i = 0; i < 10; i++)
+        {
+            const float a = 0.62831853f * (float)i - 1.57079633f, r = z * (i % 2 ? 0.21f : 0.46f);
+            dl->PathLineTo(ImVec2(c.x + std::cos(a) * r, c.y + z * 0.03f + std::sin(a) * r));
+        }
+        dl->PathStroke(col, ImDrawFlags_Closed, t);
         break;
     }
     case Heart:

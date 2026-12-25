@@ -33,6 +33,10 @@ public:
     // than each picture when it is first drawn.
     bool Open(const std::string& path, const std::string& elements, bool inMemory, std::string& why);
     void Close();
+    // One sprite more, for as long as the packs stay open: px its w * h colors' numbers as the DS has them; for each of the colorings
+    // (count of them) the 16 colors and its picture, 8 times as large, RGBA8, stride pixels from one row to the next.
+    struct Coloring { const uint16_t* colors; const uint8_t* rgba; };
+    void AddSprite(const uint8_t* px, int w, int h, const Coloring* colorings, int count, size_t stride);
     bool IsOpen() const;
     bool HasElements() const;
     // The elements' pictures for a level's HUD (tools/elements/hud.py; RGBA8, premultiplied): 0 without any.

@@ -3,6 +3,10 @@
 #include "Graphics/FrameCtrl.hpp"
 #include "Net/Net.hpp"
 #include "Player/PlayerAnimations.hpp"
+#ifdef NSMB_PC
+#include "PC/Port.hpp"
+#include "PC/Values.hpp"
+#endif
 
 #define WALL_JUMP_VELOCITY FX32(3.5)
 #define WALL_JUMP_VELOCITY_MINI FX32(2.84375)
@@ -53,6 +57,10 @@ bool Player::wallJumpState(void* arg)
         JumpState jump(isMini() ? WALL_JUMP_VELOCITY_MINI : WALL_JUMP_VELOCITY, false, true, false, 0);
         switchMainState(&Player::jumpState, &jump);
         playSFXUnique(wallJumpSFXs[characterID][Net::getRandomBelow(3)], &position);
+#ifdef NSMB_PC
+        if (PC_shared.values[PC_OWN_JUMP] != 0 && characterID == 0)
+            playJumpSFX();
+#endif
         wallSlideLeftTimer = 0;
         wallSlideRightTimer = 0;
         wallSlideLockTimer = 16;

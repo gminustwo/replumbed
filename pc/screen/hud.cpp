@@ -51,6 +51,16 @@ const float kMegaMeterTop = 2, kMegaMeterBottom = 20, kMegaMeterWidth = 119;    
 enum SheetCell { White = 0, Gold = 10, Times = 20, Mario, Luigi, Coin, Clock, StarCoin, StarPlace, Flag, LuigiFlag, Boss, Slash, Star };
 const float kCell = 64, kCellPixels = 256;
 const int kSheetAcross = 8;
+
+// One of the character's own pictures in place of the sheet's.
+void Own(HudPiece& p, int which)
+{
+    p.kind = HudPiece::Sheet;
+    p.face = which;
+    p.sx = p.sy = 0.0f;
+    p.sw = p.sh = (float)render::Models::kFace;
+}
+
 const float kStarWidth = 46;                            // a star coin in its cell, in units
 const float kDigit = 25.6f, kGoldDigit = 23.04f, kSpaced = 27.6f;       // from one digit to the next
 
@@ -264,14 +274,15 @@ struct Layout
         const float w = kPanelW * k, h = kPanelH * k;
         if (!now.sheet)
         {
-            Screen(PC_HUD_FLAG, 1, kPanelX, kPanelY, kPanelW, kPanelH, w / 2, h / 2, k);
+            if (!now.ownFlag) Screen(PC_HUD_FLAG, 1, kPanelX, kPanelY, kPanelW, kPanelH, w / 2, h / 2, k);
             if (!now.face) Screen(PC_HUD_PROGRESS, 1, kPanelX, kPanelY, kPanelW, kPanelH, w / 2, h / 2, k);
         }
-        else if (now.drawn >> PC_HUD_FLAG & 1)
+        if ((now.sheet || now.ownFlag) && now.drawn >> PC_HUD_FLAG & 1)
         {
             const float x = kStartX + kStripWidth * now.flag, up = now.flagUp;
             box(x - 1.3f, 50 - up, 2.6f, 33, 0xFFFFFF, 0.7f, 0x000000);
             picture(now.luigi ? LuigiFlag : Flag, x + 7.5f, 57 - up, 16);
+            if (now.ownFlag) Own(out.back(), HudPiece::OwnFlag);
         }
         if (now.head && (now.sheet || now.face))
         {
@@ -326,10 +337,7 @@ void GiveFace(std::vector<HudPiece>& pieces)
             const float across = std::max(p.w, p.h);
             p.x += (p.w - across) / 2, p.y += (p.h - across) / 2, p.w = p.h = across;
         }
-        p.kind = HudPiece::Sheet;
-        p.face = true;
-        p.sx = p.sy = 0.0f;
-        p.sw = p.sh = (float)render::Models::kFace;
+        Own(p, HudPiece::OwnHead);
     }
 }
 

@@ -4,7 +4,7 @@ project(nsmb-pc LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "zd")
+set(NSMB_PLAYTEST "ze")
 
 if(MINGW)
     enable_language(RC)
@@ -148,6 +148,7 @@ add_executable(nsmb-pc
     frontend/hotkeys.cpp
     frontend/controls.cpp
     frontend/hd.cpp
+    frontend/character.cpp
     frontend/savestate.cpp
     frontend/rewind.cpp
     net/frames.cpp

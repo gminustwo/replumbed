@@ -1050,7 +1050,7 @@ uint64_t SupportedFeatures()
     return f;
 }
 
-GLRenderer::GLRenderer() = default;
+GLRenderer::GLRenderer() { Enemies.SetBelow(&Player); }
 
 GLRenderer::~GLRenderer()
 {
@@ -1663,7 +1663,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
             glBindTexture(GL_TEXTURE_BUFFER, HudItemsTex);
             glUniform1i(at("uItems"), 0);
             glActiveTexture(GL_TEXTURE0 + 1);
-            glBindTexture(GL_TEXTURE_2D, p.face ? Player.Face() : Pack.HudSheet());
+            glBindTexture(GL_TEXTURE_2D, p.face == HudPiece::OwnFlag ? Player.Flag() : p.face ? Player.Face() : Pack.HudSheet());
             glUniform1i(at("uSheet"), 1);
             glActiveTexture(GL_TEXTURE0 + 11);
             glBindTexture(GL_TEXTURE_BUFFER, E[top].linesTex);

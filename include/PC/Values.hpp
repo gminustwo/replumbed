@@ -50,6 +50,7 @@ enum PCValue {
                                 // copying and erasing, 0 to 64; bits 28-31: the file that is selected, 15: none
     PC_HUD_METER_DROP,          // how many pixels further down Mega Mario's meter is, below what else is at the top (0: nothing is in its way)
     PC_CURSOR_MOVED,            // for one frame: the program moved a cursor of its own over the lower screen, and its sound is to be heard
+    PC_OWN_JUMP,                // Mario's jumps sound like Mini Mario's: the program has a character's own sound in place of that one
     PC_VALUE_COUNT
 };
 
