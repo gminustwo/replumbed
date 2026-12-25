@@ -167,8 +167,11 @@ played meanwhile. It only reads that folder, which isn't needed afterwards.
 
 - The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that the player gave the
   program's shortcut in Steam) is used instead, if it is that logo.
-- What Deluxe has no counterpart for stays the DS's. A [texture pack](#texture-packs) is for that.
-- `tools/hd/nsmb_hd.py ROM ROMFS USER` does the same without the program.
+- New Super Mario Bros. Wii has a few things that Deluxe doesn't: Crowbers, the springboard, the castles' keys and the cannon to
+  another world. "Game files" asks for that game's folder too, the player's own copy, extracted (the folder with `Object` and
+  `Stage` in it). It is optional: without it these few stay the DS's.
+- What neither has a counterpart for stays the DS's. A [texture pack](#texture-packs) is for that.
+- `tools/hd/nsmb_hd.py ROM ROMFS USER [--wii FILES]` does the same without the program.
 
 ### Texture packs
 
@@ -202,12 +205,13 @@ Packs hold another game's models, so none is part of this repo. [The start scree
 and the extracted files (the folder with `Model` and `Pack` in it) of your own copy of New Super Mario Bros. U Deluxe:
 
 ```sh
-python tools/models/make_pack.py orig/baserom.nds ROMFS NAME.nsmbmodels
+python tools/models/make_pack.py orig/baserom.nds ROMFS NAME.nsmbmodels [FILES_OF_NSMB_WII]
 ```
 
 `tools/models/enemies.py` says which model stands in for which, and what each joint carries; `tools/models/objects.py` does it for
 the objects: star coins, winged blocks, the goal's and the castle's flags, barrels, the doors that open, lifts, swings, seesaws,
-wheels, logs, giant mushrooms, ropes and chains, spiked balls, cannons and Bullet Bill blasters, burners, signs, seaweed.
+wheels, logs, giant mushrooms, ropes and chains, spiked balls, cannons and Bullet Bill blasters, burners, signs, seaweed, and the
+world map's Toad houses. `tools/models/wii.py` reads New Super Mario Bros. Wii's files, for the few that come from there.
 
 ### Coins, blocks and HUD
 
@@ -230,8 +234,12 @@ Mario can stand on doesn't change. `tools/elements/ground_themes.py` says which 
 have no counterpart and stay the DS's.
 
 What the DS draws as flat pictures in its 3D scene (`tools/elements/flats.py`) comes from that game too: lava, water, poison and
-quicksand, ropes, vines, nets, clouds and snow to walk on, lifts and the goal's castle. Metal spikes and rails, which it
-doesn't have, are drawn anew, sharp, in the DS's shapes.
+quicksand, ropes, vines, nets, clouds and snow to walk on, lifts and the goal's castle. Metal spikes and rails, and the world map's
+points and signs, which it doesn't have, are drawn anew, sharp, in the DS's shapes.
+
+So do the effects: smoke, sparks, splinters, lightning, drops (`tools/elements/effects.py`), and the small sprites
+(`tools/elements/sprites.py`): fireballs, the lava's trails, sparkles, rocks and the donut blocks that fall. They keep the DS's
+places, movements and colors.
 
 The signs after "World 1-", on the map and on a level's start card, are that game's too (`tools/elements/places.py`): tower,
 castle, ghost house, pipe, mushroom house and arrow. The cannon is drawn from its model of one, and Bowser's castle is its castle
@@ -245,8 +253,8 @@ Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at the star
 doesn't have, are drawn anew, sharp, in the DS's places and colors. So is the file select's button to go back, with Deluxe's
 arrow.
 
-Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do
-Mario and the world map.
+Mega Mushrooms, Blue Shells and the blocks with faces have no counterpart and keep their looks, as do Mario and most of the world
+map.
 
 As with the models, no pack is part of this repo. To make one, with Python 3 (`numpy`, `Pillow`, `zstandard`), from your ROM and
 the extracted files of your own copy (the folder with `Font`, `Model`, `Pack` and `Unit` in it):

@@ -118,6 +118,7 @@ src/Game/StageLayoutLoop.cpp _ZN11StageLayout9leaveLoopEl 0xd1
 src/Actors/FireBar.cpp _ZN7FireBar8onRenderEv 0x23c
 src/Actors/Podoboo.cpp _ZN7Podoboo8onRenderEv 0x1fc
 src/Game/MegaMeter.cpp _ZN9MegaMeter8onRenderEv 0x1fc
+src/Actors/WarpCannon.cpp _ZN10WarpCannon8onRenderEv 0xc8
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

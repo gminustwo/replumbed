@@ -36,6 +36,7 @@ import nsbmd
 import pipes
 import places
 import rom
+import sprites
 import title
 from deluxe import Deluxe
 
@@ -145,7 +146,7 @@ class Maker:
         tilesets = {n for f in ground.files().values() for n in f if n} | {n + e for n in flats.table() for e in ('.nsbtx', '.nsbmd')}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
-            if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
+            if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg', '.spa')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
                     or name.startswith(('I_dokan', 'I_mamedokan', 'I_do_kanagu', 'I_do_hahen')) and name.endswith('.nsbtx'):
                 self.files[name] = rom.unpack(data[4:] if data[:4] == b'LZ77' else data)
         self.d = Deluxe(romfs)
@@ -304,15 +305,15 @@ class Maker:
         chars, moving = self.cells('d_2d_A_J_jyotyu_ncg.bin', False), self.cells('d_2d_TEN_A_J_jyotyu_ncg.bin', False)
         panels = np.frombuffer(self.files['d_2d_PA_A_J_jyotyu.bin'], '<u2').reshape(-1, 4)
         for t in THEMES:
+            shade = (lambda a: gray(a, 1.1)) if t == '_W' else (lambda a: a)
             for number, frames, how in ((0x18, [self.used[t]], 0), (0x19, [big(cut(t, 1216, 64))], 0), (0x1B, [big(cut(t, 1280, 64))], 0),
-                                        (0x2A, [big(cut(t, 1408, 64))], 0), (0x2B, [big(cut('', 1024, 384))], 0),
+                                        (0x1C, [shade(sprites.donut(None, d, None))], 0), (0x2A, [big(cut(t, 1408, 64))], 0), (0x2B, [big(cut('', 1024, 384))], 0),
                                         (0x1A, [np.vstack([resize(cut(t, 704, 64, 64, 32), 128, 64), np.zeros((64, 128, 4), np.float32)])], 0),
                                         (0x30, self.question[t], QUESTION), (0x31, self.question[t], QUESTION), (0x50, self.brick[t], BRICK), (0x22, self.coin, COIN), (0x29, self.coin, COIN),
                                         (0x68, self.coin, COIN), (0x2D, self.red_coin, COIN), (0x1D, [ring(4)], 0),
                                         (0x26, [ring(2, (255, 200, 60))], 0), (0x27, [ring(2, (255, 90, 60))], 0)):
                 self.block(panels[number], chars, t, frames, how, '%02X%s' % (number, t))
             # Doors: one that opens, one that doesn't. The climbing vine.
-            shade = (lambda a: gray(a, 1.1)) if t == '_W' else (lambda a: a)
             door = resize(ground_things.THINGS['door'](d), 256, 384)
             for first, a in ((0x3A, door), (0x60, gray(door, .8))):
                 for i in range(6):
@@ -700,12 +701,13 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None):
         signs = ex.submit(places.make, romfs)
         m = Maker(rom_path, romfs)
         grounds = [more.submit(ground.make, job) for job in m.grounds(romfs)]
-        textures = {k: v for k, v in m.files.items() if k.endswith(('.nsbtx', '.nsbmd'))}
+        textures = {k: v for k, v in m.files.items() if k.endswith(('.nsbtx', '.nsbmd', '.spa'))}
         pipe, flat = ex.submit(pipes.make, textures, romfs), more.submit(flats.make, textures, romfs)
         said('coins')
         m.blocks()
         said('blocks')
         m.things()
+        sprites.make(m)
         said('things')
         m.counters()
         said('counters')

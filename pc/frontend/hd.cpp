@@ -158,14 +158,23 @@ std::string GameFiles(const std::string& folder)
     return {};
 }
 
-std::string Nearby(const std::string& programDir)
+std::string WiiFiles(const std::string& folder)
+{
+    const fs::path f = fs::u8path(folder);
+    std::error_code e;
+    for (const fs::path& at : {f, f / "files", f / "game" / "files", f / "DATA" / "files"})
+        if (fs::is_regular_file(at / "Object" / "crow.arc", e) && fs::is_regular_file(at / "Object" / "jump_step.arc", e)) return at.u8string();
+    return {};
+}
+
+std::string Nearby(const std::string& programDir, bool wii)
 {
     std::error_code e;
     const fs::path own = fs::u8path(programDir);
     for (const fs::path& at : {own.parent_path(), own.parent_path().parent_path()})
         if (!at.empty() && at != at.root_path())
             for (const auto& f : fs::directory_iterator(at, fs::directory_options::skip_permission_denied, e))
-                if (f.is_directory(e) && !GameFiles(f.path().u8string()).empty()) return f.path().u8string();
+                if (f.is_directory(e) && !(wii ? WiiFiles : GameFiles)(f.path().u8string()).empty()) return f.path().u8string();
     return {};
 }
 
@@ -175,16 +184,18 @@ bool CanMake(const std::string& programDir)
     return fs::is_regular_file(Maker(programDir), e);
 }
 
-bool Start(const std::string& programDir, const std::string& rom, const std::string& files, const std::string& userDir)
+bool Start(const std::string& programDir, const std::string& rom, const std::string& files, const std::string& wii, const std::string& userDir)
 {
     if (Running()) return false;
     if (reader.joinable()) reader.join();
     std::vector<fs::path> args = {Maker(programDir), fs::u8path(rom), fs::u8path(files), fs::u8path(userDir)};
-    for (const fs::path& logo : Logos(userDir)) args.push_back("--logo"), args.push_back(logo);
+    if (!wii.empty()) args.push_back("--wii"), args.push_back(fs::u8path(wii));
+    const std::vector<fs::path> logos = Logos(userDir);
+    for (const fs::path& logo : logos) args.push_back("--logo"), args.push_back(logo);
     ended = stopped = false;
     progress = 0;
     trouble.clear();
-    fprintf(stderr, "hd: making the packs from %s%s\n", files.c_str(), args.size() > 4 ? ", with a picture of the logo" : "");
+    fprintf(stderr, "hd: making the packs from %s%s%s%s\n", files.c_str(), wii.empty() ? "" : " and ", wii.c_str(), logos.empty() ? "" : ", with a picture of the logo");
 #ifdef _WIN32
     std::wstring command;
     for (const fs::path& a : args) command += (command.empty() ? L"\"" : L" \"") + a.wstring() + L"\"";

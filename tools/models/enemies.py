@@ -6,7 +6,7 @@
 # '+bone=a,b': that one goes halfway between two others. hide: shapes that are left out. only: the variants a shape is seen in. scale: how large one of Deluxe's pixels
 # is, in place of what is worked out from both; its root is at the DS's then, or with middle: their middles meet. bent: bones turned around an axis by so many degrees at first: mouths
 # that are open in only one of the two. sizes: how much larger a bone's part is made. still: arms that stay as they are. up: moved up so many DS pixels. looks: textures by
-# the variant that the game tells (PC_modelVariant). spikes: faces longer than so many DS pixels don't count for how large it is:
+# the variant that the game tells (PC_modelVariant). A file with wii: before it is one of New Super Mario Bros. Wii's, if the player has that. spikes: faces longer than so many DS pixels don't count for how large it is:
 # some DS models have long thin ones that are never seen. instead: another of its textures for one. swapped: a new one, with red and blue exchanged.
 # Bowser and Bowser Jr. stay the DS's: the player wants them so.
 MODELS = [
@@ -32,6 +32,7 @@ MODELS = [
     (['dossun'], 'dossun', 'dossun', 'dossun_model=dossun_root', {'only': {'polygon2': [0], 'polygon3': [1], 'polygon4': [2]}}),
     (['killer'], 'killer', 'killer', 'killer_model=skl_root', {}),
     (['mag_killer'], 'killer_mag', 'killer_mag', 'mag_killer=skl_root', {}),
+    (['crow'], 'wii:Object/crow', 'crow', 'hane_L1=wing_L1 hane_L2=wing_L2 hane_R1=wing_R1 hane_R2=wing_R2', {'scale': 1.36}),
     (['basabasa'], 'basabasa', 'basabasa_fly', '', {}),
     (['basabasa_wait'], 'basabasa', 'basabasa_wait', 'face=head', {}),
     (['bilikyu'], 'bilikyu', 'bilikyu', '', {'scale': 0.8}),

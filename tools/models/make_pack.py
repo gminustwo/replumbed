@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Makes the model pack of the PC build (pc/render/models.h) out of the player's own games:
-make_pack.py NSMB.nds ROMFS_OF_NSMBU_DELUXE OUT.nsmbmodels
-ROMFS_OF_NSMBU_DELUXE: the folder of that game's extracted files, with Model and Pack in it."""
+make_pack.py NSMB.nds ROMFS_OF_NSMBU_DELUXE OUT.nsmbmodels [FILES_OF_NSMB_WII]
+ROMFS_OF_NSMBU_DELUXE: the folder of that game's extracted files, with Model and Pack in it.
+FILES_OF_NSMB_WII: that game's, with Object, Stage and WorldMap in it. Without it the models from there (wii: before the file's name) stay the DS's."""
 import concurrent.futures
 import os
 import re
@@ -9,15 +10,17 @@ import struct
 import sys
 
 import numpy as np
+from PIL import Image
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'elements')]
 import bfres  # noqa: E402
 import deluxe  # noqa: E402
 import nsbmd  # noqa: E402
+import wii  # noqa: E402
 from enemies import MODELS, PICTURES  # noqa: E402
 from objects import OBJECTS  # noqa: E402
 
-VERSION = 1
+VERSION = 2
 FORMATS = {'RGBA8': 0, 'BC1': 1, 'BC2': 2, 'BC3': 3, 'BC4': 4, 'BC5': 5, 'BC7': 7}
 MAX_BONES = 128
 CUT, ENV_IS_LIGHT = 1, 2
@@ -47,13 +50,15 @@ class Pack:
         """For the shader: pictures, how they repeat, the tint. looks: other names of its own picture, by variant; only: the
         variants it is seen in."""
         lights = self.lights                            # (some files have others by these names, which the game replaces)
-        find = lambda n: self.texture(file, lights.get(n) or file.textures[n]) if n in file.textures else -1
+        find = lambda n: self.texture(file, lights.get(n) or file.textures[n]) if n in file.textures or n in lights else -1
         slots = [m.textures.get(k) for k in (('_a0', '_x0', '_x1') if '_x0' in m.textures else ('_a0', '_a1', '_a2', '_a3'))]
+        if options.get('bright'):
+            slots = [m.textures['_a0'], 'lm_01e', 'lm_02e']
         slots += [None] * (4 - len(slots))
         lit = bool(slots[1]) and not slots[1].startswith('f_ind')
         tint = m.params.get('tev_color0', (1, 1, 1, 1)) if m.name.startswith('mat_killer_mag') else (*options.get('light', (1, 1, 1)), 1)
         wrap = m.wraps.get('_a0', (0, 0))
-        out = struct.pack('<4i2I4fI', find(slots[0]), *(find(s) if lit else -1 for s in slots[1:4]), *wrap, *tint, CUT if options.get('cut') else 0)
+        out = struct.pack('<4i2I4fI', find(slots[0]), *(find(s) if lit else -1 for s in slots[1:4]), *wrap, *tint, CUT if options.get('cut') or m.options.get('see_through') else 0)
         others = [find(looks.get(v, {}).get(slots[0], slots[0])) if only is None or v in only else -2 for v in range(4)]
         return out + struct.pack('<4i', *others)
 
@@ -69,10 +74,10 @@ class Pack:
         os.replace(path + '.new', path)
 
 
-def mesh(shapes, shift=0):
-    """The corners and faces of shapes, for the pack: position, normal, uv, joints, weights."""
+def mesh(shapes, colored=False):
+    """The corners and faces of shapes, for the pack: position, normal, uv, joints, weights, color."""
     corners, index, ranges, n, at = [], [], [], 0, 0
-    kind = np.dtype([('p', '<f4', 3), ('n', '<f4', 3), ('uv', '<f4', 2), ('j', 'u1', 4), ('w', 'u1', 4)])
+    kind = np.dtype([('p', '<f4', 3), ('n', '<f4', 3), ('uv', '<f4', 2), ('j', 'u1', 4), ('w', 'u1', 4), ('c', 'u1', 4)])
     for s in shapes:
         v = np.zeros(len(s.position), kind)
         v['p'], v['n'] = s.position, s.normal
@@ -80,7 +85,9 @@ def mesh(shapes, shift=0):
             v['uv'] = s.uv[0]
         w = np.round(s.weights * 255).astype(int)
         w[:, 0] += 255 - w.sum(1)
-        v['j'], v['w'] = s.joints, w
+        v['j'], v['w'], v['c'] = s.joints, w, 255
+        if colored and s.color is not None:
+            v['c'][:, :3] = np.round(s.color[:, :3] * 255)
         corners.append(v)
         index.append((s.index + n).astype('<u4').ravel())
         ranges.append((s.material, at, s.index.size))
@@ -268,6 +275,31 @@ def red(a):
     return np.concatenate([white + (a[..., :1] - white) * [1, .12, .16], a[..., 3:]], -1)
 
 
+def capped(a, cap, dots):
+    """The Toad house's mushroom, which is the lower left of its picture, in other colors: red and white there."""
+    n = len(a) * 4
+    a = np.stack([np.asarray(Image.fromarray(a[..., c].astype(np.float32)).resize((n, n), Image.BICUBIC)) for c in range(4)], -1).clip(0, 255)
+    part = a[int(n * .45):, :int(n * .36), :3]
+    mine = (np.abs(part[..., 1] - part[..., 2]) < 40) & (part[..., 0] > 110)
+    white = np.clip((part[..., 1:].mean(-1) / 255 - .5) * 3 + .5, 0, 1)[..., None]
+    part[mine] = (np.float32(cap) * (1 - white) + np.float32(dots) * white)[mine]
+    return a
+
+
+def stamped(game, letter):
+    """A letter of Mario's font as the Wii game's cannon has its numbers: gold, lit from below."""
+    font = deluxe.Font(bfres.sarc(bfres.yaz0(open(game.folder + '/Font/BmpFont_US.szs', 'rb').read()))['redpro_MarioFontSolid_86.bffnt'])
+    show = Image.fromarray(np.round(font.glyph(letter)[1] * 255).astype(np.uint8))
+    size = round(show.width * 224 / show.height), 224
+    a = np.zeros((256, 256), np.float32)
+    a[14:238, 128 - size[0] // 2:128 - size[0] // 2 + size[0]] = np.asarray(show.resize(size, Image.BICUBIC), np.float32) / 255
+    a = np.clip((a - .5) * 3 + .5, 0, 1)
+    smooth = lambda x: sum(np.roll(x, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1)) / 9
+    edge = smooth(np.roll(a, -4, 0) - np.roll(a, 4, 0))[..., None]                  # (over 0 at its upper edges)
+    color = np.float32([176, 124, 0]) * (1 - .8 * np.clip(edge, 0, 1)) + np.float32([80, 100, 40]) * np.clip(-edge, 0, 1)
+    return np.concatenate([np.clip(color, 0, 255), a[..., None] * 255], -1)
+
+
 def on_top(lower, upper):
     """A picture over one of a single color."""
     show = upper[..., 3:] / 255
@@ -286,6 +318,8 @@ def cube(front):
 
 def make_replacement(pack, game, files, spec, use=IS_ENEMY):
     ds_names, file_name, model_name, joints_spec, options = spec
+    if file_name.startswith('wii:') and not game.wii:
+        return []
     file = game.model(file_name)
     for old, new in options.get('sharper', {}).items():
         file.textures[old] = tile(game, new)
@@ -295,6 +329,10 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
         file.textures[new] = file.textures[old]
     for new, old in options.get('swapped', {}).items():
         file.textures[new] = texture(new, deluxe.picture(file.textures[old])[..., [2, 1, 0, 3]])
+    for new, (old, cap, dots) in options.get('cap', {}).items():
+        file.textures[new] = texture(new, capped(deluxe.picture(file.textures[old]), cap, dots))
+    for new, letter in options.get('letter', {}).items():
+        file.textures[new] = texture(new, stamped(game, letter))
     for new, lower, upper in options.get('one', []):
         file.textures[new] = texture(new, on_top(deluxe.picture(file.textures[lower]), deluxe.picture(file.textures[upper])))
         for m in file.models[model_name].materials:
@@ -311,7 +349,7 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
         if s.name in options.get('only', {}):
             materials.append(pack.material(file, model.materials[s.material], options.get('looks', {}), options, options['only'][s.name]))
             shapes[i] = s._replace(material=len(materials) - 1)
-    corners, index, ranges = mesh(shapes)
+    corners, index, ranges = mesh(shapes, file_name.startswith('wii:') or options.get('shaded'))
     report = []
     for ds_name in ds_names:
         for ds in nsbmd.read(files[ds_name]):
@@ -423,7 +461,7 @@ def make_picture(pack, game, spec):
                                                         ' '.join('%d:%d' % (m[0], len(m[3])) for m in out))]
 
 
-def make(rom, romfs, target):
+def make(rom, romfs, target, wii_files=None):
     files = {}
     for path, d in nsbmd.files(rom):
         name = os.path.basename(path)
@@ -434,6 +472,7 @@ def make(rom, romfs, target):
         if d[:4] == b'BMD0' and name.endswith('.nsbmd'):
             files.setdefault(name[:-6], d)
     game, pack = bfres.Game(romfs), Pack()
+    game.wii = wii.Game(wii_files) if wii_files else None
     pack.lights = {n: t for n, t in game.model('kuribo').textures.items() if n in ('lm_01e', 'lm_02e')}
     for spec in MODELS:
         print('\n'.join(make_replacement(pack, game, files, spec)))
@@ -447,6 +486,6 @@ def make(rom, romfs, target):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         raise SystemExit(__doc__)
     make(*sys.argv[1:])

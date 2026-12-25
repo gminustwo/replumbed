@@ -336,10 +336,12 @@ class Game:
     """The game's extracted files (romfs)."""
 
     def __init__(self, folder):
-        self.folder, self.packs = folder, {}
+        self.folder, self.packs, self.wii = folder, {}, None        # wii: a wii.Game, for the names that start with wii:
 
     def model(self, name):
         import os
+        if name.startswith('wii:'):
+            return self.wii.model(name[4:])
         short = 'Model/' + name + '.Nin_NX_NVN.szs'
         path = self.folder + '/' + short
         if os.path.exists(path):

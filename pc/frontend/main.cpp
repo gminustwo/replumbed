@@ -1579,8 +1579,8 @@ int main(int argc, char** argv)
     std::string hdProblem = setting("game.deluxe_made") == kHdFailed ? "The HD graphics could not be made." : "";
     const bool canMakeHd = !testRun || !opt.uiScript.empty() ? hd::CanMake(ProgramDir()) : false;
     auto makeHd = [&](const std::string& rom, const std::string& folder) {
-        const std::string files = hd::GameFiles(folder);
-        hdProblem = files.empty() ? "Its files are not there." : hd::Start(ProgramDir(), rom, files, host::UserDir) ? "" : "They could not be made.";
+        const std::string files = hd::GameFiles(folder), wii = setting("game.wii").empty() ? "" : hd::WiiFiles(setting("game.wii"));
+        hdProblem = files.empty() ? "Its files are not there." : hd::Start(ProgramDir(), rom, files, wii, host::UserDir) ? "" : "They could not be made.";
         if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s)\n", hdProblem.c_str(), folder.c_str());
     };
     auto hdEnded = [&](const std::function<void()>& close) {
@@ -1725,6 +1725,7 @@ int main(int argc, char** argv)
         m.canMakeHd = canMakeHd;
         m.programDir = ProgramDir();
         m.deluxe = setting("game.deluxe");
+        m.wii = setting("game.wii");
         m.settings = &settings;
         m.version = versionText;
         m.userDir = AbsolutePath(host::UserDir);
@@ -1799,7 +1800,16 @@ int main(int argc, char** argv)
             saveSettings();
             if (m.romProblem.empty()) makeHd(m.romPath, m.deluxe);
         };
-        // (chosen before the ROM, or made by another version)
+        auto chooseWii = [&](const std::string& path) {
+            fprintf(stderr, "start: the Wii game's folder chosen: %s\n", path.c_str());
+            hd::Stop();
+            hdProblem.clear();
+            m.wii = AbsolutePath(path);
+            settings["game.wii"] = m.wii;
+            settings.erase("game.deluxe_made");         // (hdDue: they are made again, with it)
+            saveSettings();
+        };
+        // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
             return canMakeHd && m.romProblem.empty() && !m.deluxe.empty() && !hd::Running() && hdProblem.empty()
                 && setting("game.deluxe_made") != kHdMade;
@@ -1822,6 +1832,7 @@ int main(int argc, char** argv)
                     std::error_code none;
                     if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
                     else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseDeluxe(e.drop.file);
+                    else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseWii(e.drop.file);
                     SDL_free(e.drop.file);
                     break;
                 }
@@ -1872,6 +1883,7 @@ int main(int argc, char** argv)
                     break;
                 case ui::Act::UseRom: chooseRom(r.key); break;
                 case ui::Act::UseDeluxe: chooseDeluxe(r.key); break;
+                case ui::Act::UseWii: chooseWii(r.key); break;
                 case ui::Act::StopHd:
                     hd::Stop();
                     settings.erase("game.deluxe");

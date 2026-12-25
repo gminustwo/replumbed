@@ -12,6 +12,9 @@
 #include "System/Heap.hpp"
 #include "System/Save.hpp"
 #include "WorldMap/WorldMapScene.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_ANIMATION = 0x5F8,
@@ -103,6 +106,9 @@ s32 WarpCannon::onRender()
     Vec3 place = position;
     MTX::setTranslation(Game::modelMatrix, place.x, place.y, place.z);
     MTX::rotate(Game::modelMatrix, rotation.x, rotation.y, rotation.z);
+#ifdef NSMB_PC
+    PC_modelVariant = worldFrame;
+#endif
     model.drawAt(Game::modelMatrix, &scale);
     model.getNodePosition(NODE_BARREL, seat);
     model.getNodePosition(NODE_MUZZLE, muzzle);

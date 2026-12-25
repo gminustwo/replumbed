@@ -1,11 +1,12 @@
-"""Makes the HD packs from the player's own two games: what the port's start screen runs (pc/frontend/hd.cpp).
+"""Makes the HD packs from the player's own games: what the port's start screen runs (pc/frontend/hd.cpp).
 
-    nsmb-hd ROM ROMFS USER [--logo PNG]...
+    nsmb-hd ROM ROMFS USER [--wii FILES] [--logo PNG]...
 
 ROM: New Super Mario Bros. (USA) for the DS. ROMFS: the files of New Super Mario Bros. U Deluxe (a folder with Pack, Model, ...).
 USER: the port's user folder; the packs go into its "elements", "models" and "scenes", with ".new" after their names: the port puts them in
-their places. --logo: a large picture of the DS game's logo, for the title (the first one that is that logo is taken; without one
-it is drawn from the DS's).
+their places. FILES: those of New Super Mario Bros. Wii (a folder with Object, Stage, ...), for what only that game has; without them that
+stays the DS's. --logo: a large picture of the DS game's logo, for the title (the first one that is that logo is taken; without one it is
+drawn from the DS's).
 
 It says how far it is on its output: "progress 0.42", then "done", or "error: ..." and exit code 1. All else goes to stderr.
 """
@@ -31,9 +32,9 @@ PARTS = {'coins': .09, 'blocks': .33, 'things': .4, 'counters': .41, 'signs': .4
          'title': .82, 'elements': 1.0}
 
 
-def models(rom, romfs, target):
+def models(rom, romfs, target, wii):
     sys.stdout = sys.stderr
-    make_pack.make(rom, romfs, target)
+    make_pack.make(rom, romfs, target, wii)
 
 
 def scenes(romfs, target):
@@ -42,11 +43,13 @@ def scenes(romfs, target):
 
 
 def main():
-    args, logos = sys.argv[1:], []
-    while '--logo' in args:
-        i = args.index('--logo')
-        logos.append(args[i + 1])
-        del args[i:i + 2]
+    args, more = sys.argv[1:], {'--logo': [], '--wii': []}
+    for option, values in more.items():
+        while option in args:
+            i = args.index(option)
+            values.append(args[i + 1])
+            del args[i:i + 2]
+    logos, wii = more['--logo'], (more['--wii'] or [None])[-1]
     if len(args) != 3:
         sys.exit(__doc__)
     rom, romfs, user = args
@@ -84,7 +87,7 @@ def main():
         for t in targets:
             os.makedirs(os.path.dirname(t), exist_ok=True)
         with ProcessPoolExecutor(2) as ex:
-            others = [ex.submit(models, rom, romfs, targets[1] + '.new'), ex.submit(scenes, romfs, targets[2] + '.new')]
+            others = [ex.submit(models, rom, romfs, targets[1] + '.new', wii), ex.submit(scenes, romfs, targets[2] + '.new')]
             make.make(rom, romfs, targets[0] + '.new', logos, said=part)
             for o in others:
                 o.result()
