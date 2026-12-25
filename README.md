@@ -80,7 +80,8 @@ the program and of the ROM.
 (the folder with `Model` and `Pack` in it), or the folder of a port that has extracted it, such as
 [Reluxe](https://github.com/gminustwo/reluxe). The program makes its graphics packs from it in about two minutes: enemies, coins,
 blocks, pipes, the ground, the HUD and menus, and the levels' backgrounds. The game can be played meanwhile. It only reads that
-folder, which isn't needed afterwards.
+folder, which isn't needed afterwards. **None of these graphics are in this repository or in a download**: every player's program makes
+them from the player's own files.
 
 - New Super Mario Bros. Wii has a few things that Deluxe doesn't: Crowbers, the springboard, the castles' keys and the cannon to
   another world. "Game files" asks for that game's folder too, your own copy, extracted (the folder with `Object` and
@@ -90,6 +91,7 @@ folder, which isn't needed afterwards.
 - The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that you gave the
   program's shortcut in Steam) is used instead, if it is that logo.
 - What none of them has a counterpart for stays the DS's, and so do Mario, Luigi, Peach, Bowser and Bowser Jr.
+- Texture packs of your own go into `user/textures`; the settings' Video page chooses one.
 
 [docs/graphics.md](docs/graphics.md) says what the packs hold, and how to make them, or a texture pack with an AI upscaler, by hand.
 
@@ -169,6 +171,8 @@ problem per issue. What to have at hand:
 - **Your setup**: the controller (and whether Steam starts Replumbed), your display and aspect
   ratio, HD graphics, a texture pack or a character if you use one, your PC's CPU and graphics card.
 - **A screenshot or a short video** for anything you can see.
+
+Please don't attach the ROM, files of the other games, or packs made from them: they can't be shared here.
 
 Ideas and feature requests go on
 [Discussions > Feature Requests](https://github.com/gminustwo/replumbed/discussions/categories/feature-requests)
