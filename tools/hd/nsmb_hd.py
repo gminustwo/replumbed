@@ -20,6 +20,7 @@ import traceback
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import freeze_support
 
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')         # (numpy's: memory for each of the processor's threads in every process here, 10 GB in all)
 HERE = os.path.dirname(os.path.abspath(__file__))
 if not getattr(sys, 'frozen', False):
     sys.path[:0] = [os.path.join(HERE, '..', p) for p in ('elements', 'models', 'textures')]

@@ -127,20 +127,21 @@ class Pack:
                     self.files.setdefault(m[1].lower(), os.path.join(path, n))
 
     def __contains__(self, name):
-        return self.get(name) is not None
+        return name in self.files and self.get(name) is not None
 
     def get(self, name):
-        """A picture by its hash: RGBA, 0 to 255; None if the pack doesn't have it. (Not to be changed.)"""
+        """A picture by its hash: RGBA, 0 to 255; None if the pack doesn't have it."""
         if name not in self.known:
             a = None
             if name in self.files:
                 try:
                     with Image.open(self.files[name]) as im:
-                        a = np.asarray(im.convert('RGBA'), np.float32)
+                        a = np.asarray(im.convert('RGBA'))
                 except Exception as e:                              # (a file that isn't whole, or of a kind that can't be read)
                     print('%s: %s' % (self.files[name], e), file=sys.stderr)
             self.known[name] = a
-        return self.known[name]
+        a = self.known[name]                                        # (kept as bytes: a pack's pictures are large)
+        return None if a is None else a.astype(np.float32)
 
     def all(self, names):
         """Several that belong together, or None."""
