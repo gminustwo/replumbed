@@ -13,208 +13,11 @@
 #include "PC/View.hpp"
 #endif
 
-GXOamAttr MegaMeterPictures::fullPart[] = {
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0),
-    SPRITE(0, 0, SPRITE_8X8, 0, 0)
-};
+#ifdef NSMB_PC
+// Empty: the room it had when config/pc_layout.txt was made, which save states need. The picture is the items' (onRender).
+GXOamAttr MegaMeterPictures::fullPart[200];
+#define ONE_UP_PICTURE 14
+#endif
 
 #define OBJECT_ITEM 0x1F
 
@@ -266,8 +69,36 @@ s32 MegaMeter::onDestroy()
     return 1;
 }
 
+#ifdef NSMB_PC
+#define FRAME_FROM_MIDDLE 4         // the frame's middle, from the DS's screen's
+
+// In the middle of the screen, whatever shape that had when the level began or a state was saved. Where it is further down than on
+// the DS, it has a longer way from above the picture.
+static inline void placeMeter(MegaMeter& meter)
+{
+    s32 drop = PC_value(PC_HUD_METER_DROP);
+    s32 left = PC_value(PC_HUD_EXTRA) != 0 ? FRAME_FROM_MIDDLE : 0;
+    MegaMeter::Position place;
+    UI::getObjectPosition(&place.x, UI_FRAME);
+    meter.framePosition.x = place.x - left;
+    meter.framePosition.y = place.y + drop * (meter.offsetY - HIDDEN_Y) / -HIDDEN_Y;
+    for (s32 i = 0; i < MegaMeter::PART_COUNT; i++) {
+        meter.partPositions[i].x = meter.framePosition.x + FIRST_PART_X + i * PART_DISTANCE;
+        meter.partPositions[i].y = place.y + drop * (meter.fullOffsetY - HIDDEN_Y) / -HIDDEN_Y;
+    }
+    UI::getObjectPosition(&place.x, UI_FILL);
+    meter.fillPosition.x = place.x - left;
+    meter.fillPosition.y = place.y + drop * (meter.offsetY - HIDDEN_Y) / -HIDDEN_Y;
+}
+#endif
+
 s32 MegaMeter::onRender()
 {
+#ifdef NSMB_PC
+    if ((visible || fullParts != 0) && UI::bncl != NULL)
+        placeMeter(*this);
+    fullPartPicture = Item::pictures[ONE_UP_PICTURE];
+#endif
     if (fullParts != 0) {
         Vec2 scale(OAM::zoomScaleX, OAM::zoomScaleY);
         for (s32 i = 0; i < PART_COUNT; i++) {

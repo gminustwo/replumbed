@@ -1,6 +1,7 @@
 // ov011
 #include "Actors/EventBlock.hpp"
 #include "Actors/Item.hpp"
+#include "Game/MegaMeter.hpp"
 #include "Graphics/SpriteList.hpp"
 
 static GXOamAttr prizePicture4[] = {
@@ -213,7 +214,14 @@ static GXOamAttr itemPicture16[] = {
     LAST_SPRITE(-8, -8, SPRITE_16X16 | SPRITE_256_COLORS, 26, 0)
 };
 
-static GXOamAttr itemPicture15[] = {
+// The 1-Up: what a full part of Mega Mario's meter becomes, too.
+#ifdef NSMB_PC
+#define fullPart itemPicture15          // (as it was when config/pc_layout.txt was made: save states fit)
+static GXOamAttr fullPart[] = {
+#else
+using MegaMeterPictures::fullPart;
+GXOamAttr MegaMeterPictures::fullPart[] = {
+#endif
     LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 0, 1)
 };
 
@@ -256,7 +264,7 @@ static GXOamAttr itemPicture6[] = {
 GXOamAttr* const Item::pictures[] = {
     itemPicture1, itemPicture2, itemPicture3, itemPicture4, itemPicture5, itemPicture6, itemPicture7,
     itemPicture8, itemPicture9, itemPicture10, itemPicture11, itemPicture12, itemPicture13, itemPicture14,
-    itemPicture15, itemPicture16, itemPicture17, itemPicture18, itemPicture19, itemPicture20, itemPicture21
+    fullPart, itemPicture16, itemPicture17, itemPicture18, itemPicture19, itemPicture20, itemPicture21
 };
 
 // The pictures of what the level is made of, for those that move.
