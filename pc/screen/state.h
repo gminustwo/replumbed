@@ -37,4 +37,8 @@ struct GameState
 // Read the game's state (on the game's thread, after a frame).
 GameState ReadState();
 const char* SceneName(uint16_t scene);
+// The same for a player: "World 1-1", "World 3 Castle", "World map" with "World 3", "Minigames" with "Picture Poker" (on the game's
+// thread, after a frame).
+struct Place { std::string name, more; };
+Place PlaceNow(const GameState& state);
 }

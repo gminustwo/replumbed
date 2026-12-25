@@ -2,6 +2,7 @@
 
 [![release](https://img.shields.io/github/v/release/gminustwo/replumbed?filter=v%2A&sort=semver&display_name=tag&label=release&color=orange)](https://github.com/gminustwo/replumbed/releases/latest)
 [![downloads](https://img.shields.io/github/downloads/gminustwo/replumbed/total?label=downloads&color=brightgreen)](https://github.com/gminustwo/replumbed/releases)
+[![Discord](https://img.shields.io/discord/1576040809227227343?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/Rhee3R4sZH)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/rengar)
 
 A PC port of **New Super Mario Bros.** (Nintendo DS), built on a decompilation of the game: one wide screen, up to 4K and 144
@@ -16,6 +17,9 @@ sound, the graphics hardware) comes from the [melonDS](https://github.com/melonD
 game don't work.
 
 > Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi.
+
+Chat and news are on the [Discord server](https://discord.gg/Rhee3R4sZH) (also "Discord" at the start screen's upper right). Bugs and ideas
+go to GitHub: see [Reporting a problem](#reporting-a-problem).
 
 ## Installing and updating
 
@@ -49,6 +53,8 @@ game don't work.
 - **[Achievements](#achievements)**, with or without a RetroAchievements account.
 - **8 save states, rewinding** (hold L2, up to about five minutes) and saving by itself after every level completed.
 - **A HUD** arranged as New Super Mario Bros. U Deluxe's, whose parts can be moved, sized, faded and hidden one by one.
+- **Discord status.** With the Discord app open on the same computer, your profile shows that you play, where ("World 1-1") and for how
+  long. Only that app is told; "Discord status" on the settings' Gameplay page turns it off.
 - **Settings over the game** (F1, Esc, or Back + Start), with a controller, the keyboard or the mouse; every button can be changed.
 
 ## Controls

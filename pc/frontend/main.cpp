@@ -70,6 +70,7 @@ extern "C" {
 #include "overlay.h"
 #include "achievements.h"
 #include "controls.h"
+#include "discord.h"
 #include "hotkeys.h"
 #include "level.h"
 #include "level_layer.h"
@@ -1444,6 +1445,7 @@ int main(int argc, char** argv)
     });
     achievements::SetOn(setting("achievements.on", "1") == "1");
     retro::Start(host::UserDir, NSMB_VERSION, testRun);
+    discord::Start("v" NSMB_VERSION NSMB_PLAYTEST, testRun, setting("discord.status", "1") == "1");
     // (RecompLauncher updates what it starts; a test looks for a newer version only when it brings its own list of them)
     const bool updates = !getenv("RECOMPLAUNCHER") && (!testRun || getenv("NSMB_UPDATE_LIST"));
     if (updates) update::Start(ProgramDir(), NSMB_VERSION);
@@ -1905,6 +1907,7 @@ int main(int argc, char** argv)
         };
         ui::Open(true);
         if (uiPages) ui::ShowPage(0);
+        discord::Show("Start screen", "");
         bool play = false, quitLauncher = false, updateAsked = opt.update;
         while ((!play || makesCharacter()) && !quitLauncher && update::Now().state != update::State::Installed)
         {
@@ -2007,6 +2010,7 @@ int main(int argc, char** argv)
                     if (r.key == "display.elements") ui::UseElements(menuElements());
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
                     if (r.key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
+                    if (r.key == "discord.status") discord::SetOn(setting("discord.status", "1") == "1");
                     break;
                 default: break;
                 }
@@ -2050,6 +2054,7 @@ int main(int argc, char** argv)
             if (window) SDL_DestroyWindow(window);
             SDL_Quit();
             states::FinishWrites();
+            discord::Finish();
             log_finish(updated ? "the new version starts" : "closed in the launcher");
             return updated && !quitLauncher ? StartAgain(argv, false) : 0;
         }
@@ -2314,6 +2319,7 @@ int main(int argc, char** argv)
     long perfPaired3D = 0, perfUnpaired3D = 0;
     render::Frame prevFrame, curFrame;
     std::string lastScene;
+    nsmb::Place lastPlace;
     uint64_t censusSeen[2] = {0, 0};
     double vsyncCheckStart = Now();
     if (!opt.shotAt.empty()) MakeDirs(opt.shotDir);
@@ -2368,6 +2374,7 @@ int main(int argc, char** argv)
     std::vector<std::string> gameMessages;
     size_t stateScriptNext = 0;
     std::atomic<bool> gamePaused{false};   // the menu is open: the game waits
+    std::atomic<bool> levelPaused{false};  // the game's own pause menu is
     std::atomic<bool> cutNext{false};      // the next frame is not drawn from the one before it (a state was loaded)
     auto gameMessage = [&](const std::string& text) {
         std::lock_guard<std::mutex> l(stateLock);
@@ -2674,7 +2681,7 @@ int main(int argc, char** argv)
                 if (gs.paused != lastPaused)
                 {
                     fprintf(stderr, "state: the pause menu %s, frame %ld\n", gs.paused ? "opened" : "closed", frame + 1);
-                    lastPaused = gs.paused;
+                    levelPaused = lastPaused = gs.paused;
                 }
                 showFrame(gs, true);
             }
@@ -2740,6 +2747,12 @@ int main(int argc, char** argv)
                     std::lock_guard<std::mutex> lock(sceneLock);
                     lastScene = scene;
                     crashScene = nsmb::SceneName(lastState.scene);
+                }
+                if (const nsmb::Place place = nsmb::PlaceNow(lastState); place.name != lastPlace.name || place.more != lastPlace.more)
+                {
+                    std::lock_guard<std::mutex> lock(sceneLock);
+                    lastPlace = place;
+                    fprintf(stderr, "state: place: %s%s%s, frame %ld\n", place.name.c_str(), place.more.empty() ? "" : ", ", place.more.c_str(), frame);
                 }
                 if (theCapture)
                 {
@@ -3323,6 +3336,7 @@ int main(int argc, char** argv)
             if (AspectWidth(a) > 0.0f) nsmb::SetViewWidth(AspectWidth(a));
         }
         else if (key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
+        else if (key == "discord.status") discord::SetOn(setting("discord.status", "1") == "1");
         else if (key == "audio.volume") soundVolume = std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100);
         else if (key == "audio.mute")
         {
@@ -3601,6 +3615,20 @@ int main(int argc, char** argv)
             // (the game's list of the palettes for them, whose last two are theirs once they have flashed; a save state has its own)
             if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearMarioPalettesE"); rows[9] != clearWords.Row())
                 rows[8] = rows[9] = (uint8_t)clearWords.Row();
+            // On the player's Discord profile (discord.h).
+            nsmb::Place place;
+            {
+                std::lock_guard<std::mutex> lock(sceneLock);
+                place = lastPlace;
+            }
+            if (place.name.rfind("World ", 0) == 0 && place.more.empty())
+            {
+                const int who = host::playerChosen;
+                place.more = gamePaused.load() || levelPaused.load() ? "Paused" : "Playing as " + (who == 0 ? "Mario" : who == 1 ? "Luigi" : playerName(who));
+            }
+            else if ((place.name == "Mario vs. Luigi" || place.name == "Vs. Battle") && together::Together())
+                place.more = together::GetWay() == together::Way::Online ? "Online" : "In the same network";
+            if (!place.name.empty()) discord::Show(place.name, place.more);
             if (ui::Ready())
             {
                 if (f1At >= 0.0 && (shiftDown() || Now() - f1At > kF1Waits))
@@ -4244,6 +4272,7 @@ int main(int argc, char** argv)
     if (const std::string slow = game::FaultPlaces(8); !slow.empty())
         fprintf(stderr, "game: slow accesses to the DS's hardware, the most frequent: %s\n", slow.c_str());
     states::FinishWrites();
+    discord::Finish();
     hd::Stop();
     nds->Stop();
     saveWriter.Stop();
