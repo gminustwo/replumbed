@@ -3,7 +3,8 @@
 picture of a loop in the common tileset takes the place of, which has more pixels; red: another one from it, with the yellow made red. one: textures that a material
 draws over another, put on it for good: new name, lower, upper; looks may name them. cube: the front of a block that all six of its sides get. scale: also
 (wide, high, deep). out: moved to the player. mirrored: left and right exchanged. parts: several of the file's models as one, see make_pack.together. light: its picture times
-this."""
+this. bright: lit as Deluxe's characters are, not as its world map is. cap: a Toad house's mushroom in other colors.
+letter: a new texture with it."""
 
 RED = {v: {'goal_flag.0': 'goal_flag.1', 'goal_pole.0': 'goal_pole.1'} for v in range(4)}
 FLAG = ' '.join('%s=@%s' % (n, n) for n in ('skl_root', 'flag_start', 'flag01', 'flag02', 'flag03'))
@@ -26,6 +27,22 @@ def leaf(which, wide, high, low, upper):
 
 CLASP = 'lift_zen_rotate_wood_clasp', (0, 0, 2), .72, 0
 SPOKE = 'lift_zen_rotate_wood_pillar'
+
+# The world map's Toad houses: a mushroom, and the piece of wood that it is on and that stays. The large one is yellow.
+HOUSES = {'r': ((214, 14, 14), (255, 255, 255)), 'g': ((22, 170, 44), (255, 255, 255)), 'a': ((112, 84, 236), (255, 255, 255)), 'b': ((255, 196, 28), (232, 60, 20))}
+
+
+def houses():
+    out = []
+    for worlds, k in (((1, 3, 7, 8), 1), ((2, 5), 1.25)):
+        for kind, colors in HOUSES.items():
+            new = {'cap': {'house_' + kind: ('KinokoRed_alb', *colors)}, 'looks': {v: {'KinokoRed_alb': 'house_' + kind} for v in range(4)}, 'bright': True}
+            out.append((['w%d_kinoko_%s' % (w, kind) for w in worlds if kind != 'a' or w == 1], 'cobKinokoRed', 'cobKinokoRed', 'kinoko_%s=cobKinokoRed' % kind,
+                        {'scale': k * (.44 if kind == 'b' else .282), 'up': 3 if kind == 'b' else 3.8, 'hide': ['trunk__mtKinokoRed'], **new}))
+        out.append((['w%d_kinoko_p' % w for w in worlds], 'cobKinokoRed', 'cobKinokoRed', 'kinoko_p=cobKinokoRed',
+                    {'scale': k * .39, 'up': k * 4.8, 'hide': ['kinoko__mtKinokoRed'], 'bright': True}))
+    return out
+
 
 OBJECTS = [
     # star coins, and those that were collected before
@@ -85,5 +102,12 @@ OBJECTS = [
     (['kuruma4'], 'lift_suisha', 'lift_suisha_4line', 'kuruma4=lift_suisha_4line_model', {'scale': .64}),
     (['kuruma3_L'], 'lift_zen_rotate_wood', SPOKE, 'kuruma3_L=' + SPOKE, {'scale': 1.0, 'parts': [(SPOKE, (0, 0, 6), (.36, .24, .36), a) for a in (60, 180, 300)] + [CLASP]}),
     (['kuruma3_S'], 'lift_zen_rotate_wood', SPOKE, 'polySurface1=' + SPOKE, {'scale': 1.0, 'parts': [(SPOKE, (0, 0, 6), (.36, .2, .36), a) for a in (60, 180, 300)] + [CLASP]}),
+    (['jump_step'], 'wii:Object/jump_step', 'jump_step', 'j_base=j_base j_spring=j_spring j_top=j_top', {'scale': 1.0}),
+    (['koopa_key'], 'wii:Object/key_boss_castle', 'key_boss_castle', 'koopa_key=key_boss_castle', {'scale': .26, 'middle': True}),
+    (['w_cannon'], 'wii:Object/warp_cannon', 'warp_cannon', 'all_root=warp_cannon battery=warp_cannon_body gun_barrel1=warp_cannon_gun gun_barrel2=warp_cannon_gun_mouth',
+     {'scale': .75, 'letter': {'number.7': '7'}, 'looks': {1: {'number.0': 'number.1'}, 2: {'number.0': 'number.7'}, 3: {'number.0': 'number.2'}}}),
+    # the world map
+    *houses(),
+    (['hammer_map'], 'bros', 'bros_hammer', 'polySurface1=bros_hammer_model', {'scale': 0.75, 'middle': True}),
     (['I_yukidama'], 'seichan', 'ball_ice', 'I_yukidama=ball_model', {'scale': 3.05}),
 ]

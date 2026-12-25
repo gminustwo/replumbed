@@ -7,12 +7,14 @@ same place, drawn from Deluxe's model of it (a unit is a DS pixel) or put togeth
 A liquid's picture is only its colors: the program moves them (TextureHd in pc/render/gl3d_shaders.h). The upper half is the surface,
 32 DS pixels wide and 16 high, the lower one what drifts in it, with a margin of 1/32 above and below that repeats the other end.
 """
+import random
 import struct
 
 import numpy as np
 
 import common
 import deluxe
+import effects
 import ground_things as things
 import nsbmd
 from ground import tone
@@ -554,10 +556,153 @@ def goal_part(x, y):
     return lambda d: things.resize(things.goal(d)[y * n:y * n + n, x * n:x * n + n], T, T)
 
 
+# ---- Flames, bubbles, flowers, and what is on the world map ----
+def effect(d, name):
+    if 'effects' not in d.cache:
+        d.cache['effects'] = effects.Effects(d)
+    return d.cache['effects'](name)
+
+
+def fireball(step):
+    """A step of its turning, a quarter each."""
+    return lambda d: sheet((16, 16), [(np.rot90(effect(d, 'rp_fireballcore00'), -step), -.4, .8, 14.8, 16)])
+
+
+def flame(d, old):
+    a = effect(d, 'rp_blurtex01')
+    hot = a[..., 0] / 255
+    for axis in (0, 1) * 5:                             # (hottest where it is thickest)
+        hot = np.pad(hot, 1)[1:-1, 1:-1] * .5 + np.pad(hot, ((2, 0), (0, 0)) if axis == 0 else ((0, 0), (2, 0)))[:hot.shape[0], :hot.shape[1]] * .25 + \
+            np.pad(hot, ((0, 2), (0, 0)) if axis == 0 else ((0, 0), (0, 2)))[-hot.shape[0]:, -hot.shape[1]:] * .25
+    hot = np.clip(hot * 1.15, 0, 1)
+    stops = [0, .3, .55, .8, 1]
+    for c, colors in enumerate(((236, 255, 255, 255, 255), (20, 60, 140, 232, 255), (0, 0, 10, 70, 190))):
+        a[..., c] = np.interp(hot, stops, colors)
+    a[..., 3] = np.clip(a[..., 3] * 2, 0, 255)
+    return effects.put(a, old)
+
+
+def drop(d, old):
+    return effects.put(effect(d, 'rp_waterdrop_ia00'), old)
+
+
+def splash(d, old):
+    """Three jets of water: the DS's shape, with the white rim and the soft light of Deluxe's splashes."""
+    y, x = (np.mgrid[0:512, 0:512] + .5) / 8
+    top = np.full(512, 99.0)
+    for cx, high, wide, tall in ((11.6, 9.6, 11.4, 15), (32.5, 2.4, 15.6, 17), (55.4, 16.8, 8.7, 11)):
+        u = (x[0] - cx) / wide
+        top = np.where(np.abs(u) < 1, np.minimum(top, high + tall * (1 - np.sqrt(np.clip(1 - u * u, 0, 1)))), top)
+    deep = y - np.minimum(top, 40)
+    streak = 1.6 * np.sin(x * 1.9 + np.sin(x * .7) * 2) + .9 * np.sin(x * 4.3 + 1)
+    out = np.stack([np.interp(deep + streak * np.clip(deep / 9, 0, 1), (0, 3.2, 7, 14, 24, 34), c) for c in
+                    ((255, 255, 214, 142, 84, 52), (255, 255, 243, 218, 192, 170), (255, 255, 250, 236, 220, 206))] + [np.zeros((512, 512))], -1)
+    solid = np.where((np.arange(64) > 24)[:, None] | (old[..., 3] > 200), old[..., 3], old[..., 3].max(0))
+    for _ in range(6):                                  # (it shows less further down, in steps like its colors)
+        solid = np.pad(solid, ((1, 1), (0, 0)), 'edge')
+        solid = solid[:-2] * .25 + solid[1:-1] * .5 + solid[2:] * .25
+    low = things.resize(np.dstack([np.repeat(solid[..., None], 3, -1), np.full((64, 64), 255.0)]), 512, 512)[..., 0]
+    out[..., 3] = np.clip(deep * 8 / 1.5, 0, 1) * low
+    return out
+
+
+def flowers(color):
+    return lambda d: things.resize(things.flowers(color)(d), T, T)
+
+
+def point(dark, middle, bright, arrow=False):
+    """A level on the map: a ball in a yellow ring."""
+    def make(d):
+        y, x = (np.mgrid[0:T, 0:T] + .5) / 4 - 32
+        r = np.hypot(x, y)
+        ball = np.clip(1.05 - np.hypot(x + 7, y + 10) / 32, 0, 1)
+        color = np.stack([np.interp(ball, (0, .45, 1), v) for v in zip(dark, middle, bright)], -1)
+        side = np.clip(.5 - (x * .35 + y * .9) / 31 * .5, 0, 1)
+        bend = np.sin(np.clip((r - 23.6) / 7.4, 0, 1) * np.pi)
+        ring = np.stack([np.interp(side * .55 + bend * .45, (0, .5, 1), v) for v in ((132, 226, 255), (128, 226, 255), (0, 0, 96))], -1)
+        on = np.clip((r - 23.6) * 4 + .5, 0, 1)[..., None]
+        color = color * (1 - on) + ring * on
+        color *= 1 - .45 * np.clip(1 - np.abs(r - 23.6) / 1.1, 0, 1)[..., None]
+        if arrow:
+            body = np.minimum(np.minimum(x + 15, 6 - x), 6.5 - np.abs(y - .3 * 0))
+            head = np.minimum(x - 5, (18.5 - x) * .72 - np.abs(y) * .72)
+            inside = np.maximum(body, head)
+            red = np.stack([np.interp(x + y * .6, (-16, 14), v) for v in ((255, 226), (150, 40), (120, 10))], -1)
+            rim = np.clip((inside + 1.4) * 4 + .5, 0, 1)[..., None]
+            show = np.clip(inside * 4 + .5, 0, 1)[..., None]
+            color = color * (1 - rim) + np.float32([92, 14, 8]) * rim
+            color = color * (1 - show) + red * show
+        return np.concatenate([np.clip(color, 0, 255), np.clip((31 - r) * 4 + .5, 0, 1)[..., None] * 255], -1).astype(np.float32)
+    return make
+
+
+def planks(w, h, color, rows):
+    """Wood: boards on top of each other with their grain."""
+    chance = random.Random(3)                           # (numpy's isn't in the maker that players get)
+    grain = np.zeros((h, w), np.float32)
+    for wide, high, much in ((w // 2, 5, 1.), (w // 4, 2, .7), (w // 7, 1, .4)):
+        a = np.float32([[chance.random() for _ in range(w // wide + 3)] for _ in range(h // high + 3)]) * 255
+        a = np.dstack([a] * 3 + [np.full_like(a, 255)])
+        grain += (things.resize(a, w + 2 * wide, h + 2 * high)[high:high + h, wide:wide + w, 0] / 255 - .5) * much
+    y = np.mgrid[0:h, 0:w][0] * rows / h % 1
+    light = 1 + grain * .34 - .4 * np.clip(1 - np.minimum(y, 1 - y) * h / rows / 3, 0, 1) + .12 * np.clip(1 - np.abs(y - .1) * 12, 0, 1)
+    return np.concatenate([np.clip(np.float32(color) * light[..., None], 0, 255), np.full((h, w, 1), 255)], -1).astype(np.float32)
+
+
+def letters(d, text, high, top, low, edge, wide=0):
+    """Mario's letters: top and low its colors, edge that of the line around them."""
+    font, parts = d.font('MarioFontSolid_86'), []
+    for c in text:
+        show = font.glyph(c)[1]
+        a = np.repeat(np.pad(show, 8)[..., None] * 255, 4, -1)
+        parts.append(a)
+    tall = max(p.shape[0] for p in parts)
+    a = np.concatenate([np.pad(p, ((tall - p.shape[0], 0), (0, 0), (0, 0))) for p in parts], 1)
+    a = things.resize(a, a.shape[1] * high / tall, high)[..., 3] / 255
+    around = a.copy()
+    for r in (.5, 1.):
+        for i in range(16):
+            around = np.maximum(around, np.roll(a, (int(round(r * high * .055 * np.sin(i * np.pi / 8))), int(round(r * high * .055 * np.cos(i * np.pi / 8)))), (0, 1)))
+    v = np.linspace(0, 1, a.shape[0])[:, None, None]
+    color = np.float32(edge) * (1 - a[..., None]) + (np.float32(top) * (1 - v) + np.float32(low) * v) * a[..., None]
+    return np.concatenate([color, around[..., None] * 255], -1).astype(np.float32)
+
+
+def shadow(a):
+    return np.concatenate([a[..., :3] * 0, a[..., 3:] * .55], -1)
+
+
+def price(d):
+    """What a way on the map costs: five star coins."""
+    coin = things.seen(d.draw('star_coin', 'star_coinA', (512, 512), 14, (0, 0, 0)).astype(np.float32))
+    five = things.seen(letters(d, '5', 160, (255, 246, 90), (236, 176, 10), (110, 60, 0)))
+    parts = [(planks(512, 512, (150, 92, 22), 3), 0, 0, 64, 32)]
+    for a, box in ((coin, (3, 2, 31, 30)), (five, (36, 4, 52, 28))):
+        parts += [(shadow(a), box[0] + 1.2, box[1] + 1.4, box[2] + 1.2, box[3] + 1.4), (a, *box)]
+    return sheet((64, 32), parts, 512)
+
+
+def signpost(*worlds):
+    """Where the cannons at Peach's side shoot to: "W3" and an arrow, "W4" and one."""
+    def make(d):
+        parts = [(planks(512, 512, (158, 126, 88), 4), 0, 0, 64, 64)]
+        y, x = (np.mgrid[0:120, 0:140] + .5) / 10
+        inside = np.maximum(np.minimum(np.minimum(x - .6, 7.4 - x), 3 - np.abs(y - 6)), np.minimum(x - 6.2, (13.4 - x) * .7 - np.abs(y - 6) * .7))
+        arrow = np.concatenate([np.full((120, 140, 3), 255), np.clip(inside * 10 + .5, 0, 1)[..., None] * 255], -1).astype(np.float32)
+        for i, n in enumerate(worlds):
+            top = 3.5 + 32 * i
+            word = things.seen(letters(d, 'W%d' % n, 200, (255, 40, 44), (214, 12, 20), (255, 255, 255)))
+            for a, box in ((word, (3.5, top, 49, top + 25)), (arrow, (51, top + 6.5, 63, top + 17.5))):
+                parts += [(shadow(a), box[0] + 1, box[1] + 1.2, box[2] + 1, box[3] + 1.2), (a, *box)]
+        return sheet((64, 64), parts, 512)
+    return make
+
+
 # ---- The table: {file: {texture: its new picture}} ----
 def table():
     out = {
         'yogan_texanim1': {None: lava}, 'suimen_texanim1': {None: water}, 'doku_texanim1': {None: poison},
+        'ef_water': {None: splash},
         'I_mizu': {'I_mizu_suimen': still_water, 'I_mizu_ue': still_water},
         'rope': {None: rope},
         'W_tuta': {'tutaA_04': vine('bottom'), 'tutaB_04': vine('middle'), 'tutaC_04': vine('top')},
@@ -585,6 +730,14 @@ def table():
         'b_lift': {'b_lift': arrow_lift(), **{'b_lift_%s_%s' % (w, s): arrow_lift(w, s == 'on') for w in 'DLRU' for s in ('on', 'off')}},
         'W_bou': {'bouA_02': pole, 'bouB_02': pole},
         'w_pile': {None: pile},
+        'firebar1': {'m2i_firebar1.%d' % (i + 1): fireball(i) for i in range(4)},
+        'keronpa_body': {None: flame}, 'bubble': {None: drop},
+        's_hana1': {None: flowers(3)}, 's_hana2': {None: flowers(1)},
+        'map_point': {'point_c5.1': point((4, 40, 104), (10, 104, 190), (150, 216, 255)), 'point_c5.2': point((92, 0, 0), (204, 24, 12), (255, 150, 90)),
+                      'point_c5.3': point((8, 8, 8), (44, 44, 44), (150, 150, 150)), 'point_c5.4': point((8, 8, 8), (44, 44, 44), (150, 150, 150), True),
+                      'point_c5.5': point((118, 0, 0), (218, 34, 14), (255, 170, 96)), 'point_c5.6': point((140, 0, 0), (232, 52, 26), (255, 186, 110)),
+                      'point_c5.7': point((160, 0, 0), (246, 70, 40), (255, 206, 126))},
+        'map_dragon': {None: price}, 'w3_sign': {None: signpost(3, 4)}, 'w6_sign': {None: signpost(6, 7)},
         # Mushrooms: 24 pixels high, or 16
         'I_kinoko_ashiba': {None: fitted((64, 32), cap('obj_kinoko', ('obj_kinoko_L', 'obj_kinoko_M'), (-16, 16)), (0, 0, 64, 24), 1024)},
         'I_kinoko_ashiba2': {None: fitted((64, 32), cap('obj_kinoko', ('obj_kinoko_L', 'obj_kinoko_M'), (-16, 16), (1, 0, 2), (.62, .92, .5)), (0, 0, 64, 24), 1024)},
@@ -624,19 +777,23 @@ def make(files, romfs):
             how = new.get(name, new.get(None))
             if how is None:
                 continue
+            if how.__code__.co_argcount == 2:           # (this one goes by the DS's)
+                a = how(d, common.Texture(*texture).rgba().astype(np.float32))
+                out.append((name, *texture, np.clip(a + .5, 0, 255).astype(np.uint8), 0))
+                continue
             if how not in drawn:
                 drawn[how] = np.clip(how(d) + .5, 0, 255).astype(np.uint8)
             a = drawn[how]
             assert a.shape[0] == a.shape[1] and a.shape[0] in (256, 512, 1024, 2048), (file, name, a.shape)
             out.append((name, *texture, a, LIQUID if how in (lava, poison, water) else 0))
-    return out
+    return out + effects.make(files, d)
 
 
 if __name__ == '__main__':                      # flats.py ROM ROMFS OUT.png [file ...]: the DS's and the new ones beside each other
     import os
     import sys
     from PIL import Image
-    files = {os.path.basename(n): nsbmd.unpack(v) for n, v in nsbmd.files(sys.argv[1]) if n.endswith(('.nsbtx', '.nsbmd'))}
+    files = {os.path.basename(n): nsbmd.unpack(v) for n, v in nsbmd.files(sys.argv[1]) if n.endswith(('.nsbtx', '.nsbmd', '.spa'))}
     keep = table()
     if sys.argv[4:]:
         table = lambda: {k: v for k, v in keep.items() if any(k.startswith(a) for a in sys.argv[4:])}

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -17,7 +18,7 @@ namespace render
 {
 namespace
 {
-const uint32_t kVersion = 1;
+const uint32_t kVersion = 2;                    // (1 had no colors at its corners)
 const int kMaxBones = 128;
 const float kJump = 48.0f / 128.0f;             // (as in scene3d.cpp)
 enum { FlagCut = 1 };
@@ -30,12 +31,14 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aTexture;
 layout(location = 3) in uvec4 aBones;
 layout(location = 4) in vec4 aWeights;
+layout(location = 5) in vec4 aColor;
 layout(std140) uniform Skeleton { vec4 rows[384]; };
 uniform mat4 projection;
 uniform vec4 viewport;          // how large, and where its middle is
 uniform bool wBuffer;
 out vec3 normal;
 out vec2 place;
+out vec3 shade;
 out float depth;
 invariant gl_Position;
 void main()
@@ -50,6 +53,7 @@ void main()
     }
     normal = n;
     place = aTexture;
+    shade = aColor.rgb;
     vec4 c = projection * vec4(p, 1.0);
     depth = c.w / 4096.0;
     c.xy = c.xy * viewport.xy + c.w * viewport.zw;
@@ -62,6 +66,7 @@ void main()
 const char* kFragment = R"(#version 330 core
 in vec3 normal;
 in vec2 place;
+in vec3 shade;
 in float depth;
 uniform sampler2D picture, light, shine, around;
 uniform vec4 tint;
@@ -77,7 +82,7 @@ void main()
     if ((flags & 1u) != 0u && c.a < 0.5) discard;
     vec3 n = normalize(normal);
     vec2 s = vec2(n.x, -n.y) * 0.5 + 0.5;
-    vec3 color = c.rgb * tint.rgb;
+    vec3 color = c.rgb * tint.rgb * shade;
     if ((flags & 0x100u) != 0u) color *= texture(light, s).rgb;
     vec3 gloss = vec3(0.0);
     if ((flags & 0x200u) != 0u) gloss += texture(shine, s).rgb;
@@ -114,7 +119,7 @@ struct Reader
     }
 };
 
-struct Corner { float position[3], normal[3], uv[2]; uint8_t bones[4], weights[4]; };
+struct Corner { float position[3], normal[3], uv[2]; uint8_t bones[4], weights[4], color[4]; };
 
 unsigned Compile(std::string& why)
 {
@@ -196,7 +201,8 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
     Reader in{data.data(), data.data() + data.size()};
     const uint8_t* magic = in.Skip(8);
     if (!magic || memcmp(magic, "NSMBMODL", 8)) { why = "it is not a model pack"; return false; }
-    if (in.Get<uint32_t>() != kVersion) { why = "it was made for another version of this program; make it again"; return false; }
+    const uint32_t version = in.Get<uint32_t>();
+    if (version != kVersion && version != 1) { why = "it was made for another version of this program; make it again"; return false; }
     const uint32_t textures = in.Get<uint32_t>(), models = in.Get<uint32_t>(), bindings = in.Get<uint32_t>();
 
     Program = Compile(why);
@@ -267,11 +273,17 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
         }
         m.firstVertex = (uint32_t)corners.size();
         m.firstIndex = (uint32_t)index.size();
-        const uint8_t* v = in.Skip((size_t)n[4] * sizeof(Corner));
+        const size_t each = version == 1 ? offsetof(Corner, color) : sizeof(Corner);
+        const uint8_t* v = in.Skip((size_t)n[4] * each);
         const uint8_t* x = in.Skip((size_t)n[5] * 4);
         if (!v || !x) break;
         corners.resize(corners.size() + n[4]);
-        memcpy(corners.data() + m.firstVertex, v, (size_t)n[4] * sizeof(Corner));
+        for (uint32_t k = 0; k < n[4]; k++)
+        {
+            Corner& c = corners[m.firstVertex + k];
+            memset(c.color, 255, sizeof c.color);
+            memcpy(&c, v + k * each, each);
+        }
         index.resize(index.size() + n[5]);
         memcpy(index.data() + m.firstIndex, x, (size_t)n[5] * 4);
         for (uint32_t k = m.firstIndex; k < index.size(); k++)
@@ -319,12 +331,13 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(corners.size() * sizeof(Corner)), corners.data(), GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, Indices);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(index.size() * 4), index.data(), GL_STATIC_DRAW);
-    for (int a = 0; a < 5; a++) glEnableVertexAttribArray(a);
+    for (int a = 0; a < 6; a++) glEnableVertexAttribArray(a);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Corner), (void*)0);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Corner), (void*)12);
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Corner), (void*)24);
     glVertexAttribIPointer(3, 4, GL_UNSIGNED_BYTE, sizeof(Corner), (void*)32);
     glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Corner), (void*)36);
+    glVertexAttribPointer(5, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Corner), (void*)40);
     glBindVertexArray(0);
     glBindBuffer(GL_UNIFORM_BUFFER, BoneBuffer);
     glBufferData(GL_UNIFORM_BUFFER, kMaxBones * 48, nullptr, GL_STREAM_DRAW);

@@ -342,16 +342,16 @@ THEMES = {
         153-154 163-164 = coral[0-1,0] coral[0-1,1]
         '''),
     # Desert: Layer-Cake Desert
-    'I_M_sabaku': dict(names=dict(NAMES, in_ur='11C', in_ul='11D', in_lr='11A', in_ll='11B'), sheets='a=1.2-1_1', blocks='''
+    'I_M_sabaku': dict(names=dict(NAMES, in_ur='11C', in_ul='11D', in_lr='11A', in_ll='11B', ll='119', lr='118'), sheets='a=1.2-1_1', blocks='''
         fill: a.05-08 / a.09-0C / a.0D-10 / a.11-14 @ 16x16 2,2=a.3E-3F/a.40-41 9,4=a.42 5,9=a.42 12,11=a.3E-3F/a.40-41
         left: a.01|04
         right: a.1E|21
         ul: a.00
         ur: a.1D
         top 138: a.15-18
-        bottom: a.0D-10
-        ll: a.01
-        lr: a.1E
+        bottom: a.4C-4F
+        ll: a.4B
+        lr: a.51
         in_ur: a.34
         in_ul: a.33
         in_ll in_lr: a.05

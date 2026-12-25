@@ -1264,7 +1264,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemHd, ItemCoffee, ItemSettings, ItemQuit, ItemRom, ItemDeluxe, ItemFolder, ItemBack };
+enum Item { ItemPlay, ItemFiles, ItemHd, ItemCoffee, ItemSettings, ItemQuit, ItemRom, ItemDeluxe, ItemWii, ItemFolder, ItemBack };
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1359,8 +1359,10 @@ void DrawBrand(ImDrawList* dl)
 // ---------------------------------------------------------------- choosing a file or a folder
 
 // Folder by folder, so that it works with a controller and over a game's full screen: for the DS's game (its .nds file) or for the
-// folder that Deluxe's files are in, which is marked where it is seen.
+// folder that Deluxe's or the Wii game's files are in, which is marked where it is seen.
 namespace fs = std::filesystem;
+
+enum class Pick { Rom, Deluxe, Wii };
 
 struct Browser
 {
@@ -1370,7 +1372,7 @@ struct Browser
         fs::path path;
         bool folder, good;                  // good: what is looked for
     };
-    bool rom = true;
+    Pick what = Pick::Rom;
     Screen from = Screen::Start;
     fs::path at;                            // (empty: the drives and other places to start from)
     std::vector<Entry> entries;             // the first one leads up, if there is one
@@ -1402,7 +1404,7 @@ void Enter(const fs::path& to, const fs::path& on = {})
     std::error_code e;
     std::vector<Browser::Entry> list;
     const auto add = [&](const fs::path& p, std::string name) {
-        if (fs::is_directory(p, e)) list.push_back({std::move(name), p, true, !browser.rom && !hd::GameFiles(p.u8string()).empty()});
+        if (fs::is_directory(p, e)) list.push_back({std::move(name), p, true, browser.what != Pick::Rom && !(browser.what == Pick::Wii ? hd::WiiFiles : hd::GameFiles)(p.u8string()).empty()});
     };
     browser.at = to;
     browser.scroll = 0;
@@ -1436,7 +1438,7 @@ void Enter(const fs::path& to, const fs::path& on = {})
         if (const DWORD kind = GetFileAttributesW(d.path().c_str()); kind != INVALID_FILE_ATTRIBUTES && kind & FILE_ATTRIBUTE_HIDDEN) continue;
 #endif
         if (d.is_directory(e)) add(d.path(), name);
-        else if (browser.rom && Lower(d.path().extension().u8string()) == ".nds") list.push_back({name, d.path(), false, true});
+        else if (browser.what == Pick::Rom && Lower(d.path().extension().u8string()) == ".nds") list.push_back({name, d.path(), false, true});
     }
     std::sort(list.begin(), list.end(), [](const Browser::Entry& a, const Browser::Entry& b) {
         return a.folder != b.folder ? a.folder : Lower(a.name) < Lower(b.name);
@@ -1449,14 +1451,15 @@ void Enter(const fs::path& to, const fs::path& on = {})
     if (on.empty() && browser.entries.size() > 1) browser.chosen = 1;
 }
 
-void Browse(const Model& m, bool rom)
+void Browse(const Model& m, Pick what)
 {
-    browser.rom = rom;
+    browser.what = what;
     browser.from = screen;
     browser.since = Clock();
     screen = Screen::Browse;
     std::error_code e;
-    fs::path on = fs::u8path(rom ? m.romPath : m.deluxe.empty() ? hd::Nearby(m.programDir) : m.deluxe);
+    const std::string& had = what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : m.wii;
+    fs::path on = fs::u8path(had.empty() && what != Pick::Rom ? hd::Nearby(m.programDir, what == Pick::Wii) : had);
     if (on.empty() || !fs::exists(on, e)) on.clear();
     Enter(on.empty() ? Home() : on.parent_path(), on);
 }
@@ -1467,7 +1470,8 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
     const float bz = 36 * S;
     const auto leave = [&] {
         screen = browser.from;
-        item = browser.from == Screen::Files ? (browser.rom ? ItemRom : ItemDeluxe) : browser.rom ? ItemPlay : ItemHd;
+        const bool rom = browser.what == Pick::Rom;
+        item = browser.from == Screen::Files ? (rom ? ItemRom : browser.what == Pick::Deluxe ? ItemDeluxe : ItemWii) : rom ? ItemPlay : ItemHd;
     };
     item = ItemBack;
     const bool accept = nav[Accept];
@@ -1479,7 +1483,8 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
     if (back || nav[Back]) return leave();
 
     const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2, top = 164 * S, row = 44 * S;
-    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 84 * S), C(start::kText), browser.rom ? "New Super Mario Bros. (USA)" : "New Super Mario Bros. U Deluxe");
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 84 * S), C(start::kText),
+               browser.what == Pick::Rom ? "New Super Mario Bros. (USA)" : browser.what == Pick::Deluxe ? "New Super Mario Bros. U Deluxe" : "New Super Mario Bros. Wii");
     look::Text(dl, look::Regular, 13 * S, ImVec2(x, 124 * S), C(start::kTextDim),
                look::Fit(look::Regular, 13 * S, browser.at.empty() ? std::string() : browser.at.u8string(), w).c_str());
     const int count = (int)browser.entries.size(), fit = std::max(1, (int)((size.y - 40 * S - top) / row));
@@ -1527,7 +1532,7 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
     const Browser::Entry n = browser.entries[picked];
     if (n.good)
     {
-        requests.push_back({browser.rom ? Act::UseRom : Act::UseDeluxe, 0, n.path.u8string()});
+        requests.push_back({browser.what == Pick::Rom ? Act::UseRom : browser.what == Pick::Deluxe ? Act::UseDeluxe : Act::UseWii, 0, n.path.u8string()});
         leave();
     }
     else want = 0, Enter(n.path, picked == 0 && n.name == ".." ? browser.at : fs::path());
@@ -1568,14 +1573,14 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     if (DrawButton(dl, ItemPlay, game ? "Play" : "Choose the game", ImVec2(cx - bw / 2, y), ImVec2(bw, bh), Kind::Primary, game ? look::Play : look::Folder, 17 * S))
     {
         if (game) requests.push_back({Act::Play});
-        else return Browse(m, true);
+        else return Browse(m, Pick::Rom);
     }
     y += bh + 12 * S;
     const float fw = look::Measure(look::SemiBold, 13.5f * S, "Game files").x + 48 * S, hw = look::Measure(look::SemiBold, 13.5f * S, "HD graphics").x + 48 * S;
     float x = cx - (offerHd ? fw + 12 * S + hw : fw) / 2;
     if (DrawButton(dl, ItemFiles, "Game files", ImVec2(x, y), ImVec2(fw, 30 * S), Kind::Ghost, look::Folder, 13.5f * S))
         screen = Screen::Files, item = ItemRom;
-    if (offerHd && DrawButton(dl, ItemHd, "HD graphics", ImVec2(x + fw + 12 * S, y), ImVec2(hw, 30 * S), Kind::Ghost, look::Box, 13.5f * S)) return Browse(m, false);
+    if (offerHd && DrawButton(dl, ItemHd, "HD graphics", ImVec2(x + fw + 12 * S, y), ImVec2(hw, 30 * S), Kind::Ghost, look::Box, 13.5f * S)) return Browse(m, Pick::Deluxe);
     if (m.hdProgress >= 0)
     {
         y += 30 * S + 14 * S;
@@ -1605,8 +1610,14 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
 void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
 {
     if (item < ItemRom) item = ItemRom;
-    if (nav[Down]) item = item == ItemBack ? ItemRom : item == ItemRom && m.canMakeHd ? ItemDeluxe : ItemFolder;
-    if (nav[Up]) item = item == ItemFolder && m.canMakeHd ? ItemDeluxe : item == ItemFolder || item == ItemDeluxe ? ItemRom : ItemBack;
+    // (from the button to go back at the top down the list)
+    const auto next = [&](int i, bool down) {
+        do i = down ? (i == ItemBack ? ItemRom : std::min(i + 1, (int)ItemFolder)) : i == ItemBack || i == ItemRom ? ItemBack : i - 1;
+        while (!m.canMakeHd && (i == ItemDeluxe || i == ItemWii));
+        return i;
+    };
+    if (nav[Down]) item = next(item, true);
+    if (nav[Up]) item = next(item, false);
     DrawBrand(dl);
     const float bz = 36 * S;
     if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x) || nav[Back])
@@ -1639,7 +1650,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     };
     const bool game = !m.romPath.empty() && m.romProblem.empty();
     if (card(ItemRom, look::Box, "New Super Mario Bros. (USA)", game ? m.romPath : m.romProblem, game, game ? "Change" : "Choose"))
-        return Browse(m, true);
+        return Browse(m, Pick::Rom);
     if (m.canMakeHd)
     {
         const bool making = m.hdProgress >= 0, made = m.hdMade && m.deluxeProblem.empty();
@@ -1648,8 +1659,10 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
                                  : !m.deluxe.empty() ? m.deluxe : made ? "HD graphics: ready." : "HD graphics: not chosen yet.";
         const bool hit = card(ItemDeluxe, look::Box, "New Super Mario Bros. U Deluxe", line, made && !making, making ? "Stop" : m.deluxe.empty() ? "Choose" : "Change");
         if (making) Bar(dl, ImVec2(x + 60 * S, at + 57 * S), w - 60 * S - 156 * S, m.hdProgress);
-        if (hit && !making) return Browse(m, false);
+        if (hit && !making) return Browse(m, Pick::Deluxe);
         if (hit) requests.push_back({Act::StopHd});
+        if (card(ItemWii, look::Box, "New Super Mario Bros. Wii (optional)", m.wii.empty() ? "Not chosen yet." : m.wii, !m.wii.empty(), m.wii.empty() ? "Choose" : "Change"))
+            return Browse(m, Pick::Wii);
     }
     if (card(ItemFolder, look::Folder, "Saves, settings and logs", m.userDir, false, "Open")) requests.push_back({Act::OpenUserFolder});
 }
