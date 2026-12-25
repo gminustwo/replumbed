@@ -149,7 +149,7 @@ struct HdTextures::Impl
 #else
         int file = -1;
 #endif
-    } Packs[2];
+    } Packs[3];                          // (the last: AddSprite's, in memory)
     std::vector<Picture> Pictures;
     std::vector<Item> Items;
     std::vector<BlockLook> Looks;
@@ -442,6 +442,49 @@ struct HdTextures::Impl
         MakeHudSheet();
         Open_ = true;
         return true;
+    }
+
+    void AddSprite(const uint8_t* px, int w, int h, const Coloring* colorings, int count, size_t stride)
+    {
+        Item it;
+        it.kind = 2;
+        it.w = (uint16_t)w;
+        it.h = (uint16_t)h;
+        bool in[256] = {};
+        for (int i = 0; i < w * h; i++) in[px[i]] = true;
+        it.numbers = (uint32_t)Colors.size();
+        for (int n = 1; n < 16; n++)
+            if (in[n]) Colors.push_back((uint16_t)n), it.colors++;
+        if (!it.colors) return;
+        for (int v = 0; v < count; v++)
+        {
+            it.variants.push_back({(uint32_t)Colors.size(), (uint32_t)Pictures.size()});
+            for (int n = 1; n < 16; n++)
+                if (in[n]) Colors.push_back(colorings[v].colors[n] & 0x7FFF);
+            std::vector<uint8_t> tiles((size_t)w * h * 64 * 4), packed(ZSTD_compressBound(tiles.size()));
+            uint8_t* to = tiles.data();
+            for (int ty = 0; ty < h / 8; ty++)
+                for (int tx = 0; tx < w / 8; tx++)
+                    for (int y = 0; y < kTile; y++)
+                    {
+                        const uint8_t* from = colorings[v].rgba + ((size_t)(ty * kTile + y) * stride + tx * kTile) * 4;
+                        for (int x = 0; x < kTile * 4; x++) *to++ = (uint8_t)(from[x] - (x >= 4 ? from[x - 4] : 0));
+                    }
+            const size_t n = ZSTD_compress(packed.data(), packed.size(), tiles.data(), tiles.size(), 3);
+            if (ZSTD_isError(n)) return;
+            Picture pic;
+            Pack& p = Packs[2];
+            pic.pack = 2;
+            pic.kind = 2;
+            pic.tiles = (uint16_t)(w * h / 64);
+            pic.offset = p.whole.size();
+            pic.size = (uint32_t)n;
+            p.whole.insert(p.whole.end(), packed.begin(), packed.begin() + (std::ptrdiff_t)n);
+            Pictures.push_back(std::move(pic));
+        }
+        ByKey[SpriteKey(px, w, h)] = (int32_t)Items.size();
+        Items.push_back(std::move(it));
+        Cache.clear();                       // (it may have been looked for before)
     }
 
     void MakeHudSheet()
@@ -1370,6 +1413,10 @@ bool HdTextures::Open(const std::string& path, const std::string& elements, bool
     return false;
 }
 void HdTextures::Close() { I->CloseAll(); }
+void HdTextures::AddSprite(const uint8_t* px, int w, int h, const Coloring* colorings, int count, size_t stride)
+{
+    if (I->Open_) I->AddSprite(px, w, h, colorings, count, stride);
+}
 bool HdTextures::IsOpen() const { return I->Open_; }
 bool HdTextures::HasElements() const { return I->Open_ && I->Packs[1].length; }
 unsigned HdTextures::HudSheet() const { return I->Open_ ? I->HudTex : 0; }

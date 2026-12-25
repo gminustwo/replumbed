@@ -15,8 +15,10 @@
 #ifdef NSMB_PC
 #include "PC/View.hpp"
 #define ON_SCREEN(x) (x) + PC_value(PC_TEXT_SHIFT)      // to the middle of a wide one
+#define WIDER FX32(PC_value(PC_TEXT_SHIFT))             // from the DS's edge to that one's
 #else
 #define ON_SCREEN(x) x
+#define WIDER 0
 #endif
 
 enum {
@@ -391,7 +393,11 @@ void StageFX::updateClear()
         break;
     case CLEAR_FLASHES:
         if (updateScalePalette(stageClearScales, stageClearPalettes[character])) {
+#ifdef NSMB_PC
+            palette = stageClearPalettes[character][PALETTE_COUNT - 1];     // (the program puts a character's own there)
+#else
             palette = character != MARIO ? PALETTE_LUIGI : PALETTE_MARIO;
+#endif
             if (initialType == VS_TIMES_UP) {
                 renderLives = true;
                 step = CLEAR_SHOWS_LIVES;
@@ -406,7 +412,7 @@ void StageFX::updateClear()
         break;
     case CLEAR_LEAVES:
         position.x -= SLIDE_SPEED;
-        if (position.x <= -FX32(128))
+        if (position.x <= -FX32(128) - WIDER)
             step++;
         break;
     case CLEAR_SHOWS_LIVES:
@@ -425,7 +431,7 @@ void StageFX::renderClear()
 
 void StageFX::initClear()
 {
-    position.x = FX32(384);
+    position.x = FX32(384) + WIDER;
     step = CLEAR_COMES_IN;
     scalePaletteCounter = 0;
     if (Game::isVS()) {

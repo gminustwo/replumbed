@@ -120,6 +120,12 @@ src/Actors/Podoboo.cpp _ZN7Podoboo8onRenderEv 0x1fc
 src/Game/MegaMeter.cpp _ZN9MegaMeter8onRenderEv 0x1fc
 src/Actors/WarpCannon.cpp _ZN10WarpCannon8onRenderEv 0xc8
 pc/game/Models.cpp PC_beginModel 0x210
+src/Game/StageFX.cpp _ZN7StageFX11updateClearEv 0x13e
+src/Game/StageFX.cpp _ZN7StageFX9initClearEv 0x52
+src/Game/StageFX.cpp _ZN7StageFX15updateVsTimesUpEv 0x248
+src/Game/StageFX.cpp _ZN7StageFX11initVsClearEv 0x6b
+src/Player/PlayerUpdate.cpp _ZN6Player11playJumpSFXEv 0x18
+src/Player/PlayerWallJump.cpp _ZN6Player13wallJumpStateEPv 0x23b
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

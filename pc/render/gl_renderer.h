@@ -37,7 +37,8 @@ struct HudPiece
     bool up = false;                        // an arrow that points up
     float rim = 0.0f;                       // of a box: how wide its edge's own edge is, in the same width
     uint32_t rimColor = 0;
-    bool face = false;                      // of the sheet's kind: the picture is the character's head (GLRenderer::Character)
+    enum { OwnHead = 1, OwnFlag };
+    int face = 0;                           // of the sheet's kind: the picture is the character's (GLRenderer::Character), one of these
 };
 
 class GLRenderer

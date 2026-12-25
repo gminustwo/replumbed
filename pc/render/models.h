@@ -27,12 +27,17 @@ public:
     int Count() const { return (int)List.size(); }
     // A character's head as a picture, kFace pixels square, its colors times how opaque it is (0: the pack is none).
     unsigned Face() const { return FaceTexture; }
+    // Its flag, for the strip that shows how far a level is: likewise.
+    unsigned Flag() const { return FlagTexture; }
     static const int kFace = 256;
     // What the game has to know (PC_MODELS in include/PC/Values.hpp).
     uint32_t ForTheGame() const { return IsOpen() ? 0x80000000u | (Original ? 0 : Pictures) : 0; }
     // The DS's own models, with the pack kept ready. (The game still draws what it draws with models alone for the frames that it
     // has made already: those stay until its next ones, which have ForTheGame's pictures.)
     void SetOriginal(bool on) { Original = on; NowNumber = ~0ull; }
+
+    // Where that pack (while it is open) has a model too, this one's isn't drawn.
+    void SetBelow(const Models* other) { Above = other; }
 
     // As Scene3D::Pair. Afterwards Hidden says which of the frame's polygons are not to be drawn (one for each it was sent).
     void Pair(const Frame3D* before, const Frame3D& now, float scrollX, float scrollY);
@@ -98,7 +103,8 @@ private:
     std::vector<unsigned> Textures;
     std::unordered_map<uint64_t, int> Bindings;
     uint32_t Pictures = 0;
-    unsigned FaceTexture = 0;               // (one of Textures)
+    unsigned FaceTexture = 0, FlagTexture = 0;      // (of Textures)
+    const Models* Above = nullptr;
     bool Original = false;
     std::vector<Thing> Now, Before;
     const Frame3D* Frame = nullptr;

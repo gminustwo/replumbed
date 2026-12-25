@@ -113,15 +113,14 @@ def face(figure, across=256, turned=24, finer=4):
     return np.round(image.reshape(across, finer, across, finer, 4).mean((1, 3)) * 255).astype(np.uint8)
 
 
-def make(rom, target, looks, size=1.0, small_head=1.0):
-    """looks: {NORMAL: a Figure, FIRE: ..., ...}; those that there are none for look as NORMAL."""
-    files = dict(nsbmd.files(rom))
-    pack = make_pack.Pack()
+def add(pack, files, looks, size=1.0, small_head=1.0):
+    """To a make_pack.Pack. looks: {NORMAL: a Figure, FIRE: ..., ...}; those that there are none for look as NORMAL. Returns its face."""
     figures = []
     for f in looks.values():
         if not any(f is g for g in figures):
             figures.append(f)
-    pack.bindings.append((IS_FACE, 0, pack.texture(None, make_pack.texture('', face(looks[NORMAL])))))
+    head = face(looks[NORMAL])
+    pack.bindings.append((IS_FACE, 0, pack.texture(None, make_pack.texture('', head))))
     materials, corners, index, ranges, at, base = [], [], [], [], 0, 0
     firsts = np.cumsum([0] + [len(f.joints) for f in figures])
     for number, f in enumerate(figures):
@@ -157,5 +156,4 @@ def make(rom, target, looks, size=1.0, small_head=1.0):
             pack.bindings.append((make_pack.IS_ENEMY, ds.key, len(pack.models)))
             pack.models.append(make_pack.pack_model('nothing', [(-1, -1, -2, -1, np.zeros(3), np.eye(3), np.zeros(3))], [np.linalg.inv(j.rest) for j in ds.joints],
                                                     [], [], [], corners[:0], index[:0], []))
-    pack.finish(target)
-    return len(index) // 3
+    return head

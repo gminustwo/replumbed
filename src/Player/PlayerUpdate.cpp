@@ -3,6 +3,10 @@
 #include "Game/Game.hpp"
 #include "Math/Math.hpp"
 #include "Player/PlayerAnimations.hpp"
+#ifdef NSMB_PC
+#include "PC/Port.hpp"
+#include "PC/Values.hpp"
+#endif
 
 #define NODE_CARRYING 8             // the arms keep the animation for carrying from this joint on
 
@@ -17,6 +21,12 @@ const u32 Player::jumpSFXs[8] = {
 
 void Player::playJumpSFX()
 {
+#ifdef NSMB_PC
+    if (PC_shared.values[PC_OWN_JUMP] != 0 && characterID == 0 && currentPowerup != POWERUP_MEGA) {
+        playSFXUnique(SFX_JUMP + 2, &position);
+        return;
+    }
+#endif
     playSFXUnique(jumpSFXs[currentPowerup], &position);
 }
 

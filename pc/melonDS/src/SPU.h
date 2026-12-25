@@ -19,6 +19,12 @@
 #ifndef SPU_H
 #define SPU_H
 
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
+
 #include "Savestate.h"
 #include "Platform.h"
 
@@ -50,6 +56,16 @@ enum class AudioInterpolation
     Cosine,
     Cubic,
     SNESGaussian
+};
+
+// (nsmb-ds-recomp) Other sounds in place of the game's, by what a channel plays: SampleKey of its data. The channel itself goes on
+// unheard, so the game notices nothing; the other sound is heard to its end, as loud and from where the channel's was.
+struct SoundSwaps
+{
+    struct Sound { u32 Rate; std::vector<s16> Samples; };
+    struct Swap { int Sound; u32 Hold; };       // Sound: -1 silence; Hold: ms until the same one is heard again
+    std::vector<Sound> Sounds;
+    std::unordered_map<u64, Swap> Swaps;
 };
 
 class SPUChannel
@@ -97,6 +113,9 @@ public:
     u32 FIFOWritePos = 0;
     u32 FIFOReadOffset = 0;
     u32 FIFOLevel = 0;
+
+    u32 Starts = 0;             // (nsmb-ds-recomp: how often it was; Swapped: another sound is heard for it; Check: it has to be looked up)
+    bool Swapped = false, Check = false;
 
     void FIFO_BufferData();
     template<typename T> T FIFO_ReadData();
@@ -256,6 +275,11 @@ public:
     void SetOutputSampleRate(double rate);
     void SetOutputSkew(double skew);
 
+    // From any thread; null: none.
+    void SetSwaps(std::shared_ptr<const SoundSwaps> swaps);
+    // For a channel: is its sample swapped? started: just now, so the other one begins.
+    bool Swap(const SPUChannel& channel, bool started);
+
     u8 Read8(u32 addr);
     u16 Read16(u32 addr);
     u32 Read32(u32 addr);
@@ -291,6 +315,22 @@ private:
 
     std::array<SPUChannel, 16> Channels;
     std::array<SPUCaptureUnit, 2> Capture;
+
+    // (nsmb-ds-recomp: SoundSwaps) What is heard now, or was until just now.
+    struct Voice
+    {
+        const SoundSwaps::Swap* What = nullptr;     // null: free
+        const SoundSwaps::Sound* Sound = nullptr;   // null: it has ended
+        double At = 0, Since = 0;                   // samples; seconds since it began
+        u32 Channel = 0, Start = 0;                 // that it goes with, while that hasn't started again
+        s32 Volume = 0, Pan = 64;
+    };
+    std::shared_ptr<const SoundSwaps> Swaps, NextSwaps;
+    std::mutex SwapsLock;
+    std::atomic<bool> SwapsChanged {false};
+    std::array<Voice, 8> Voices;
+    void TakeSwaps();
+    void MixVoices(u32 spucycles, s32& left, s32& right);
 };
 
 }
