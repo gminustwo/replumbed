@@ -185,6 +185,7 @@ struct Options
     std::string textures;       // --textures FILE|off (tests): this texture pack, whatever the settings say
     std::string elements;       // --elements FILE|off: likewise, the pack of the coins, the blocks and the HUD
     std::string models;         // --models FILE|off: this model pack instead of the settings' (tests)
+    std::string scenes;         // --scenes FILE|off: these backgrounds instead of the settings' (tests)
     std::string soundOut;       // --sound-out FILE (tests): the game's sound, 16 bits, two channels, as made
     double perfEvery = 30.0;    // --perf-every S: seconds between the "perf:" lines (tests)
     long modelsReport = 0;      // --models-report N: every N frames, where the models are and where the DS's would be (tests)
@@ -1139,6 +1140,7 @@ int main(int argc, char** argv)
         else if (a == "--elements") opt.elements = next();
         else if (a == "--texture-dump") opt.textureDump = next();
         else if (a == "--models") opt.models = next();
+        else if (a == "--scenes") opt.scenes = next();
         else if (a == "--sound-out") opt.soundOut = next();
         else if (a == "--perf-every") opt.perfEvery = std::max(1.0, atof(next().c_str()));
         else if (a == "--models-report") opt.modelsReport = atol(next().c_str());
@@ -1523,8 +1525,8 @@ int main(int argc, char** argv)
         }
     }
     // The packs by name: the textures in user/textures, the elements (coins, blocks, items, the HUD) in user/elements, the models
-    // in user/models.
-    std::vector<std::string> texturePacks, elementPacks, modelPacks;
+    // in user/models, the backgrounds in user/scenes.
+    std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks;
     auto findPacks = [&]() {
         const auto find = [](const char* folder, const char* kind) {
             std::vector<std::string> names;
@@ -1537,6 +1539,7 @@ int main(int argc, char** argv)
         texturePacks = find("textures", ".nsmbhd");
         elementPacks = find("elements", ".nsmbhd");
         modelPacks = find("models", ".nsmbmodels");
+        scenePacks = find("scenes", ".nsmbscenes");
     };
     findPacks();
     // (the menu's lettering is in it, whether its elements are shown or not)
@@ -1715,7 +1718,8 @@ int main(int argc, char** argv)
             to.texturePacks = texturePacks;
             to.elementPacks = elementPacks;
             to.modelPacks = modelPacks;
-            to.hdMade = !elementPacks.empty() && !modelPacks.empty();
+            to.scenePacks = scenePacks;
+            to.hdMade = !elementPacks.empty() && !modelPacks.empty() && !scenePacks.empty();
         };
         packsOf(m);
         m.canMakeHd = canMakeHd;
@@ -2214,6 +2218,7 @@ int main(int argc, char** argv)
     // (given to the frames a frame later: a tile the game changes in its level map reaches the DS's
     // BG map in the next frame, a ? block hit vanished a frame early)
     render::LevelLayer levelLayerShown;
+    render::Backdrop backdropShown;
     std::atomic<bool> gameMenu{false};            // the game is in a menu (the controller's A and B follow menus)
     uint16_t lastSceneId = 0xFFFF;
     bool lastPaused = false;
@@ -2386,6 +2391,11 @@ int main(int argc, char** argv)
         // (the one read after the frame before, unless a level ended or began: then this one)
         if (levelLayer.bg < 0 || levelLayerShown.bg < 0) levelLayerShown = levelLayer;
         theCapture->SetLevelLayer(levelLayerShown);
+        render::Backdrop backdrop;
+        if (inLevel) nsmb::ReadBackdrop(backdrop);
+        if (backdrop.back < 0 || backdropShown.back < 0) backdropShown = backdrop;
+        theCapture->SetBackdrop(backdropShown);
+        backdropShown = backdrop;
         levelLayerShown = levelLayer;
         theCapture->SetBottomFocus(gs.bottomMenu);
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
@@ -3071,6 +3081,26 @@ int main(int argc, char** argv)
         lookChanged = true;
     };
     applyModels();
+    // The backgrounds (render/scenery.h): user/scenes/NAME.nsmbscenes, likewise.
+    auto applyScenes = [&]() {
+        if (!playGL) return;
+        SDL_GL_MakeCurrent(window, playContext);
+        const std::string want = setting("display.scenes", "auto");
+        std::string file = opt.scenes, name = opt.scenes;
+        if (file.empty() && want != "off")
+        {
+            for (const std::string& p : scenePacks)
+                if (want == "auto" || want == p) { name = p; file = host::UserDir + "/scenes/" + p + ".nsmbscenes"; break; }
+            if (file.empty() && want != "auto") fprintf(stderr, "backgrounds: error: there is no pack \"%s\" in user/scenes\n", want.c_str());
+        }
+        std::string why;
+        playGL->Backgrounds().Close();
+        if (file.empty() || file == "off") fprintf(stderr, "backgrounds: the game's own\n");
+        else if (!playGL->Backgrounds().Open(file, why)) fprintf(stderr, "backgrounds: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+        else fprintf(stderr, "backgrounds: \"%s\" (%d)\n", name.c_str(), playGL->Backgrounds().Count());
+        lookChanged = true;
+    };
+    applyScenes();
     // HD graphics (the packs) or the game's own, at once: both stay ready.
     auto applyLook = [&]() {
         if (!playGL) return;
@@ -3132,6 +3162,7 @@ int main(int argc, char** argv)
             if (playGL && had != playGL->Textures().HasElements()) applyModels();
         }
         else if (key == "display.models") applyModels();
+        else if (key == "display.scenes") applyScenes();
         else if (key == "display.hd") applyLook();
         else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
         else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
@@ -3144,6 +3175,7 @@ int main(int argc, char** argv)
     uiModel.texturePacks = texturePacks;
     uiModel.elementPacks = elementPacks;
     uiModel.modelPacks = modelPacks;
+    uiModel.scenePacks = scenePacks;
     uiModel.settings = &settings;
     uiModel.inGame = true;
     uiModel.version = versionText;
@@ -3430,14 +3462,17 @@ int main(int argc, char** argv)
                         SDL_GL_MakeCurrent(window, playContext);
                         playGL->Textures().Close();
                         playGL->OtherModels().Close();
+                        playGL->Backgrounds().Close();
                     }))
                 {
                     uiModel.texturePacks = texturePacks;
                     uiModel.elementPacks = elementPacks;
                     uiModel.modelPacks = modelPacks;
+                    uiModel.scenePacks = scenePacks;
                     applyTextures();
                     ui::UseElements(menuElements());
                     applyModels();
+                    applyScenes();
                     applyLook();
                 }
                 int udw = 0, udh = 0;

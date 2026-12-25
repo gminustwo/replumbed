@@ -105,6 +105,18 @@ struct Frame3D
     void Relink();   // the polygons' pointers into this frame's own arrays
 };
 
+// In a level: which of the DS's backgrounds is behind it and where the camera is in the part of the level it can see (scenery.h),
+// in pixels.
+struct Backdrop
+{
+    int back = -1;                          // StageScreen::screenID; -1: none
+    int world = 0, level = 0;               // from 1 on
+    float x = 0, width = 0;                 // how far it is from the left end, and how far it can go
+    float up = 0, height = 0;               // from the lower end
+    int loop = 0;                           // after so many pixels the level goes on where it began; 0: it doesn't
+    int repeats = 0;                        // the same of a part that is gone through again and again
+};
+
 // What the DS showed in one frame.
 struct Frame
 {
@@ -125,6 +137,7 @@ struct Frame
                                 // and in bits 24-31 the column that goes on instead of those two, if it isn't 0
     // In a level: its whole terrain, to draw that BG from rather than from the DS's map (level_layer.h).
     LevelLayer level;
+    Backdrop backdrop;
     bool bottomFocus = false;               // a menu the game draws on the bottom screen is up: show that one
     bool bothScreens = false;               // both are shown, one above the other (a minigame)
     bool touchBack = false;                 // and there is an arrow to touch (nsmb::GameState)
@@ -211,6 +224,7 @@ public:
     void SetNarrowLayers(uint32_t mask) { NarrowLayers = mask; }
     // The level's terrain, for the frames completed after this (the game's thread, as the frames are).
     void SetLevelLayer(const LevelLayer& l) { Level = l; }
+    void SetBackdrop(const Backdrop& b) { Behind = b; }
     void SetBottomFocus(bool on) { BottomFocus = on; }
     void SetBothScreens(bool on, bool touchBack) { BothScreens = on, TouchBack = touchBack; }
     void SetHud(bool on) { Hud = on; }
@@ -236,6 +250,7 @@ private:
     std::atomic<float> TopShift{0.0f};
     std::atomic<uint32_t> NarrowLayers{0};
     LevelLayer Level;
+    Backdrop Behind;
     std::atomic<bool> BottomFocus{false}, BothScreens{false}, TouchBack{false};
     std::atomic<bool> Hud{false};
     void (*Finish)(Frame&) = nullptr;

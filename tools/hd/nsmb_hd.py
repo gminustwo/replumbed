@@ -3,7 +3,7 @@
     nsmb-hd ROM ROMFS USER [--logo PNG]...
 
 ROM: New Super Mario Bros. (USA) for the DS. ROMFS: the files of New Super Mario Bros. U Deluxe (a folder with Pack, Model, ...).
-USER: the port's user folder; the packs go into its "elements" and "models", with ".new" after their names: the port puts them in
+USER: the port's user folder; the packs go into its "elements", "models" and "scenes", with ".new" after their names: the port puts them in
 their places. --logo: a large picture of the DS game's logo, for the title (the first one that is that logo is taken; without one
 it is drawn from the DS's).
 
@@ -23,15 +23,22 @@ if not getattr(sys, 'frozen', False):
     sys.path[:0] = [os.path.join(HERE, '..', p) for p in ('elements', 'models', 'textures')]
 import make  # noqa: E402
 import make_pack  # noqa: E402
+import make_scenes  # noqa: E402
 
 NAME = 'NSMBU Deluxe'
 # When each part is ready, as a share of the time (measured).
-PARTS = {'coins': .12, 'blocks': .4, 'things': .5, 'counters': .51, 'signs': .515, 'hud': .52, 'pipes': .54, 'ground': .55, 'title': .8, 'elements': 1.0}
+PARTS = {'coins': .09, 'blocks': .33, 'things': .4, 'counters': .41, 'signs': .415, 'hud': .42, 'pipes': .44, 'flats': .8, 'ground': .81,
+         'title': .82, 'elements': 1.0}
 
 
 def models(rom, romfs, target):
     sys.stdout = sys.stderr
     make_pack.make(rom, romfs, target)
+
+
+def scenes(romfs, target):
+    sys.stdout = sys.stderr
+    make_scenes.make(romfs, target)
 
 
 def main():
@@ -72,14 +79,15 @@ def main():
                 say('progress %.2f' % (said / 100))
     teller = threading.Thread(target=tell, daemon=True)
     teller.start()
-    targets = [os.path.join(user, *p) for p in (('elements', NAME + '.nsmbhd'), ('models', NAME + '.nsmbmodels'))]
+    targets = [os.path.join(user, *p) for p in (('elements', NAME + '.nsmbhd'), ('models', NAME + '.nsmbmodels'), ('scenes', NAME + '.nsmbscenes'))]
     try:
         for t in targets:
             os.makedirs(os.path.dirname(t), exist_ok=True)
-        with ProcessPoolExecutor(1) as ex:
-            other = ex.submit(models, rom, romfs, targets[1] + '.new')
+        with ProcessPoolExecutor(2) as ex:
+            others = [ex.submit(models, rom, romfs, targets[1] + '.new'), ex.submit(scenes, romfs, targets[2] + '.new')]
             make.make(rom, romfs, targets[0] + '.new', logos, said=part)
-            other.result()
+            for o in others:
+                o.result()
         ended.set()
         teller.join()
     except Exception as e:
@@ -87,8 +95,9 @@ def main():
         teller.join()
         traceback.print_exc()
         for t in targets:
-            if os.path.exists(t + '.new'):
-                os.remove(t + '.new')
+            for name in (t + '.new', t + '.new.new'):
+                if os.path.exists(name):
+                    os.remove(name)
         say('error: %s' % (' '.join(str(e).split()) or type(e).__name__))
         sys.exit(1)
     say('done')

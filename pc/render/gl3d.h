@@ -32,6 +32,7 @@ public:
     void SetScale(float scaleX, float scaleY) noexcept;
     void SetScale(float scale) noexcept { SetScale(scale, scale); }
     float GetScale() const { return ScaleY; }
+    void SetTime(float t) noexcept { ShaderConfig.uTime = t; }   // of the liquids' motion, 0 to 1
     // Draws f's polygons with tex's texture memory (the same frame, or a frame whose geometry was
     // moved between two game frames, which keeps the game frame's textures).
     // hd: a texture pack to take the polygons' textures from, where it has them (hdtex.h).
@@ -106,7 +107,8 @@ private:
         float uFogDensity[34][4];   // float[34]  168 / 136
         u32 uFogOffset;             // int        304 / 1
         u32 uFogShift;              // int        305 / 1
-        u32 _pad1[2];               // int        306 / 2
+        float uTime;                // float      306 / 1
+        u32 _pad1[1];               // int        307 / 1
     } ShaderConfig {};
 
     GLuint ShaderConfigUBO {};

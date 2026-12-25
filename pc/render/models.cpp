@@ -640,6 +640,12 @@ void Models::Draw(bool fog)
         glStencilFunc(GL_NOTEQUAL, 0xFF, 0xFF);
         ranges();
         glDisable(GL_BLEND);
+        // (what can be seen through and comes after it, a cloud, goes over it and doesn't take its place)
+        glColorMaski(0, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glStencilFunc(GL_ALWAYS, (int)(0x40 | polygon), 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+        ranges();
+        glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glDepthFunc(GL_LESS);
         glDepthMask(GL_TRUE);
         glColorMaski(1, GL_TRUE, GL_TRUE, fog, GL_FALSE);

@@ -31,7 +31,7 @@ namespace hd
 {
 namespace
 {
-const char* const kPacks[] = {"elements/NSMBU Deluxe.nsmbhd", "models/NSMBU Deluxe.nsmbmodels"};
+const char* const kPacks[] = {"elements/NSMBU Deluxe.nsmbhd", "models/NSMBU Deluxe.nsmbmodels", "scenes/NSMBU Deluxe.nsmbscenes"};
 
 bool Has(const fs::path& folder)
 {

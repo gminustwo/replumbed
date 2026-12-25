@@ -161,13 +161,13 @@ Mario vs. Luigi and the minigames' Vs. Battle ask first: Local or Online. Everyo
 
 "HD graphics" on the start screen, or "Game files", asks for the folder of New Super Mario Bros. U Deluxe: the player's own copy, extracted
 (the folder with `Model` and `Pack` in it), or the folder of a port that has extracted it, such as Reluxe. The list marks a folder
-that has them. The program then makes both packs described below, [the enemies' models](#enemy-models) and [the coins, blocks, ground
-and HUD](#coins-blocks-and-hud), in about a minute, and uses them; the game can be played meanwhile. It only reads that folder, which
-isn't needed afterwards.
+that has them. The program then makes the three packs described below, [the models](#models), [the coins, blocks, ground
+and HUD](#coins-blocks-and-hud) and [the levels' backgrounds](#backgrounds), in about two minutes, and uses them; the game can be
+played meanwhile. It only reads that folder, which isn't needed afterwards.
 
 - The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that the player gave the
   program's shortcut in Steam) is used instead, if it is that logo.
-- What Deluxe has no counterpart for, above all the backgrounds, stays the DS's. A [texture pack](#texture-packs) is for those.
+- What Deluxe has no counterpart for stays the DS's. A [texture pack](#texture-packs) is for that.
 - `tools/hd/nsmb_hd.py ROM ROMFS USER` does the same without the program.
 
 ### Texture packs
@@ -191,12 +191,12 @@ around it in the game, so that edges meet. `enlarge.py` runs the upscaler on the
 game's colors. To enlarge more of the game
 later, `collect.py --seen` takes only what new dumps have, and `add.py` puts that pack's pictures into the first one.
 
-### Enemy models
+### Models
 
-A model pack, `user/models/NAME.nsmbmodels`, has other models for the enemies; "Enemies" on the settings' Video page chooses it
-or the game's own. The game moves them as before: each joint of its model carries a part of the new one, so animations, sizes
-and hits stay the same. Goombas, Koopa Troopas, their shells, Boos and Podoboos are pictures on the DS; they get a model with
-animations of its own. Enemies without a counterpart keep their looks.
+A model pack, `user/models/NAME.nsmbmodels`, has other models for the enemies and for the objects in the levels; "Enemies" on the
+settings' Video page chooses it or the game's own. The game moves them as before: each joint of its model carries a part of the new
+one, so animations, sizes and hits stay the same. Goombas, Koopa Troopas, their shells, Boos and Podoboos are pictures on the DS;
+they get a model with animations of its own. What has no counterpart keeps its looks, and so do Bowser and Bowser Jr., on purpose.
 
 Packs hold another game's models, so none is part of this repo. [The start screen](#hd-graphics) makes one; to make one by hand, with Python 3 (`numpy`, `zstandard`), from your ROM
 and the extracted files (the folder with `Model` and `Pack` in it) of your own copy of New Super Mario Bros. U Deluxe:
@@ -205,8 +205,9 @@ and the extracted files (the folder with `Model` and `Pack` in it) of your own c
 python tools/models/make_pack.py orig/baserom.nds ROMFS NAME.nsmbmodels
 ```
 
-`tools/models/enemies.py` says which model stands in for which, and what each joint carries. The pack also has the objects that
-go with the coins and blocks (`tools/models/objects.py`): star coins, winged blocks, the goal's and the castle's flags, barrels.
+`tools/models/enemies.py` says which model stands in for which, and what each joint carries; `tools/models/objects.py` does it for
+the objects: star coins, winged blocks, the goal's and the castle's flags, barrels, the doors that open, lifts, swings, seesaws,
+wheels, logs, giant mushrooms, ropes and chains, spiked balls, cannons and Bullet Bill blasters, burners, signs, seaweed.
 
 ### Coins, blocks and HUD
 
@@ -225,8 +226,12 @@ The ground and what grows on it (`tools/elements/ground.py`) are put together fr
 beach, cliffs, caves, volcanoes, clouds and giant mushrooms, the stones of towers, castles and ghost houses, stairs, slopes, bushes,
 flowers, palms, and the conveyors, which turn in step with the game's. Each block of the DS's keeps its place and its shape: what
 Mario can stand on doesn't change. `tools/elements/ground_themes.py` says which block becomes which, for each of the DS's tilesets;
-`tools/elements/ground_things.py` draws the pieces that Deluxe has only in other sizes. Fences, birches, the boss rooms' doors,
-Bowser's statues, the lava's edges and the outside of ghost houses have no counterpart and stay the DS's.
+`tools/elements/ground_things.py` draws the pieces that Deluxe has only in other sizes. Birches, coral poles and Bowser's statues
+have no counterpart and stay the DS's.
+
+What the DS draws as flat pictures in its 3D scene (`tools/elements/flats.py`) comes from that game too: lava, water, poison and
+quicksand, ropes, vines, nets, clouds and snow to walk on, lifts and the goal's castle. Metal spikes and rails, which it
+doesn't have, are drawn anew, sharp, in the DS's shapes.
 
 The signs after "World 1-", on the map and on a level's start card, are that game's too (`tools/elements/places.py`): tower,
 castle, ghost house, pipe, mushroom house and arrow. The cannon is drawn from its model of one, and Bowser's castle is its castle
@@ -241,7 +246,7 @@ doesn't have, are drawn anew, sharp, in the DS's places and colors. So is the fi
 arrow.
 
 Mega Mushrooms, Blue Shells, donut blocks and the blocks with faces have no counterpart and keep their looks, as do
-the backgrounds, Mario and the pipes on the world map.
+Mario and the world map.
 
 As with the models, no pack is part of this repo. To make one, with Python 3 (`numpy`, `Pillow`, `zstandard`), from your ROM and
 the extracted files of your own copy (the folder with `Font`, `Model`, `Pack` and `Unit` in it):
@@ -252,6 +257,20 @@ python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png] [--
 
 `SHEET.png` shows every picture of the DS's beside its new one. `LOGO.png` is a large picture of the title's logo, with a clear
 background; without it the logo is drawn from the DS's. What becomes what is in the tables of `tools/elements/make.py`.
+
+### Backgrounds
+
+A scenes pack, `user/scenes/NAME.nsmbscenes`, has that game's backgrounds, which are 3D scenes: meadows, deserts, beaches, jungles,
+snow, mountains, skies, caves, the sea, ghost houses, towers and castles, 47 in all. "Backgrounds" on the settings' Video page
+chooses it or the game's own. `pc/render/scenery.cpp` draws them behind the level at the window's size, moved by the level's
+camera, and `tools/models/make_scenes.py` says which of the DS's backgrounds becomes which. The clouds, mist, snow
+and light in front of a level stay the DS's, and so do the backgrounds of the insides of pipes.
+
+As with the models, no pack is part of this repo. To make one:
+
+```sh
+python tools/models/make_scenes.py ROMFS NAME.nsmbscenes
+```
 
 ### Achievements
 

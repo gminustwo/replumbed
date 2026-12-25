@@ -43,6 +43,7 @@ struct Model
     std::vector<std::string> texturePacks;   // in user/textures, by name
     std::vector<std::string> elementPacks;   // in user/elements
     std::vector<std::string> modelPacks;     // in user/models, by name
+    std::vector<std::string> scenePacks;     // in user/scenes, by name
     // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
     bool twoPictures = false;       // the minigames': the one below is the other half

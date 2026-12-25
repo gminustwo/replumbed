@@ -60,6 +60,7 @@ constexpr int kTileCount = kLayerTiles * kTileLayers;
 constexpr int kClassSize[HdTextures::kClasses] = {256, 512, 1024, 2048};
 constexpr int kClassLayers[HdTextures::kClasses] = {192, 128, 48, 8};
 constexpr int kMapSize = 4 * 16384;
+constexpr int kLiquid = 5;                // no loop: the 3D scene's shader moves this one
 constexpr int kMaxTransforms = 60000;
 constexpr int kPalRows = 32 + 80 + 2, kPalSize = 512 + 16384 + 4096;   // (as gl_renderer.cpp puts the palettes together)
 constexpr uint32_t kSteady = 8;           // (the dump) frames a palette has to stay as it is before its colors are taken
@@ -188,7 +189,7 @@ struct HdTextures::Impl
     std::vector<uint32_t> Ground, GroundSent;
     uint32_t GroundEpoch = 0;
     int GroundAt[4] = {0, 0, 0, 0};                  // x, y, width, height in blocks (0: none)
-    int Clock[5] = {};                               // this frame's picture of each loop, of 256
+    int Clock[kLiquid + 1] = {};                     // this frame's picture of each loop, of 256
 
     // Reading the pictures
     struct Job
@@ -380,7 +381,7 @@ struct HdTextures::Impl
             uint16_t variants = 0;
             good = get(&key, 8) && get(&it.kind, 1) && get(&it.cls, 1) && get(&it.w, 2) && get(&it.h, 2) && get(&it.colors, 2) && get(&variants, 2) &&
                    (!loops || (get(&it.loop, 1) && get(&it.frames, 1)));
-            if (!good || it.cls >= kClasses || it.loop >= 5 || !it.frames) { good = false; break; }
+            if (!good || it.cls >= kClasses || it.loop > kLiquid || !it.frames) { good = false; break; }
             it.numbers = (uint32_t)Colors.size();
             Colors.resize(Colors.size() + it.colors);
             good = get(Colors.data() + it.numbers, it.colors * 2u);
@@ -1219,7 +1220,7 @@ struct HdTextures::Impl
             if (found.item < 0) DumpTexture(k->second, shape, a, an, b, bn, pal, left);
             if (found.item < 0 || !Want(found)) continue;
             const Item& item = Items[found.item];
-            TexNow[id] = 0x80000000u | (uint32_t)item.cls << 28 | Now(found).slots[0] << 16 | found.transform;
+            TexNow[id] = 0x80000000u | (item.loop == kLiquid ? 0x40000000u : 0) | (uint32_t)item.cls << 28 | Now(found).slots[0] << 16 | found.transform;
         }
     }
 

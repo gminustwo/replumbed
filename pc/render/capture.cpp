@@ -299,6 +299,7 @@ void Capture::DrawScanline(u32 line, GPU2D::Unit* unit)
         Building.topShift = TopShift;
         Building.narrowLayers = NarrowLayers;
         Building.level = Level;
+        Building.backdrop = Behind;
         Building.bottomFocus = BottomFocus;
         Building.bothScreens = BothScreens;
         Building.touchBack = TouchBack;

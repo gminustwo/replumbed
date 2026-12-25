@@ -556,6 +556,8 @@ uniform sampler2DArray uHdTiles;         // Tiles
 uniform ivec4 uHdBase;                   // TileBase
 uniform ivec4 uHdGroundAt;               // GroundPlace
 uniform float uHdLod;                    // how much smaller than the pack's pictures they are drawn
+uniform sampler2D uBehind;               // Scenery's picture, in place of BG1 and BG3
+uniform bool uHasBehind;
 
 struct Px { vec3 c; float a; uint f; float ev; };   // color, how much it covers, the DS's flag of its layer, the 3D layer's alpha
 
@@ -652,6 +654,8 @@ vec4 hdAffine(int n, int line, float u, float v, uint dispCnt, uint bgcnt, bool 
 Px hdBG(int n, uint mode, int line, int x, float u, float v, uint dispCnt, uint bgcnt)
 {
     Px p = Px(vec3(0.0), 0.0, 1u << n, 0.0);
+    if (uHasBehind && uEngine == 0 && uPieceLayers == 0u && (n == 1 || n == 3))
+        return n == 3 ? p : Px(texelFetch(uBehind, ivec2(gl_FragCoord.xy), 0).rgb, 1.0, 1u << n, 0.0);
     if (n == 0 && uEngine == 0 && (dispCnt & 0x8u) != 0u)
     {
         if (uHi3D)
@@ -1117,6 +1121,7 @@ bool GLRenderer::Init(std::string& why)
     // 3D layer is melonDS's software picture.
     Hi3D = GL3D::New();
     if (!Hi3D) fprintf(stderr, "gpu: error: the 3D renderer did not start: the 3D layer stays 256x192\n");
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &MaxUnits);
     GLint maxTbo = 0;
     glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &maxTbo);
     if (maxTbo < 512 * 1024)
@@ -1511,6 +1516,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     }
     // (Fader's first member is its FadeMask: 4 bytes, then a Model of 0x90 for each shape, the last two of them the curtain)
     if (const uint32_t fader = game::Symbol("_ZN4Game5faderE")) Scene.SetCurtain(fader + 4 + 8 * 0x90, fader + 4 + 10 * 0x90);
+    Behind.Prepare(cur, follows);
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
     Enemies.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
@@ -1548,6 +1554,8 @@ void GLRenderer::Draw(float scale, float alpha)
         // (engine A's 3D: the game squeezed its camera's width into 256 pixels; drawn at that width)
         Hi3D->SetScale(scale * std::max(256.0f, Current->gameWidth) / 256.0f, h / 192.0f);
         const Frame3D& now = Current->three;
+        constexpr int kLiquidFrames = 1920;     // until their motion starts again
+        Hi3D->SetTime(((float)(Current->number % kLiquidFrames) + alpha) / kLiquidFrames);
         if (Scene.Ready())
         {
             Models* const others = Enemies.IsOpen() ? &Enemies : nullptr;
@@ -1560,6 +1568,7 @@ void GLRenderer::Draw(float scale, float alpha)
         }
         else Hi3D->Render(now, now, HdActive() ? &Pack : nullptr);
     }
+    BehindTex = HdActive() && Behind.Any() && !E[0].fallback && MaxUnits > kBehindUnit ? Behind.Draw(ew[0], h, alpha) : 0;
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
@@ -1710,6 +1719,14 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
         glUniform4iv(glGetUniformLocation(Drawing, "uHdBase"), 1, Pack.TileBase(n));
         glUniform4iv(glGetUniformLocation(Drawing, "uHdGroundAt"), 1, Pack.GroundPlace());
         glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(scaleY));
+        const bool behind = n == 0 && BehindTex;
+        glUniform1i(glGetUniformLocation(Drawing, "uHasBehind"), behind ? 1 : 0);
+        if (MaxUnits > kBehindUnit)
+        {
+            glActiveTexture(GL_TEXTURE0 + kBehindUnit);
+            glBindTexture(GL_TEXTURE_2D, behind ? BehindTex : 0);
+            glUniform1i(glGetUniformLocation(Drawing, "uBehind"), kBehindUnit);
+        }
     }
     glUniform1i(glGetUniformLocation(Drawing, "uEngine"), n);
     glUniform2f(glGetUniformLocation(Drawing, "uScale"), scaleX, scaleY);

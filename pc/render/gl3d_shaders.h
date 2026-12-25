@@ -83,6 +83,7 @@ layout(std140) uniform uConfig
     float uFogDensity[34];
     int uFogOffset;
     int uFogShift;
+    float uTime;
 };
 
 out vec4 oColor;
@@ -165,6 +166,7 @@ layout(std140) uniform uConfig
     float uFogDensity[34];
     int uFogOffset;
     int uFogShift;
+    float uTime;
 };
 
 out vec4 oColor;
@@ -228,6 +230,7 @@ layout(std140) uniform uConfig
     float uFogDensity[34];
     int uFogOffset;
     int uFogShift;
+    float uTime;
 };
 
 in uvec4 vPosition;
@@ -260,6 +263,7 @@ layout(std140) uniform uConfig
     float uFogDensity[34];
     int uFogOffset;
     int uFogShift;
+    float uTime;                // of the liquids' motion: 0 to 1, over and over
 };
 
 smooth in vec4 fColor;
@@ -597,9 +601,30 @@ vec4 TextureLookup_Linear(vec2 texcoord)
     return ret;
 }
 
+// A liquid's picture (tools/elements/flats.py): its upper half is the surface, 32 of the DS's texels wide and 16 high, the lower one
+// what rises in it, with a margin of 1/32. The surface goes up and down along two waves that run against each other.
+vec4 Liquid(vec2 st)
+{
+    const float turn = 6.2831853;
+    vec2 at = vec2(st.x / 32.0, st.y), dx = dFdx(at), dy = dFdy(at);
+    float layer = float((fHd >> 16) & 0xFFFu), t = uTime;
+    float y = at.y + 0.5 * sin(turn * (at.x + 9.0 * t)) + 0.35 * sin(turn * (2.0 * at.x - 13.0 * t));
+    vec2 k = vec2(1.0, 1.0 / 32.0);
+    vec4 col = textureGrad(Hd1, vec3(at.x + 5.0 * t, clamp(y / 32.0, 1.0 / 64.0, 0.5 - 1.0 / 64.0), layer), dx * k, dy * k);
+    k.y *= 0.875;
+    vec2 a = vec2(at.x + 0.03 * sin(turn * (at.y / 16.0 + 7.0 * t)), at.y / 16.0 + 10.0 * t);
+    vec2 b = vec2(at.x + 0.47 - 0.03 * sin(turn * (at.y / 16.0 - 5.0 * t)), at.y / 16.0 + 0.31 + 6.0 * t);
+    vec4 one = textureGrad(Hd1, vec3(a.x, 0.53125 + 0.4375 * fract(a.y), layer), dx * k, dy * k);
+    vec4 two = textureGrad(Hd1, vec3(b.x, 0.53125 + 0.4375 * fract(b.y), layer), dx * k, dy * k);
+    one = one.a > two.a ? one : two;
+    one.a *= smoothstep(4.0, 9.0, y) * (0.55 + 0.45 * (1.0 - smoothstep(16.0, 80.0, y)));
+    return vec4(mix(col.rgb, one.rgb, one.a), max(col.a, one.a));
+}
+
 // The texture of a texture pack in place of the game's: it covers the same, whatever its size.
 vec4 TextureHd(vec2 st)
 {
+    if ((fHd & 0x40000000u) != 0u) return Liquid(st);
     int attr = fPolygonAttr.y, type = (attr >> 26) & 0x7;
     vec2 uv = st / vec2(float(8 << ((attr >> 20) & 0x7)), float(8 << ((attr >> 23) & 0x7)));
     vec2 dx = dFdx(uv), dy = dFdy(uv);
