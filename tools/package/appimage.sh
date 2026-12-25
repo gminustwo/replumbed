@@ -41,7 +41,12 @@ cp "$NSMB_SDL2_SOURCE/LICENSE.txt" "$app/usr/share/doc/replumbed/SDL2-LICENSE.tx
 cp "$root/recomplauncher.json" "$app/"   # (RecompLauncher sets the game up from it, and only reads it in here)
 cp "$root/pc/icon/icon.png" "$app/replumbed.png"
 ln -s replumbed.png "$app/.DirIcon"
-ln -s usr/bin/replumbed "$app/AppRun"
+# (a file of its own: RecompLauncher's check of a release doesn't follow a link here)
+cat > "$app/AppRun" <<'EOF'
+#!/bin/sh
+exec "$(dirname "$(readlink -f "$0")")/usr/bin/replumbed" "$@"
+EOF
+chmod +x "$app/AppRun"
 cat > "$app/replumbed.desktop" <<EOF
 [Desktop Entry]
 Type=Application
