@@ -221,8 +221,8 @@ struct Row
     bool Selectable() const { return kind != Heading && kind != Info; }
 };
 
-enum Tab { TabPrelaunch, TabGame, TabStates, TabVideo, TabHud, TabAudio, TabControls, TabAwards, TabQuit, TabCount };
-const char* const kTabNames[TabCount] = {"Prelaunch", "Gameplay", "Save states", "Video", "HUD", "Audio", "Controls", "Achievements", "Quit"};
+enum Tab { TabPrelaunch, TabGame, TabStates, TabVideo, TabHud, TabAudio, TabControls, TabMods, TabAwards, TabQuit, TabCount };
+const char* const kTabNames[TabCount] = {"Prelaunch", "Gameplay", "Save states", "Video", "HUD", "Audio", "Controls", "Mods", "Achievements", "Quit"};
 int tab = TabGame;
 int sel[TabCount] = {};
 float scrollY[TabCount] = {};
@@ -232,8 +232,8 @@ double pageSince = 0;                 // when the page came (it slides in)
 double changedAt = 0;                 // when a value last changed (its plate pops)
 bool bringIntoView = true;
 
-// The program has no Quit page before the game, and no Prelaunch page in it.
-bool Shows(int t) { return t != (launcher ? TabQuit : TabPrelaunch); }
+// The program has no Quit page before the game, and no Prelaunch page in it; the start screen has its own for the mods.
+bool Shows(int t) { return launcher ? t != TabQuit && t != TabMods : t != TabPrelaunch; }
 
 // The save state slots: what each holds, its picture as a texture.
 struct SlotView
@@ -835,6 +835,22 @@ void Medal(ImDrawList* dl, ImVec2 c, float r, bool earned)
     dl->AddConvexPolyFilled(inner, 5, color);
 }
 
+// The characters that play in Mario's place: one or none.
+std::vector<Row> ModRows(const Model& m)
+{
+    std::vector<Row> r = {Make(Row::Heading, "Characters")};
+    if (m.characters.empty()) r.push_back(Make(Row::Info, "None yet"));
+    for (const std::string& name : m.characters)
+    {
+        Row c = Make(Row::Switch, name);
+        c.on = Get("game.player") == name;
+        c.activate = [name, on = c.on] { Set("game.player", on ? "" : name, ""); };
+        c.step = [name, on = c.on](int d) { if ((d > 0) != on) Set("game.player", d > 0 ? name : "", ""); };
+        r.push_back(std::move(c));
+    }
+    return r;
+}
+
 std::vector<Row> Rows(const Model& m, double now)
 {
     switch (tab)
@@ -843,6 +859,7 @@ std::vector<Row> Rows(const Model& m, double now)
     case TabGame: return GameRows(m);
     case TabStates: return StateRows(m);
     case TabVideo: return VideoRows(m);
+    case TabMods: return ModRows(m);
     case TabHud: return HudRows(m);
     case TabAudio: return AudioRows(m);
     case TabControls: return ControlRows(m, now);
@@ -2457,7 +2474,7 @@ std::vector<Request> Take()
 bool WantsMouse() { return open || Asks(); }
 
 // (tests) Before the game: the start screen's three, then the settings'.
-int PageCount() { return launcher ? 3 + TabCount - 1 : TabCount - 1; }
+int PageCount() { return launcher ? 3 + TabCount - 2 : TabCount - 1; }
 
 void ShowPage(int page)
 {
