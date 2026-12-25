@@ -5,6 +5,7 @@
 // with ImGui's draw lists (no ImGui widgets: the rows, their navigation and their look are this file's).
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
+#include "clock.h"
 #include "ui.h"
 
 #include <algorithm>
@@ -49,7 +50,7 @@ namespace start = look::start;
 const char* const kSupportUrl = "https://buymeacoffee.com/rengar";
 
 // The program's clock (main.cpp's Now()): seconds.
-double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+double Clock() { return recordClock >= 0 ? recordClock : std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 SDL_Window* window = nullptr;
 bool ready = false;
@@ -2482,6 +2483,7 @@ void Frame(Model& m, int dw, int dh, double now)
     }
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL2_NewFrame();
+    if (recordClock >= 0) ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
     ImGui::NewFrame();
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 size = io.DisplaySize;
