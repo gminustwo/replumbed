@@ -9,6 +9,7 @@
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
 #ifdef NSMB_PC
+#include "PC/LoopView.hpp"
 #include "PC/View.hpp"
 #endif
 
@@ -50,6 +51,10 @@ const ActorProfile Podoboo::profile = { construct, 0x39, 0x47, loadResources };
 
 s32 Podoboo::onRender()
 {
+#ifdef NSMB_PC
+    if (PC_behindLoop(position.x))
+        return true;
+#endif
     u16 flags = drawFlags;
     if (manualTimerA != 0 && flags == OAM::PRIORITY_0)
         flags += OAM::PRIORITY_1;

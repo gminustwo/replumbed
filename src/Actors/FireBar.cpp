@@ -5,6 +5,9 @@
 #include "Math/Matrix.hpp"
 #include "Player/Player.hpp"
 #include "System/Cache.hpp"
+#ifdef NSMB_PC
+#include "PC/LoopView.hpp"
+#endif
 
 enum {
     FILE_MODEL = 0x503,
@@ -60,6 +63,10 @@ void FireBar::onCleanupResources()
 
 s32 FireBar::onRender()
 {
+#ifdef NSMB_PC
+    if (position.x != LOOP_STAGE_X && PC_behindLoop(position.x))        // (that one stands for the one at the part's start)
+        return true;
+#endif
     VecFx32 middleSize = scale;
     middleSize.x = MIDDLE_SCALE;
     middleSize.y = MIDDLE_SCALE;

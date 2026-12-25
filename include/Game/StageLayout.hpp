@@ -485,7 +485,7 @@ struct LoopPart {
     u16 shiftX;                         // from the edge of BG2 to startX, in pixels
     u16 shiftY;
     StageBox box;
-    s32 unk18;
+    s32 cameBack;                       // the DS's game doesn't use it. PC: the player was sent back, and what is left of startX is still in view
     LoopTrap traps[TRAP_COUNT];
     u8 goesLeft;                        // the way through it
     u8 trapCount;
