@@ -149,6 +149,7 @@ add_executable(replumbed
     pc/frontend/controls.cpp
     pc/frontend/hd.cpp
     pc/frontend/update.cpp
+    pc/frontend/discord.cpp
     pc/frontend/character.cpp
     pc/frontend/savestate.cpp
     pc/frontend/rewind.cpp

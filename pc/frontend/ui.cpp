@@ -30,6 +30,7 @@
 #include "PC/Achievements.hpp"
 #include "achievements.h"
 #include "controls.h"
+#include "discord.h"
 #include "game_host.h"
 #include "hd.h"
 #include "hotkeys.h"
@@ -354,7 +355,8 @@ std::vector<Row> PrelaunchRows(const Model& m)
 std::vector<Row> GameRows(const Model& m)
 {
     std::vector<Row> rows = {Make(Row::Heading, "Saving"), SwitchRow("Autosave", "game.autosave", true),
-                             Make(Row::Heading, "Play"), SwitchRow("Rewind", "game.rewind", true)};
+                             Make(Row::Heading, "Play"), SwitchRow("Rewind", "game.rewind", true),
+                             Make(Row::Heading, "Discord"), SwitchRow("Discord status", "discord.status", true)};
     if (m.inGame)
     {
         rows.push_back(Make(Row::Heading, "Files"));
@@ -1285,7 +1287,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemFolder, ItemBack, ItemAdd, ItemCharacter };  // (the last: the first of them)
+enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemFolder, ItemBack, ItemAdd, ItemCharacter };  // (the last: the first of them)
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1591,7 +1593,8 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     static const struct { int from; Nav way; int to; } kWays[] = {
         {ItemPlay, Up, ItemSettings}, {ItemPlay, Down, ItemFiles}, {ItemFiles, Up, ItemPlay},
         {ItemCoffee, Right, ItemSettings}, {ItemSettings, Left, ItemCoffee}, {ItemSettings, Right, ItemQuit}, {ItemQuit, Left, ItemSettings},
-        {ItemCoffee, Left, ItemUpdate}, {ItemUpdate, Right, ItemCoffee}, {ItemUpdate, Down, ItemPlay}, {ItemCoffee, Down, ItemPlay}, {ItemSettings, Down, ItemPlay}, {ItemQuit, Down, ItemPlay},
+        {ItemCoffee, Left, ItemDiscord}, {ItemDiscord, Right, ItemCoffee}, {ItemDiscord, Left, ItemUpdate}, {ItemUpdate, Right, ItemDiscord}, {ItemDiscord, Down, ItemPlay},
+        {ItemUpdate, Down, ItemPlay}, {ItemCoffee, Down, ItemPlay}, {ItemSettings, Down, ItemPlay}, {ItemQuit, Down, ItemPlay},
         {ItemFiles, Right, ItemMods}, {ItemMods, Left, ItemFiles}, {ItemMods, Up, ItemPlay}, {ItemMods, Right, ItemHd}, {ItemHd, Left, ItemMods}, {ItemHd, Up, ItemPlay}};
     if (item > ItemQuit) item = ItemPlay;
     for (const auto& w : kWays)
@@ -1658,6 +1661,8 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     }
     bx -= bz + 10 * S;
     if (DrawRound(dl, ItemCoffee, look::Heart, ImVec2(bx, by), bz, "Buy Me a Coffee", size.x)) SDL_OpenURL(kSupportUrl);
+    bx -= bz + 10 * S;
+    if (DrawRound(dl, ItemDiscord, look::Discord, ImVec2(bx, by), bz, "Discord", size.x)) SDL_OpenURL(discord::kInvite);
     if (newer)
     {
         const std::string name = "Update to " + m.update.version;

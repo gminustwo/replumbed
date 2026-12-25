@@ -608,6 +608,19 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float z, ImU32 col)
         dl->AddLine(ImVec2(c.x - h, c.y + h), ImVec2(c.x + h, c.y + h), col, t);
         break;
     }
+    case Discord:
+    {
+        // (its right half, from the middle of the top round to the middle of the mouth)
+        const float half[][2] = {{0.0f, -0.29f}, {0.13f, -0.30f}, {0.16f, -0.36f}, {0.33f, -0.30f}, {0.41f, -0.15f}, {0.46f, 0.06f}, {0.47f, 0.23f},
+                                 {0.38f, 0.30f}, {0.27f, 0.35f}, {0.21f, 0.25f}, {0.11f, 0.275f}, {0.0f, 0.285f}};
+        const int n = (int)(sizeof half / sizeof half[0]);
+        dl->PathClear();
+        for (int i = 0; i < n; i++) dl->PathLineTo(ImVec2(c.x + half[i][0] * z, c.y + half[i][1] * z));
+        for (int i = n - 2; i > 0; i--) dl->PathLineTo(ImVec2(c.x - half[i][0] * z, c.y + half[i][1] * z));
+        dl->PathStroke(col, ImDrawFlags_Closed, t);
+        for (float side : {-0.165f, 0.165f}) dl->AddEllipseFilled(ImVec2(c.x + side * z, c.y + z * 0.02f), ImVec2(z * 0.08f, z * 0.095f), col, 0.0f, 16);
+        break;
+    }
     case Back:
     {
         const float h = z * 0.32f;

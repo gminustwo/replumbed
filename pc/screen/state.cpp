@@ -7,6 +7,8 @@
 #include "PC/Values.hpp"
 #include "game_host.h"
 
+#include <iterator>
+
 namespace nsmb
 {
 namespace
@@ -106,6 +108,40 @@ const char* SceneName(uint16_t scene)
     default:
         if (scene >= kFirstMinigame && scene < kFirstVersus) return kMinigames[scene - kFirstMinigame];
         return scene >= (uint16_t)Scene::MinigameMenu && scene < (uint16_t)Scene::Invalid ? "the minigames" : "an unknown scene";
+    }
+}
+
+Place PlaceNow(const GameState& state)
+{
+    if (state.scene >= kFirstVersus && state.scene < (uint16_t)Scene::Invalid) return {"Vs. Battle", ""};
+    if (state.scene >= (uint16_t)Scene::MinigameMenu && state.scene < (uint16_t)Scene::Invalid)
+        return {"Minigames", state.scene >= kFirstMinigame ? SceneName(state.scene) : ""};
+    static const uint32_t versus = game::Symbol("_ZN4Game6vsModeE"), node = game::Symbol("_ZN4Game16currentWorldNodeE"),
+        save = game::Symbol("_ZN4Save8mainSaveE");
+    const uint32_t kCurrentWorld = 0x20;                    // MainSave
+    const Scene scene = (Scene)state.scene;
+    if (scene == Scene::VSMenu || scene == Scene::VSConnect || scene == Scene::VSResults || scene == Scene::VSStageIntro) return {"Mario vs. Luigi", ""};
+    if (!versus || !node || !save) return {};
+    const std::string world = "World " + std::to_string(game::At<uint32_t>(save + kCurrentWorld) % 8 + 1);
+    switch (scene)
+    {
+    case Scene::Stage:
+    case Scene::StageIntro:
+    {
+        if (game::At<uint32_t>(versus)) return {"Mario vs. Luigi", ""};
+        // (WorldmapNodeType, decomp/include/WorldMap/WorldMap.hpp)
+        static const char* const kNodes[] = {
+            "", "-1", "-2", "-3", "-4", "-5", "-6", "-7", "-8", "-A", "-B", "-C", " Ghost House", " Tower", " Castle", "", " Cannon",
+            " Toad House", " Toad House", " Toad House", "", " Tower 2", " Castle", " Toad House"};
+        const uint32_t kind = game::At<uint32_t>(node);
+        return {world + (kind < std::size(kNodes) ? kNodes[kind] : ""), ""};
+    }
+    case Scene::World:
+    case Scene::Worldmap:
+    case Scene::Save: return {"World map", world};
+    case Scene::Ending: return {"The ending", ""};
+    case Scene::GameOver: return {"Game over", ""};
+    default: return {"Title screen", ""};
     }
 }
 }
