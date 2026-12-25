@@ -370,7 +370,24 @@ LOOKS = [
      'sat(mat0.a)', 0, 2),
     ('V0 = P1(uv(0, 2)); V1 = P0(sphere)', 'sat(sat(C.rgb * V1.rgb) * V0.rgb)',
      'sat(sat(mat0.a) * V0.a)', 1, 2),
+    ('V0 = P0(uv(0, 0)); V1 = P1(sphere); V2 = P2(sphere)', 'C.rgb * V0.rgb * V1.rgb + V2.rgb',
+     'C.a * V0.a', 0, 0),
+    ('V0 = P0(uv(0, 0)); V1 = P1(sphere); V2 = P2(sphere)', 'C.rgb * V0.rgb * V1.rgb + V2.rgb',
+     'C.a * V0.a', 1, 0),
+    ('V0 = P0(uv(0, 0)); V3 = P3(uv(0, 0)); V1 = P1(sphere + V3.xy * vec2(0.5, -0.5)); V2 = P2(sphere + V3.xy * vec2(0.5, -0.5)); V4 = P4(uv(0, 0))', 'C.rgb * V0.rgb * V1.rgb + V2.rgb * V4.r',
+     'C.a * V0.a', 0, 0),
+    ('V0 = P0(uv(0, 0)); V3 = P3(uv(0, 0)); V1 = P1(sphere + V3.xy * vec2(0.5, -0.5)); V2 = P2(sphere + V3.xy * vec2(0.5, -0.5)); V4 = P4(uv(0, 0))', 'C.rgb * V0.rgb * V1.rgb + V2.rgb * V4.r',
+     'C.a * V0.a', 1, 0),
+    ('V0 = P0(uv(0, 0)); V3 = P3(uv(0, 0)); V1 = P1(sphere + V3.xy * vec2(0.5, -0.5)); V2 = P2(sphere + V3.xy * vec2(0.5, -0.5))', 'C.rgb * V0.rgb * V1.rgb + V2.rgb',
+     'C.a * V0.a', 0, 0),
+    ('V0 = P0(uv(0, 0)); V3 = P3(uv(0, 0)); V1 = P1(sphere + V3.xy * vec2(0.5, -0.5)); V2 = P2(sphere + V3.xy * vec2(0.5, -0.5))', 'C.rgb * V0.rgb * V1.rgb + V2.rgb',
+     'C.a * V0.a', 1, 0),
+    ('V0 = P0(uv(0, 0))', 'C.rgb * V0.rgb',
+     'C.a * V0.a', 0, 0),
 ]
+
+# The looks of the opening's scene (scenes.Opening), without and with gaps in the picture.
+OPENING = {'light': (183, 184), 'bumps': (185, 186), 'soft bumps': (187, 188), 'plain': (189, 189)}
 
 USE = {
     'dv_Nohara': {

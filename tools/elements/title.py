@@ -15,9 +15,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..'), os.path.join(HERE, '..', 'textures')]
+sys.path[:0] = [HERE, os.path.join(HERE, '..'), os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '..', 'models')]
 import common
+import bfres
 import crisp
+import deluxe
+import ground
+import ground_things as things
 import ndsrom
 import nintendo
 import rom
@@ -28,6 +32,7 @@ LOGO, TILTED, LOGO_COLORS, LOGO_LAYOUT = ('UI_O_menu_title_logo_o_u_ncg.bin', 'd
                                           'd_2d_UI_O_menu_title_logo_o_u_ncl.bin', 'UI_O_menu_title_logo_u.bncl')
 FILES, FILES_COLORS = 'UI_O_menu_select_o_d_ncg.bin', 'd_2d_UI_O_menu_select_o_d_ncl.bin'
 MODES = 'UI_O_menu_title_o_d_ncg.bin'
+NEAR = 'd_2d_I_M_tikei_demo_castle_%s.bin'  # what is before the castle: its characters, map and colors
 BACK, BACK_COLORS = 'd_2d_UI_O_menu_common_o_d_nce_ncg.bin', 'd_2d_UI_O_menu_common_o_d_ncl.bin'
 
 
@@ -696,6 +701,36 @@ class Title:
                                 (32, [(whole, 1)])):
                 self.m.sprite((BACK, cell), (32, 32), ((BACK_COLORS, row),), lambda box: [painted(parts)])
 
+    def near(self):
+        """The ground, bushes and fences before the castle: the same as in a level of the first world, but looked up by the character."""
+        m, d = self.m, self.m.d
+        chars = m.cells(NEAR % 'ncg', False)
+        cells = np.frombuffer(m.files[NEAR % 'nsc'], '<u2').reshape(64, 64)
+        first = 50                                          # the row that the tallest bush begins in, 6 above the ground's edge
+        a = np.zeros((14 * 8 * S, 64 * 8 * S, 4), np.float32)
+        tiles = ground.Tiles(d)
+        for y in range(4):                                  # (the map's rows are the same four blocks, moved; the last two share characters with the first two)
+            for x in range(32):
+                n = (x + (0, 0, 3, 2)[y]) % 4
+                a[384 + y * 128:512 + y * 128, x * 128:x * 128 + 128] = tiles.tile('1.1-1_1', 0xF3 + n if y == 0 else 0xE2 + n % 2)
+        rail = fence(d)
+        for x in (*range(29, 37, 4), *range(45, 57, 4)):
+            a[3 * 64:6 * 64, x * 64:x * 64 + 256] = rail
+        for model, high, wide, x, flip in (('M', 26, 33, 343, False), ('S', 29, 34, 477, True), ('S', 20, 26, 498, False), ('M', 34, 40, 516, False),
+                                           ('M', 31, 40, 566, True), ('LL', 46, 72, 540, False)):
+            b = things.bush(d, model, high, wide)
+            b = b[:, ::-1] if flip else b
+            for turn in (0, 512):                           # (the map goes on at its other end)
+                things.put(a, b, x - turn, 48)
+        for y in range(14):
+            for x in range(64):
+                e = int(cells[first + y, x])
+                px = chars[(e & 0x3FF) - 0xC0]
+                if (px == px[0, 0]).all():
+                    continue
+                part = a[y * 64:y * 64 + 64, x * 64:x * 64 + 64]
+                m.add(int(common.char_keys(px[None])[0]), 1, 8, 8, px, m.palette(NEAR % 'ncl', ((e >> 12) - 2) * 16, 256), [part])
+
     def files(self, message_file):
         # The words, each of one sprite or two (the pictures have every sprite twice, the second for a shadow).
         words = [('World', ((135, 32, 16), (143, 16, 16))), ('New', ((119, 32, 16), (127, 32, 16))), ('File', ((95, 32, 16), (103, 32, 16))),
@@ -821,6 +856,39 @@ def straight(a):
     return np.clip(out * 255, 0, 255).astype(np.float32)
 
 
+def fence(d):
+    """Four planks and a rail, 32 x 24 DS pixels, that go on at both ends; of the wood of the doors in Deluxe's castle."""
+    k = 4                                                   # (drawn larger, for smooth edges)
+    w, h = 32 * S * k, 24 * S * k
+    castle = bfres.File(bfres.sarc(bfres.sarc(bfres.yaz0(d.read('Demo/Opening.szs')))['CastleOutside.sarc'])['output.bfres'])
+    wood = deluxe.picture(castle.textures['woodPlane_alb'])[..., :3].astype(np.float32)
+    wood = np.clip((wood - wood.mean((0, 1))) * 1.5 + np.float32([226, 164, 124]), 0, 255)
+    out = np.zeros((h, w, 4), np.float32)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32) / (S * k)
+
+    def plank(left, top, right, bottom, turned, part, light, corner):
+        """A board with its corners cut and its edges lit from the upper left."""
+        px, py = x, y
+        if left < 0:
+            px = (x + 4) % 32 - 4
+        ends = np.minimum(px - left, right - px), np.minimum(py - top, bottom - py)
+        inside = np.minimum(np.minimum(*ends), (ends[0] + py - top) / 1.414 - corner)
+        along, across = ((px - left) / 32, (py - top) / 16 + part) if turned else (py / 32 + part, (px - left) / 16 + part)
+        a = wood[(along * wood.shape[0]).astype(int) % wood.shape[0], (across * wood.shape[1]).astype(int) % wood.shape[1]]
+        lit = np.where(inside < .9, np.where((px - left < right - px) | (py - top < 1.4), 1.22, .62), 1.0)
+        near = np.clip(inside / .9, 0, 1)[..., None]
+        a = a * light * (lit[..., None] * (1 - near ** 2) + near ** 2)
+        a = a * np.clip(.55 + inside / .6, 0, 1)[..., None]
+        show = np.clip(inside * S * k / 2, 0, 1)[..., None]
+        out[..., :3] = a * show + out[..., :3] * (1 - show)
+        out[..., 3:] = show * 255 + out[..., 3:] * (1 - show)
+    plank(-9, 9.5, 99, 13.5, True, .1, .72, -9)
+    # (the lower thirds of the second and the third are the same character)
+    for left, top, right, part, light in ((1.2, 2.2, 8.6, .05, 1.0), (9.4, 1.6, 16.4, .3, .94), (17.4, 2.6, 24.4, .3, .94), (25.2, 4.2, 30.6, .75, .97)):
+        plank(left, top, right, 30, False, part, light, 1.5)
+    return things.resize(np.clip(out, 0, 255), 32 * S, 24 * S)
+
+
 def add(m, rom_path, logos=()):
     """m: make.Maker; logos: large pictures that may be the title's logo, transparent around it."""
     t = Title(m, rom_path, logos)
@@ -830,3 +898,4 @@ def add(m, rom_path, logos=()):
     t.dialogs()
     t.back()
     t.files(m.files['data.bmg'])
+    t.near()

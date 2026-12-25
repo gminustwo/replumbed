@@ -5,6 +5,7 @@ import numpy as np
 from PIL import Image
 
 import deluxe
+import dolphin
 from ground_themes import PURPLE
 from ground import tone
 
@@ -53,18 +54,24 @@ def turned(a, degrees):
 
 def flower(d, out, color, x, y, size, lean=0, white=False):
     """One of its flowers: x, y where it stands, size of the blossom."""
-    stem = seen(texture(d, 'obj_hana_kogen', 'obj_hana_kogen_kuki'))
-    stem[..., :3] = np.clip(stem[..., :3] * [.55, 1.25, .5], 0, 255)
+    own = {1: dolphin.PINK_FLOWER, 3: dolphin.BLUE_FLOWER}.get(color) if not white else None
+    own = own and d.pictures.all((own, dolphin.FLOWER_STEM))
+    if own:                                                 # (the Wii game's)
+        stem = seen(dolphin.resized(own[1], 256, 256))
+    else:
+        stem = seen(texture(d, 'obj_hana_kogen', 'obj_hana_kogen_kuki'))
+        stem[..., :3] = np.clip(stem[..., :3] * [.55, 1.25, .5], 0, 255)
     k = size * S / 190
     stem = resize(stem, stem.shape[1] * k, stem.shape[0] * k)
     put(out, stem, x, y)
-    a = texture(d, 'obj_hana_kogen', 'obj_hana_kogen0%d' % color)
+    a = own[0] if own else texture(d, 'obj_hana_kogen', 'obj_hana_kogen0%d' % color)
     if white:
         petal = a[..., :3].min(-1, keepdims=True) * .35 + a[..., :3].max(-1, keepdims=True) * .65
         r = np.hypot(*np.mgrid[-1:1:a.shape[0] * 1j, -1:1:a.shape[1] * 1j])[..., None]
         a[..., :3] = np.where(r > .4, petal * [.93, .98, 1], a[..., :3])
-    r = np.hypot(*np.mgrid[-1:1:a.shape[0] * 1j, -1:1:a.shape[1] * 1j])[..., None]
-    a[..., :3] *= 1.04 - .22 * np.clip(r - .45, 0, 1)
+    if not own:
+        r = np.hypot(*np.mgrid[-1:1:a.shape[0] * 1j, -1:1:a.shape[1] * 1j])[..., None]
+        a[..., :3] *= 1.04 - .22 * np.clip(r - .45, 0, 1)
     a = turned(resize(a, size * S, size * S), lean)
     put(out, a, x, y - stem.shape[0] / S + size * .62)
 

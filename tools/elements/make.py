@@ -1,10 +1,11 @@
 """The elements pack: New Super Mario Bros. U Deluxe's coins, blocks, items and HUD in place of the DS game's pictures of them.
 
-    python tools/elements/make.py ROM ROMFS PACK.nsmbhd [SHEET.png] [--logo LOGO.png]
+    python tools/elements/make.py ROM ROMFS PACK.nsmbhd [SHEET.png] [--logo LOGO.png] [--wii-textures FOLDER]
 
 ROM is the player's own New Super Mario Bros., ROMFS the extracted files of the player's own New Super Mario Bros. U Deluxe.
 SHEET shows each picture of the DS's beside its new one. LOGO is a large picture of New Super Mario Bros.' logo, transparent around
-it, for the title; without one that keeps the DS's.
+it, for the title; without one that keeps the DS's. FOLDER has a texture pack of New Super Mario Bros. Wii for Dolphin: what it has
+larger than Deluxe is from there (dolphin.py).
 
 TABLES (below) say which picture of which of the ROM's files is what; the program finds them by their contents, as it does a
 texture pack's (pc/render/hdtex.cpp, which describes the file). A picture 8 DS pixels wide becomes 64 pixels wide.
@@ -136,7 +137,7 @@ def coin(job):
 
 
 class Maker:
-    def __init__(self, rom_path, romfs, coins=True):
+    def __init__(self, rom_path, romfs, coins=True, textures=None):
         if coins:
             with ProcessPoolExecutor(8) as ex:
                 parts = list(ex.map(coin, [(romfs, m, range(i, i + 8)) for m in ('obj_coin', 'obj_coin_red') for i in range(0, COIN_FRAMES, 8)]))
@@ -146,10 +147,10 @@ class Maker:
         tilesets = {n for f in ground.files().values() for n in f if n} | {n + e for n in flats.table() for e in ('.nsbtx', '.nsbmd')}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
-            if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg', '.spa')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
+            if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'tikei_demo_castle_nsc.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg', '.spa')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
                     or name.startswith(('I_dokan', 'I_mamedokan', 'I_do_kanagu', 'I_do_hahen')) and name.endswith('.nsbtx'):
                 self.files[name] = rom.unpack(data[4:] if data[:4] == b'LZ77' else data)
-        self.d = Deluxe(romfs)
+        self.d = Deluxe(romfs, textures)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
         self.cut = {}
         self.shown = []                                     # for the sheet
@@ -288,6 +289,13 @@ class Maker:
         def big(a):
             return resize(a, 128, 128)
         self.question = {t: loop(t, 'hatena_anime_L') for t in THEMES}
+        large = self.question['']                           # (for where they are seen from nearer)
+        for t in ('', '_B', '_R'):
+            own = d.pictures.question(t, 256, self.question[t][0])
+            if own:
+                self.question[t], large = [big(a) for a in own], own if t == '' else large
+        if d.pictures.question('', 256, large[0]):
+            self.question['_W'] = [gray(a, 1.1) for a in self.question['']]
         self.brick = {t: loop(t, 'block_anime_L') for t in THEMES}
         self.used = {t: used(t) for t in THEMES}
         self.piece = {t: {'brick': cut(t, 1536, 64), 'used': cut(t, 512, 128), 'wood': cut(t, 704, 128), 'question': cut(t, 1664, 64),
@@ -358,12 +366,12 @@ class Maker:
         self.sprite(('I_minigame_block_ncg.bin', 4), (16, 16), ((BLOCKS % '', 0),), lambda box: [self.used['']], False)
         world = (('I_enemy_B_ncl.bin', 48),)
         for cell in (272, 336, 400, 464):
-            self.sprite(('W_kinoko_ncg.bin', cell), (64, 64), world, lambda box: [self.fit(f, (64, 64), box, fill=True) for f in self.question['']], False, QUESTION)
+            self.sprite(('W_kinoko_ncg.bin', cell), (64, 64), world, lambda box: [self.fit(f, (64, 64), box, fill=True) for f in large], False, QUESTION)
         self.sprite(('W_kinoko_ncg.bin', 208), (64, 64), world, lambda box: [self.fit(self.used[''], (64, 64), box, fill=True)], False)
 
         # The same as flat 3D models.
-        for name, frames, how in (('I_hatena_block', [self.used['']], 0), ('I_hatena_normal', self.question[''], QUESTION),
-                                  ('I_hatena_normal2', self.question[''], QUESTION), ('I_hatena_pata', [make_pack.red(f) for f in self.question['']], QUESTION)):
+        for name, frames, how in (('I_hatena_block', [self.used['']], 0), ('I_hatena_normal', large, QUESTION),
+                                  ('I_hatena_normal2', large, QUESTION), ('I_hatena_pata', [make_pack.red(f) for f in large], QUESTION)):
             self.texture(name, frames, how)
 
     def texture(self, name, frames, loop):
@@ -598,7 +606,7 @@ class Maker:
     # -- the levels' ground --
     def grounds(self, romfs):
         """A job for ground.make for each tileset."""
-        return [(romfs, name, tuple(f and self.files[f] for f in files), self.files['d_2d_A_J_jyotyu_ncg.bin']) for name, files in ground.files().items()]
+        return [(romfs, self.d.pictures.folder, name, tuple(f and self.files[f] for f in files), self.files['d_2d_A_J_jyotyu_ncg.bin']) for name, files in ground.files().items()]
 
     def add_ground(self, parts):
         """Tilesets with the same blocks have the same keys: one item with the colors of each."""
@@ -687,22 +695,22 @@ class Maker:
         im.crop((0, 0, 2040, min(y + row + 14, 4000))).save(path)
 
 
-def start(rom_path, romfs, logos):
+def start(rom_path, romfs, logos, textures):
     """The pictures up to the file select: they need nothing of the others, so they are made beside them."""
-    m = Maker(rom_path, romfs, False)
+    m = Maker(rom_path, romfs, False, textures)
     title.add(m, rom_path, logos)
     return m.items, m.shown, m.warnings
 
 
-def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None):
-    """said: hears of each part that is ready."""
+def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, textures=None):
+    """said: hears of each part that is ready. textures: a folder with a pack for Dolphin, or None."""
     with ProcessPoolExecutor(3) as ex, ProcessPoolExecutor(min(os.cpu_count() or 4, 8)) as more:
-        others = ex.submit(start, rom_path, romfs, logos)
+        others = ex.submit(start, rom_path, romfs, logos, textures)
         signs = ex.submit(places.make, romfs)
-        m = Maker(rom_path, romfs)
+        m = Maker(rom_path, romfs, textures=textures)
         grounds = [more.submit(ground.make, job) for job in m.grounds(romfs)]
-        textures = {k: v for k, v in m.files.items() if k.endswith(('.nsbtx', '.nsbmd', '.spa'))}
-        pipe, flat = ex.submit(pipes.make, textures, romfs), more.submit(flats.make, textures, romfs)
+        flat_ones = {k: v for k, v in m.files.items() if k.endswith(('.nsbtx', '.nsbmd', '.spa'))}
+        pipe, flat = ex.submit(pipes.make, flat_ones, romfs), more.submit(flats.make, flat_ones, romfs, textures)
         said('coins')
         m.blocks()
         said('blocks')
@@ -737,14 +745,15 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None):
 
 
 def main():
-    args, logos = sys.argv[1:], []
-    if '--logo' in args:
-        i = args.index('--logo')
-        logos = [args[i + 1]]
-        del args[i:i + 2]
+    args, more = sys.argv[1:], {'--logo': [], '--wii-textures': []}
+    for option, values in more.items():
+        if option in args:
+            i = args.index(option)
+            values.append(args[i + 1])
+            del args[i:i + 2]
     if len(args) < 3:
         sys.exit(__doc__)
-    make(args[0], args[1], args[2], logos, args[3] if len(args) > 3 else None)
+    make(args[0], args[1], args[2], more['--logo'], args[3] if len(args) > 3 else None, textures=(more['--wii-textures'] or [None])[0])
 
 
 if __name__ == '__main__':

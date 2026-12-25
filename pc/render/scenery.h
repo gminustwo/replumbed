@@ -38,7 +38,7 @@ private:
     struct Material { int look, pictures[6]; uint8_t wraps[12]; uint32_t blend, write, faces, test; float numbers[69]; };
     struct Track { uint32_t material, number, frames; std::vector<float> values; };
     struct Joint { uint32_t frames; std::vector<float> matrices; };     // 3 x 4 each
-    struct Part { uint32_t material; int joint; uint32_t first, count; };
+    struct Part { uint32_t material; int joint; uint32_t joints, first, count; };    // (its corners say which of the joints, from this one on)
     struct Fog { bool on; float start, reach, color[3]; };
     struct Scene
     {

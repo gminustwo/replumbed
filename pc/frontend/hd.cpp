@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <mutex>
 #include <thread>
@@ -167,14 +168,74 @@ std::string WiiFiles(const std::string& folder)
     return {};
 }
 
-std::string Nearby(const std::string& programDir, bool wii)
+// Whether there is a file tex1_... in the folder or up to three further down; the folders of other games aren't looked into.
+static bool HasTextures(const fs::path& folder)
+{
+    std::error_code e;
+    std::deque<std::pair<fs::path, int>> todo = {{folder, 0}};
+    for (int looked = 0; !todo.empty(); todo.pop_front())
+        for (const auto& f : fs::directory_iterator(todo.front().first, fs::directory_options::skip_permission_denied, e))
+        {
+            if (++looked > 2000) return false;
+            const std::string name = f.path().filename().u8string();
+            if (f.is_directory(e))
+            {
+                const bool game = (name.size() == 3 || name.size() == 6) && name.compare(0, 3, "SMN") != 0
+                               && std::all_of(name.begin(), name.end(), [](unsigned char c) { return isupper(c) || isdigit(c); });
+                if (todo.front().second < 3 && !game) todo.push_back({f.path(), todo.front().second + 1});
+            }
+            else if (name.compare(0, 5, "tex1_") == 0) return true;
+        }
+    return false;
+}
+
+std::string WiiTextures(const std::string& folder)
+{
+    const fs::path f = fs::u8path(folder);
+    std::error_code e;
+    for (const auto& inside : fs::directory_iterator(f, fs::directory_options::skip_permission_denied, e))
+        if (inside.path().filename().u8string().compare(0, 3, "SMN") == 0 && inside.is_directory(e) && HasTextures(inside.path())) return inside.path().u8string();
+    return HasTextures(f) ? f.u8string() : std::string();
+}
+
+std::string DolphinsTextures()
+{
+    std::vector<fs::path> own;
+#ifdef _WIN32
+    wchar_t path[1024];
+    DWORD size = sizeof path;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Dolphin Emulator", L"UserConfigPath", RRF_RT_REG_SZ, nullptr, path, &size) == ERROR_SUCCESS) own.push_back(path);
+    size = sizeof path;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders", L"Personal", RRF_RT_REG_SZ, nullptr, path, &size) == ERROR_SUCCESS)
+        own.push_back(fs::path(path) / "Dolphin Emulator");
+    if (const wchar_t* data = _wgetenv(L"APPDATA")) own.push_back(fs::path(data) / "Dolphin Emulator");
+#else
+    if (const char* data = getenv("XDG_DATA_HOME")) own.push_back(fs::path(data) / "dolphin-emu");
+    if (const char* home = getenv("HOME"))
+        for (const char* place : {".local/share/dolphin-emu", ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu", ".dolphin-emu"}) own.push_back(fs::path(home) / place);
+#endif
+    std::error_code e;
+    for (const fs::path& at : own)
+        for (const auto& pack : fs::directory_iterator(at / "Load" / "Textures", fs::directory_options::skip_permission_denied, e))
+        {
+            const std::string name = pack.path().filename().u8string();
+            bool its = name.compare(0, 3, "SMN") == 0;
+            if (!its)                                   // (any name, and in it a list of the games it is for)
+                for (const auto& game : fs::directory_iterator(pack.path() / "gameids", e))
+                    its = its || game.path().filename().u8string().compare(0, 3, "SMN") == 0;
+            if (its && HasTextures(pack.path())) return pack.path().u8string();
+        }
+    return {};
+}
+
+std::string Nearby(const std::string& programDir, Finder files)
 {
     std::error_code e;
     const fs::path own = fs::u8path(programDir);
     for (const fs::path& at : {own.parent_path(), own.parent_path().parent_path()})
         if (!at.empty() && at != at.root_path())
             for (const auto& f : fs::directory_iterator(at, fs::directory_options::skip_permission_denied, e))
-                if (f.is_directory(e) && !(wii ? WiiFiles : GameFiles)(f.path().u8string()).empty()) return f.path().u8string();
+                if (f.is_directory(e) && !files(f.path().u8string()).empty()) return f.path().u8string();
     return {};
 }
 
@@ -184,18 +245,21 @@ bool CanMake(const std::string& programDir)
     return fs::is_regular_file(Maker(programDir), e);
 }
 
-bool Start(const std::string& programDir, const std::string& rom, const std::string& files, const std::string& wii, const std::string& userDir)
+bool Start(const std::string& programDir, const std::string& rom, const std::string& files, const std::string& wii, const std::string& wiiTextures,
+           const std::string& userDir)
 {
     if (Running()) return false;
     if (reader.joinable()) reader.join();
     std::vector<fs::path> args = {Maker(programDir), fs::u8path(rom), fs::u8path(files), fs::u8path(userDir)};
     if (!wii.empty()) args.push_back("--wii"), args.push_back(fs::u8path(wii));
+    if (!wiiTextures.empty()) args.push_back("--wii-textures"), args.push_back(fs::u8path(wiiTextures));
     const std::vector<fs::path> logos = Logos(userDir);
     for (const fs::path& logo : logos) args.push_back("--logo"), args.push_back(logo);
     ended = stopped = false;
     progress = 0;
     trouble.clear();
-    fprintf(stderr, "hd: making the packs from %s%s%s%s\n", files.c_str(), wii.empty() ? "" : " and ", wii.c_str(), logos.empty() ? "" : ", with a picture of the logo");
+    fprintf(stderr, "hd: making the packs from %s%s%s%s%s%s\n", files.c_str(), wii.empty() ? "" : " and ", wii.c_str(),
+            wiiTextures.empty() ? "" : ", with the textures of ", wiiTextures.c_str(), logos.empty() ? "" : ", with a picture of the logo");
 #ifdef _WIN32
     std::wstring command;
     for (const fs::path& a : args) command += (command.empty() ? L"\"" : L" \"") + a.wstring() + L"\"";

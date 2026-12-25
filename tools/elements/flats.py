@@ -766,9 +766,9 @@ def table():
     return out
 
 
-def make(files, romfs):
+def make(files, romfs, textures=None):
     """[(name, the DS's texture's parameters, its data, a compressed one's second part, its colors, its new picture, loop)]."""
-    d, out = deluxe.Deluxe(romfs), []
+    d, out = deluxe.Deluxe(romfs, textures), []
     for file, new in table().items():
         have = pictures(files.get(file + '.nsbtx') or files[file + '.nsbmd'])
         assert None in new or set(new) <= set(have), (file, set(new) - set(have))

@@ -5,6 +5,7 @@ import struct
 import numpy as np
 
 import bfres
+import dolphin
 
 LARGE = 256         # pictures are enlarged up to this size, smoothly: most have 32 pixels, which show on a big screen
 
@@ -85,6 +86,11 @@ def ia8(v):
 
 # by format: how wide and high one of its blocks is, bits of a pixel
 BLOCKS = {0: (8, 8, 4), 1: (8, 4, 8), 2: (8, 4, 8), 3: (4, 4, 16), 4: (4, 4, 16), 5: (4, 4, 16), 6: (4, 4, 32), 8: (8, 8, 4), 9: (8, 4, 8), 10: (4, 4, 16), 14: (8, 8, 4)}
+
+
+def size_of(w, h, form):
+    bw, bh, bits = BLOCKS[form]
+    return -(-w // bw) * -(-h // bh) * bw * bh * bits // 8
 
 
 def picture(d, w, h, form, palette=None):
@@ -308,7 +314,7 @@ class File:
     """An archive's models and textures."""
     motions = {}
 
-    def __init__(self, d):
+    def __init__(self, d, pictures=None):
         self.models, self.textures, self.files = {}, {}, archive(d)
         for name, d in self.files.items():
             if d[:4] != b'bres':
@@ -327,7 +333,15 @@ class File:
                 w, h, form = struct.unpack_from('>HHI', d, at + 0x1C)
                 if name.startswith('lm_'):
                     continue
-                a = enlarged(picture(d[at + struct.unpack_from('>i', d, at + 0x10)[0]:], w, h, form, colors.get(name)), wraps.get(name, (2, 2)))
+                data = d[at + struct.unpack_from('>i', d, at + 0x10)[0]:]
+                own = pictures.get(dolphin.hashed(data[:size_of(w, h, form)])) if pictures and pictures.files else None
+                if own is not None:                         # (a pack for Dolphin has it larger)
+                    k = max(dolphin.LARGE // max(w, h, 1), 1)
+                    k = min(1 << k.bit_length() - 1, max(own.shape[1] // w, 1), max(own.shape[0] // h, 1))
+                    if not (w & w - 1 or h & h - 1):
+                        self.textures[name] = as_texture(name, dolphin.resized(own, w * (1 << k.bit_length() - 1), h * (1 << k.bit_length() - 1)))
+                        continue
+                a = enlarged(picture(data, w, h, form, colors.get(name)), wraps.get(name, (2, 2)))
                 self.textures[name] = as_texture(name, a if not (w & w - 1 or h & h - 1) else resized(a, 256, 128))
         self.textures.update({n: as_texture(n, np.full((1, 1, 4), 255.0)) for n in ('lm_01e', 'lm_02e')})       # (Deluxe's take their places)
 
@@ -335,13 +349,13 @@ class File:
 class Game:
     """folder: the one with Object, Stage and WorldMap in it."""
 
-    def __init__(self, folder):
-        self.folder, self.known = folder, {}
+    def __init__(self, folder, pictures=None):
+        self.folder, self.known, self.pictures = folder, {}, pictures       # pictures: a dolphin.Pack
 
     def model(self, name):
         if name not in self.known:
             with open('%s/%s.arc' % (self.folder, name), 'rb') as f:
-                self.known[name] = File(f.read())
+                self.known[name] = File(f.read(), self.pictures)
         return self.known[name]
 
     def tiles(self, name):

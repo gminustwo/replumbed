@@ -12,20 +12,21 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bfres  # noqa: E402
+import dolphin  # noqa: E402
 from make_pack import FORMATS  # noqa: E402
 from scene_looks import LOOKS  # noqa: E402
-from scenes import BENDS, Scene, build  # noqa: E402
+from scenes import Opening, Scene, build  # noqa: E402
 
-VERSION = 1
+VERSION = 2
 
 # The camera is 714 units in front of the level, as high as `y`, 126 is the middle of its picture at a level's lower end, and sees 20
 # degrees from top to bottom. A unit is one of the DS's pixels.
 # x: from where to where it can go along the level at 21:9 without an end in sight; the level's way is made shorter if it is longer.
 # up: how the picture follows a level upward: (how far it moves down for each pixel, the most it does), in halves of its height.
 # tall: the camera goes up itself, to this height at most.
-# lift: how much higher the picture is; wide: wider pictures than this are seen from closer; empty: the color where nothing is;
-# without: materials that aren't drawn.
-DEFAULT = dict(x=(-5000, 5000), y=126, up=(0.0016, 0.4), tall=0, lift=0.0, wide=9.0, empty=(0, 0, 0), without=())
+# lift: how much higher the picture is; wide: wider pictures than this are seen from closer (Deluxe's are made for up to 2.4); empty: the
+# color where nothing is; without: materials that aren't drawn.
+DEFAULT = dict(x=(-5000, 5000), y=126, up=(0.0016, 0.4), tall=0, lift=0.0, wide=2.4, empty=(0, 0, 0), without=())
 SCENES = {
     'Isiyama_2': dict(x=(-8000, 6000), up=(0.0016, 0.9), empty=(0, .1, .3)),
     'Isiyama_3': dict(x=(-8000, 8000), up=(0.0016, 0.9), empty=(0, .1, .3)),
@@ -75,7 +76,13 @@ SCENES = {
     'Toride_Boss_3': dict(x=(0, 0), up=(0, 0), wide=1.8),
     'Toride_Boss_5': dict(x=(0, 0), up=(0, 0), wide=1.8),
     'Kinopio': dict(x=(0, 0), up=(0, 0), empty=(.62, .28, .08)),
+    # (the title's: `up` is 100 and what the picture shakes)
+    'Opening': dict(x=(-300, 300), up=(1 / 96, 9), lift=100 / 96, wide=3.6, empty=(.3, .65, .87)),
 }
+
+# The castle's units to the DS's pixels, and where it is then: its middle at 0, its foot where the DS's is, its front as far away as
+# makes a unit one of the DS's pixels.
+OPENING = .32, (-150.5, 74.6, 170)
 
 # Behind which levels: the DS's background (StageScreen::screenID), world, level (0: any), the scene. The first that fits counts.
 # Those that aren't here stay the DS's: the inside of pipes (30) and the rooms with the first game's pictures (21, 70, 74).
@@ -102,6 +109,7 @@ PLACES = [
     (23, 0, 0, 'Obake'), (40, 4, 0, 'Obake_Soto_2'), (40, 0, 0, 'Obake_Soto'),
     (37, 0, 0, 'Obake_Soto'), (38, 0, 0, 'Yougan_Naname'), (15, 0, 0, 'Yougan_Ue'), (56, 8, 5, 'Yougan_Naname'), (56, 0, 0, 'Yougan_Ue'),
     (41, 0, 0, 'Kuppa'), (45, 0, 0, 'Kuppa'), (55, 0, 0, 'Kuppa_Boss'),
+    (1000, 0, 0, 'Opening'),                                     # the title page and the intro (pc/screen/level.cpp)
     (42, 0, 0, 'Kinopio'), (43, 0, 0, 'Kinopio'), (44, 0, 0, 'Kinopio'), (46, 0, 0, 'Kinopio'),
 ]
 
@@ -121,7 +129,7 @@ def picture(t):
 def scene(game, name, looks):
     """One scene's part of the pack."""
     o = dict(DEFAULT, **SCENES[name])
-    s = Scene(game, 'dv_' + name)
+    s = Opening(game, *OPENING) if name == 'Opening' else Scene(game, 'dv_' + name)
     b = build(s)
     kept = [p for p in b['parts'] if b['materials'][p['material']]['name'] not in o['without']]
     out = [struct.pack('<4f2f2f3f', *o['x'], o['y'], o['tall'], *o['up'], o['lift'], o['wide'], *o['empty'])]
@@ -144,13 +152,14 @@ def scene(game, name, looks):
     for frames, y in b['joints']:
         out.append(struct.pack('<2I', frames, len(y)) + y.astype('<f4').tobytes())
     for p in kept:
-        out.append(struct.pack('<IiII', p['material'], p['joint'], p['first'], p['count']))
+        out.append(struct.pack('<Ii3I', p['material'], p['joint'], p['joints'], p['first'], p['count']))
     out += [b['corners'].tobytes(), b['index'].tobytes()]
     return b''.join(out)
 
 
-def make(romfs, target, say=print):
-    game = bfres.Game(romfs)
+def make(romfs, target, say=print, textures=None):
+    """textures: a folder with a pack for Dolphin (dolphin.py), or None."""
+    game = bfres.Game(romfs, dolphin.Pack(textures))
     names = list(dict.fromkeys(p[3] for p in PLACES))
     looks, parts = {}, []
     for n in names:
@@ -175,4 +184,4 @@ def make(romfs, target, say=print):
 
 
 if __name__ == '__main__':
-    make(*sys.argv[1:3])
+    make(*sys.argv[1:3], textures=(sys.argv[3:] or [None])[0])

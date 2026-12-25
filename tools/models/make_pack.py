@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Makes the model pack of the PC build (pc/render/models.h) out of the player's own games:
-make_pack.py NSMB.nds ROMFS_OF_NSMBU_DELUXE OUT.nsmbmodels [FILES_OF_NSMB_WII]
+make_pack.py NSMB.nds ROMFS_OF_NSMBU_DELUXE OUT.nsmbmodels [FILES_OF_NSMB_WII [PACK]]
 ROMFS_OF_NSMBU_DELUXE: the folder of that game's extracted files, with Model and Pack in it.
-FILES_OF_NSMB_WII: that game's, with Object, Stage and WorldMap in it. Without it the models from there (wii: before the file's name) stay the DS's."""
+FILES_OF_NSMB_WII: that game's, with Object, Stage and WorldMap in it. Without it the models from there (wii: before the file's name) stay the DS's.
+PACK: a folder with textures for that game in Dolphin (dolphin.py). (FILES_OF_NSMB_WII can be '')"""
 import concurrent.futures
 import os
 import re
@@ -15,13 +16,14 @@ from PIL import Image
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'elements')]
 import bfres  # noqa: E402
 import deluxe  # noqa: E402
+import dolphin  # noqa: E402
 import nsbmd  # noqa: E402
 import wii  # noqa: E402
 from enemies import MODELS, PICTURES  # noqa: E402
 from objects import OBJECTS  # noqa: E402
 
 VERSION = 2
-FORMATS = {'RGBA8': 0, 'BC1': 1, 'BC2': 2, 'BC3': 3, 'BC4': 4, 'BC5': 5, 'BC7': 7}
+FORMATS = {'RGBA8': 0, 'BC1': 1, 'BC2': 2, 'BC3': 3, 'BC4': 4, 'BC5': 5, 'BC5S': 6, 'BC7': 7}
 MAX_BONES = 128
 CUT, ENV_IS_LIGHT = 1, 2
 IS_ENEMY, IS_PICTURE, IS_OBJECT = 0, 1, 2      # what a model is used for (Models::Open)
@@ -254,7 +256,9 @@ def tile(game, name):
         at = d.find(b'BNTX\0\0\0\0')
         found = bfres.bntx(d[at:]) if at >= 0 else {}
         if name in found:
-            return texture(name, deluxe.picture(found[name])[:found[name].width])
+            a = deluxe.picture(found[name])[:found[name].width]
+            own = name == 'hatena_anime_L' and game.pictures.question('', 256, a)
+            return texture(name, own[0] if own else a)
     raise KeyError(name)
 
 
@@ -461,7 +465,7 @@ def make_picture(pack, game, spec):
                                                         ' '.join('%d:%d' % (m[0], len(m[3])) for m in out))]
 
 
-def make(rom, romfs, target, wii_files=None):
+def make(rom, romfs, target, wii_files=None, textures=None):
     files = {}
     for path, d in nsbmd.files(rom):
         name = os.path.basename(path)
@@ -471,8 +475,8 @@ def make(rom, romfs, target, wii_files=None):
             continue
         if d[:4] == b'BMD0' and name.endswith('.nsbmd'):
             files.setdefault(name[:-6], d)
-    game, pack = bfres.Game(romfs), Pack()
-    game.wii = wii.Game(wii_files) if wii_files else None
+    game, pack = bfres.Game(romfs, dolphin.Pack(textures)), Pack()
+    game.wii = wii.Game(wii_files, game.pictures) if wii_files else None
     pack.lights = {n: t for n, t in game.model('kuribo').textures.items() if n in ('lm_01e', 'lm_02e')}
     for spec in MODELS:
         print('\n'.join(make_replacement(pack, game, files, spec)))
@@ -486,6 +490,6 @@ def make(rom, romfs, target, wii_files=None):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (4, 5):
+    if len(sys.argv) not in (4, 5, 6):
         raise SystemExit(__doc__)
     make(*sys.argv[1:])
