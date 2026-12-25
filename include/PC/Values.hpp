@@ -48,6 +48,7 @@ enum PCValue {
     PC_OUT_FILES,               // bit 31: it is shown; how far its first three rows are out to the right, 10 bits each, in pixels
     PC_OUT_FILES_MORE,          // the same for the other two; bits 20-26: how far all is on its way to the places of the menus for
                                 // copying and erasing, 0 to 64; bits 28-31: the file that is selected, 15: none
+    PC_HUD_METER_DROP,          // how many pixels further down Mega Mario's meter is, below what else is at the top (0: nothing is in its way)
     PC_VALUE_COUNT
 };
 

@@ -45,6 +45,7 @@ const char* const kPlaces[HudPlaceCount] = {"top-left", "top", "top-right", "bot
 const float kTop = 28, kLeft = 52, kRight = 75, kGap = 4, kScoreGap = 46;
 const float kItemMargin = 40, kStripMargin = 14;
 const float kMegaMeterHeight = 82;                      // of the game's own, at the top's middle
+const float kMegaMeterTop = 2, kMegaMeterBottom = 20, kMegaMeterWidth = 119;    // (in DS pixels)
 
 // The sheet's cells (tools/elements/hud.py).
 enum SheetCell { White = 0, Gold = 10, Times = 20, Mario, Luigi, Coin, Clock, StarCoin, StarPlace, Flag, LuigiFlag, Boss, Slash, Star };
@@ -907,11 +908,11 @@ std::vector<HudPiece> LayoutMessage(const render::Frame& frame, float width)
     return {box, text};
 }
 
-std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away)
+namespace
 {
-    // (all of it comes and goes with the DS's upper screen's counters)
-    if (!s.show || away >= 1.0f || !(now.drawn >> PC_HUD_IN_PLAY & 1)) return {};
-    if (now.match) return LayoutMatch(s, now, width);
+// besideMeter: only what isn't at the top's middle, where Mega Mario's meter is.
+std::vector<HudPiece> LayoutLevel(const HudSettings& s, const HudState& now, float width, float away, bool besideMeter)
+{
     const float unit = kUnit * s.scale;
     const float inset = s.within169 ? std::max(0.0f, (width - 192.0f * 16.0f / 9.0f) / 2.0f) : 0.0f;
     const float across = width - 2 * inset, high = 192.0f / unit;
@@ -933,6 +934,7 @@ std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float
 
     for (int place = 0; place < HudPlaceCount; place++)
     {
+        if (besideMeter && place == HudTop) continue;
         const bool top = place < 3;
         const int column = place % 3;
         float edge = 0;                     // from the screen's top or bottom, in units
@@ -944,7 +946,7 @@ std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float
             if (edge == 0)
             {
                 edge = strip ? kStripMargin : item ? kItemMargin : kTop;
-                if (place == HudTop && (now.drawn >> PC_HUD_MEGA_METER & 1)) edge += kMegaMeterHeight / s.scale;
+                if (place == HudTop && (now.drawn >> PC_HUD_MEGA_METER & 1)) edge += kMegaMeterHeight / s.scale + MegaMeterDrop(s, now, width) / unit;
             }
             const float w = l.Width(i), h = l.Height(i), side = strip || item ? kItemMargin : column == 0 ? kLeft : kRight;
             l.ox = inset + (column == 0 ? side * unit : column == 2 ? across - (side + w) * unit : (across - w * unit) / 2);
@@ -960,5 +962,31 @@ std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float
         }
     }
     return std::move(l.out);
+}
+}
+
+std::vector<HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away)
+{
+    // (all of it comes and goes with the DS's upper screen's counters)
+    if (!s.show || away >= 1.0f || !(now.drawn >> PC_HUD_IN_PLAY & 1)) return {};
+    if (now.match) return LayoutMatch(s, now, width);
+    return LayoutLevel(s, now, width, away, false);
+}
+
+int MegaMeterDrop(const HudSettings& s, HudState now, float width)
+{
+    if (!s.show || now.match || width <= 256.0f) return 0;      // (4:3: the DS's place, which is between the lives and the time)
+    now.drawn |= (1u << PC_HUD_PIECE_COUNT) - 1;                // (there or not at the moment)
+    const std::vector<HudPiece> pieces = LayoutLevel(s, now, width, 0.0f, true);
+    const float left = (width - kMegaMeterWidth) / 2, right = left + kMegaMeterWidth;
+    float drop = 0;
+    for (bool moved = true; moved;)
+    {
+        moved = false;
+        for (const HudPiece& p : pieces)
+            if (p.x < right && p.x + p.w > left && p.y < kMegaMeterBottom + drop && p.y + p.h > kMegaMeterTop + drop)
+                drop = p.y + p.h + 1 - kMegaMeterTop, moved = true;
+    }
+    return drop < 96.0f ? (int)std::ceil(drop) : 0;
 }
 }

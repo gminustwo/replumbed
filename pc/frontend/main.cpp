@@ -132,6 +132,7 @@ std::string CrashState()
 float AspectWidth(const std::string& aspect)   // the view's width in DS pixels; 0: the window's
 {
     if (aspect == "4:3") return 256.0f;
+    if (aspect == "16:10") return 192.0f * 16.0f / 10.0f;      // (tests: the Steam Deck's)
     if (aspect == "16:9") return 192.0f * 16.0f / 9.0f;
     if (aspect == "21:9") return 448.0f;
     return 0.0f;
@@ -3716,6 +3717,7 @@ int main(int argc, char** argv)
                     now.sheet = playGL->HasHudSheet();
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
                     pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
+                    game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, playGL->TopWidth()));
                 }
                 if (!map && !files && !card)
                     for (render::HudPiece& p : pieces) p.sprites *= hudSettings.opacity, p.ground *= hudSettings.opacity;

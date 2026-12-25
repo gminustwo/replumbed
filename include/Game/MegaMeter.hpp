@@ -98,7 +98,7 @@ public:
 };
 CHECK_SIZEOF(MegaMeter, 0xA4);
 
-// The pictures, a tile more or less of each. fullPart is in ov010: others show it too.
+// The pictures, a tile more or less of each. fullPart is the 1-Up's (ov011, ItemPictures.cpp).
 namespace MegaMeterPictures {
 extern GXOamAttr fill[];
 extern GXOamAttr frame[];

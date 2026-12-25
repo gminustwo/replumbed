@@ -77,4 +77,7 @@ std::vector<render::HudPiece> LayoutWindow(const render::Frame* before, const re
 
 // Where everything is now: width is the view's in DS pixels, away how far the pieces are out of the picture (0: not, 1: all).
 std::vector<render::HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away);
+// How much further down than on the DS Mega Mario's meter has to be, in DS pixels: it is in the middle of the top, and on a narrower
+// screen the score is there too (PC_HUD_METER_DROP).
+int MegaMeterDrop(const HudSettings& s, HudState now, float width);
 }

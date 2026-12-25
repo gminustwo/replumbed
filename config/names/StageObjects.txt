@@ -212,7 +212,7 @@ ov054 0216EC40 _ZN17MegaMeterPictures6fill19E
 ov054 0216EB98 _ZN17MegaMeterPictures4fullE
 ov054 0216ED58 _ZN17MegaMeterPictures4fillE
 ov054 0216ED18 _ZN17MegaMeterPictures5frameE
-ov010 0212EC00 _ZN17MegaMeterPictures8fullPartE
+ov011 0212EC00 _ZN17MegaMeterPictures8fullPartE
 ov054 0216E294 _ZN9MegaMeter11fillPictureE
 ov054 0216E298 _ZN9MegaMeter12framePictureE
 ov054 0216E29C _ZN9MegaMeter15fullPartPictureE

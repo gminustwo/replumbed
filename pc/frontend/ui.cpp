@@ -29,6 +29,7 @@
 #include "PC/Achievements.hpp"
 #include "achievements.h"
 #include "controls.h"
+#include "game_host.h"
 #include "hd.h"
 #include "hotkeys.h"
 #include "hud.h"
@@ -1771,7 +1772,8 @@ void DrawRewind(ImDrawList* dl, const Model& m, ImVec2 size)
 }
 
 // The achievements that were earned, one after the other: a plate that comes down from the top.
-const float kAwardTop = 206;        // below the score, the time and Mega Mario's meter
+const float kAwardTop = 206;        // below the score, the time and Mega Mario's meter (where that isn't further down: PC_HUD_METER_DROP)
+const float kMegaMeterBottom = 20, kDSPixel = 1080 / 192.0f;
 struct EarnedPlate { int achievement; double since; };
 std::vector<EarnedPlate> awards;
 constexpr double kAwardStays = 5.5;
@@ -1797,8 +1799,9 @@ void DrawAwards(ImDrawList* dl, ImVec2 size, double now)
     const float h = 74 * K, small = 20 * K, px = 29 * K, left = 74 * K, pw = 50 * K, right = pw + 32 * K;
     const std::string name = look::Fit(px, title, size.x * 0.62f - left - right);
     const float w = left + right + std::max(look::Measure(px, name.c_str()).x, look::Measure(small, head).x);
+    const float top = std::max(kAwardTop, (kMegaMeterBottom + (float)game::GetValue(PC_HUD_METER_DROP)) * kDSPixel + 14);
     const auto ease = [](double v) { v = std::clamp(v, 0.0, 1.0); return 1.0f - (float)std::pow(1.0 - v, 3.0); };
-    const float in = std::min(ease(t / 0.35), ease((kAwardStays - t) / 0.35)), y = -h - 12 * K + (h + 12 * K + kAwardTop * K) * in;
+    const float in = std::min(ease(t / 0.35), ease((kAwardStays - t) / 0.35)), y = -h - 12 * K + (h + 12 * K + top * K) * in;
     const ImVec2 p(std::floor((size.x - w) / 2), std::floor(y)), q(p.x + w, p.y + h);
     const float round = 16 * K;
     dl->AddRectFilled(ImVec2(p.x - 5 * K, p.y - 5 * K), ImVec2(q.x + 5 * K, q.y + 5 * K), C(menu::kInk), round + 5 * K);
