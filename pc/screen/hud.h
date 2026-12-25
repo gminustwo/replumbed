@@ -3,7 +3,7 @@
 // elements pack they are put together from its sheet as in New Super Mario Bros. U Deluxe, else from the DS's pictures, which
 // the game draws as on the DS; the renderer puts them on the screen (render/gl_renderer.h: SetHud).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <map>

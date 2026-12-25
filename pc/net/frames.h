@@ -7,7 +7,7 @@
 // there when the packets of all who take part in it are. Those that joined know only the host, which passes the others' on.
 // Everything a console has not confirmed is in every datagram again, so a lost one costs nothing but its size.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <vector>

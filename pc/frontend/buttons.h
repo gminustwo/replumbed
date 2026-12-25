@@ -1,7 +1,7 @@
 // The player's buttons on their way from the program, which looks at them for every picture, to the game, which does once a game
 // frame: a press stays until the game has seen it, however short it was, and so does letting go between two presses.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <mutex>

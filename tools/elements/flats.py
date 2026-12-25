@@ -1,7 +1,7 @@
 """What the DS game draws as flat pictures in its 3D scene, from New Super Mario Bros. U Deluxe: for make.py.
 
 Liquids, ropes, vines, spikes, mushroom platforms and their stems, lifts, the castles' moving stones, the bridge, piles and the castle
-at a level's end. The DS stretches one small texture over each (src/Graphics, src/Actors); its new picture shows the same thing at the
+at a level's end. The DS stretches one small texture over each (decomp/src/Graphics, decomp/src/Actors); its new picture shows the same thing at the
 same place, drawn from Deluxe's model of it (a unit is a DS pixel) or put together from its textures and tiles.
 
 A liquid's picture is only its colors: the program moves them (TextureHd in pc/render/gl3d_shaders.h). The upper half is the surface,

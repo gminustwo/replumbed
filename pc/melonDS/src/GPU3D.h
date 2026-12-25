@@ -80,14 +80,14 @@ struct Polygon
 
     u32 SortKey;
 
-    // nsmb-ds-recomp: the polygon's place among all the game sent this frame, culled ones too
+    // Replumbed: the polygon's place among all the game sent this frame, culled ones too
     // (the same polygon has the same place from frame to frame while the same models are drawn).
     u32 Ordinal;
 
     void DoSavestate(Savestate* file) noexcept;
 };
 
-// nsmb-ds-decomp: a polygon as the game sent it, before culling and clipping, and whose it is (command 0x0F, which a DS does
+// Replumbed: a polygon as the game sent it, before culling and clipping, and whose it is (command 0x0F, which a DS does
 // not have: the owner, and which part of it): to draw it again between two frames (pc/render/scene3d.cpp).
 struct SentPolygon
 {
@@ -101,7 +101,7 @@ struct SentPolygon
     struct { s32 Position[4]; s32 Color[3]; s16 TexCoords[2]; } Vertices[4];
 };
 
-// nsmb-ds-decomp: which model the polygons from First up to End are, and where its joints are (command 0x0E, which a DS does
+// Replumbed: which model the polygons from First up to End are, and where its joints are (command 0x0E, which a DS does
 // not have either: pc/game/Models.cpp).
 struct SentModel
 {
@@ -151,7 +151,7 @@ public:
     void SetRenderXPos(u16 xpos) noexcept;
     [[nodiscard]] u16 GetRenderXPos() const noexcept { return RenderXPos; }
     u32* GetLine(int line) noexcept;
-    // nsmb-ds-recomp: the 3D layer's line as rendered (before the X scroll), without waiting;
+    // Replumbed: the 3D layer's line as rendered (before the X scroll), without waiting;
     // null when the frame was aborted or the renderer has none.
     u32* PeekRawLine(int line) noexcept;
 
@@ -353,7 +353,7 @@ public:
     Polygon* LastStripPolygon = nullptr;
     u32 NumOpaquePolygons = 0;
 
-    // (nsmb-ds-recomp) A DS holds 2048 polygons and 6144 vertices a frame and leaves out what comes
+    // (Replumbed) A DS holds 2048 polygons and 6144 vertices a frame and leaves out what comes
     // after them; the game's view made wider sends more, and nothing here needs the DS's limit.
     static constexpr u32 MaxPolygons = 2048 * 4;
     static constexpr u32 MaxVertices = 6144 * 4;
@@ -365,7 +365,7 @@ public:
     Polygon* CurPolygonRAM = nullptr;
     u32 NumVertices = 0;
     u32 NumPolygons = 0;
-    // nsmb-ds-decomp: every polygon the game sent, this frame so far and of the frame given to the renderer.
+    // Replumbed: every polygon the game sent, this frame so far and of the frame given to the renderer.
     std::vector<SentPolygon> SentPolygons, RenderSentPolygons;
     std::vector<SentModel> SentModels, RenderSentModels;
     std::vector<SentJoint> SentJoints, RenderSentJoints;
@@ -375,12 +375,12 @@ public:
     bool SentWhole = true;      // not in the frame that a save state was made in: what was sent before that is not in it
     bool RenderWhole = true;    // that, of the scene the renderer has now
     u32 RenderFlushAttributes = 0;
-    u32 PolygonOrdinal = 0;   // nsmb-ds-recomp: polygons sent this frame, culled ones too
+    u32 PolygonOrdinal = 0;   // Replumbed: polygons sent this frame, culled ones too
     u32 CurRAMBank = 0;
 
     std::array<Polygon*,MaxPolygons> RenderPolygonRAM {};
     u32 RenderNumPolygons = 0;
-    // (nsmb-ds-recomp) Polygons the geometry engine turned away this frame because its polygon or
+    // (Replumbed) Polygons the geometry engine turned away this frame because its polygon or
     // vertex RAM was full (MaxPolygons, MaxVertices), and the counts of the frame given to the renderer.
     u32 DroppedPolygons = 0;
     u32 RenderDroppedPolygons = 0;
@@ -411,7 +411,7 @@ public:
     virtual void RenderFrame(GPU& gpu) = 0;
     virtual void RestartFrame(GPU& gpu) {};
     virtual u32* GetLine(int line) = 0;
-    // nsmb-ds-recomp: a line GetLine already returned, without waiting for it again (the
+    // Replumbed: a line GetLine already returned, without waiting for it again (the
     // threaded software renderer counts the waits). Null when the renderer has no such line.
     virtual u32* PeekLine(int line) { return nullptr; }
     virtual void Blit(const GPU& gpu) {};

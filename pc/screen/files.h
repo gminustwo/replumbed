@@ -1,8 +1,8 @@
-// The file select's five rows on the one screen: the DS's three files, the minigames and Mario vs. Luigi (include/PC/TitleRows.hpp).
+// The file select's five rows on the one screen: the DS's three files, the minigames and Mario vs. Luigi (decomp/include/PC/TitleRows.hpp).
 // The game draws each of them at a place of its own; here they go one below the other, smaller than on the DS, with the two buttons
 // below them. On the way to the menus for copying and erasing, which are as on the DS, they go to the DS's places.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <vector>
 

@@ -2,7 +2,7 @@
 // save file, and stubs for what this port does not use (local wireless, the DSi's
 // camera and AAC decoder, add-on cartridges).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -240,7 +240,7 @@ void Camera_CaptureFrame(int, u32* frame, int width, int height, bool, void*)
 
 void Mic_Start(void*) {}
 void Mic_Stop(void*) {}
-// Silence, or wind as the minigames know it (src/Minigame/BlowDetector.cpp: isWind), who look at the last 1024 samples of 8000 a
+// Silence, or wind as the minigames know it (decomp/src/Minigame/BlowDetector.cpp: isWind), who look at the last 1024 samples of 8000 a
 // second: as loud as can be, short waves of 5 samples and now and then one of 32.
 int Mic_ReadInput(s16* data, int count, void*)
 {

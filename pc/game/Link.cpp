@@ -1,4 +1,4 @@
-// What the matches between several consoles need on the PC only (include/PC/Link.hpp).
+// What the matches between several consoles need on the PC only (decomp/include/PC/Link.hpp).
 #include "PC/Link.hpp"
 #include "PC/Achievements.hpp"
 #include "Host.hpp"

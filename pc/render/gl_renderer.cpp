@@ -6,7 +6,7 @@
 // each pixel's value computed the same way. It samples each layer at a position instead of
 // walking a scanline, so it can draw at any scale: at scale 1 the positions are the DS's own.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "gl_renderer.h"
 #include "PC/Link.hpp"
 #include "PC/Values.hpp"

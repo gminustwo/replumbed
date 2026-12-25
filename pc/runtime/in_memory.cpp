@@ -1,6 +1,6 @@
 // The program's own code and data in memory of its own (see in_memory.h).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "in_memory.h"
 
 #ifdef __linux__

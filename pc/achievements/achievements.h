@@ -1,7 +1,7 @@
-// The achievements (include/PC/Achievements.hpp): the game sees when one is earned (pc/game/Watch.cpp); here they are kept, in
+// The achievements (decomp/include/PC/Achievements.hpp): the game sees when one is earned (pc/game/Watch.cpp); here they are kept, in
 // user/achievements.txt, for the menu's page, the pop-ups and RetroAchievements (retro.h).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <string>

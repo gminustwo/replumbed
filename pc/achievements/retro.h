@@ -7,7 +7,7 @@
 // it. Without a login nothing is ever sent. What was earned offline or before the login goes later, with the time since then.
 // The log never names the account.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <string>

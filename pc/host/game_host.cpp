@@ -141,7 +141,7 @@ constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize
 constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
 constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
 
-struct Shared                   // PCShared of include/PC/Port.hpp
+struct Shared                   // PCShared of decomp/include/PC/Port.hpp
 {
     u32 irq, spin, frame, turnOver;
     u32 values[60];

@@ -1,4 +1,4 @@
-// What the file select has on the PC only (include/PC/TitleRows.hpp).
+// What the file select has on the PC only (decomp/include/PC/TitleRows.hpp).
 #include "PC/TitleRows.hpp"
 #include "Graphics/OAM.hpp"
 #include "Graphics/SpriteList.hpp"

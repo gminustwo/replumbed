@@ -1,6 +1,6 @@
 """New Super Mario Bros. U Deluxe's pipes in place of the DS game's: for make.py.
 
-The DS puts its pipes together from squares of 16x16 with a texture each (src/Graphics/PipeRenderer.cpp): ends, the pipe between them,
+The DS puts its pipes together from squares of 16x16 with a texture each (decomp/src/Graphics/PipeRenderer.cpp): ends, the pipe between them,
 crossings and broken ends, for four directions and in three colors, and the mini ones. Deluxe has a model of an end and one of the
 pipe between (a unit is a DS pixel) and a picture of a ball for each color: what looks the ball's way has the ball's color there. Its
 tileset's pictures of pipes are for its editor only: they don't show in the game.

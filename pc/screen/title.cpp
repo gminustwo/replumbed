@@ -8,7 +8,7 @@
 // window shows the file select as it slides in, which does not get that press. B on the file select
 // goes back to the title screen, which waits for a button again.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "title.h"
 
 #include <atomic>

@@ -4,7 +4,7 @@
 // try. The password doesn't cross the network as it is typed: the code has a key after its "#", which browsers never send, and
 // the page mixes the password with it. The log has neither the account's name nor this computer's address.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #define _CRT_RAND_S
 #include "retro.h"
 
@@ -219,7 +219,7 @@ std::vector<uint32_t> Addresses()
 
 const char kPage[] = R"PAGE(<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>nsmb-pc: RetroAchievements</title>
+<title>Replumbed: RetroAchievements</title>
 <style>
 body{margin:0;background:#02200d;color:#fff;font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:#00b454;border-bottom:3px solid #fff;padding:12px 18px;font-weight:700;font-size:20px}

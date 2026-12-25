@@ -4,7 +4,7 @@
 // a green tab bar with rows in that game's lettering, on the start screen and over the game alike (look.h). Everything is drawn here
 // with ImGui's draw lists (no ImGui widgets: the rows, their navigation and their look are this file's).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "ui.h"
 
 #include <algorithm>
@@ -1370,7 +1370,7 @@ void DrawBrand(ImDrawList* dl)
     const float x = 28 * S, y = 21 * S, z = 30 * S, px = 17 * S;
     const float e = z * kIconEdge;
     dl->AddImage(look::ProgramIcon(), ImVec2(x + e, y + e), ImVec2(x + z - e, y + z - e));
-    look::Text(dl, look::Bold, px, ImVec2(x + z + 10 * S, y + (z - px) / 2), C(start::kText), "nsmb-pc");
+    look::Text(dl, look::Bold, px, ImVec2(x + z + 10 * S, y + (z - px) / 2), C(start::kText), "Replumbed");
 }
 
 // ---------------------------------------------------------------- choosing a file or a folder
@@ -1653,7 +1653,7 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     }
     bx -= bz + 10 * S;
     if (DrawRound(dl, ItemCoffee, look::Heart, ImVec2(bx, by), bz, "Buy Me a Coffee", size.x)) SDL_OpenURL(kSupportUrl);
-    const std::string version = "nsmb-pc " + m.version;
+    const std::string version = "Replumbed " + m.version;
     look::Text(dl, look::Regular, 12.5f * S, ImVec2(size.x - 28 * S - look::Measure(look::Regular, 12.5f * S, version.c_str()).x, size.y - 24 * S - 12.5f * S),
                C(start::kTextFaint), version.c_str());
 }

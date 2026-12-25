@@ -1,4 +1,4 @@
-// melonDS's OpenGL 3D renderer (GPU3D_OpenGL.cpp), changed for nsmb-ds-recomp: it draws a captured
+// melonDS's OpenGL 3D renderer (GPU3D_OpenGL.cpp), changed for Replumbed: it draws a captured
 // frame (render::Frame3D) instead of the emulated GPU's, at any scale, without melonDS's compositor.
 // The changes: the class (render::GL3D), the frame's source (Render), the scale (a float: vertex
 // positions from the 4-bit-fraction positions times the scale), and the parts only melonDS's own

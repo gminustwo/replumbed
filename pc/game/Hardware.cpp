@@ -220,7 +220,7 @@ void PC_reset(u32 parameter) { PCH_reset(parameter); }
 void PC_stop(const char* why) { PCH_stop(why); }
 void PC_log(const char* text) { PCH_log(text); }
 
-// ---------------------------------------------------------------- division, as src/Runtime/Division.cpp has it
+// ---------------------------------------------------------------- division, as decomp/src/Runtime/Division.cpp has it
 
 extern "C" {
 u32 PC_sdiv32(u32 a, u32 b) { return b == 0 ? a : b == 0xFFFFFFFF ? 0 - a : (u32)((s32)a / (s32)b); }

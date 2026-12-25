@@ -1,7 +1,7 @@
 // The shaders of the background scenes (scenery.h). A pack's looks (tools/models/scene_looks.py) are put where LOOK stands: they
 // read pictures into V0.. and set color and opacity.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 
 namespace render

@@ -2,13 +2,13 @@
 //
 // The game already supports a view of any size: its zoom sets how much of the stage the camera shows, and the camera, the
 // scrolling, the level's tiles streamed into the BG maps and the checks for what is on screen follow it. Its PC code
-// (include/PC/View.hpp and what uses it) makes the camera wider by the width set here. The game squeezes the wider view's 3D
+// (decomp/include/PC/View.hpp and what uses it) makes the camera wider by the width set here. The game squeezes the wider view's 3D
 // into the DS's 256 pixels (the GPU renderer stretches it back); its 2D layers are drawn 1:1.
 //
 // This file decides, after each frame, what the next one is drawn for: the whole screen in levels and on the world map, the
 // DS's 256 pixels in the middle of it on the title screen, the DS's own picture elsewhere.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "widescreen.h"
 
 #include <algorithm>

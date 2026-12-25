@@ -2,7 +2,7 @@
 // parts of the screens' textures (the world map's overview panel, the star coins and the stored
 // item from the bottom screen) and rounded boxes, blended, in window pixels from the top left.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

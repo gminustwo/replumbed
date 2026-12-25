@@ -4,7 +4,7 @@
 // In menus the buttons that accept and go back stay where the controller has them, whatever they do in play, and Start stays
 // Start; the left stick is always a second d-pad. Back is a tap while it is part of a shortcut (hotkeys.h).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <SDL.h>
 

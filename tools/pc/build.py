@@ -3,14 +3,14 @@
 
 The result is x86-64 code with 32-bit pointers ("x32"), linked for fixed addresses: the variables and tables into the first
 part of the DS's main memory, where the game's own were, the code outside of the DS's memory. pc/host loads it and is the
-console around it. The pictures and tables that config/assets.txt names stay out of it: the host fills them in from the ROM.
+console around it. The pictures and tables that decomp/config/assets.txt names stay out of it: the host fills them in from the ROM.
 
-Every volatile access of the game becomes a call of PC_read... or PC_write... (include/PC/Port.hpp): most of them are the
+Every volatile access of the game becomes a call of PC_read... or PC_write... (decomp/include/PC/Port.hpp): most of them are the
 hardware's registers, the others are variables that a loop waits for. Shifts and divisions get the ARM's results where the
 PC's differ: a shift by 32 or more leaves nothing, a division by 0 gives the dividend back and doesn't stop the program.
 
 A save state has the addresses of functions and variables in it, so it fits only programs that have everything at the same
-place. config/pc_layout.txt keeps them there when functions change: those go behind everything else, and where each was, a
+place. decomp/config/pc_layout.txt keeps them there when functions change: those go behind everything else, and where each was, a
 jump to it takes up the same room. (Not for functions that are running while a state is saved.) A file that is new, "added",
 goes there too, with its tables; its variables have to be behind the stacks. While all else is where it was, game.elf.fits has the number of the program that the file is from, and that one's states (and those of all that fit it)
 can be loaded. After any other change it has a 0, and only the program's own states fit; --layout then begins anew: it writes
@@ -30,15 +30,15 @@ TOOLS = os.environ.get('NSMB_CLANG_BIN', 'C:/msys64/ucrt64/bin')
 CLANG = os.path.join(TOOLS, 'clang.exe' if os.name == 'nt' else 'clang')
 LLD = os.path.join(TOOLS, 'ld.lld.exe' if os.name == 'nt' else 'ld.lld')
 OUT = 'build/pc'
-LAYOUT = 'config/pc_layout.txt'
+LAYOUT = 'decomp/config/pc_layout.txt'
 FLAGS = '''--target=x86_64-unknown-linux-gnux32 -DNSMB_PC -march=x86-64-v2 -mno-red-zone -O2 -std=gnu++98 -ffreestanding
     -fno-builtin -fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections
     -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new
     -fno-threadsafe-statics -fno-use-cxa-atexit -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables
-    -fno-vectorize -fno-slp-vectorize -w -Iinclude'''.split()
+    -fno-vectorize -fno-slp-vectorize -w -Idecomp/include'''.split()
 # pc/game has these.
-REPLACED = {'src/Nitro/' + n + '.cpp' for n in ('Init', 'OsCache', 'OsException', 'OsProtection', 'OsReset', 'OsSystem', 'Svc',
-                                                'MiCpuCopy', 'FsOverlay')} | {'src/Runtime/Console.cpp', 'src/Runtime/Division.cpp'}
+REPLACED = {'decomp/src/Nitro/' + n + '.cpp' for n in ('Init', 'OsCache', 'OsException', 'OsProtection', 'OsReset', 'OsSystem', 'Svc',
+                                                'MiCpuCopy', 'FsOverlay')} | {'decomp/src/Runtime/Console.cpp', 'decomp/src/Runtime/Division.cpp'}
 CODE_START = 0x10000000
 STACKS_START, WATCH_START = 0x0C000000, 0x0C880000   # and what is behind them, in every save state (pc/host: kWatch)
 WATCH_SIZE = 0x2000
@@ -260,10 +260,10 @@ def main():
     target = sys.argv[sys.argv.index('-o') + 1] if '-o' in sys.argv else f'{OUT}/game.elf'
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
     os.makedirs(f'{OUT}/obj', exist_ok=True)
-    headers = b''.join(open(p, 'rb').read() for p in sorted(glob.glob('include/**/*.hpp', recursive=True) + glob.glob('pc/game/*.hpp')))
+    headers = b''.join(open(p, 'rb').read() for p in sorted(glob.glob('decomp/include/**/*.hpp', recursive=True) + glob.glob('pc/game/*.hpp')))
     headers += open(__file__, 'rb').read()
     headers = hashlib.sha1(headers).digest()
-    units = [p.replace('\\', '/') for p in sorted(glob.glob('src/**/*.cpp', recursive=True))]
+    units = [p.replace('\\', '/') for p in sorted(glob.glob('decomp/src/**/*.cpp', recursive=True))]
     units = [p for p in units if p not in REPLACED]
     ours = [p.replace('\\', '/') for p in sorted(glob.glob('pc/game/*.cpp') + glob.glob('pc/game/*.S'))]
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get('NSMB_JOBS', '16'))) as pool:
@@ -273,7 +273,7 @@ def main():
 
     # The order in the DS's program is the order in which the static initializers run.
     address = {}
-    for line in open('config/symbols.txt'):
+    for line in open('decomp/config/symbols.txt'):
         part = line.split()
         if len(part) >= 3 and not part[0].startswith('#'):
             address.setdefault(part[2], int(part[1], 16))
@@ -288,7 +288,7 @@ def main():
     # The pictures and tables of the ROM: room for them, and a list for the host.
     asset_lines, assets = [], {}
     listing = ['    .section .assetlist,"a",@progbits', '    .globl PC_assets', 'PC_assets:']
-    for line in open('config/assets.txt'):
+    for line in open('decomp/config/assets.txt'):
         if line.startswith('#') or not line.strip():
             continue
         module, place, size, name = line.split()

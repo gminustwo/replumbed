@@ -1,6 +1,6 @@
 // As much of JSON as the room service's messages need: read one, and write strings.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <cstdlib>

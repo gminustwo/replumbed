@@ -4,7 +4,7 @@
 // the game's program, when and where it was saved), the picture (zlib), melonDS's
 // snapshot with the game's stacks and fast memories (host/game_host.h) before it (zlib), and the modules' records.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "savestate.h"
 
 #include <zlib.h>

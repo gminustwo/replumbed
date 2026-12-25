@@ -11,8 +11,7 @@
 // is held (L2). A single button holds nothing back: Mario runs on.
 //
 // A shortcut is changed by a 5-second countdown: whatever is held when it ends is the new one
-// (the user's choice, from msr2ds: "use a 5 second countdown timer and whatever combo is pressed
-// when the time is up becomes the command for that").
+// (as in msr2ds).
 #pragma once
 #include <SDL.h>
 

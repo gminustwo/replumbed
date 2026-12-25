@@ -58,7 +58,7 @@ enum class AudioInterpolation
     SNESGaussian
 };
 
-// (nsmb-ds-recomp) Other sounds in place of the game's, by what a channel plays: SampleKey of its data. The channel itself goes on
+// (Replumbed) Other sounds in place of the game's, by what a channel plays: SampleKey of its data. The channel itself goes on
 // unheard, so the game notices nothing; the other sound is heard to its end, as loud and from where the channel's was.
 struct SoundSwaps
 {
@@ -114,7 +114,7 @@ public:
     u32 FIFOReadOffset = 0;
     u32 FIFOLevel = 0;
 
-    u32 Starts = 0;             // (nsmb-ds-recomp: how often it was; Swapped: another sound is heard for it; Check: it has to be looked up)
+    u32 Starts = 0;             // (Replumbed: how often it was; Swapped: another sound is heard for it; Check: it has to be looked up)
     bool Swapped = false, Check = false;
 
     void FIFO_BufferData();
@@ -316,7 +316,7 @@ private:
     std::array<SPUChannel, 16> Channels;
     std::array<SPUCaptureUnit, 2> Capture;
 
-    // (nsmb-ds-recomp: SoundSwaps) What is heard now, or was until just now.
+    // (Replumbed: SoundSwaps) What is heard now, or was until just now.
     struct Voice
     {
         const SoundSwaps::Swap* What = nullptr;     // null: free

@@ -1,12 +1,16 @@
-# The game and everything made from it
+# The game and everything made from it: players bring their own copy
 /orig/
+*.nds
+*.sav
+*.bin
+*.nsmbhd
+*.nsmbmodels
+*.nsmbscenes
+*.nsmbcharacter
+# What is built
 /build/
 /play/
-*.nds
-*.bin
-# Tools that are not ours
-/toolchains/
-/reference/
+/user/
 # Python
 __pycache__/
 *.pyc

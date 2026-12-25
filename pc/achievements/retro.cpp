@@ -1,4 +1,4 @@
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "retro.h"
 
 #include <algorithm>
@@ -540,7 +540,7 @@ void Start(const std::string& userDir, const std::string& version, bool test)
 #else
     const char* const system = "Linux";
 #endif
-    userAgent = "nsmb-pc/" + version + " (" + system + "; x86-64) rcheevos/" RCHEEVOS_VERSION_STRING;
+    userAgent = "Replumbed/" + version + " (" + system + "; x86-64; +https://github.com/gminustwo/replumbed) rcheevos/" RCHEEVOS_VERSION_STRING;
     Shared& s = S();
     {
         std::lock_guard<std::mutex> l(s.lock);

@@ -18,7 +18,7 @@
 // number of the thing each belongs to, 0: none. A block's item has kind 5, a look for each variant, and the numbers of its colors
 // are its characters' plus 256 for each character before.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hdtex.h"
 
 #include <algorithm>

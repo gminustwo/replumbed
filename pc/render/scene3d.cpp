@@ -1,6 +1,6 @@
 // The 3D scene between two frames of the game (scene3d.h).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 // Culling, clipping and the viewport: from melonDS's GPU3D.cpp, Copyright 2016-2025 melonDS team, GPL-3.0-or-later.
 #include "scene3d.h"
 

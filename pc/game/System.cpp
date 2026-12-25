@@ -7,8 +7,8 @@
 #include "Runtime/Stdio.hpp"
 #include "System/App.hpp"
 
-// In the place of what the SDK does with the ARM9's own registers: src/Nitro/{Init,OsCache,OsException,OsProtection,OsReset,
-// OsSystem,Svc}.cpp and src/Runtime/Console.cpp.
+// In the place of what the SDK does with the ARM9's own registers: decomp/src/Nitro/{Init,OsCache,OsException,OsProtection,OsReset,
+// OsSystem,Svc}.cpp and decomp/src/Runtime/Console.cpp.
 
 #define PROCMODE_IRQ 0x12
 #define STATUS_MODE_MASK 0x1F

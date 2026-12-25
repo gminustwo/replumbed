@@ -9,7 +9,7 @@
 // tiles' pictures and palettes are the ones in VRAM, as the game animates them.
 // screen/level.cpp reads them from the game's memory after each frame.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <vector>

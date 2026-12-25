@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..'), os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '..', 'models')]
+sys.path[:0] = [HERE, os.path.join(HERE, '..', '..', 'decomp', 'tools'), os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '..', 'models')]
 import common
 import bfres
 import crisp
@@ -38,11 +38,11 @@ BACK, BACK_COLORS = 'd_2d_UI_O_menu_common_o_d_nce_ncg.bin', 'd_2d_UI_O_menu_com
 
 # ---- What the ROM has ----
 class Code:
-    """The pictures that are among the game's code (config/assets.txt says where)."""
+    """The pictures that are among the game's code (decomp/config/assets.txt says where)."""
 
     def __init__(self, path):
         self.rom, self.places = ndsrom.Rom(path), {}
-        for line in open(common.data('config', 'assets.txt')):
+        for line in open(common.data('decomp', 'config', 'assets.txt')):
             if line.strip() and line[0] != '#':
                 module, at, size, name = line.split()
                 self.places[name] = module, int(at, 16), int(size)
@@ -149,7 +149,7 @@ def lists():
     if getattr(sys, 'frozen', False):
         return json.load(open(common.data('title_sprites.json')))       # (tools/hd/nsmb_hd.spec)
     out = {}
-    for name, body in re.findall(r'GXOamAttr\s+TitlePictures::(\w+)Picture\[\] = \{(.*?)\n\};', open(common.data('src', 'Title', 'TitlePictures.cpp')).read(), re.S):
+    for name, body in re.findall(r'GXOamAttr\s+TitlePictures::(\w+)Picture\[\] = \{(.*?)\n\};', open(common.data('decomp', 'src', 'Title', 'TitlePictures.cpp')).read(), re.S):
         out[name] = [tuple(int(v, 0) for v in s) for s in
                      re.findall(r'SPRITE\((-?\d+), (-?\d+), SPRITE_(\d+)X(\d+), (\w+), (\w+)', body)]
     return out

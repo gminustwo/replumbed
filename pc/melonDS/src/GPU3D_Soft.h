@@ -40,7 +40,7 @@ public:
     void RenderFrame(GPU& gpu) override;
     void RestartFrame(GPU& gpu) override;
     u32* GetLine(int line) override;
-    // nsmb-ds-recomp: see Renderer3D::PeekLine.
+    // Replumbed: see Renderer3D::PeekLine.
     u32* PeekLine(int line) override { return &ColorBuffer[(line * ScanlineWidth) + FirstPixelOffset]; }
 
     void SetupRenderThread(GPU& gpu);
@@ -439,7 +439,7 @@ private:
 
     };
 
-    RendererPolygon PolygonList[GPU3D::MaxPolygons];   // (nsmb-ds-recomp: was 2048)
+    RendererPolygon PolygonList[GPU3D::MaxPolygons];   // (Replumbed: was 2048)
     void TextureLookup(const GPU& gpu, u32 texparam, u32 texpal, s16 s, s16 t, u16* color, u8* alpha) const;
     u32 RenderPixel(const GPU& gpu, const Polygon* polygon, u8 vr, u8 vg, u8 vb, s16 s, s16 t) const;
     void PlotTranslucentPixel(const GPU3D& gpu3d, u32 pixeladdr, u32 color, u32 z, u32 polyattr, u32 shadow);
