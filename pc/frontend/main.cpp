@@ -42,6 +42,7 @@
 #include <unistd.h>
 #endif
 
+#include "clock.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "GPU3D_Soft.h"
@@ -191,6 +192,8 @@ struct Options
     std::string character;      // --character FILE: this one in Mario's place (tests)
     std::string models;         // --models FILE|off: this model pack instead of the settings' (tests)
     std::string scenes;         // --scenes FILE|off: these backgrounds instead of the settings' (tests)
+    std::string record;         // --record COMMAND (tests): each picture of the window goes to its input (raw BGRA, from below)
+    std::string size;           // --window WxH (tests): the window's size, in place of --scale's
     std::string soundOut;       // --sound-out FILE (tests): the game's sound, 16 bits, two channels, as made
     double perfEvery = 30.0;    // --perf-every S: seconds between the "perf:" lines (tests)
     long modelsReport = 0;      // --models-report N: every N frames, where the models are and where the DS's would be (tests)
@@ -661,6 +664,41 @@ bool SaveWindowPng(const std::string& path, int dw, int dh)
     return ok;
 }
 
+// (--record) The window's picture to the command's input, then the clock goes on by one picture.
+FILE* recordPipe = nullptr;
+
+void RecordStart(const std::string& command)
+{
+#ifdef _WIN32
+    recordPipe = _popen(command.c_str(), "wb");
+#else
+    recordPipe = popen(command.c_str(), "w");
+#endif
+    recordClock = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void RecordPicture(int dw, int dh, double seconds)
+{
+    static std::vector<u32> px;
+    px.resize((size_t)dw * dh);
+    glReadBuffer(GL_BACK);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(0, 0, dw, dh, GL_BGRA, GL_UNSIGNED_BYTE, px.data());
+    fwrite(px.data(), 4, px.size(), recordPipe);
+    recordClock += seconds;
+}
+
+void RecordEnd()
+{
+    if (!recordPipe) return;
+#ifdef _WIN32
+    _pclose(recordPipe);
+#else
+    pclose(recordPipe);
+#endif
+    recordPipe = nullptr;
+}
+
 // A save state's picture: the screen as last drawn (a framebuffer of w x h), made smaller on the
 // GPU by halves (each step averages 2x2 pixels) to at most 400 pixels wide, then read back.
 std::vector<u32> GrabThumb(GLuint srcFbo, int w, int h, int& outW, int& outH)
@@ -871,11 +909,13 @@ void LogPc()
 
 double Now()
 {
+    if (recordClock >= 0) return recordClock;
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 void SleepUntil(double t)
 {
+    if (recordClock >= 0) return;
     for (;;)
     {
         double left = t - Now();
@@ -1177,6 +1217,8 @@ int main(int argc, char** argv)
         else if (a == "--models") opt.models = next();
         else if (a == "--scenes") opt.scenes = next();
         else if (a == "--sound-out") opt.soundOut = next();
+        else if (a == "--record") opt.record = next();
+        else if (a == "--window") opt.size = next();
         else if (a == "--perf-every") opt.perfEvery = std::max(1.0, atof(next().c_str()));
         else if (a == "--models-report") opt.modelsReport = atol(next().c_str());
         else if (a == "--check-between") opt.checkBetween = std::max(1, atoi(next().c_str()));
@@ -1536,9 +1578,9 @@ int main(int argc, char** argv)
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-        window = SDL_CreateWindow(windowTitle.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                  (int)std::lround((AspectWidth(opt.aspect) > 0 ? AspectWidth(opt.aspect) : 192.0f * 16.0f / 9.0f) * opt.scale),
-                                  192 * opt.scale, flags);
+        int windowW = (int)std::lround((AspectWidth(opt.aspect) > 0 ? AspectWidth(opt.aspect) : 192.0f * 16.0f / 9.0f) * opt.scale), windowH = 192 * opt.scale;
+        if (!opt.size.empty()) sscanf(opt.size.c_str(), "%dx%d", &windowW, &windowH);
+        window = SDL_CreateWindow(windowTitle.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, windowW, windowH, flags);
         if (!window) { fprintf(stderr, "display: error: no window: %s\n", SDL_GetError()); log_finish("no window"); return 1; }
         // The picture: the GPU renderer (OpenGL 3.3), drawn at the window's size; without it, melonDS's
         // own picture through SDL's renderer.
@@ -1578,6 +1620,7 @@ int main(int argc, char** argv)
             }
             // The launcher and the menu (not for tests: they never take input).
             if (!opt.hidden || !opt.uiShots.empty() || !opt.uiScript.empty()) ui::Init(window, playContext);
+            if (!opt.record.empty()) RecordStart(opt.record);
         }
         else
         {
@@ -2037,6 +2080,7 @@ int main(int argc, char** argv)
                     else quitLauncher = true;
                 }
             }
+            if (recordPipe) RecordPicture(dw, dh, 1.0 / 60.0);
             SDL_GL_SwapWindow(window);
             if (!vsync) SDL_Delay(8);
         }
@@ -2055,6 +2099,7 @@ int main(int argc, char** argv)
             SDL_Quit();
             states::FinishWrites();
             discord::Finish();
+            RecordEnd();
             log_finish(updated ? "the new version starts" : "closed in the launcher");
             return updated && !quitLauncher ? StartAgain(argv, false) : 0;
         }
@@ -2305,6 +2350,7 @@ int main(int argc, char** argv)
     Input in;
     std::vector<s16> sound(4096 * 2);
     FILE* soundOut = opt.soundOut.empty() ? nullptr : fopen(opt.soundOut.c_str(), "wb");
+    long recorded = 0, soundWritten = 0;        // (--record: pictures, and the sound's samples)
     long frame = 0;
     double next = Now();
     double perfStart = Now(), perfWorst = 0, lastFrameEnd = Now();
@@ -2865,6 +2911,7 @@ int main(int argc, char** argv)
                 if (soundOut)
                 {
                     fwrite(sound.data(), 4, (size_t)n, soundOut);
+                    soundWritten += n;
                     fflush(soundOut);
                 }
                 if (audio && !soundMuted && SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 8)   // at most 125 ms queued
@@ -4146,6 +4193,18 @@ int main(int argc, char** argv)
                     if (uiShotPass % 20 == 0) ui::ShowPage(uiShotPass / 20);
                     if (uiShotPass == 20 * ui::PageCount()) quit = true;
                 }
+                if (recordPipe && i == 0)
+                {
+                    RecordPicture(dw, dh, 1.0 / kDsFps);
+                    // (the sound stays with the pictures while the game stands still)
+                    const long due = (long)(++recorded / kDsFps * 48000.0) - 2400;
+                    if (soundOut && soundWritten < due)
+                    {
+                        const std::vector<s16> none((size_t)(due - soundWritten) * 2);
+                        fwrite(none.data(), 4, none.size() / 2, soundOut);
+                        soundWritten = due;
+                    }
+                }
                 SDL_GL_SwapWindow(window);
             }
         }
@@ -4273,6 +4332,7 @@ int main(int argc, char** argv)
         fprintf(stderr, "game: slow accesses to the DS's hardware, the most frequent: %s\n", slow.c_str());
     states::FinishWrites();
     discord::Finish();
+    RecordEnd();
     hd::Stop();
     nds->Stop();
     saveWriter.Stop();
