@@ -111,7 +111,7 @@ class Scene:
     def __init__(self, game, name):
         self.name = name
         files = bfres.sarc(bfres.yaz0(open('%s/Model/%s.Nin_NX_NVN.szs' % (game.folder, name), 'rb').read()))
-        self.file = f = bfres.File(files['output.bfres'])
+        self.file = f = game.pictures.into(name, bfres.File(files['output.bfres']))
         self.camera = camera(files.get(name + '.camera', b''))
         env = [v for k, v in files.items() if k.endswith('.baglenv')]
         self.fogs = aamp(env[0]) if env else {}

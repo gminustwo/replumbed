@@ -1580,7 +1580,10 @@ int main(int argc, char** argv)
     const bool canMakeHd = !testRun || !opt.uiScript.empty() ? hd::CanMake(ProgramDir()) : false;
     auto makeHd = [&](const std::string& rom, const std::string& folder) {
         const std::string files = hd::GameFiles(folder), wii = setting("game.wii").empty() ? "" : hd::WiiFiles(setting("game.wii"));
-        hdProblem = files.empty() ? "Its files are not there." : hd::Start(ProgramDir(), rom, files, wii, host::UserDir) ? "" : "They could not be made.";
+        if (setting("game.wii_textures").empty())               // (none was chosen: the one that Dolphin uses)
+            if (const std::string own = hd::DolphinsTextures(); !own.empty()) settings["game.wii_textures"] = own;
+        const std::string pack = setting("game.wii_textures").empty() ? "" : hd::WiiTextures(setting("game.wii_textures"));
+        hdProblem = files.empty() ? "Its files are not there." : hd::Start(ProgramDir(), rom, files, wii, pack, host::UserDir) ? "" : "They could not be made.";
         if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s)\n", hdProblem.c_str(), folder.c_str());
     };
     auto hdEnded = [&](const std::function<void()>& close) {
@@ -1726,6 +1729,7 @@ int main(int argc, char** argv)
         m.programDir = ProgramDir();
         m.deluxe = setting("game.deluxe");
         m.wii = setting("game.wii");
+        m.wiiTextures = setting("game.wii_textures");
         m.settings = &settings;
         m.version = versionText;
         m.userDir = AbsolutePath(host::UserDir);
@@ -1800,12 +1804,13 @@ int main(int argc, char** argv)
             saveSettings();
             if (m.romProblem.empty()) makeHd(m.romPath, m.deluxe);
         };
-        auto chooseWii = [&](const std::string& path) {
-            fprintf(stderr, "start: the Wii game's folder chosen: %s\n", path.c_str());
+        // (the Wii game's or its textures')
+        auto chooseWii = [&](const char* name, std::string& shown, const std::string& path) {
+            fprintf(stderr, "start: a folder chosen for %s: %s\n", name, path.c_str());
             hd::Stop();
             hdProblem.clear();
-            m.wii = AbsolutePath(path);
-            settings["game.wii"] = m.wii;
+            shown = AbsolutePath(path);
+            settings[name] = shown;
             settings.erase("game.deluxe_made");         // (hdDue: they are made again, with it)
             saveSettings();
         };
@@ -1832,7 +1837,8 @@ int main(int argc, char** argv)
                     std::error_code none;
                     if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
                     else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseDeluxe(e.drop.file);
-                    else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseWii(e.drop.file);
+                    else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseWii("game.wii", m.wii, e.drop.file);
+                    else if (canMakeHd && !hd::WiiTextures(e.drop.file).empty()) chooseWii("game.wii_textures", m.wiiTextures, e.drop.file);
                     SDL_free(e.drop.file);
                     break;
                 }
@@ -1870,6 +1876,7 @@ int main(int argc, char** argv)
                 ui::UseElements(menuElements());
             }
             if (hdDue()) makeHd(m.romPath, m.deluxe);
+            m.wiiTextures = setting("game.wii_textures");
             m.hdProgress = hd::Running() ? hd::Progress() : -1.0f;
             m.deluxeProblem = hdProblem;
             ui::Frame(m, dw, dh, Now());
@@ -1883,7 +1890,8 @@ int main(int argc, char** argv)
                     break;
                 case ui::Act::UseRom: chooseRom(r.key); break;
                 case ui::Act::UseDeluxe: chooseDeluxe(r.key); break;
-                case ui::Act::UseWii: chooseWii(r.key); break;
+                case ui::Act::UseWii: chooseWii("game.wii", m.wii, r.key); break;
+                case ui::Act::UseWiiTextures: chooseWii("game.wii_textures", m.wiiTextures, r.key); break;
                 case ui::Act::StopHd:
                     hd::Stop();
                     settings.erase("game.deluxe");

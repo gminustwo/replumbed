@@ -5,6 +5,8 @@ from collections import namedtuple
 
 import numpy as np
 
+import dolphin
+
 Bone = namedtuple('Bone', 'name parent local world')
 Texture = namedtuple('Texture', 'name width height format srgb channels mips')      # format: BC1 .. BC7, BC5S (-1 to 1), RGBA8; mips: bytes each
 Material = namedtuple('Material', 'name textures params infos wraps options')     # wraps: by sampler, (u, v): 0 repeat, 1 mirror, 2 clamp
@@ -335,13 +337,17 @@ def load(d):
 class Game:
     """The game's extracted files (romfs)."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, pictures=None):
         self.folder, self.packs, self.wii = folder, {}, None        # wii: a wii.Game, for the names that start with wii:
+        self.pictures = pictures or dolphin.Pack()                  # those that take the place of some of its own
 
     def model(self, name):
-        import os
         if name.startswith('wii:'):
             return self.wii.model(name[4:])
+        return self.pictures.into(name, self.found(name))
+
+    def found(self, name):
+        import os
         short = 'Model/' + name + '.Nin_NX_NVN.szs'
         path = self.folder + '/' + short
         if os.path.exists(path):

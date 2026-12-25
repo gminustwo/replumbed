@@ -12,6 +12,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bfres  # noqa: E402
+import dolphin  # noqa: E402
 from make_pack import FORMATS  # noqa: E402
 from scene_looks import LOOKS  # noqa: E402
 from scenes import Opening, Scene, build  # noqa: E402
@@ -156,8 +157,9 @@ def scene(game, name, looks):
     return b''.join(out)
 
 
-def make(romfs, target, say=print):
-    game = bfres.Game(romfs)
+def make(romfs, target, say=print, textures=None):
+    """textures: a folder with a pack for Dolphin (dolphin.py), or None."""
+    game = bfres.Game(romfs, dolphin.Pack(textures))
     names = list(dict.fromkeys(p[3] for p in PLACES))
     looks, parts = {}, []
     for n in names:
@@ -182,4 +184,4 @@ def make(romfs, target, say=print):
 
 
 if __name__ == '__main__':
-    make(*sys.argv[1:3])
+    make(*sys.argv[1:3], textures=(sys.argv[3:] or [None])[0])

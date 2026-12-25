@@ -359,12 +359,12 @@ HERE = {}                                       # what this process has read and
 
 
 def make(job):
-    """One tileset's: (pictures, looks, items). job: Deluxe's files, the tileset's name, what is in its own (files()), the characters that
-    all tilesets have."""
+    """One tileset's: (pictures, looks, items). job: Deluxe's files, a pack for Dolphin or None, the tileset's name, what is in its own
+    (files()), the characters that all tilesets have."""
     import ground_themes
     import ground_things
-    romfs, name, (panels, own, colors, moving), common_chars = job
-    tiles, out = Tiles(HERE.setdefault('deluxe', None) or Deluxe(romfs), ground_things.THINGS), Out()
+    romfs, textures, name, (panels, own, colors, moving), common_chars = job
+    tiles, out = Tiles(HERE.setdefault('deluxe', None) or Deluxe(romfs, textures), ground_things.THINGS), Out()
     HERE['deluxe'], tiles.drawn = tiles.d, HERE.setdefault('drawn', {})
     panels = np.frombuffer(panels, '<u2').reshape(-1, 4)
     chars = np.zeros((1024, 8, 8), np.uint8)

@@ -170,8 +170,13 @@ played meanwhile. It only reads that folder, which isn't needed afterwards.
 - New Super Mario Bros. Wii has a few things that Deluxe doesn't: Crowbers, the springboard, the castles' keys and the cannon to
   another world. "Game files" asks for that game's folder too, the player's own copy, extracted (the folder with `Object` and
   `Stage` in it). It is optional: without it these few stay the DS's.
+- A texture pack of New Super Mario Bros. Wii for the Dolphin emulator is optional too: its folder with pictures named `tex1_...`
+  (`Load/Textures/SMN...`). The one in Dolphin's own folder is found by itself. What it has larger than Deluxe is taken from it: the
+  ? blocks (yellow, and blue or orange where the DS's are), the switches, the flags of the goal and its castle, smoke, sparkles, stars
+  and rings, the flowers, the boomerang, Rocky Wrenches, Spike's eyes and the castles' candles. The pictures are found by what
+  the game's own look like, as Dolphin does it, so any pack works; what a pack doesn't have stays as it was.
 - What neither has a counterpart for stays the DS's. A [texture pack](#texture-packs) is for that.
-- `tools/hd/nsmb_hd.py ROM ROMFS USER [--wii FILES]` does the same without the program.
+- `tools/hd/nsmb_hd.py ROM ROMFS USER [--wii FILES] [--wii-textures FOLDER]` does the same without the program.
 
 ### Texture packs
 
@@ -205,13 +210,14 @@ Packs hold another game's models, so none is part of this repo. [The start scree
 and the extracted files (the folder with `Model` and `Pack` in it) of your own copy of New Super Mario Bros. U Deluxe:
 
 ```sh
-python tools/models/make_pack.py orig/baserom.nds ROMFS NAME.nsmbmodels [FILES_OF_NSMB_WII]
+python tools/models/make_pack.py orig/baserom.nds ROMFS NAME.nsmbmodels [FILES_OF_NSMB_WII [DOLPHIN_TEXTURES]]
 ```
 
 `tools/models/enemies.py` says which model stands in for which, and what each joint carries; `tools/models/objects.py` does it for
 the objects: star coins, winged blocks, the goal's and the castle's flags, barrels, the doors that open, lifts, swings, seesaws,
 wheels, logs, giant mushrooms, ropes and chains, spiked balls, cannons and Bullet Bill blasters, burners, signs, seaweed, and the
-world map's Toad houses. `tools/models/wii.py` reads New Super Mario Bros. Wii's files, for the few that come from there.
+world map's Toad houses. `tools/models/wii.py` reads New Super Mario Bros. Wii's files, for the few that come from there,
+and `tools/models/dolphin.py` a texture pack of that game for Dolphin.
 
 ### Coins, blocks and HUD
 
@@ -260,7 +266,7 @@ As with the models, no pack is part of this repo. To make one, with Python 3 (`n
 the extracted files of your own copy (the folder with `Font`, `Model`, `Pack` and `Unit` in it):
 
 ```sh
-python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png] [--logo LOGO.png]
+python tools/elements/make.py orig/baserom.nds ROMFS NAME.nsmbhd [SHEET.png] [--logo LOGO.png] [--wii-textures FOLDER]
 ```
 
 `SHEET.png` shows every picture of the DS's beside its new one. `LOGO.png` is a large picture of the title's logo, with a clear
@@ -274,10 +280,13 @@ chooses it or the game's own. `pc/render/scenery.cpp` draws them behind the leve
 camera, and `tools/models/make_scenes.py` says which of the DS's backgrounds becomes which. The clouds, mist, snow
 and light in front of a level stay the DS's, and so do the backgrounds of the insides of pipes.
 
+The title screen and the story's beginning have one too: that game's meadow, with its castle of Princess Peach where the DS's stands.
+With the game's own look they are the DS's.
+
 As with the models, no pack is part of this repo. To make one:
 
 ```sh
-python tools/models/make_scenes.py ROMFS NAME.nsmbscenes
+python tools/models/make_scenes.py ROMFS NAME.nsmbscenes [DOLPHIN_TEXTURES]
 ```
 
 ### Achievements

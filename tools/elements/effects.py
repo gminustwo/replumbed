@@ -12,6 +12,7 @@ import numpy as np
 import bfres
 import common
 import crisp
+import dolphin
 import ground_things as things
 
 T = 256
@@ -240,11 +241,66 @@ def table():
     }
 
 
+def from_wii(p):
+    """The same table, of what a pack for Dolphin (dolphin.Pack) has: the Wii game's, which are gray too."""
+    out = {}
+
+    def put_in(name, at, box=(0, 0, 1, 1)):
+        a = p.get(name)
+        if a is not None:
+            h, w = a.shape[:2]
+            a = a[int(box[1] * h):int(box[3] * h), int(box[0] * w):int(box[2] * w)]
+            for file, number in at:
+                out.setdefault(file, {})[number] = lambda old: tinted(put(a, old), old)
+    clouds = p.all(dolphin.SMOKE)
+    if clouds:                                              # (its own has eight steps, each as large in its picture as the DS's)
+        for i, k in enumerate((0, 2, 4, 5, 6, 7)):
+            how = whole(clouds[k])
+            out.setdefault('spl', {}).update({first + i: how for first in (14, 64, 74, 80)})
+    put_in(dolphin.HIT, (('spl', 1), ('spl', 27), ('mgvs_spl', 0)), QUARTER)
+    put_in(dolphin.RING, (('spl_b02_snw', 3), ('spl_coursesel', 7)))
+    put_in(dolphin.CHIP, (('spl_b01_kpa', 1), ('spl_b08_lkp', 7)))
+    a = p.get(dolphin.SPARKLES)
+    if a is not None:                                       # (the large one of its three: its left half, twice)
+        ys, xs = np.nonzero(a[..., 3] > 24)
+        x, y, left, low = int(xs[ys == ys.max()].mean()), int(ys[xs == xs.min()].mean()), xs.min(), ys.max() + 1
+        half = a[max(2 * y - low, 0):low, left:x]
+        star = np.concatenate([half, half[:, ::-1]], 1)
+        out.setdefault('spl', {}).update({i: sparkles_of(star) for i in range(28, 60)})
+    return out
+
+
+def whole(a):
+    """All of a picture, in the DS's colors."""
+    a = things.resize(a, T, T)
+    return lambda old: tinted(a, old)
+
+
+def sparkles_of(star):
+    """This one wherever the DS has one."""
+    def make(old):
+        k, out = T / old.shape[1], np.zeros((T, T, 4), np.float32)
+        for part in spots(old):
+            ys, xs = np.nonzero(part)
+            r = (xs.max() + 1 - xs.min()) / 2 + .7
+            x0, y0 = (int(round(((v.min() + v.max() + 1) / 2 - r) * k)) for v in (xs, ys))
+            n = int(round(2 * r * k))
+            a = things.resize(star, n, n)
+            cut = [slice(max(v, 0), min(v + n, T)) for v in (y0, x0)]
+            a = a[cut[0].start - y0:cut[0].stop - y0, cut[1].start - x0:cut[1].stop - x0]
+            out[cut[0], cut[1]] = np.where(a[..., 3:] > out[cut[0], cut[1], 3:], a, out[cut[0], cut[1]])
+        return tinted(out, old)
+    return make
+
+
 def make(files, d):
     """As flats.make: every file has its own copies of what it shares with others, which are taken once."""
     e, known, out = Effects(d), {}, []
+    new_ones = table()
+    for name, own in from_wii(d.pictures).items():
+        new_ones[name].update(own)
     lists = {name[:-4]: particles(data) for name, data in files.items() if name.endswith('.spa')}
-    for name, new in table().items():
+    for name, new in new_ones.items():
         for i, how in new.items():
             if i < len(lists[name]):
                 param, data, colors = lists[name][i]
@@ -262,13 +318,13 @@ def make(files, d):
     return out
 
 
-if __name__ == '__main__':                      # effects.py ROM ROMFS OUT.png: the DS's and the new ones beside each other
+if __name__ == '__main__':                      # effects.py ROM ROMFS OUT.png [FOLDER]: the DS's and the new ones beside each other
     import sys
     from PIL import Image
     import deluxe
     import nsbmd
     files = {os.path.basename(n): v for n, v in nsbmd.files(sys.argv[1]) if n.endswith('.spa')}
-    made = make(files, deluxe.Deluxe(sys.argv[2]))
+    made = make(files, deluxe.Deluxe(*sys.argv[2:3], *sys.argv[4:]))
     out = Image.new('RGB', (10 * 230, -(-len(made) // 10) * 116), (70, 76, 110))
     for i, (name, param, a, b, colors, new, loop) in enumerate(made):
         t = common.Texture(param, a, b, colors)

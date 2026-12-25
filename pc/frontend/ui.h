@@ -33,6 +33,7 @@ struct Model
     std::string deluxe;             // the folder chosen ("" none)
     std::string deluxeProblem;      // why there are no packs from it
     std::string wii;                // the folder of New Super Mario Bros. Wii, for what only that game has ("" none)
+    std::string wiiTextures;        // a texture pack of it for Dolphin ("" none)
     bool hdMade = false;            // there are packs
     float hdProgress = -1.0f;       // 0 to 1 while they are made
     std::string programDir;
@@ -64,7 +65,7 @@ enum class Act
     PlayTogether,     // slot: 0 not after all, 1 on the local network, 2 online
     EnterCode,        // key: the room's
     LeaveCode,
-    UseRom, UseDeluxe, UseWii,  // key: the file, the folder
+    UseRom, UseDeluxe, UseWii, UseWiiTextures,  // key: the file, the folder
     StopHd,
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
 };
