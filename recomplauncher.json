@@ -33,7 +33,7 @@
   "start": {
     "program": [
       "replumbed.exe",
-      "replumbed-linux-x86_64.AppImage"
+      "replumbed.AppImage"
     ],
     "args": [
       "{input:game}"
