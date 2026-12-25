@@ -342,11 +342,13 @@ Row PercentRow(const char* label, const char* key, int lo, int hi, int by, int d
     return r;
 }
 
-std::vector<Row> PrelaunchRows(const Model&)
+std::vector<Row> PrelaunchRows(const Model& m)
 {
-    return {Make(Row::Heading, "Start screen"), SwitchRow("Skip the start screen", "launcher.skip", false),
-            SwitchRow("Check for updates", "update.check", true),
-            Make(Row::Heading, "Files"), Action("Open the user folder", [] { requests.push_back({Act::OpenUserFolder}); })};
+    std::vector<Row> rows = {Make(Row::Heading, "Start screen"), SwitchRow("Skip the start screen", "launcher.skip", false)};
+    if (m.updates) rows.push_back(SwitchRow("Check for updates", "update.check", true));
+    rows.push_back(Make(Row::Heading, "Files"));
+    rows.push_back(Action("Open the user folder", [] { requests.push_back({Act::OpenUserFolder}); }));
+    return rows;
 }
 
 std::vector<Row> GameRows(const Model& m)

@@ -29,7 +29,8 @@ struct Model
     std::string romPath;            // the ROM chosen ("" none)
     std::string romProblem;         // why it cannot be played ("" when it can)
     std::string userDir;
-    update::View update;            // a newer version of the program
+    bool updates = false;           // the program looks for newer versions of itself
+    update::View update;            // the newer one
     // the HD graphics from Deluxe (hd.h)
     bool canMakeHd = false;         // the maker is there
     std::string deluxe;             // the folder chosen ("" none)

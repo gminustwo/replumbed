@@ -1334,8 +1334,10 @@ int main(int argc, char** argv)
         else opt.rom = a;
     }
 
-    // Portable: everything the program writes is in user/ beside it.
-    host::UserDir = opt.userDir.empty() ? ProgramDir() + "/user" : opt.userDir;
+    // Portable: everything the program writes is in user/ beside it, or in the folder that RecompLauncher keeps for it.
+    const char* const launchersData = getenv("RECOMPLAUNCHER_DATA");
+    host::UserDir = !opt.userDir.empty() ? opt.userDir : launchersData && *launchersData ? launchersData : ProgramDir() + "/user";
+    if (const char* mode = getenv("RECOMPLAUNCHER_MODE"); mode && !strcmp(mode, "bigpicture")) opt.fullscreen = true;
     MakeDirs(host::UserDir);
     log_start((host::UserDir + "/logs").c_str());
     log_start_lines();
@@ -1442,8 +1444,8 @@ int main(int argc, char** argv)
     });
     achievements::SetOn(setting("achievements.on", "1") == "1");
     retro::Start(host::UserDir, NSMB_VERSION, testRun);
-    // (a test looks for a newer version only when it brings its own list of them)
-    const bool updates = !testRun || getenv("NSMB_UPDATE_LIST");
+    // (RecompLauncher updates what it starts; a test looks for a newer version only when it brings its own list of them)
+    const bool updates = !getenv("RECOMPLAUNCHER") && (!testRun || getenv("NSMB_UPDATE_LIST"));
     if (updates) update::Start(ProgramDir(), NSMB_VERSION);
     if (updates && (opt.update || setting("update.check", "1") == "1")) update::Check();
     if (opt.testCrash) fprintf(stderr, "test: --test-crash: the program will crash on purpose after 60 frames\n");
@@ -1801,6 +1803,7 @@ int main(int argc, char** argv)
         };
         packsOf(m);
         m.canMakeHd = canMakeHd;
+        m.updates = updates;
         m.programDir = ProgramDir();
         m.deluxe = setting("game.deluxe");
         m.wii = setting("game.wii");
