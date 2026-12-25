@@ -26,7 +26,9 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '..', 'models')]
 import common
+import flats
 import ground
+import ground_things
 import hud
 import make_pack
 import menu
@@ -140,12 +142,12 @@ class Maker:
             self.coins = sum(parts[:4], []), sum(parts[4:], [])
         self.files = {}
         self.ground = []                                    # what ground.py made of each tileset
-        tilesets = {n for f in ground.files().values() for n in f if n}
+        tilesets = {n for f in ground.files().values() for n in f if n} | {n + e for n in flats.table() for e in ('.nsbtx', '.nsbmd')}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
             if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
                     or name.startswith(('I_dokan', 'I_mamedokan', 'I_do_kanagu', 'I_do_hahen')) and name.endswith('.nsbtx'):
-                self.files[name] = rom.unpack(data)
+                self.files[name] = rom.unpack(data[4:] if data[:4] == b'LZ77' else data)
         self.d = Deluxe(romfs)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
         self.cut = {}
@@ -309,8 +311,16 @@ class Maker:
                                         (0x68, self.coin, COIN), (0x2D, self.red_coin, COIN), (0x1D, [ring(4)], 0),
                                         (0x26, [ring(2, (255, 200, 60))], 0), (0x27, [ring(2, (255, 90, 60))], 0)):
                 self.block(panels[number], chars, t, frames, how, '%02X%s' % (number, t))
-            # The goal's pole, in the middle of a block or between two, and what it stands in.
+            # Doors: one that opens, one that doesn't. The climbing vine.
             shade = (lambda a: gray(a, 1.1)) if t == '_W' else (lambda a: a)
+            door = resize(ground_things.THINGS['door'](d), 256, 384)
+            for first, a in ((0x3A, door), (0x60, gray(door, .8))):
+                for i in range(6):
+                    self.block(panels[first + i], chars, t, [shade(a[i // 2 * 128:i // 2 * 128 + 128, i % 2 * 128:i % 2 * 128 + 128])], 0, 'door%d.%d%s' % (first, i, t))
+            vine = d.draw('tarzantsuta', 'tarzantsuta', (128, 128), 8, (0, -56, 0)).astype(np.float32)
+            for number, a in ((0x16, vine), (0x17, vine[:, ::-1])):
+                self.block(panels[number], chars, t, [shade(a)], 0, 'vine%02X%s' % (number, t))
+            # The goal's pole, in the middle of a block or between two, and what it stands in.
             for top, numbers in ((True, (0x14, 0x33, 0x34)), (False, (0x15, 0x35, 0x36))):
                 pole = shade(d.draw('goal_set', 'goal_flag', (256, 128), 8, (0, 20, 0), only='goal_pole.0').astype(np.float32))
                 if top:                                     # (the lower half is the same as further down: the ball has to fit above it)
@@ -372,6 +382,13 @@ class Maker:
         variants = self.items.setdefault((common.texture_key(param, data, b''), 3, w, h, loop, len(frames), numbers.astype(np.uint16).tobytes()), {})
         variants[(colors[numbers] & 0x7FFF).astype(np.uint16).tobytes()] = [bleed(f) for f in frames]
         self.shown.append((common.rgb(colors[px.reshape(h, w)]), np.isin(px, numbers).reshape(h, w), resize(frames[0], w * S, h * S), name))
+
+    def flat(self, name, param, data, more, colors, picture, loop):
+        """A texture of any of the DS's formats; its new picture is a square of 256, 512, 1024 or 2048."""
+        t = common.Texture(param, data, more, colors)
+        numbers = t.numbers.astype(np.uint16)
+        self.items.setdefault((t.key, 3, t.w, t.h, loop, 1, numbers.tobytes()), {})[t.colors.astype(np.uint16).tobytes()] = [bleed(picture)]
+        self.shown.append((t.color, t.alpha > 0, resize(picture, t.w * S, t.h * S), name))
 
     def block(self, entries, chars, theme, frames, loop, name, line=None):
         """A 16x16 block of four characters."""
@@ -613,7 +630,8 @@ class Maker:
         with open(path + '.part', 'wb') as o:
             o.write(b'NSMBHD03' + bytes(16))
             for (key, kind, w, h, loop, frames, numbers), variants in self.items.items():
-                index += struct.pack('<QBBHHHHBB', key, kind, 0, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
+                size = next(iter(variants.values()))[0].shape[1] if kind == 3 else 256
+                index += struct.pack('<QBBHHHHBB', key, kind, size.bit_length() - 9, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
                 for colors, tiles in variants.items():
                     raw = tuple(t.tobytes() for t in tiles)
                     if raw not in groups:
@@ -682,7 +700,8 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None):
         signs = ex.submit(places.make, romfs)
         m = Maker(rom_path, romfs)
         grounds = [more.submit(ground.make, job) for job in m.grounds(romfs)]
-        pipe = ex.submit(pipes.make, {k: v for k, v in m.files.items() if k.endswith('.nsbtx')}, romfs)
+        textures = {k: v for k, v in m.files.items() if k.endswith(('.nsbtx', '.nsbmd'))}
+        pipe, flat = ex.submit(pipes.make, textures, romfs), more.submit(flats.make, textures, romfs)
         said('coins')
         m.blocks()
         said('blocks')
@@ -697,6 +716,9 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None):
         for name, param, data, colors, picture in pipe.result():
             m.square(name, param, data, colors, [picture])
         said('pipes')
+        for texture in flat.result():
+            m.flat(*texture)
+        said('flats')
         m.add_ground([g.result() for g in grounds])
         said('ground')
         items, shown, warnings = others.result()

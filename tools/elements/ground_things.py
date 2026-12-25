@@ -334,6 +334,222 @@ def stem(d):
     return out
 
 
+def goal(d):
+    """The castle at a level's end, six blocks wide and high: only what looks the player's way, so that its gate is open, and dark."""
+    key = 'goal castle'
+    if key not in d.cache:
+        size, k = (6 * T, 6 * T), 6 * T / 95.4
+        d.draw('goal_set', 'toride_std', (8, 8), .1, (0, 0, 0))
+        whole = d.cache['model', 'goal_set', 'toride_std']
+        d.cache['model', 'goal_set', 'near'] = near = []
+        for name, pos, nrm, uv, tex, faces, wrap in whole:
+            if name == 'toride.0':                      # (the others are shadows and snow)
+                a, b, c = (pos[faces[:, i]] for i in range(3))
+                tex = tex.copy()
+                tex[..., 3] = 255                       # (how much it shines)
+                near.append((name, pos, nrm, uv, tex, faces[np.cross(b - a, c - a)[:, 2] > 1e-6], wrap))
+        a = np.asarray(d.draw('goal_set', 'near', size, k, (-.1, 95.4 / 2, 0)), np.float32)
+        a = resize(a[int(6 * T * (1 - 92.5 / 95.4)):], *size)
+        y, x = np.mgrid[0:6 * T, 0:6 * T] * 95.4 / (6 * T)
+        gate = (np.abs(x - 47.8 + 14.5) < 14) & (y > 95.4 - 47)
+        dark = np.zeros_like(a)
+        dark[..., :3], dark[..., 3] = [20, 14, 14], gate * 255
+        p, q = a[..., 3:] / 255, dark[..., 3:] / 255
+        show = p + q * (1 - p)
+        a[..., :3] = (a[..., :3] * p + dark[..., :3] * q * (1 - p)) / np.maximum(show, 1e-6)
+        a[..., 3:] = show * 255
+        d.cache[key] = a
+    return d.cache[key]
+
+
+def solid(d, file, model):
+    """A model whose pictures say with their alpha how much they shine: now they don't."""
+    d.draw(file, model, (8, 8), .1, (0, 0, 0))
+    for part in d.cache['model', file, model]:
+        if part[4] is not None:
+            part[4][..., 3] = 255
+
+
+def front(d, file, model, wide, high, box=None, k=8, only=None):
+    """A model from the front in so many blocks: the part of it in box (left, bottom, right, top; all of it if not given)."""
+    if box is None:
+        p = np.concatenate([s.position for s in d.game.model(file).models[model].shapes])
+        box = p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()
+    w, h = (int(round((box[i + 2] - box[i]) * k)) for i in (0, 1))
+    return resize(d.draw(file, model, (w, h), k, ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 0), 0.0, 0.0, 2, 0.0, only), wide * T, high * T)
+
+
+def door(file, model, wide, high, box=None, light=1.0):
+    """A door that is closed, as wide and high as the DS's."""
+    def make(d):
+        solid(d, file, model)
+        a = front(d, file, model, wide, high, box)
+        a[..., :3] = tone(a[..., :3], 1, light)
+        return a
+    return make
+
+
+def house(d):
+    """The front of a ghost house: its lower twelve blocks, with the door where the DS's is; the DS's is less wide on that door's right."""
+    a = np.concatenate([np.concatenate([resize(cell(d, 'Pa1_4-20_2', 0x0D + y * 14 + x), T, T) for x in range(14)], 1) for y in range(4, 16)])
+    x = (np.arange(8 * T) + .5) / T
+    x = np.where(x < 4.4, x + 3.92, 8.32 + (x - 4.4) * (13.5 - 8.32) / 3.6) * T - .5
+    i, f = np.clip(np.floor(x).astype(int), 0, a.shape[1] - 2), (x - np.floor(x))[None, :, None]
+    b = np.concatenate([a[..., :3] * a[..., 3:] / 255, a[..., 3:]], -1)
+    b = b[:, i] * (1 - f) + b[:, i + 1] * f
+    b[..., :3] /= np.maximum(b[..., 3:] / 255, 1e-3)
+    b[..., :3] = np.clip(tone(b[..., :3], 1, .8), 0, 255)
+    solid(d, 'obj_door_obake', 'obj_obake_door')        # (the one that opens: tools/models/objects.py)
+    put(b, front(d, 'obj_door_obake', 'obj_obake_door', 2, 3, (-19.65, 0, 19.65, 46)), 48, 192)
+    return b
+
+
+def jewel(d):
+    """The red block that all of Deluxe's levels have."""
+    return resize(cell(d, 'Pa0_jyotyu', 0xD0), T, T)
+
+
+def jewels(d):
+    """Its small ones, a quarter each: every way that the DS's blocks have them (upper left 1, upper right 2, lower left 4, lower right
+    8, the block's number); then the large one of four blocks, and the yellow one."""
+    a, out = jewel(d), canvas(16, 3)
+    small = resize(a, T // 2, T // 2)
+    for n in range(16):
+        for i in range(4):
+            if n >> i & 1:
+                out[i // 2 * T // 2:(i // 2 + 1) * T // 2, n * T + i % 2 * T // 2:n * T + (i % 2 + 1) * T // 2] = small
+    out[T:3 * T, :2 * T] = nine(a, 2, 2)
+    for i, order in enumerate(((255, 176, 24), (255, 226, 30), (172, 92, 230), (216, 146, 80))):
+        out[T:2 * T, (2 + i) * T:(3 + i) * T] = colored(a, order)
+    return out
+
+
+def wood(d):
+    """The wooden block, four blocks large."""
+    return nine(resize(cell(d, 'Pa0_jyotyu', 0x33), T, T), 2, 2)
+
+
+def tubes(d):
+    """Mushrooms' other stems: pale red ones, 8 wide in the middle of a block and between two; a yellow one of 24 (20 of it here)."""
+    out = canvas(5, 1)
+    x = (np.arange(5 * T) + .5) / S
+
+    def tube(x0, x1, color):
+        u = (x - (x0 + x1) / 2) / ((x1 - x0) / 2)
+        light = .62 + .42 * np.sqrt(np.clip(1 - (u + .28) ** 2 / 1.7, 0, 1)) - .12 * (np.abs(u) > .95)
+        on = np.abs(u) <= 1
+        out[:, on, :3] = np.clip(np.float32(color) * light[on, None], 0, 255)
+        out[:, on, 3] = 255
+    tube(3.5, 12.5, (228, 186, 190))
+    tube(16 + 11.5, 16 + 20.5, (228, 186, 190))
+    tube(48 + 6, 48 + 26, (246, 226, 150))
+    return out
+
+
+def gold(d):
+    """Stones of the towers in yellow: one of two blocks, one lying on the other, single ones; bricks."""
+    gild = lambda a: np.concatenate([tone(a[..., :3], 0, .9, (1.12, .92, .36)), a[..., 3:]], -1)
+    a, b = (resize(cell(d, 'Pa1_6-21_1', n), T, T) for n in (0x52, 0x53))
+    stone = np.concatenate([a, b], 1)
+    out = canvas(7, 1)
+    out[:, :2 * T] = stone
+    one = np.concatenate([a[:, :T // 2], b[:, T // 2:]], 1)
+    out[:, 2 * T:3 * T] = np.concatenate([one[:T // 2], one[T // 4:T * 3 // 4]])
+    out[:, 3 * T:4 * T] = np.concatenate([one[T // 4:T * 3 // 4], one[T // 2:]])
+    out[:, 4 * T:5 * T] = one
+    half = resize(stone, T, T // 2)
+    out[:T // 2, 5 * T:7 * T] = np.concatenate([half, half], 1)
+    out[T // 2:, 5 * T:7 * T] = np.roll(np.concatenate([half, half], 1), T // 2, 1)
+    return gild(out)
+
+
+def rope(d):
+    """A rope along the lower half of a block's height."""
+    import flats
+    a, out = flats.rope(d), canvas(1, 1)
+    small = resize(a, T // 2, T // 2)
+    out[T // 2:, :T // 2], out[T // 2:, T // 2:] = small, small
+    return out
+
+
+def girder(d):
+    """Bowser's bridge, and its two ends."""
+    model = next(n for n in d.game.model('lift_han_rotate_light').models if n.endswith('_M'))
+    solid(d, 'lift_han_rotate_light', model)
+    return front(d, 'lift_han_rotate_light', model, 1, 1)
+
+
+# ---- Lines that things run along, traced from the DS's: they are one pixel wide there ----
+def chain(points):
+    """The pixels of a line one after the other."""
+    left, near = set(points), lambda p, q: max(abs(p[0] - q[0]), abs(p[1] - q[1])) == 1
+    first = min(left, key=lambda p: (sum(near(p, q) for q in left), p))
+    out = [first]
+    left.remove(first)
+    while left:
+        to = [q for q in left if near(out[-1], q)]
+        if not to:
+            break
+        q = min(to, key=lambda q: abs(q[0] - out[-1][0]) + abs(q[1] - out[-1][1]))
+        out.append(q)
+        left.remove(q)
+    return out, left
+
+
+def line(px):
+    """A block (16 x 16, colors and whether there is something) with a line and a red ball at its end, as a new picture."""
+    seen, out = px[..., 3] > 0, canvas(1, 1)
+    red = seen & (px[..., 0] > px[..., 1] * 1.5 + 20)
+    y, x = (np.mgrid[0:T, 0:T] + .5) / S
+    left, far = {(int(b), int(a)) for a, b in zip(*np.nonzero(seen & ~red))}, np.full((T, T), 99.0)
+    light = px[seen & ~red][:, :3].mean() > 128 if left else False
+    while left:
+        points, left = chain(left)
+        p = np.float32(points) + .5
+        if len(p) > 1:
+            n = np.arange(-8, 9)
+            ends = np.concatenate([2 * p[:1] - p[1:9][::-1], p, 2 * p[-1:] - p[-9:-1][::-1]]) if len(p) > 8 else p
+            if len(p) > 8:
+                w = np.exp(-(n / 2.6) ** 2 / 2)
+                w /= w.sum()
+                p = np.stack([np.convolve(ends[:, c], w, 'valid') for c in (0, 1)], 1)
+            for i, j in ((0, min(3, len(p) - 1)), (-1, -min(4, len(p)))):        # (to the block's edge)
+                way = p[i] - p[j]
+                q = p[i] + way / max(np.hypot(*way), 1e-6) * 1.5
+                p = np.concatenate([[q], p]) if i == 0 else np.concatenate([p, [q]])
+        else:
+            p = np.concatenate([p, p + .01])
+        for a, b in zip(p, p[1:]):
+            v = b - a
+            t = np.clip(((x - a[0]) * v[0] + (y - a[1]) * v[1]) / max(v @ v, 1e-6), 0, 1)
+            far = np.minimum(far, np.hypot(x - a[0] - t * v[0], y - a[1] - t * v[1]))
+    edge, core = ((92, 104, 128), (250, 252, 255)) if light else ((26, 30, 44), (124, 138, 164))
+    inner = np.clip((.62 - far) * S + .5, 0, 1)[..., None]
+    out[..., :3] = np.float32(edge) * (1 - inner) + np.float32(core) * inner
+    out[..., 3] = np.clip((1.25 - far) * S + .5, 0, 1) * 255
+    if red.any():
+        best = None
+        cy, cx = np.mgrid[0:16, 0:16] + .5
+        for r in np.arange(2.5, 6.1, .5):
+            for v in np.arange(-3, 19.1, .5):
+                for u in np.arange(-3, 19.1, .5):
+                    on = np.hypot(cx - u, cy - v) <= r
+                    score = (on & red).sum() / max((on | red).sum(), 1)
+                    if best is None or score > best[0] + 1e-9:
+                        best = score, u, v, r
+        _, u, v, r = best
+        a, b = (x - u) / r, (y - v) / r
+        d2 = np.hypot(a, b)
+        z = np.sqrt(np.clip(1 - d2 ** 2, 0, 1))
+        lit = np.clip(-.45 * a - .6 * b + .66 * z, 0, 1)[..., None]
+        ball = np.float32([232, 26, 30]) * (.34 + .78 * lit) + 255 * np.clip(lit - .9, 0, 1) * 5
+        ball *= np.where(d2 > .86, .55, 1)[..., None]
+        show = np.clip((1 - d2) * r * S + .5, 0, 1)[..., None]
+        out[..., :3] = out[..., :3] * (1 - show) + np.clip(ball, 0, 255) * show
+        out[..., 3:] = np.maximum(out[..., 3:], show * 255)
+    return out
+
+
 def full(d, sheet, n):
     return resize(cell(d, sheet, n), T, T)
 
@@ -427,7 +643,10 @@ THINGS = dict(rock3=rock(3, 3), rock2=rock(2, 2), rock_wide=rock(2, 1), rock_tal
               cave_steep=slopes('Pa1_1-2_2', (0x76,), (0x64,), 1, .6),
               blue_grass=blue_grass, blue_edges=blue_edges, snow=snow_sides, coral=coral, palm=palm, stone=stone, face=face, cap=lambda d: mushroom(d, False, 2), cap_green=lambda d: mushroom(d, False, 2, (1, 0, 2)),
               cap_low=lambda d: mushroom(d, True, 1), cap_low_green=lambda d: mushroom(d, True, 1, (1, 0, 2)), stem=stem, pink=flowers(1), blue=flowers(3), white=small_flowers, bush_low=bush_low, bush_high=bush_high, bush_wide=bush_wide,
-              pyramid=pyramids, ice2=ice(2, 2), ice_tall=ice(1, 2), ice_wide=ice(2, 1), ice1=ice(1, 1), ice_floor=ice(3, 1), belt=belt,
+              pyramid=pyramids, ice2=ice(2, 2), ice_tall=ice(1, 2), ice_wide=ice(2, 1), ice1=ice(1, 1), ice_floor=ice(3, 1), belt=belt, goal=goal,
+              door=door('obj_door', 'obj_doorA', 2, 3), gate=door('obj_door_torideboss', 'obj_door_torideboss', 3, 3, (-36, 0, 36, 68), .9),
+              last_gate=door('obj_door_torideboss', 'obj_door_torideboss', 3, 4, (-36, 0, 36, 68), .9), house=house, jewels=jewels, wood=wood, tubes=tubes, gold=gold, rope=rope,
+              girder=girder,
               spikes=spikes, spikes_down=spikes_down,
               tower_right=spikes_side(3, ('Pa1_6-21_1', 0x73)), tower_left=spikes_side(1, ('Pa1_6-21_1', 0x73)),
               castle_right=spikes_side(3, ('Pa2_4-23_1', 0xF7)), castle_left=spikes_side(1, ('Pa2_4-23_1', 0xF7)))

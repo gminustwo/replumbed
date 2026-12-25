@@ -16,6 +16,7 @@
 #include "hdtex.h"
 #include "models.h"
 #include "scene3d.h"
+#include "scenery.h"
 
 namespace render
 {
@@ -115,6 +116,8 @@ public:
     bool SetHd(bool on, std::string& why);
     // Models to draw in place of the DS's (models.h): opened and closed through this.
     Models& OtherModels() { return Enemies; }
+    // Backgrounds to draw in place of the DS's (scenery.h), when the textures or elements are the packs'.
+    Scenery& Backgrounds() { return Behind; }
     bool HdActive() const { return HdOn && !Original && Pack.IsOpen(); }
     // The game's own look, both packs kept ready: the other look is there at once. (The frame shown has to be uploaded again, and
     // the game told OtherModels().ForTheGame().)
@@ -146,6 +149,10 @@ private:
     HdTextures Pack;
     bool HdOn = false, Original = false;
     Models Enemies;
+    Scenery Behind;
+    int MaxUnits = 0;                       // (OpenGL 3.3 promises 16: BindEngine's)
+    static const int kBehindUnit = 16;
+    unsigned BehindTex = 0;                 // (of the frame that is drawn; 0: none)
     unsigned HdProgram = 0, Drawing = 0;    // (Drawing: the one BindEngine bound)
     unsigned Program = 0, Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};
     unsigned ScreenTex[2] = {0, 0};         // by engine (each engine's render target)

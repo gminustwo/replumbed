@@ -1,5 +1,5 @@
 // The HD graphics from the player's own copy of New Super Mario Bros. U Deluxe: the maker (tools/hd, a program beside this one)
-// takes what it needs from that game's files and the DS's ROM and makes the packs of user/elements and user/models.
+// takes what it needs from that game's files and the DS's ROM and makes the packs of user/elements, user/models and user/scenes.
 //
 // Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
 #pragma once
@@ -8,7 +8,7 @@
 namespace hd
 {
 // What the packs of this version are made by: a new one makes them again.
-constexpr int kMaker = 4;
+constexpr int kMaker = 5;
 
 // The game's files (the folder with Pack, Model, ...) in this folder: that one itself, its "romfs", or where Reluxe keeps them. ""
 // if there are none.

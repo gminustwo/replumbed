@@ -51,7 +51,7 @@ class Pack:
         slots = [m.textures.get(k) for k in (('_a0', '_x0', '_x1') if '_x0' in m.textures else ('_a0', '_a1', '_a2', '_a3'))]
         slots += [None] * (4 - len(slots))
         lit = bool(slots[1]) and not slots[1].startswith('f_ind')
-        tint = m.params.get('tev_color0', (1, 1, 1, 1)) if m.name.startswith('mat_killer_mag') else (1, 1, 1, 1)
+        tint = m.params.get('tev_color0', (1, 1, 1, 1)) if m.name.startswith('mat_killer_mag') else (*options.get('light', (1, 1, 1)), 1)
         wrap = m.wraps.get('_a0', (0, 0))
         out = struct.pack('<4i2I4fI', find(slots[0]), *(find(s) if lit else -1 for s in slots[1:4]), *wrap, *tint, CUT if options.get('cut') else 0)
         others = [find(looks.get(v, {}).get(slots[0], slots[0])) if only is None or v in only else -2 for v in range(4)]
@@ -120,10 +120,12 @@ def fit(ds, shapes, options):
     lo_a, hi_a, lo_b, hi_b = a.min(0), a.max(0), b.min(0), b.max(0)
     ratio = (hi_a - lo_a)[:2] / np.maximum((hi_b - lo_b)[:2], 1e-3)
     size = options.get('scale') or float(np.sqrt(ratio[0] * ratio[1]))
-    shift = (lo_a + hi_a) / 2 - size * (lo_b + hi_b) / 2
+    size = np.array(size) if isinstance(size, tuple) else size
+    lo_b, hi_b = np.minimum(size * lo_b, size * hi_b), np.maximum(size * lo_b, size * hi_b)
+    shift = (lo_a + hi_a) / 2 - (lo_b + hi_b) / 2
     if abs(lo_a[1]) < 1.5:                              # it stands
-        shift[1] = lo_a[1] - size * lo_b[1]
-    shift[1] += options.get('up', 0)
+        shift[1] = lo_a[1] - lo_b[1]
+    shift = shift + np.array([0, options.get('up', 0), options.get('out', 0)])
     return size, shift, ratio
 
 
@@ -205,6 +207,40 @@ def turned(model, angle):
                           shapes=[s._replace(position=s.position @ r[:3, :3].T, normal=s.normal @ r[:3, :3].T) for s in model.shapes])
 
 
+def mirrored(model):
+    """The model with its left and right exchanged (one that doesn't move by itself)."""
+    m = np.diag([-1.0, 1, 1, 1])
+    return model._replace(bones=[b._replace(world=m @ b.world @ m) for b in model.bones],
+                          shapes=[s._replace(position=s.position * [-1, 1, 1], normal=s.normal * [-1, 1, 1], index=s.index.reshape(-1, 3)[:, ::-1].copy()) for s in model.shapes])
+
+
+def together(file, model, parts):
+    """Parts of a file as one stiff model: the model, where it is, how large, how far it is turned (degrees, against the clock).
+    joints: the DS's (lower, where that is, upper, where that is) that bend a part, or none."""
+    materials, shapes, bones = [], [], list(model.bones[:1])
+    for name, place, size, turn, *joints in parts:
+        other = file.models[name]
+        c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
+        r = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
+        if joints:
+            low, at_low, high, at_high = joints
+            first = len(bones)
+            for bone, at in ((low, at_low), (high, at_high)):
+                world = np.eye(4)
+                world[1, 3] = at
+                bones.append(bfres.Bone(bone, 0 if bone == low else first, world, world))
+        for s in other.shapes:
+            p = s.position * size @ r + place
+            j, w = np.zeros_like(s.joints), np.zeros_like(s.weights)
+            w[:, 0] = 1
+            if joints:                                  # (halfway up between the two it follows both)
+                t = np.clip((p[:, 1] - (at_low + at_high) / 2) / (at_high - at_low), 0, 1)
+                j[:, 0], j[:, 1], w[:, 0], w[:, 1] = first, first + 1, 1 - t, t
+            shapes.append(s._replace(position=p, normal=s.normal @ r, joints=j, weights=w, material=s.material + len(materials)))
+        materials += other.materials
+    return model._replace(bones=bones, materials=materials, shapes=shapes)
+
+
 def tile(game, name):
     """The first picture of a loop in the common tileset, as a texture."""
     for d in bfres.sarc(bfres.yaz0(open(game.folder + '/Unit/Pa0_jyotyu.szs', 'rb').read())).values():
@@ -255,13 +291,20 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
         file.textures[old] = tile(game, new)
     for new, old in options.get('red', {}).items():
         file.textures[new] = texture(new, red(deluxe.picture(file.textures[old])))
+    for new, old in options.get('instead', {}).items():
+        file.textures[new] = file.textures[old]
+    for new, old in options.get('swapped', {}).items():
+        file.textures[new] = texture(new, deluxe.picture(file.textures[old])[..., [2, 1, 0, 3]])
     for new, lower, upper in options.get('one', []):
         file.textures[new] = texture(new, on_top(deluxe.picture(file.textures[lower]), deluxe.picture(file.textures[upper])))
         for m in file.models[model_name].materials:
             if m.textures.get('_a0') == lower and m.textures.get('_a1') == upper:
                 m.textures.update({'_a0': new, **{'_a%d' % i: m.textures['_a%d' % (i + 1)] for i in range(1, 4)}})
                 m.wraps['_a0'] = m.wraps['_a1']
-    model = turned(file.models[model_name], options.get('turned', 0))
+    model = file.models[model_name]
+    if 'parts' in options:
+        model = together(file, model, options['parts'])
+    model = turned(mirrored(model) if options.get('mirrored') else model, options.get('turned', 0))
     shapes = [cube(s) if s.name == options.get('cube') else s for s in model.shapes if s.name not in options.get('hide', ())]
     materials = [pack.material(file, m, options.get('looks', {}), options) for m in model.materials]
     for i, s in enumerate(shapes):
@@ -278,7 +321,7 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
             size, shift, ratio = fit(ds, shapes, options)
             if 'scale' in options and 'middle' not in options:                      # the root at the DS's own
                 root = next(i for i in range(len(model.bones)) if i in pairs)
-                shift = ds.joints[pairs[root]].rest[:3, 3] - size * model.bones[root].world[:3, 3] + [0, options.get('up', 0), 0]
+                shift = ds.joints[pairs[root]].rest[:3, 3] - size * model.bones[root].world[:3, 3] + [0, options.get('up', 0), options.get('out', 0)]
             turns, angles = arms(ds, model, pairs, shapes, options)
             for name, (axis, angle) in options.get('bent', {}).items():
                 for i, b in enumerate(model.bones):
@@ -307,8 +350,8 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
             rest = [np.linalg.inv(j.rest) for j in ds.joints]
             pack.bindings.append((use, ds.key, len(pack.models)))
             pack.models.append(pack_model(ds_name, bones, rest, materials, shapes, ranges, corners, index, []))
-            report.append('%-14s %08X  %-20s %5d faces  size %.3f (%.2f x %.2f)  %s' % (
-                ds_name, ds.key, model_name, len(index) // 3, size, *ratio,
+            report.append('%-14s %08X  %-20s %5d faces  size %s (%.2f x %.2f)  %s' % (
+                ds_name, ds.key, model_name, len(index) // 3, ' '.join('%.3f' % x for x in np.ravel(size)), *ratio,
                 ' '.join('%s=%s' % (ds.joints[j].name, model.bones[b].name) for b, j in pairs.items())))
             loose = [j.name for i, j in enumerate(ds.joints) if i not in pairs.values()]
             if angles:

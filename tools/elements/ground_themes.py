@@ -180,6 +180,22 @@ THEMES = {
         126: spikes[0,0]
         13A: castle_right[0,0]
         13B: castle_left[0,0]
+        17A-17C 18A-18C 17D-17F = gate[0-2,0] gate[0-2,1] gate[0-2,2]
+        14E-14F 15E-15F 16E-16F = door[0-1,0] door[0-1,1] door[0-1,2]
+        '''),
+    # What levels end with: the castle, and the pieces of it that are drawn once more before the player who goes in; the tower's
+    # wall beside a tower's exit
+    'I_S_nohara': dict(sheets='a=1.6-21_1', blocks='''
+        5C0-5C5 = goal[0-5,0]
+        5C6-5CB = goal[0-5,1]
+        5D0-5D5 = goal[0-5,2]
+        5D6-5DB = goal[0-5,3]
+        5E0-5E5 = goal[0-5,4]
+        5E6-5EB = goal[0-5,5]
+        5B0-5B3 5B4-5B7 5B8-5BB = goal[1-4,0] goal[1-4,1] goal[1-4,2]
+        5F0-5F2 5F3-5F5 5F6-5F8 = goal[3-5,3] goal[3-5,4] goal[3-5,5]
+        5CD-5CF 5DD-5DF = a.0E-10 a.0F-11
+        5ED-5EF = a.6F-71
         '''),
     # Towers: Meringue Clouds' neighbor in the Rock-Candy Mines
     'I_M_toride': dict(sheets='a=1.6-21_1 b=2.6-21_1', tones=TOWER, blocks='''
@@ -211,6 +227,8 @@ THEMES = {
         133: tower_left[0,0]
         124: spikes[0,0]
         134: spikes_down[0,0]
+        18A-18C 19A-19C 18D-18F = gate[0-2,0] gate[0-2,1] gate[0-2,2]
+        113: rope[0,0]
         '''),
     # Caves: the ones below Acorn Plains
     'I_M_chika': dict(names=dict(NAMES, right='10C-10F', ur='10B', in_ul='11A', in_ur='11B'),
@@ -272,6 +290,7 @@ THEMES = {
         126 136 135 125 = snow[4,0] snow[3,0] snow[5,0] snow[3,0]
         1BC-1BF = d.34-37
         140: b.6F
+        1F0-1F1 = tubes[3-4,0]
         ''' + ICE.format(fill='141 160-163', top='147 148 14F', ul='149', ur='14A', left='143 144', right='145 146', bottom='172 173', ll='170',
                           lr='171', up='14B', under_up='15B', down='14C', under_down='15C', in_ul='14D', in_ur='14E', in_ll='174', in_lr='175')),
     # Woods: Soda Jungle
@@ -350,6 +369,7 @@ THEMES = {
         135-136 = sand[2-3,0]
         143: sand[0,1]
         146: sand[3,1]
+        160-162 170-172 180-182 = gate[0-2,0] gate[0-2,1] gate[0-2,2]
         '''),
     # Blue cliffs
     'I_M_kinoko': dict(names=NAMES, sheets='c=1.1-3_1 d=2.1-3_1 e=3.1-3_1', blocks=BLUE + '''
@@ -368,8 +388,9 @@ THEMES = {
         319-31A 317-318 = stem[0-1,0] stem[0-1,1]
         312-315 = stem[2-3,0] stem[2-3,1]
         310-311 = stem[4,0] stem[4,1]
+        31B 31C-31D 31E-31F = tubes[0,0] tubes[1-2,0] tubes[3-4,0]
         '''),
-    'I_M_kumo': dict(names=dict(NAMES, in_ul='11A', in_ur='11B', ll='119', lr='118'), sheets='c=1.1-3_1 d=2.1-3_1 e=3.1-3_1', blocks=BLUE),
+    'I_M_kumo': dict(names=dict(NAMES, in_ul='11A', in_ur='11B', ll='119', lr='118'), sheets='c=1.1-3_1 d=2.1-3_1 e=3.1-3_1', blocks=BLUE + '        1D0-1D1 1E0-1E1 = wood[0-1,0] wood[0-1,1]\n'),
     # Cliffs: the porous ones of Meringue Clouds
     'W_M_kazangake2': dict(names=CLIFF, sheets='c=1.6-7_1 d=2.6-7_1', blocks='''
         fill 155 165: c.4B-4C c.61-63 / c.4D-4E c.64-66 / c.4F-50 c.67-69 / c.51-52 c.6A-6C / c.53-54 c.6D-6F
@@ -450,6 +471,9 @@ THEMES = {
         in_ul: b.EE
         in_ur: b.EC
         in_ll in_lr: a.00
+        350-357 358-35F 360-367 368-36F = house[0-7,0] house[0-7,1] house[0-7,2] house[0-7,3]
+        300-307 308-30F 310-317 318-31F = house[0-7,4] house[0-7,5] house[0-7,6] house[0-7,7]
+        320-327 328-32F 330-337 338-33F = house[0-7,8] house[0-7,9] house[0-7,10] house[0-7,11]
         '''),
     # The same grounds at other times
     'W_M_kaigan2': dict(names=BEACH, sheets='a=1.3-1_1 b=1.3-3_1 s=1.2-1_1', blocks=BEACH_BLOCKS),
@@ -461,7 +485,20 @@ THEMES = {
         152: cave_steep[1,0]
         153: cave_steep[1,1]
         '''),
-    'W_M_dokansoto': dict(sheets='', blocks='110-113 = pyramid[0-3,0]'),
+    'W_M_dokansoto': dict(sheets='', blocks='''
+        110-113 = pyramid[0-3,0]
+        104-105 108 109 10A 10C-10D = gold[0-1,0] gold[2,0] gold[3,0] gold[4,0] gold[5-6,0]
+        '''),
+    # Rooms made of red blocks, also of quarters of one; the arenas' ground
+    'I_M_mame_bonus': dict(sheets='', blocks='''
+        1C1-1CA 1CB 1CC 1CD-1CE 1CF = jewels[1-10,0] jewels[14,0] jewels[11,0] jewels[12-13,0] jewels[15,0]
+        1D0-1D1 1D2-1D3 = jewels[0-1,1] jewels[0-1,2]
+        1D4: jewels[2,1]
+        '''),
+    'W_M_kinokoA': dict(sheets='', blocks='100-102 110-112: jewels[3,1]'),
+    'W_M_kinokoB': dict(sheets='', blocks='100-102 110-112: jewels[4,1]'),
+    'W_M_kinokoC': dict(sheets='', blocks='100-102 110-112: jewels[5,1]'),
+    'W_M_kinokoD': dict(sheets='', blocks='100-102 110-112: jewels[3,1]'),
 }
 
 # Tilesets that have another one's blocks at the same numbers
@@ -473,5 +510,29 @@ for _name, _of, _more in (
         1C9-1CA = ice_wide[0-1,0]
         1C8 1D8 = ice_tall[0,0] ice_tall[0,1]
         1C7: ice1[0,0]
+        1C0-1C2 1D0 1E8 1E9: a.0E-0F
+        1C3-1C4 1D3-1D4 1D1-1D2 = a.52-53 a.52-53 a.52-53
+        1B0-1B1 = a.6F-70
+        1E0 1E1: a.F7
+        1E2 1E3: a.F8
         ''')):
     THEMES[_name] = dict(THEMES[_of], blocks=THEMES[_of]['blocks'] + _more)
+for _name in ('I_M_yakata_boss', 'I_M_koopa_boss'):
+    THEMES[_name]['blocks'] += '        160: girder[0,0]\n' + ('        170-172: girder[0,0]\n' if _name == 'I_M_koopa_boss' else '        16C 16D: ice_floor[1,0]\n')
+THEMES['I_M_yakata']['blocks'] += '''
+        174-176 184-186 177-179 187-189 = last_gate[0-2,0] last_gate[0-2,1] last_gate[0-2,2] last_gate[0-2,3]
+        127: spikes_down[0,0]
+        168: a.A7-AE / a.9F-A6
+        190: stone[0,0]
+        1A0: stone[1,0]
+        191-192 1A1-1A2 = face[0-1,0] face[0-1,1]
+        370-374 = d.A7-AB
+        375 377: a.8B
+        376 378: a.8B<
+        385 387: a.8B
+        386 388: a.8B<
+        '''
+
+# Lines that lifts and saws run along, with the balls at their ends: traced from the game's own
+LINES = {'I_M_kumo': '300 304 305 307-30E 310-31F 341 343 344 346 348 349 351 356', 'I_M_setsugen': '304 305 310-31F 341 342 345 346 351 356',
+         'I_M_toride': '342-345 351 356 361 366', 'I_M_yakata_nise': '340 341 344 345 351 356 358 359 361 366'}

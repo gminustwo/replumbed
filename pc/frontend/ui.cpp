@@ -22,6 +22,7 @@
 #endif
 
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "backends/imgui_impl_opengl3.h"
 #include "backends/imgui_impl_sdl2.h"
 #include "frontend/glad/glad.h"
@@ -394,7 +395,7 @@ std::vector<Row> VideoRows(const Model& m)
                               {"native", "59.8 (original)"}}));
     rows.push_back(SwitchRow("V-Sync", "display.vsync", true));
     if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, "Screen", m.displayInfo));
-    if (m.texturePacks.empty() && m.elementPacks.empty() && m.modelPacks.empty()) return rows;
+    if (m.texturePacks.empty() && m.elementPacks.empty() && m.modelPacks.empty() && m.scenePacks.empty()) return rows;
     rows.push_back(Make(Row::Heading, "Graphics"));
     rows.push_back(SwitchRow("HD graphics", "display.hd", true));
     if (!m.texturePacks.empty())
@@ -404,6 +405,7 @@ std::vector<Row> VideoRows(const Model& m)
     }
     if (!m.elementPacks.empty()) rows.push_back(packRow("Coins, blocks and HUD", "display.elements", m.elementPacks));
     if (!m.modelPacks.empty()) rows.push_back(packRow("Enemies", "display.models", m.modelPacks));
+    if (!m.scenePacks.empty()) rows.push_back(packRow("Backgrounds", "display.scenes", m.scenePacks));
     return rows;
 }
 
@@ -461,12 +463,20 @@ std::vector<Row> HudRows(const Model&)
     return rows;
 }
 
+// A box with round corners that gets another color from the top down (ImGui's own has square ones).
+void Shaded(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 top, ImU32 low, float round)
+{
+    const int first = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, b, top, round);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, first, dl->VtxBuffer.Size, a, ImVec2(a.x, b.y), top, low);
+}
+
 // What is chosen in the settings: ink and white around yellow.
 void Plate(ImDrawList* dl, ImVec2 a, ImVec2 b, float round, float alpha = 1.0f)
 {
     dl->AddRectFilled(ImVec2(a.x - 3 * K, a.y - 3 * K), ImVec2(b.x + 3 * K, b.y + 3 * K), C(menu::kInk, alpha), round + 3 * K);
     dl->AddRectFilled(ImVec2(a.x - 1.5f * K, a.y - 1.5f * K), ImVec2(b.x + 1.5f * K, b.y + 1.5f * K), C(menu::kWhite, alpha), round + 1.5f * K);
-    dl->AddRectFilledMultiColor(a, b, C(menu::kYellow, alpha), C(menu::kYellow, alpha), C(menu::kYellowLow, alpha), C(menu::kYellowLow, alpha));
+    Shaded(dl, a, b, C(menu::kYellow, alpha), C(menu::kYellowLow, alpha), round);
 }
 
 // A card beside the rows; returns where its contents begin.

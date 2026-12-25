@@ -13,6 +13,7 @@
 #include <cstring>
 
 #include "PC/Values.hpp"
+#include "capture.h"
 #include "game_host.h"
 #include "level_layer.h"
 
@@ -177,6 +178,46 @@ bool ReadLevelLayer(render::LevelLayer& out)
     out.cameraY = (int32_t)rd32(w.cameraY) >> 12;
     ShowLoop(out, layout);
     out.bg = kTerrainBG;
+    return true;
+}
+
+bool ReadBackdrop(render::Backdrop& out)
+{
+    out = {};
+    static const uint32_t player = game::Symbol("_ZN4Game13localPlayerIDE"), backs = game::Symbol("_ZN11StageLayout19backgroundScreenIDsE"),
+        world = game::Symbol("_ZN5Stage10stageGroupE"), level = game::Symbol("_ZN5Stage7stageIDE"), sides = game::Symbol("_ZN5Stage9viewSidesE"),
+        ends = game::Symbol("_ZN5Stage8viewEndsE"), x = game::Symbol("_ZN5Stage7cameraXE"), y = game::Symbol("_ZN5Stage7cameraYE"),
+        width = game::Symbol("_ZN5Stage11cameraWidthE"), height = game::Symbol("_ZN5Stage12cameraHeightE");
+    if (!player || !backs || !world || !level || !sides || !ends || !x || !y || !width || !height)
+    {
+        static bool told = false;
+        if (!told) fprintf(stderr, "level: error: a variable of the level's background is not in the program\n");
+        told = true;
+        return false;
+    }
+    const uint32_t p = game::At<uint32_t>(player) & 1;
+    const auto pixels = [&](uint32_t at, uint32_t i) { return (float)game::At<int32_t>(at + i * 4) / 4096.0f; };
+    const uint16_t back = game::At<uint16_t>(backs + p * 2);
+    if (back == 0xFFFF) return false;
+    const float left = pixels(sides, p * 2), right = pixels(sides, p * 2 + 1), top = pixels(ends, p * 2), bottom = pixels(ends, p * 2 + 1);
+    if (right <= left || top <= bottom) return false;       // (the level is still being made)
+    out.back = back;
+    out.world = (int)game::At<uint8_t>(world) + 1;
+    out.level = (int)game::At<uint8_t>(level) + 1;
+    out.x = pixels(x, p) - left;
+    out.width = std::max(0.0f, right - left - pixels(width, p));
+    out.up = -(bottom + pixels(height, p) + pixels(y, p));
+    out.height = std::max(0.0f, top - bottom - pixels(height, p));
+    const Places& w = Where();
+    if (!w.Found()) return true;
+    const uint32_t layout = game::At<uint32_t>(w.layout), area = game::At<uint32_t>(w.stageBlocks);
+    if (!InRam(layout, 0x500)) return true;
+    if (InRam(area, 4) && (game::At<uint16_t>(area + 2) & 0x20)) out.loop = game::At<uint16_t>(layout + 0x470) + 1;
+    else if (const int part = game::At<uint8_t>(w.loop) - 1, view = game::At<uint8_t>(layout + 0x478); part >= 0 && part < 4 && view < 16)
+    {
+        const uint32_t at = layout + 0x7824 + (uint32_t)view * 0x304 + (uint32_t)part * 0xC0;       // (as ShowLoop)
+        if (InRam(at, 0xC0)) out.repeats = std::max(0, (game::At<int32_t>(at + 0x14) - game::At<int32_t>(at)) >> 12);
+    }
     return true;
 }
 

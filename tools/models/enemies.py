@@ -7,7 +7,8 @@
 # is, in place of what is worked out from both; its root is at the DS's then, or with middle: their middles meet. bent: bones turned around an axis by so many degrees at first: mouths
 # that are open in only one of the two. sizes: how much larger a bone's part is made. still: arms that stay as they are. up: moved up so many DS pixels. looks: textures by
 # the variant that the game tells (PC_modelVariant). spikes: faces longer than so many DS pixels don't count for how large it is:
-# some DS models have long thin ones that are never seen.
+# some DS models have long thin ones that are never seen. instead: another of its textures for one. swapped: a new one, with red and blue exchanged.
+# Bowser and Bowser Jr. stay the DS's: the player wants them so.
 MODELS = [
     (['kuribo'], 'kuribo', 'kuribo', '', {}),
     (['nokonoko'], 'nokonokoA', 'nokonokoA', 'armL=arm_l armR=arm_r legL=leg_l legR=leg_r', {'scale': 0.89, 'looks': {1: {'nokonoko.1': 'nokonoko.2'}}}),
@@ -63,11 +64,10 @@ MODELS = [
     (['t_body01', 't_body02', 't_body03', 't_body04'], 'hanachan_big', 'hanachan_big_body', 'skl_root1=skl_root', {}),
     (['balloon_teresa'], 'teresa', 'teresaA', 'mouth1=chin1', {}),
     (['bakubaku'], 'bakubaku', 'bakubaku', 'skl_root_=skl_root rifht_hand=right_hand', {}),
-    (['koopa_new'], 'koopa_model', 'koopa', 'skl_root=Hip1 spin=Spine leg_l1=LegL1 leg_l2=LegL2 ankle_l1=FootL1 leg_r1=LegR1 leg_r2=LegR2 '
-     'ankle_r1=FootR1 arm_l1=ArmL1 arm_l2=ArmL2 wrist_l1=WristL arm_r1=ArmR1 arm_r2=ArmR2 wrist_r1=WristR face_1=Face mouth_1=Mouth1 '
-     'tail_1=Tail1 tail_2=Tail2', {}),
-    (['koopa_jr', 'koopajr_demo'], 'koopaJr', 'koopaJr', 'armL=arm_l1 handL=arm_l2 handL_end=wrist_l1 armR=arm_r1 handR=arm_r2 handR_end=wrist_r1 '
-     'head=face_1 mouse=mouth_1 legL1=leg_l1 legL2=leg_l2 footL=ankle_l1 legR1=leg_r1 legR2=leg_r2 footR=ankle_r1', {'hide': ['polygon4']}),
+    (['moray'], 'unabon', 'unabon_S', 'skl_root=skl_root_S,body01,fin0,body02 fin_01=body03 fin_02=body04 fin_03=body05,body06 fin_04=body07,body08,body09 head_01=nose mouth_u_01=mouth',
+     {'scale': .8, 'out': 32, 'instead': {'body_env': 'lm_02e'}}),
+    (['moray_big'], 'unabon', 'unabon_S', 'skl_1=skl_root_S,body01 skl_2=fin0 fin_01=body02 fin_02=body03,body04 fin_03=body05 fin_04=body06,body07 fin_05=body08,body09 head_01=nose mouth_u_01=mouth',
+     {'scale': .8, 'out': 32, 'instead': {'body_env': 'lm_02e'}, 'swapped': {'body_R': 'body_S'}, 'looks': {0: {'body_S': 'body_R'}}}),
 ]
 
 # What the DS has flat pictures of (PCModel in include/PC/Values.hpp): parts: file, model, the bone of what is before it that it is

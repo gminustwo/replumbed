@@ -29,6 +29,7 @@ from deluxe import Deluxe
 
 T = 128                                         # new pixels to a block
 OWN, ROWS = 0xC0, 2                             # a tileset's characters go after the ones all have, so do its palettes
+GOAL = 0x400, 0x280, 6                          # what levels end with (I_S_nohara): its first block, its first character, its row
 GLITTER = 3, 64                                 # the row, and how many of its colors, that change by themselves where there is ice
 
 
@@ -369,20 +370,27 @@ def make(job):
     chars = np.zeros((1024, 8, 8), np.uint8)
     chars[:OWN] = characters(common_chars)[:OWN]
     own = characters(own)[:1024 - OWN]
-    chars[OWN:OWN + len(own)] = own
+    first, at, row = GOAL if name == 'I_S_nohara' else (0x100, OWN, ROWS)
+    chars[at:at + len(own)] = own[:1024 - at]
     palette = np.zeros((16, 256), np.uint16)
     colors = np.frombuffer(colors, '<u2') & 0x7FFF
     colors = colors[:len(colors) // 256 * 256].reshape(-1, 256)
-    palette[ROWS:ROWS + len(colors)] = colors
+    palette[row:row + len(colors)] = colors
     ice = name in ('I_M_chika', 'I_M_chika3', 'I_M_setsugen', 'I_M_setsugen2')
     still = lambda row, v: v >= GLITTER[1] if ice and row == GLITTER[0] else v > 0
     looks = {}
     for number, look in theme(tiles, ground_themes.THEMES[name]).items():
-        if number - 0x100 >= len(panels):
+        if number - first >= len(panels):
             continue
         if id(look) not in looks:
             looks[id(look)] = out.look(look), look
-        out.block(number, panels[number - 0x100], chars, palette, looks[id(look)][0], still)
+        out.block(number, panels[number - first], chars, palette, looks[id(look)][0], still)
+    for number in numbers(ground_themes.LINES.get(name, '')):
+        entries = panels[number - first]
+        quarters = [flipped(np.concatenate([common.rgb(palette[int(e) >> 12][px]), px[..., None] > 0], -1).astype(np.float32), int(e))
+                    for e in entries for px in [chars[int(e) & 0x3FF]]]
+        own = np.concatenate([np.concatenate(quarters[r:r + 2], 1) for r in (0, 2)])
+        out.block(number, entries, chars, palette, out.one(ground_things.line(own)), still)
     if moving:
         conveyors(out, tiles, panels, chars, palette, characters(moving))
     return name, out.pictures, out.looks, out.items
