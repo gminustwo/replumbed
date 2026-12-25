@@ -108,6 +108,7 @@ enum {
     OBJECT_PETEY = 0x77, OBJECT_MUMMIPOKEY = 0x80, OBJECT_LAKITHUNDER = 0x81, OBJECT_TOADSWORTH = 0x86, OBJECT_CHEEPSKIPPER = 0x87,
     OBJECT_MEGA_GOOMBA = 0xEF, OBJECT_HIT_BLOCK = 0xF0, OBJECT_TOAD_HOUSE_BLOCK = 0x108,
     NO_GUESS = 0xFF,
+    SFX_CURSOR = 0xE5,
     SFX_CORRECT = 0x13C                 // the chime for a right answer
 };
 
@@ -751,6 +752,8 @@ void PC_watchFrame()
             SND::playSFX(SFX_CORRECT);
     }
     watch.chimes = chimes;
+    if (PC_shared.values[PC_CURSOR_MOVED] && !inMinigames)
+        SND::playSFX(SFX_CURSOR);
     if (inMinigames) {
         watchMinigame();
         return;
