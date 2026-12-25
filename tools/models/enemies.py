@@ -47,7 +47,7 @@ MODELS = [
     (['paipo'], 'paipo', 'paipo', '', {}),
     (['jugem_body'], 'jugem', 'jugem', 'arm_l=arm_L1 arm_l_end=hand_L arm_r=arm_R1 arm_r_end=hand_R', {}),
     (['jugem_cloud'], 'jugem', 'cloud', 'cloud_model=skl_root', {}),
-    (['gabon'], 'gabon', 'gabon', 'arm_L=arm_l1 arm_R=arm_r1 leg_L=leg_l1 leg_R=leg_r1 lip_l=mouth_lower lip_h=mouth_upper', {'scale': 1.05}),
+    (['gabon'], 'gabon', 'gabon', 'arm_L=arm_l1 arm_R=arm_r1 leg_L=leg_l1 leg_R=leg_r1 lip_l=mouth_lower lip_h=mouth_upper', {'scale': 1.05, 'up': -2.2, 'sizes': {'leg_l1': 1.28, 'leg_r1': 1.28}}),
     (['gesso'], 'gesso', 'gesso', '', {}),
     (['pukupuku', 'big_pukupuku'], 'pukupuku', 'pukupuku', '', {}),
     (['togepuku'], 'pukupuku_toge', 'pukupuku_toge', 'ski_root=skl_root', {}),
