@@ -709,7 +709,20 @@ void StageLayout::applyEntranceCamera(s32 playerID)
     }
     Stage::cameraHeld[playerID] = true;
     if (entrance->cameraX != 0) {
-        Stage::scrollX[playerID][Stage::BG_TILES] = entrance->cameraX << 12;
+        fx32& x = Stage::scrollX[playerID][Stage::BG_TILES];
+        x = entrance->cameraX << 12;
+#ifdef NSMB_PC
+        if (PC_viewSide(playerID) != 0) {
+            // With the player far from its middle, the camera is at an end of the room, and a wide view stays at that end.
+            s32 fromMiddle = entrance->x - entrance->cameraX - GX_LCD_WIDTH / 2;
+            if (fromMiddle > -64)
+                x -= PC_viewSide(playerID);
+            if (fromMiddle >= 64)
+                x -= PC_viewSide(playerID);
+            if (!Stage::hasSetting(STAGE_WRAP_AROUND) || wrapMask < GX_LCD_WIDTH)
+                x = clampScrollX(affineLayers[playerID][0], x, playerID);
+        }
+#endif
         if (backgrounds[playerID].scrollSpeedX != SCREEN_STANDS)
             scrollBackgroundX(playerID);
         if (foregrounds[playerID].scrollSpeedX != SCREEN_STANDS)

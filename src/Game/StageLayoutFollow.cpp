@@ -7,6 +7,7 @@
 #include "Sound/SND.hpp"
 #include "System/Input.hpp"
 #ifdef NSMB_PC
+#include "PC/NarrowPlace.hpp"
 #include "PC/View.hpp"
 #endif
 
@@ -15,6 +16,13 @@
 
 #define HALF_WIDTH FX32(GX_LCD_WIDTH / 2)
 #define HALF_HEIGHT FX32(GX_LCD_HEIGHT / 2)
+
+// Where the player is in the picture without a look to the sides: in its middle, on a wide one as well.
+#ifdef NSMB_PC
+#define PICTURE_MIDDLE (HALF_WIDTH + PC_viewSide(playerID))
+#else
+#define PICTURE_MIDDLE HALF_WIDTH
+#endif
 
 #define WHOLE_PIXELS(value) ((value) & ~(FX32(1) - 1))
 #define NEXT_WHOLE_PIXEL(value) WHOLE_PIXELS((value) + FX32(1) - 1)
@@ -297,7 +305,11 @@ void StageLayout::scrollToGoal(const Vec3& focus, s32 playerID)
     fx32 x = Stage::scrollX[playerID][Stage::BG_TILES];
     if (x < cameraGoalX) {
         fx32 speed = cameraStops[playerID].goalSpeed;
+#ifdef NSMB_PC
+        if (x + PC_viewSide(playerID) + FX32(64) < focus.x) {
+#else
         if (x + FX32(64) < focus.x) {
+#endif
             speed += FX32(1.0 / 16);
             if (speed >= FX32(3))
                 speed = FX32(3);
@@ -341,7 +353,7 @@ void StageLayout::updateScrollX(AffineLayer& layer, const Vec3& speed, const Vec
         look = -HALF_WIDTH;
     else if (look >= HALF_WIDTH)
         look = HALF_WIDTH;
-    fx32 x = focus.x - (HALF_WIDTH - look) + cameraPushX;
+    fx32 x = focus.x - (PICTURE_MIDDLE - look) + cameraPushX;
     if (look < 0)
         look += FX32(32);
     else if (look != 0)
@@ -369,7 +381,7 @@ fx32 StageLayout::returnX(fx32 x, fx32 focusX, s32 playerID)
         // What is left of the way becomes the look ahead.
         if (distance > -MAX_LOOK_AHEAD && distance < MAX_LOOK_AHEAD) {
             distance = 0;
-            lookAhead[playerID] = HALF_WIDTH - (focusX - Stage::scrollX[playerID][Stage::BG_TILES]);
+            lookAhead[playerID] = PICTURE_MIDDLE - (focusX - Stage::scrollX[playerID][Stage::BG_TILES]);
             back.stateX = CameraReturn::DONE;
         } else if (distance <= -MAX_LOOK_AHEAD) {
             distance += FX32(1);
@@ -500,11 +512,11 @@ fx32 StageLayout::clampScrollX(AffineLayer& layer, fx32 x, s32 playerID)
     if (Stage::lockedLeft[playerID] != 0)
         limit = Stage::lockedLeft[playerID];
 #ifdef NSMB_PC
-    // A place that is narrower than a wide view: it is shown from its left end on (updateCamera sees to it at zoom 1).
+    // A place that is narrower than a wide view is in its middle, as far as the area goes on at both sides.
     if (PC_playerViewWidth(playerID) > FX32(GX_LCD_WIDTH)
         && Stage::scrollLimitRight[playerID] - limit < Stage::cameraWidth[playerID]) {
         stoppedX[playerID] = true;
-        x += FX_Div(limit - corner.x, Stage::cameraZoom[playerID]);
+        x += FX_Div(PC_narrowPlaceLeft(limit, Stage::cameraWidth[playerID], playerID) - corner.x, Stage::cameraZoom[playerID]);
         return Stage::cameraZoom[playerID] != FX32(1) ? NEXT_WHOLE_PIXEL(x) : x;
     }
 #endif

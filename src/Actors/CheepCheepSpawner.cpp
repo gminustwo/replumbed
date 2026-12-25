@@ -7,6 +7,9 @@
 #include "Game/StageView.hpp"
 #include "Net/Net.hpp"
 #include "Player/Player.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     PAIR_TIME = 31                          // between the two, and from one that is gone to the next
@@ -42,7 +45,11 @@ static inline u32 makeFishSettings(u8 type, u32 direction, u32 slow)
 // It starts outside of the picture, where another view can be: it belongs to the player's.
 static inline void assignPlayerView(StageEntity& fish, Vec3& place, s32 screen)
 {
+#ifdef NSMB_PC
+    place.x = Stage::cameraX[screen] + (Stage::cameraWidth[screen] >> 1);
+#else
     place.x = Stage::cameraX[screen] + FX32(128);
+#endif
     place.y = -FX32(16) - Stage::cameraY[screen];
     fish.assignView(place);
 }

@@ -5,6 +5,7 @@
 #include "Graphics/GFX.hpp"
 #include "Math/Math.hpp"
 #ifdef NSMB_PC
+#include "PC/NarrowPlace.hpp"
 #include "PC/View.hpp"
 #endif
 
@@ -16,6 +17,12 @@
 
 #define HALF_SCREEN_WIDTH (GX_LCD_WIDTH / 2)
 #define HALF_SCREEN_HEIGHT (GX_LCD_HEIGHT / 2)
+
+#ifdef NSMB_PC
+#define PICTURE_MIDDLE (FX32(HALF_SCREEN_WIDTH) + PC_viewSide(playerID))
+#else
+#define PICTURE_MIDDLE FX32(HALF_SCREEN_WIDTH)
+#endif
 
 #define NO_LOCK_START FX32(0x10000)     // the edge follows the camera right from the start
 
@@ -271,17 +278,21 @@ void StageLayout::updateAffineCenters(Vec3& focus, s32 playerID)
 
         if (Stage::busyFlags & Stage::BUSY_OPENING) {
             s16 openingMargin = TO_PIXEL(lookAhead[playerID]);
-            first = TO_PIXEL(Stage::scrollLimitLeft[playerID] + FX32(HALF_SCREEN_WIDTH)) - openingMargin;
+            first = TO_PIXEL(Stage::scrollLimitLeft[playerID] + PICTURE_MIDDLE) - openingMargin;
 #ifdef NSMB_PC
-            // (the center of a wide view is past this already, while what it opens on is not)
-            if (focus.x < first << 12)
+            fx32 width = PC_playerViewWidth(playerID);
+            if (PC_viewSide(playerID) != 0
+                && Stage::scrollLimitRight[playerID] - Stage::scrollLimitLeft[playerID] < width) {
+                first = TO_PIXEL(PC_narrowPlaceLeft(Stage::scrollLimitLeft[playerID], width, playerID) + PICTURE_MIDDLE);
+                tiles.centerX = first;
                 focus.x = first << 12;
+            } else
 #endif
             if (tiles.centerX < first) {
                 tiles.centerX = first;
                 focus.x = first << 12;
             } else {
-                s16 last = TO_PIXEL(Stage::scrollLimitRight[playerID] - FX32(HALF_SCREEN_WIDTH)) - openingMargin;
+                s16 last = TO_PIXEL(Stage::scrollLimitRight[playerID] - PICTURE_MIDDLE) - openingMargin;
                 if (tiles.centerX > last) {
                     tiles.centerX = last;
                     focus.x = last << 12;

@@ -84,6 +84,34 @@ src/Minigame/LobbyScene.cpp _ZN8Minigame10LobbyScene13updateParentsEv 0x5b8
 src/Graphics/FontCache.cpp _ZN13NicknameCache17stringifyNicknameEv 0x12a
 src/Graphics/MenuText.cpp _ZN8MenuText14setResultTextsEllll 0x1b8
 src/Graphics/StopScreen.cpp _ZN10StopScreen19showConnectionErrorEv 0x51
+src/Game/StageLayoutFollow.cpp _ZN11StageLayout13updateScrollXER11AffineLayerRK4Vec3S4_l 0x28b
+src/Game/StageLayoutFollow.cpp _ZN11StageLayout7returnXElll 0xfa
+src/Game/StageLayoutCamera.cpp _ZN11StageLayout19updateAffineCentersER4Vec3l 0x2e3
+src/Game/StageLayoutAutoScroll.cpp _ZN11StageLayout11autoScrollXEl 0xca
+src/Game/StageLayoutAutoScroll.cpp _ZN11StageLayout16hasAutoScrolledXEl 0x9e
+src/Game/StageLayoutAutoScroll.cpp _ZN11StageLayout16updateAutoScrollER11AffineLayerRK4Vec3S4_l 0x585
+src/Game/StageLayoutAutoScroll.cpp _ZN11StageLayout18continueAutoScrollERK4Vec3l 0x296
+src/Game/StageLayoutAutoScroll.cpp _ZN11StageLayout18nextAutoScrollNodeERK4Vec3l 0x2a4
+src/Game/StageLayoutObject.cpp _ZN11StageLayout19applyEntranceCameraEl 0x13a
+src/Actors/Lakitu.cpp _ZN6Lakitu8onCreateEv 0x2be
+src/Actors/CheepCheepSpawner.cpp _ZN17CheepCheepSpawner13spawnPairFishER6Playerl 0x123
+src/Actors/CheepCheepSpawner.cpp _ZN17CheepCheepSpawner14spawnForPlayerER6PlayerS1_h 0x193
+src/Actors/CheepCheepSpawner.cpp _ZN17CheepCheepSpawner9spawnFishER6Player 0x65e
+src/Actors/BulletBillSpawner.cpp _ZN17BulletBillSpawner13diagonalStateEv 0x274
+src/Actors/BulletBillSpawner.cpp _ZN17BulletBillSpawner13straightStateEv 0x26e
+src/Actors/VolcanoEruption.cpp _ZN15VolcanoEruption16spawnFallingRockEl 0x29f
+src/Game/StageLayoutFollow.cpp _ZN11StageLayout12scrollToGoalERK4Vec3l 0xb1
+src/Game/StageLayoutFollow.cpp _ZN11StageLayout12updateScrollER4Vec3RKS0_l 0x476
+src/Actors/BossKey.cpp _ZN7BossKey10takenStateEv 0x4e6
+src/Actors/BossKey.cpp _ZN7BossKey8onCreateEv 0x2d1
+src/Actors/BossSwitch.cpp _ZN10BossSwitch11bridgeStateEl 0x53f
+src/Actors/BossController.cpp _ZN14BossController11battleStateEv 0x52e
+src/Actors/CheepskipperStates.cpp _ZN12Cheepskipper9swimStateEPv 0x2d0
+src/Actors/CheepskipperStates.cpp _ZN12Cheepskipper9waitStateEPv 0x151
+src/Actors/CheepskipperChild.cpp _ZN17CheepskipperChild8onCreateEv 0x1c7
+src/Actors/CheepskipperChild.cpp _ZN17CheepskipperChild9swimStateEl 0x3e6
+src/Actors/BowserDefeat.cpp _ZN6Bowser14giantFallStateEb 0x2a9
+src/Actors/LakithunderStates.cpp _ZN11Lakithunder10startSwoopEv 0x1b4
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

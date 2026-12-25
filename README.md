@@ -82,7 +82,8 @@ and levels are read from it. It runs on Windows and on Linux (x86-64, the Steam 
   the top right; the progress strip is at the bottom left, the stored item at the bottom right. Its parts can be moved, sized, faded and hidden one by one (the settings' HUD page).
 - The game saves by itself after every level completed (the settings' Gameplay page turns it off).
 - The view is as wide as the window, up to 21:9, in levels, on the world map, in the pause menus, on the title screen and in the
-  intro. A level's sounds go by it too: how loud each is and from which side.
+  intro. The camera keeps the player near its middle, as in Deluxe, and stops where the level ends. A level's sounds go by it too:
+  how loud each is and from which side.
 - Rewinding: while L2 is held (R on the keyboard) the game runs backward, on the map and in levels, and goes on from where the button
   is let go. About the last five minutes are kept. The settings' Gameplay page turns it off, the Controls page changes the button.
 - Drawn by the GPU at the window's size; pictures between the game's 59.83 a second, up to the display's refresh rate.

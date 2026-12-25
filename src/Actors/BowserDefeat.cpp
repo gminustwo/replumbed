@@ -6,6 +6,9 @@
 #include "Game/ViewShaker.hpp"
 #include "Graphics/Particle.hpp"
 #include "Sound/SND.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 // How the fight ends. The bridge goes away below Bowser, or it was hit often enough: it falls. The first Bowser falls
 // into lava and comes back up as a skeleton, Dry Bowser's bones fly up from below, the giant one shakes the ground.
@@ -119,6 +122,9 @@ bool Bowser::giantFallState(bool switching)
     } else if (updateStep == 2) {
         if (isStateTimeOver()) {
             Vec3 place(Stage::cameraX[Game::localPlayerID] + FX32(128), FX32(-416), FX32(257));
+#ifdef NSMB_PC
+            place.x += PC_viewSide(Game::localPlayerID);
+#endif
             for (u32 i = PARTICLE_GIANT_CRASH1; i <= PARTICLE_GIANT_CRASH_LAST; i++)
                 Particle::Handler::createParticleBoss(i, place);
             fallStatus = FALLEN;

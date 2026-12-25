@@ -14,6 +14,9 @@
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
 #include "System/Save.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_ANIMATION = 0x57D,
@@ -329,7 +332,12 @@ bool BossController::battleState()
             break;
         case PETEY_PIRANHA:
             // Without the scene the camera has to get there first.
+#ifdef NSMB_PC
+            if (!skipsScene || (PC_viewSide(0) != 0 ? Stage::scrollLimitLeft[0] == (zoneX & 0xFFF000)
+                                                    : (zoneX & 0xFFF000) == Stage::cameraX[0])) {
+#else
             if (!skipsScene || (zoneX & 0xFFF000) == Stage::cameraX[0]) {
+#endif
                 createRightWall(5, false);
                 createLeftWall(4, getLeftWallPosition(FX32(288)), true);
                 if (phase == BATTLE_PAUSE && skipsScene)

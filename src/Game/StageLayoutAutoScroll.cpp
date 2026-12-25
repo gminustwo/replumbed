@@ -2,10 +2,18 @@
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Player/Player.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 // The camera's middle follows the path.
+#ifdef NSMB_PC
+#define SCREEN_WIDTH PC_playerViewWidth(playerID)
+#define CENTER_X (FX32(128) + PC_viewSide(playerID))
+#else
 #define SCREEN_WIDTH FX32(256)
 #define CENTER_X FX32(128)
+#endif
 #define CENTER_Y FX32(96)
 
 #define START_SPEED_DECAY FX32(1 / 16.0)
@@ -209,6 +217,16 @@ bool StageLayout::hasAutoScrolledX(s32 playerID)
     const StagePathNode* node = scroll.node;
     fx32 center = Stage::scrollX[playerID][Stage::BG_TILES] + CENTER_X;
     fx32 target = FX32(node->x);
+#ifdef NSMB_PC
+    // The middle of a wide view stays further away from the area's ends than the path goes. There it has arrived.
+    if (PC_viewSide(playerID) != 0) {
+        const Stage::ViewSides& sides = Stage::viewSides[playerID];
+        if (node == scroll.nodes ? node[0].x <= node[1].x : scroll.accelX > 0)
+            target = MATH_MIN(target, sides.right - SCREEN_WIDTH + CENTER_X - FX32(2));
+        else
+            target = MATH_MAX(target, sides.left + CENTER_X + FX32(2));
+    }
+#endif
     if (node == scroll.nodes)
         return node[0].x <= node[1].x ? center >= target : center <= target;
     if (scroll.accelX == 0)

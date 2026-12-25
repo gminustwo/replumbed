@@ -15,6 +15,9 @@
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
 #include "System/Save.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum { FILE_MODEL = 0x575 };
 
@@ -33,6 +36,13 @@ enum {
 };
 
 #define CLOSE_UP FX32(0.75)
+
+// The room is as wide as the DS's screen, which is the middle of a wide view.
+#ifdef NSMB_PC
+#define VIEW_SIDE PC_viewSide(0)
+#else
+#define VIEW_SIDE 0
+#endif
 #define SPIN 0x800
 
 const CollisionMgr::PointSensor BossKey::sideSensor(CollisionMgr::SENSOR_POINT, FX32(12), FX32(8));
@@ -51,22 +61,25 @@ const ActorProfile BossKey::profile = { construct, BOSS_KEY_ID, 0x79, loadResour
 
 // The tank's stage scrolls and has no room for the scene. The way out is copied to where the camera is now, from below
 // the stage, and Bowser Jr. comes for Peach only now.
+#ifdef NSMB_PC
+__attribute__((always_inline))          // as it was: nothing else in the program may move (config/pc_layout.txt)
+#endif
 inline void BossKey::prepareRoom()
 {
-    s16 left = Stage::cameraX[0] >> 12;
+    s16 left = (Stage::cameraX[0] + VIEW_SIDE) >> 12;
     Stage::stageLayout->stopCamera(left, CAMERA_LEFT);
     Stage::stageLayout->stopCamera((s16)(left + 256), CAMERA_RIGHT);
 
     Actor* marker = (Actor*)ProcessManager::getNextObjectByObjectID(BossRoomMarker::BOSS_ROOM_MARKER_ID, NULL);
     Vec3 place = marker->position;
-    place.x = (Stage::cameraX[0] & 0xFFFF000) + FX32(240);
+    place.x = ((Stage::cameraX[0] + VIEW_SIDE) & 0xFFFF000) + FX32(240);
     marker->position = place;
     place.y -= TILE_SIZE;
-    place.x = (Stage::cameraX[0] & 0xFFFF000) + FX32(560);
+    place.x = ((Stage::cameraX[0] + VIEW_SIDE) & 0xFFFF000) + FX32(560);
     spawnActor(BossController::BOSS_CONTROLLER_ID, BossController::SETTING_WIN_SCENE | BossController::MONTY_TANK, &place,
         NULL, NULL, NULL);
 
-    u16 x = TILE_CORNER(TILE_PIXEL(Stage::cameraX[0]) + 15);
+    u16 x = TILE_CORNER(TILE_PIXEL(Stage::cameraX[0] + VIEW_SIDE) + 15);
     u16 y = TILE_CORNER(TILE_PIXEL(Stage::cameraY[0]) + 15);
     Stage::stageLayout->copyTiles(x + 384, y, 0, y + 256);
 }
@@ -236,6 +249,13 @@ bool BossKey::takenState()
             cameraGoalX = (Stage::cameraX[0] + (Stage::cameraWidth[0] + FX32(160))) & 0xFFFF000;
         else
             cameraGoalX = (Stage::cameraX[0] + Stage::cameraWidth[0]) & 0xFFFF000;
+#ifdef NSMB_PC
+        if (VIEW_SIDE != 0) {           // the DS's picture ends with the room here, a wide one behind it
+            cameraGoalX = (Stage::scrollLimitRight[0] - VIEW_SIDE) & 0xFFFF000;
+            if (settings & SETTING_ALONE)
+                cameraGoalX += FX32(160);
+        }
+#endif
         if (boss == BossController::MONTY_TANK) {
             timer = 68;
             phase = PHASE_NO_WALL;
@@ -323,8 +343,8 @@ bool BossKey::takenState()
         break;
     case PHASE_CAMERA_ARRIVES:
         if (cameraGoalX == Stage::cameraX[0]) {
-            Stage::stageLayout->stopCamera((s16)(cameraGoalX >> 12), CAMERA_LEFT);
-            Stage::stageLayout->stopCamera((s16)((cameraGoalX >> 12) + 256), CAMERA_RIGHT);
+            Stage::stageLayout->stopCamera((s16)((cameraGoalX + VIEW_SIDE) >> 12), CAMERA_LEFT);
+            Stage::stageLayout->stopCamera((s16)(((cameraGoalX + VIEW_SIDE) >> 12) + 256), CAMERA_RIGHT);
             Stage::zoomCenter = Stage::ZOOM_AROUND_ROOM;
             Stage::setZoom(CLOSE_UP, 20, 0, 0);
             phase = PHASE_WAITS_FOR_BOWSER_JR;

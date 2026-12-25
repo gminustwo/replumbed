@@ -10,6 +10,9 @@
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_CHEEP_ANIMATION = 0x5BB,
@@ -112,6 +115,9 @@ s32 CheepskipperChild::onCreate()
     targetVelocity.x = velocity.x;
     bossGUID = 0;
     viewLeft = Stage::cameraX[0];
+#ifdef NSMB_PC
+    viewLeft += PC_viewSide(0);
+#endif
     viewRight = viewLeft + FX32(256);
     model.init(ANIMATION_CHEEP_SWIM, FrameCtrl::LOOPING, FX32(0.5), 0);
     switchState(&CheepskipperChild::swimState, 0);
@@ -324,7 +330,16 @@ bool CheepskipperChild::swimState(s32)
     if (hasBoss == true) {
         if (targetVelocity.x == velocity.x) {
             fx32 left = Stage::cameraX[0];
+#ifdef NSMB_PC
+            fx32 width = Stage::cameraWidth[0];
+            if (PC_viewSide(0) != 0) {
+                left = viewLeft;
+                width = FX32(256);
+            }
+            if ((velocity.x > 0 && left + width - FX32(48) < position.x)
+#else
             if ((velocity.x > 0 && left + Stage::cameraWidth[0] - FX32(48) < position.x)
+#endif
                 || (velocity.x < 0 && left + FX32(48) > position.x))
                 targetVelocity.x = -targetVelocity.x;
         }
@@ -368,7 +383,11 @@ bool CheepskipperChild::swimState(s32)
         fx32 distance = MATH_ABS(Stage::cameraSpeed[0].x) < FX32(2.5) ? FX32(-16) : FX32(48);
         bool near;                          // the picture's side it comes from
         if (direction != RIGHT)
+#ifdef NSMB_PC
+            near = position.x - (Stage::cameraX[0] + PC_playerViewWidth(0)) <= distance;
+#else
             near = position.x - (Stage::cameraX[0] + FX32(256)) <= distance;
+#endif
         else
             near = Stage::cameraX[0] - position.x <= distance;
         if (near) {

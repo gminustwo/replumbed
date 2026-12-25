@@ -14,6 +14,9 @@
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
 #include "System/Save.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 // The scene in the castles' last rooms goes on like BossKey's: the wall to the right opens, the player walks on to
 // Bowser Jr., and he runs off with Peach. In the last castle she comes free instead.
@@ -27,6 +30,13 @@ enum {
 };
 
 #define CLOSE_UP FX32(0.75)
+
+// The room is as wide as the DS's screen, which is the middle of a wide view.
+#ifdef NSMB_PC
+#define VIEW_SIDE PC_viewSide(0)
+#else
+#define VIEW_SIDE 0
+#endif
 #define HALF_TILE FX32(8)
 
 const u16 BossSwitch::pictures[PICTURE_COUNT] = { 9, 10, 11 };
@@ -206,6 +216,10 @@ bool BossSwitch::bridgeState(s32 arg)
             break;
         if (boss != BossController::LAST_CASTLE) {
             cameraGoalX = (Stage::cameraX[0] + FX32(192)) & 0xFFF000;
+#ifdef NSMB_PC
+            if (VIEW_SIDE != 0)         // the DS's picture ends with the room here, a wide one behind it
+                cameraGoalX = (Stage::scrollLimitRight[0] - VIEW_SIDE) & 0xFFF000;
+#endif
             phaseTimer = 68;
             wallTilesGone = 0;
             phase = PHASE_OPENS_WALL;
@@ -259,8 +273,8 @@ bool BossSwitch::bridgeState(s32 arg)
         break;
     case PHASE_CAMERA_ARRIVES:
         if (cameraGoalX == Stage::cameraX[0]) {
-            Stage::stageLayout->stopCamera((s16)(cameraGoalX >> 12), CAMERA_LEFT);
-            Stage::stageLayout->stopCamera((s16)((cameraGoalX >> 12) + 256), CAMERA_RIGHT);
+            Stage::stageLayout->stopCamera((s16)((cameraGoalX + VIEW_SIDE) >> 12), CAMERA_LEFT);
+            Stage::stageLayout->stopCamera((s16)(((cameraGoalX + VIEW_SIDE) >> 12) + 256), CAMERA_RIGHT);
             Stage::zoomCenter = Stage::ZOOM_AROUND_ROOM;
             Stage::setZoom(CLOSE_UP, 20, 0, 0);
             phase = PHASE_WAITS_FOR_BOWSER_JR;
