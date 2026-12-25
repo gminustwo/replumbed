@@ -6,7 +6,7 @@
 #   NSMB_SDL2_SOURCE, NSMB_ZSTD_SOURCE   the unpacked releases of SDL 2 and zstd
 #   NSMB_NETDEPS                         online play's libraries (tools/pc/build_netdeps.sh; made there when missing)
 #   APPIMAGETOOL, APPIMAGE_RUNTIME       appimagetool 1.9.1 and the type 2 runtime
-# In it: the program, the HD maker (tools/hd) and the licenses. No game data: the player's own ROM
+# In it: the program, the HD maker (tools/hd), RecompLauncher's setup file and the licenses. No game data: the player's own ROM
 # has that.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -38,6 +38,7 @@ cp "$root/LICENSE" "$app/usr/share/doc/replumbed/LICENSE-GPL-3.0.txt"
 for f in "$deps"/licenses/*; do cp "$f" "$app/usr/share/doc/replumbed/online-$(basename "$f")"; done
 cp "$NSMB_ZSTD_SOURCE/LICENSE" "$app/usr/share/doc/replumbed/zstd-LICENSE.txt"
 cp "$NSMB_SDL2_SOURCE/LICENSE.txt" "$app/usr/share/doc/replumbed/SDL2-LICENSE.txt"
+cp "$root/recomplauncher.json" "$app/"   # (RecompLauncher sets the game up from it, and only reads it in here)
 cp "$root/pc/icon/icon.png" "$app/replumbed.png"
 ln -s replumbed.png "$app/.DirIcon"
 ln -s usr/bin/replumbed "$app/AppRun"
