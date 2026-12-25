@@ -22,7 +22,9 @@ const uint32_t kVersion = 2;                    // (1 had no colors at its corne
 const int kMaxBones = 128;
 const float kJump = 48.0f / 128.0f;             // (as in scene3d.cpp)
 enum { FlagCut = 1 };
-enum { FlagLit = 0x100, FlagShines = 0x200, FlagAround = 0x400 };       // (the shader's)
+enum { FlagLit = 0x100, FlagShines = 0x200, FlagAround = 0x400, FlagStar = 0x800 };       // (the shader's)
+const uint32_t kInPipe = 0x80000000;            // PC_LOOK_PIPE (include/PC/View.hpp)
+const uint32_t kStarVariant = 3;                // of a character: invincible (PC_playerLook)
 const int kUnit = 10;                           // the first texture unit; those before it are GL3D's
 
 const char* kVertex = R"(#version 330 core
@@ -40,6 +42,8 @@ out vec3 normal;
 out vec2 place;
 out vec3 shade;
 out float depth;
+uniform vec4 seen;
+out float inside;
 invariant gl_Position;
 void main()
 {
@@ -54,6 +58,7 @@ void main()
     normal = n;
     place = aTexture;
     shade = aColor.rgb;
+    inside = dot(seen, vec4(p, 1.0));
     vec4 c = projection * vec4(p, 1.0);
     depth = c.w / 4096.0;
     c.xy = c.xy * viewport.xy + c.w * viewport.zw;
@@ -74,10 +79,13 @@ uniform uint flags;
 uniform float alpha;
 uniform vec4 attributes;
 uniform bool wBuffer;
+uniform vec3 star[32];
+in float inside;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oAttributes;
 void main()
 {
+    if (inside < 0.0) discard;
     vec4 c = texture(picture, place);
     if ((flags & 1u) != 0u && c.a < 0.5) discard;
     vec3 n = normalize(normal);
@@ -88,6 +96,8 @@ void main()
     if ((flags & 0x200u) != 0u) gloss += texture(shine, s).rgb;
     if ((flags & 0x400u) != 0u) gloss += texture(around, s).rgb;
     color = clamp(color + gloss * c.a, 0.0, 1.0);
+    if ((flags & 0x800u) != 0u)                                 // (the DS's own is all of these colors)
+        color = mix(color, max(color.r, max(color.g, color.b)) * star[int(s.y * 31.0)], 0.6);
     oColor = vec4(color.bgr, alpha);                            // (as the DS's 3D picture is kept)
     oAttributes = attributes;
     gl_FragDepth = wBuffer ? depth : gl_FragCoord.z;
@@ -310,7 +320,8 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
     {
         const uint32_t use = in.Get<uint32_t>(), key = in.Get<uint32_t>(), model = in.Get<uint32_t>();
         const bool own = use == 1;          // (0 an enemy, 1 one that the DS has flat pictures of, 2 an object)
-        if (model >= List.size() || use > 2) { in.good = false; break; }
+        if (use == 3 && model < Textures.size()) { FaceTexture = Textures[model]; continue; }      // (a character's head)
+        if (model >= List.size() || use > 3) { in.good = false; break; }
         if (!(use == 2 ? objects : enemies)) continue;
         Bindings[KeyOf(own, key)] = (int)model;
         if (own && key < PC_MODEL_COUNT && !List[model].motions.empty()) Pictures |= 1u << key;
@@ -352,6 +363,8 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
     UAlpha = glGetUniformLocation(Program, "alpha");
     UAttributes = glGetUniformLocation(Program, "attributes");
     UWBuffer = glGetUniformLocation(Program, "wBuffer");
+    UStar = glGetUniformLocation(Program, "star");
+    USeen = glGetUniformLocation(Program, "seen");
     glUseProgram(0);
     if (const GLenum error = glGetError())
     {
@@ -377,6 +390,7 @@ void Models::Close()
     List.clear();
     Bindings.clear();
     Pictures = 0;
+    FaceTexture = 0;
     Now.clear();
     Before.clear();
     Gone.clear();
@@ -460,6 +474,25 @@ void Models::Move(const Model& m, const melonDS::SentModel& s, Thing& t, bool cl
     t.mask = motion->mask;
 }
 
+// Nothing of it is seen past the pipe's mouth.
+void Models::InPipe(const melonDS::SentModel& s, Thing& t)
+{
+    enum { Below = 1, Right, Above, Left };
+    const uint32_t side = s.Variant >> 24 & 7;
+    if (std::fabs(t.projection[5]) < 1e-9f) return;
+    const float pixel = 2.0f / 192.0f / t.projection[5] * t.projection[15];
+    float base[12];
+    FromDS(s.Base, base);
+    const int c = side == Below || side == Above ? 1 : 0;
+    const float away = (float)(int16_t)(s.Variant >> 4) / 16.0f * pixel, way = side == Below || side == Left ? 1.0f : -1.0f;
+    for (float& v : t.seen) v = 0.0f;
+    t.seen[c] = way;
+    t.seen[3] = -way * (base[c * 4 + 3] + away);
+    // (down a little faster than Mario: it may be taller)
+    if (side == Below && away > 0.0f)
+        for (size_t i = 7; i < t.bones.size(); i += 12) t.bones[i] -= away * 0.15f;
+}
+
 void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
 {
     out.clear();
@@ -477,7 +510,7 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         t.part = s.Part;
         t.key = s.Key;
         t.own = s.Own;
-        t.variant = std::min(s.Variant, 3u);
+        t.variant = s.Variant & kInPipe ? s.Variant & 3u : std::min(s.Variant, 3u);
         t.mask = ~0u;
         t.attributes = s.Own ? 0x3E1F0000 : f.Sent[s.First].Attr;
         t.wBuffer = s.WBuffer;
@@ -488,6 +521,7 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         for (int i = 0; i < 6; i++) t.viewport[i] = (float)s.Viewport[i];
         if (s.Own) Move(m, s, t, clocks);
         else Place(m, f, s, t);
+        if (s.Variant & kInPipe) InPipe(s, t);
         float at[3], root[4] = {};
         Apply(t.bones.data(), m.bones[0].pivot, at);
         for (int c = 0; c < 4; c++) root[c] = t.projection[c] * at[0] + t.projection[4 + c] * at[1] + t.projection[8 + c] * at[2] + t.projection[12 + c];
@@ -603,6 +637,18 @@ void Models::Draw(bool fog)
         glUniform4f(UAttributes, (float)polygon / 63.0f, 0.0f, t.attributes >> 15 & 1 ? 1.0f : 0.0f, 1.0f);
         glUniform1i(UWBuffer, t.wBuffer);
         glUniform1f(UAlpha, alpha);
+        float seen[4];
+        const bool both = q && std::memcmp(q->seen, t.seen, 3 * sizeof(float)) == 0;
+        for (int i = 0; i < 4; i++) seen[i] = both ? q->seen[i] + (t.seen[i] - q->seen[i]) * Alpha : t.seen[i];
+        glUniform4fv(USeen, 1, seen);
+        const bool star = FaceTexture && t.variant == kStarVariant;
+        if (star)
+        {
+            float colors[32][3];
+            for (int i = 0; i < 32; i++)
+                for (int c = 0; c < 3; c++) colors[i][c] = (float)(Frame->RenderToonTable[i] >> (c * 5) & 31) / 31.0f;
+            glUniform3fv(UStar, 32, colors[0]);
+        }
         auto ranges = [&]() {
             for (size_t i = 0; i < m.ranges.size(); i++)
             {
@@ -610,7 +656,7 @@ void Models::Draw(bool fog)
                 const Range& r = m.ranges[i];
                 const Material& k = m.materials[r.material];
                 if (k.looks[t.variant] == -2) continue;                 // (it isn't seen in this one)
-                uint32_t flags = k.flags;
+                uint32_t flags = k.flags | (star ? FlagStar : 0);
                 const int own = k.looks[t.variant] >= 0 ? k.looks[t.variant] : k.texture;
                 const int pictures[4] = {own, k.light, k.shine, k.around};
                 for (int p = 0; p < 4; p++)

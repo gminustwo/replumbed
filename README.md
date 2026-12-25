@@ -91,6 +91,7 @@ and levels are read from it. It runs on Windows and on Linux (x86-64, the Steam 
 - A start screen with Play, the game's files and the settings; the settings over the game (F1, Esc, or Back + Start), from which
   it also goes back to the start screen; and 8 save states. All of it works with a controller, the keyboard and the mouse.
 - HD graphics from the player's own New Super Mario Bros. U Deluxe, which the program makes itself: see [HD graphics](#hd-graphics).
+- Other [characters](#characters) to play as, from a 3D model or the player's own Sonic R disc.
 - Texture packs, with tools to make one from your own ROM with an AI upscaler: see [Texture packs](#texture-packs).
 - Achievements, with or without a RetroAchievements account: see [Achievements](#achievements).
 - The left stick's button (L3) or Shift + F1 switches at once between all of these and the game's own graphics, also in the middle
@@ -178,6 +179,23 @@ played meanwhile. It only reads that folder, which isn't needed afterwards.
   the game's own look like, as Dolphin does it, so any pack works; what a pack doesn't have stays as it was.
 - What neither has a counterpart for stays the DS's. A [texture pack](#texture-packs) is for that.
 - `tools/hd/nsmb_hd.py ROM ROMFS USER [--wii FILES] [--wii-textures FOLDER]` does the same without the program.
+
+### Characters
+
+Other characters can play in Mario's place. "Characters" on the start screen's "Game files" page makes one from a file, or the file is
+dropped on the start screen; the arrows beside the files then go through Mario, Luigi and those there are. A character does all that
+Mario does and is as tall and as fast as he is; its face is in the HUD and beside the file. Two kinds of files work:
+
+- **A model with bones** (`.glb`, or a `.vrm` avatar), as Blender and most other 3D programs export it, of someone with a head, two arms and
+  two legs. The bones are found by their names, as Mixamo, Rigify, 3ds Max's Biped, Unreal and VRoid give them; the arms may hang down.
+  Beside `NAME.glb`, `NAME_fire.glb` is how the character looks with the Fire Flower, `NAME_shell.glb` with the blue shell and
+  `NAME_star.glb` while invincible. Without them it looks as always (and flashes while invincible).
+- **Sonic R** for the Sega Saturn, the player's own disc (its `.cue`, or the first track's `.bin` or `.iso`): Sonic, who is Super Sonic with the
+  Fire Flower.
+
+A finished character is one file, `user/characters/NAME.nsmbcharacter`; those of others can be added the same way. Mario's voice and the
+words "Mario Clear" stay. `python tools/characters/make_character.py orig/baserom.nds FILE OUT` does the same without the program. No
+character is part of this repo.
 
 ### Texture packs
 

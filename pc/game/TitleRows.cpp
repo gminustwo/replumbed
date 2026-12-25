@@ -174,9 +174,9 @@ s32 PC_touchedTitleRow()
     return row < PC_TOUCH_COUNT ? row : -1;
 }
 
-void PC_changeCharacter()
+void PC_changeCharacter(s32 way)
 {
-    PCH_event(PC_EVENT_CHARACTER, !PC_value(PC_LUIGI), 0, 0);
+    PCH_event(PC_EVENT_CHARACTER, way, 0, 0);
     SND::playSFX(SFX_CURSOR, NULL);
 }
 

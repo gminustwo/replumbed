@@ -66,6 +66,8 @@ void PC_beginModel(const NNSG3dRenderObj* object)
         PC_modelVariant = 0;
         return;
     }
+    if (PC_modelVariant == 0)
+        PC_modelVariant = PC_playerLook(object->resMdl);
     send(MODEL_BEGIN, keyOf(object->resMdl));
     sendVariant();
 }

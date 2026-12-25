@@ -265,16 +265,15 @@ struct Layout
         if (!now.sheet)
         {
             Screen(PC_HUD_FLAG, 1, kPanelX, kPanelY, kPanelW, kPanelH, w / 2, h / 2, k);
-            Screen(PC_HUD_PROGRESS, 1, kPanelX, kPanelY, kPanelW, kPanelH, w / 2, h / 2, k);
-            return;
+            if (!now.face) Screen(PC_HUD_PROGRESS, 1, kPanelX, kPanelY, kPanelW, kPanelH, w / 2, h / 2, k);
         }
-        if (now.drawn >> PC_HUD_FLAG & 1)
+        else if (now.drawn >> PC_HUD_FLAG & 1)
         {
             const float x = kStartX + kStripWidth * now.flag, up = now.flagUp;
             box(x - 1.3f, 50 - up, 2.6f, 33, 0xFFFFFF, 0.7f, 0x000000);
             picture(now.luigi ? LuigiFlag : Flag, x + 7.5f, 57 - up, 16);
         }
-        if (now.head)
+        if (now.head && (now.sheet || now.face))
         {
             const float x = kStartX + kStripWidth * now.progress;
             HudPiece& arrow = Add(HudPiece::Arrow, (x - 8 - kPanelX) * k, (66 - kPanelY) * k, 16 * k, 15 * k);
@@ -312,6 +311,26 @@ HudSettings ReadHudSettings(const std::map<std::string, std::string>& settings)
             if (v == kPlaces[p]) s.place[i] = p;
     }
     return s;
+}
+
+void GiveFace(std::vector<HudPiece>& pieces)
+{
+    for (HudPiece& p : pieces)
+    {
+        const bool sheet = p.kind == HudPiece::Sheet && p.sx == (Mario % kSheetAcross) * kCellPixels && p.sy == (Mario / kSheetAcross) * kCellPixels;
+        // (the DS's own in the counter, and beside the files)
+        const bool own = p.kind == HudPiece::Screen && ((p.piece == PC_HUD_LIVES && p.sx == 178 && p.sw == 18) || p.piece == PC_HUD_HEAD);
+        if (!sheet && !own) continue;
+        if (own)
+        {
+            const float across = std::max(p.w, p.h);
+            p.x += (p.w - across) / 2, p.y += (p.h - across) / 2, p.w = p.h = across;
+        }
+        p.kind = HudPiece::Sheet;
+        p.face = true;
+        p.sx = p.sy = 0.0f;
+        p.sw = p.sh = (float)render::Models::kFace;
+    }
 }
 
 HudState ReadHudState(const render::Frame* before, const render::Frame& frame, float alpha)

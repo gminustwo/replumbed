@@ -15,6 +15,7 @@
 #include "Actors/Toadsworth.hpp"
 #include "Entity/Process.hpp"
 #include "Entity/Scene.hpp"
+#include "Game/Entrance.hpp"
 #include "Game/Game.hpp"
 #include "Game/Stage.hpp"
 #include "Game/StageItems.hpp"
@@ -29,7 +30,9 @@
 #include "Minigame/SoundIDs.hpp"
 #include "PC/Achievements.hpp"
 #include "PC/Values.hpp"
+#include "PC/View.hpp"
 #include "Player/Player.hpp"
+#include "Player/PlayerModel.hpp"
 #include "Sound/SND.hpp"
 #include "System/App.hpp"
 #include "System/Input.hpp"
@@ -761,4 +764,73 @@ void PC_watchFrame()
     u32 scene = Scene::currentSceneID;
     watchFile(scene == SCENE_WORLD_MAP || scene == SCENE_STAGE || scene == SCENE_STAGE_INTRO || scene == SCENE_ENDING);
     watchLevel();
+}
+
+// Where the mouth of the pipe is that the player goes into or comes out of (PlayerPipes.cpp: entrancePosition is where that ends).
+static u32 pipeLook(const Player& player)
+{
+    const Player::StateFunction state = player.transitionState;
+    if (!player.transitioningFlag)
+        return 0;
+    const Vec3& end = player.entrancePosition;
+    const bool mini = player.currentPowerup == POWERUP_MINI;
+    const fx32 inside = player.pipeType & USE_MINI_PIPE ? FX32(8) : FX32(16);
+    const fx32 outside = mini ? FX32(4) : FX32(8);
+    u32 side;
+    fx32 mouth;
+    if (state == &Player::enterPipeDownTransitState) {
+        side = PC_PIPE_BELOW;
+        mouth = end.y + inside * 2;
+    } else if (state == &Player::crawlPipeDownTransitState || state == &Player::exitPipeUpTransitState
+               || state == &Player::vsPipeTransitState) {
+        side = PC_PIPE_BELOW;
+        mouth = end.y;
+    } else if (state == &Player::enterPipeUpTransitState || state == &Player::crawlPipeUpTransitState) {
+        side = PC_PIPE_ABOVE;
+        mouth = end.y;
+    } else if (state == &Player::exitPipeDownTransitState) {
+        side = PC_PIPE_ABOVE;
+        mouth = end.y + (mini ? FX32(12) : player.currentPowerup == POWERUP_SMALL ? FX32(20) : player.constants->bodyHeight);
+    } else if (state == &Player::enterPipeRightTransitState || state == &Player::crawlPipeRightTransitState) {
+        side = PC_PIPE_RIGHT;
+        mouth = end.x - inside;
+    } else if (state == &Player::exitPipeLeftTransitState) {
+        side = PC_PIPE_RIGHT;
+        mouth = end.x + outside;
+    } else if (state == &Player::enterPipeLeftTransitState || state == &Player::crawlPipeLeftTransitState) {
+        side = PC_PIPE_LEFT;
+        mouth = end.x + inside;
+    } else if (state == &Player::exitPipeRightTransitState) {
+        side = PC_PIPE_LEFT;
+        mouth = end.x - outside;
+    } else {
+        return 0;
+    }
+    fx32 distance = mouth - (side == PC_PIPE_BELOW || side == PC_PIPE_ABOVE ? player.position.y : player.position.x);
+    if (distance < -FX32(100) || distance > FX32(100))
+        return 0;
+    return PC_LOOK_PIPE | side << 24 | ((distance >> 8) & 0xFFFF) << 4;
+}
+
+// By the palette of the body (PlayerModel::render). 0: as always, or another model.
+u32 PC_playerLook(const NNSG3dResMdl* model)
+{
+    const NNSG3dResMat* materials = NNS_G3dGetMat(model);
+    if (model->info.numNode != 16 || materials->dict.numEntry != 1)
+        return 0;
+    u32 pipe = 0;
+    if (Scene::currentSceneID == SCENE_STAGE)
+        for (s32 i = 0; i < 2; i++) {
+            Player* player = Game::getPlayer(i);
+            if (player != NULL && player->model.getBody()->renderObj.resMdl == model)
+                pipe = pipeLook(*player);
+        }
+    u32 palette = NNS_G3dGetMatDataByIdx((NNSG3dResMat*)materials, 0)->texPlttBase;
+    for (u32 i = 0; i < 4; i++) {
+        u32 own = Game::getPlayerPaletteParams(PlayerModel::bodyPaletteSlots[i >> 1][i & 1]);
+        for (u32 look = 1; look < 4; look++)
+            if (own != 0 && palette == own + PlayerModel::bodyPaletteOffsets[look])
+                return look | pipe;
+    }
+    return pipe;
 }

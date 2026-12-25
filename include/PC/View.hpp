@@ -33,6 +33,12 @@ void PC_tagDirect3D();                  // before an object sends polygons on it
 // The program may have other models to draw in place of the DS's (pc/render/models.h). While one of those is drawn, it is told
 // which it is and where each joint is.
 extern u32 PC_modelVariant;             // which of its colors the next one that is drawn has
+// The same for Mario and Luigi (pc/game/Watch.cpp): 1 with the Fire Flower, 3 in one color (the Starman). In a pipe also PC_LOOK_PIPE,
+// what is hidden (PCPipeSide) from bit 24 on, and from bit 4 on (16 bits, with a sign) how far from the player that begins, in
+// sixteenths of a pixel to the right or up: the pipe's mouth, for a model that is wider than Mario.
+#define PC_LOOK_PIPE 0x80000000
+enum PCPipeSide { PC_PIPE_BELOW = 1, PC_PIPE_RIGHT, PC_PIPE_ABOVE, PC_PIPE_LEFT };
+u32 PC_playerLook(const NNSG3dResMdl* model);
 void PC_beginModel(const NNSG3dRenderObj* object);
 void PC_sendJoint(u32 node);
 void PC_endModel();
