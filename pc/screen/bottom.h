@@ -3,7 +3,8 @@
 //
 // - On the world map, Select (a tap of Back on a controller) shows the bottom screen, the world's
 //   overview, as a panel over the map; Select or B closes it. While it is open the game gets no
-//   buttons, and the mouse touches the panel.
+//   buttons: the directions move a cursor over the worlds that are open, and A goes to the one it is on, by a touch, as on the DS.
+//   The mouse touches the panel.
 // - In a level, the stored item's button (Select's unless the player chose another: frontend/controls.h) uses it: it touches the item's circle on the bottom screen for the
 //   game (the DS uses it only by touch). What else is there is on the one screen too: hud.h.
 //
@@ -23,6 +24,9 @@ void BottomAfterFrame(const GameState& s);
 
 // For the window (the main thread):
 bool MapPanelOpen();   // the overview is wanted on screen
+// The box around the world that the overview's cursor is on, in the lower screen's pixels; false: there is none.
+struct MapBox { int x = 0, y = 0, w = 0, h = 0; };
+bool MapCursor(MapBox& box);
 bool OnMap();          // the world map, its overview not taken over by a menu of its own
 bool HudLate();        // the frame after the last BottomAfterFrame has only a part of a level's HUD: none of it is shown
 int StoredItem();      // the stored item (0: none)

@@ -3897,6 +3897,16 @@ int main(int argc, char** argv)
                         overlay->Box({px - m, py - m, pw + 2 * m, ph + 2 * m}, m * 1.6f, fill, m * 0.45f, rim);
                         overlay->Image(playGL->Screen(1), 256.0f, 192.0f, {0, 0, 256, 192}, {px, py, pw, ph}, t);
                         panelRect = {px, py, pw, ph};
+                        // (the cursor on its worlds: it breathes)
+                        if (nsmb::MapBox at; nsmb::MapCursor(at))
+                        {
+                            const float s = pw / 256.0f, g = (2.0f + 0.8f * (float)sin(Now() * 5.0)) * s;
+                            const float down = 5.0f;        // (the arrow over the player's world stays in sight)
+                            const render::Rect r = {px + at.x * s - g, py + (at.y + down) * s - g, at.w * s + 2 * g, (at.h - down) * s + 2 * g};
+                            const float dark[4] = {0.07f, 0.11f, 0.24f, t};
+                            overlay->Box({r.x - s, r.y - s, r.w + 2 * s, r.h + 2 * s}, 7 * s, none, 3.6f * s, dark);
+                            overlay->Box(r, 6 * s, none, 1.6f * s, rim);
+                        }
                     }
                     if (both) pointer.Draw(*overlay, {(float)sx[1], (float)sy[1], (float)w, (float)h}, Now());
                     overlay->End();

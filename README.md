@@ -69,7 +69,8 @@ and levels are read from it. It runs on Windows and on Linux (x86-64, the Steam 
 
 - One screen: the upper one. The lower one takes its place while the game has a menu there (the file select, the options),
   and what else it showed is on the upper one: in a level the progress strip, the lives, the score, the star coins
-  and the stored item (Select drops it), on the map the world's overview (Select).
+  and the stored item (Select drops it), on the map the world's overview (Select), where
+  the d-pad and A, or the mouse, go to another world.
 - The title screen stays until a button is pressed ("Press any button to start", as Deluxe has it), then comes the file select, in
   place of the DS's first menu: below the three files it has rows for the minigames and for Mario vs. Luigi. Left and right on a
   file choose who plays it, Mario or Luigi; the choice is kept.

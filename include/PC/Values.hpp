@@ -49,6 +49,7 @@ enum PCValue {
     PC_OUT_FILES_MORE,          // the same for the other two; bits 20-26: how far all is on its way to the places of the menus for
                                 // copying and erasing, 0 to 64; bits 28-31: the file that is selected, 15: none
     PC_HUD_METER_DROP,          // how many pixels further down Mega Mario's meter is, below what else is at the top (0: nothing is in its way)
+    PC_CURSOR_MOVED,            // for one frame: the program moved a cursor of its own over the lower screen, and its sound is to be heard
     PC_VALUE_COUNT
 };
 
