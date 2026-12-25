@@ -2,7 +2,7 @@
 // a thing is found in the frame before by what it is, not by what looks alike; its polygons are moved as the game sent them,
 // before culling and clipping, which are done anew for each picture by the rules of melonDS's geometry engine.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 // Culling, clipping and the viewport: from melonDS's GPU3D.cpp, Copyright 2016-2025 melonDS team, GPL-3.0-or-later.
 #pragma once
 #include <string>

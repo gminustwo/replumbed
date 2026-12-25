@@ -4,7 +4,7 @@
 // software renderer draws, pixel for pixel; a frame that uses a feature it does not draw yet
 // shows melonDS's own picture for that screen instead (Fallback).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cmath>
 #include <cstdint>

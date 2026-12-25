@@ -10,7 +10,7 @@
 // The pack is made from the player's own game by tools/textures (its files are described there). A second one can go before
 // it: other pictures for the coins, the blocks, the levels' ground, the items and the HUD (tools/elements), some of which move.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <memory>

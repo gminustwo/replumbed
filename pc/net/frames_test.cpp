@@ -1,6 +1,6 @@
 // Plays the exchange of frames.h between made-up consoles over a made-up network, in made-up time.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "frames.h"
 
 #include <cstdio>

@@ -2,7 +2,7 @@
 // The mouse touches its lower half, and so does a controller: a stick or the d-pad moves a pointer there, the button that accepts
 // touches. For the minigame that wants to be blown at: any of the buttons the DS has besides (X, Y, L, R), or the mouse's right one.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 

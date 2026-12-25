@@ -2,7 +2,7 @@
 // screen in flat dark grays with Inter's letters, its settings in that game's greens and yellows with that game's own lettering,
 // which comes from the player's elements pack (tools/elements/menu.py). Without a pack Inter stands in for it.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <vector>

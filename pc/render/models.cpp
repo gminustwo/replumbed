@@ -1,6 +1,6 @@
 // Models drawn in place of the DS's (models.h).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "models.h"
 
 #include <algorithm>
@@ -23,7 +23,7 @@ const int kMaxBones = 128;
 const float kJump = 48.0f / 128.0f;             // (as in scene3d.cpp)
 enum { FlagCut = 1 };
 enum { FlagLit = 0x100, FlagShines = 0x200, FlagAround = 0x400, FlagStar = 0x800 };       // (the shader's)
-const uint32_t kInPipe = 0x80000000;            // PC_LOOK_PIPE (include/PC/View.hpp)
+const uint32_t kInPipe = 0x80000000;            // PC_LOOK_PIPE (decomp/include/PC/View.hpp)
 const uint32_t kStarVariant = 3;                // of a character: invincible (PC_playerLook)
 const int kUnit = 10;                           // the first texture unit; those before it are GL3D's
 

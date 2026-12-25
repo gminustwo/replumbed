@@ -3,7 +3,7 @@
 // With the files of New Super Mario Bros. Wii too, what only that game has is from there; with a texture pack of it for the Dolphin
 // emulator, what that has larger.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

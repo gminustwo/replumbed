@@ -592,7 +592,7 @@ void ARM::CheckGdbIncoming()
 template <CPUExecuteMode mode>
 void ARMv5::Execute()
 {
-    if (NativeRun)          // nsmb-ds-decomp
+    if (NativeRun)          // Replumbed
     {
         NativeRun(this);
         return;

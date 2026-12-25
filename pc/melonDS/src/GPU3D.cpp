@@ -106,7 +106,7 @@ const u8 CmdNumParams[256] =
 {
     // 0x00
     0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2,   // (0x0E, 0x0F: nsmb-ds-decomp's, see SentModel, SentPolygon)
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2,   // (0x0E, 0x0F: Replumbed's, see SentModel, SentPolygon)
     // 0x10
     1, 0, 1, 1, 1, 0, 16, 12, 16, 12, 9, 3, 3,
     0, 0, 0,
@@ -318,7 +318,7 @@ void GPU3D::Reset() noexcept
 void GPU3D::DoSavestate(Savestate* file) noexcept
 {
     file->Section("GP3D");
-    if (!file->Saving)          // nsmb-ds-decomp
+    if (!file->Saving)          // Replumbed
     {
         ClearSent();
         RenderSentPolygons.clear();
@@ -433,7 +433,7 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     file->Var32(&FlushRequest);
     file->Var32(&FlushAttributes);
 
-    // nsmb-ds-decomp: of a brief one only what the game has sent of its next scene so far
+    // Replumbed: of a brief one only what the game has sent of its next scene so far
     const u32 firstVertex = file->Brief && CurRAMBank ? MaxVertices : 0, firstPolygon = file->Brief && CurRAMBank ? MaxPolygons : 0;
     const u32 endVertex = file->Brief ? firstVertex + std::min(NumVertices, MaxVertices) : MaxVertices * 2;
     const u32 endPolygon = file->Brief ? firstPolygon + std::min(NumPolygons, MaxPolygons) : MaxPolygons * 2;
@@ -535,7 +535,7 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     }
 
     file->Var32(&RenderNumPolygons);
-    if (file->Brief)        // nsmb-ds-decomp
+    if (file->Brief)        // Replumbed
     {
         if (!file->Saving) RenderNumPolygons = 0;
     }
@@ -987,8 +987,8 @@ void GPU3D::SubmitPolygon() noexcept
 
     int nverts = PolygonMode & 0x1 ? 4:3;
     int prev, next;
-    const u32 ordinal = PolygonOrdinal++;   // nsmb-ds-recomp
-    if (ordinal < MaxPolygons * 2)          // nsmb-ds-decomp
+    const u32 ordinal = PolygonOrdinal++;   // Replumbed
+    if (ordinal < MaxPolygons * 2)          // Replumbed
     {
         SentPolygon& sent = SentPolygons.emplace_back();
         sent.Owner = TagOwner;
@@ -2200,7 +2200,7 @@ void GPU3D::ExecuteCommand() noexcept
 
                 switch (entry.Command)
                 {
-                case 0x0E: // nsmb-ds-decomp: which model, and its joints
+                case 0x0E: // Replumbed: which model, and its joints
                 {
                     const u32 what = ExecParams[0], value = ExecParams[1];
                     if (what == 0x80000000 || what == 0x80000001)
@@ -2239,7 +2239,7 @@ void GPU3D::ExecuteCommand() noexcept
                     break;
                 }
 
-                case 0x0F: // nsmb-ds-decomp: who draws from here on
+                case 0x0F: // Replumbed: who draws from here on
                     TagOwner = ExecParams[0];
                     TagPart = ExecParams[1];
                     TagRun++;
@@ -2583,7 +2583,7 @@ void GPU3D::VBlank() noexcept
                 }
 
                 RenderNumPolygons = NumPolygons;
-                if (!SentWhole) ClearSent();      // nsmb-ds-decomp
+                if (!SentWhole) ClearSent();      // Replumbed
                 RenderWhole = SentWhole;
                 RenderSentPolygons.swap(SentPolygons);
                 RenderSentModels.swap(SentModels);
@@ -2633,7 +2633,7 @@ void GPU3D::VBlank() noexcept
             NumPolygons = 0;
             NumOpaquePolygons = 0;
             PolygonOrdinal = 0;
-            ClearSent();     // nsmb-ds-decomp
+            ClearSent();     // Replumbed
             SentWhole = true;
             TagRun = 0;
             DroppedPolygons = 0;

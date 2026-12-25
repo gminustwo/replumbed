@@ -1,8 +1,8 @@
 // The link to other consoles for Mario vs. Luigi and the minigames for several players, in place of the DS's wireless: on the
-// local network, or online through the gminustwo ports' room service. The game's calls (src/Net/Wifi.cpp, by way of
-// include/PC/Link.hpp) come in on its own thread; a thread of the link's own does the rest.
+// local network, or online through the gminustwo ports' room service. The game's calls (decomp/src/Net/Wifi.cpp, by way of
+// decomp/include/PC/Link.hpp) come in on its own thread; a thread of the link's own does the rest.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

@@ -11,7 +11,7 @@
 //   Play     Frames::Write, how early the other's packets are here, and a checksum of the game's state after a set
 //   Bye
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "link.h"
 
 #include <algorithm>

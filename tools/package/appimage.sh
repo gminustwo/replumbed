@@ -1,13 +1,13 @@
 #!/bin/bash
-# Builds the Linux package on a Linux system (here: WSL Ubuntu 24.04): build/dist/nsmb-pc-<version>-linux-x86_64.AppImage.
+# Builds the Linux package on a Linux system (here: WSL Ubuntu 24.04): build/dist/replumbed-<version>-linux-x86_64.AppImage.
 #   tools/package/appimage.sh GAME_ELF [build folder]
-# GAME_ELF: the game's code for x86-64, which tools/pc/build.py makes for the Windows build (build/pc/host/game.elf); it is the
+# GAME_ELF: the game's code for x86-64, which tools/pc/build.py makes for the Windows build (build/host/game.elf); it is the
 # same for both systems, so save states fit both. Needs cmake, ninja, g++ and Python 3 with venv, and
 #   NSMB_SDL2_SOURCE, NSMB_ZSTD_SOURCE   the unpacked releases of SDL 2 and zstd
 #   NSMB_NETDEPS                         online play's libraries (tools/pc/build_netdeps.sh; made there when missing)
 #   APPIMAGETOOL, APPIMAGE_RUNTIME       appimagetool 1.9.1 and the type 2 runtime
-# In it: the program, the HD maker (tools/hd) and the licenses. No game data, but the game's code, rewritten: for the player's own
-# use, not to be published.
+# In it: the program, the HD maker (tools/hd) and the licenses. No game data: the player's own ROM
+# has that.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 elf="$(realpath "${1:?game.elf is missing}")"
@@ -21,42 +21,42 @@ for v in NSMB_SDL2_SOURCE NSMB_ZSTD_SOURCE APPIMAGETOOL APPIMAGE_RUNTIME; do [ -
 # (no folder of this PC's in the program)
 maps=""
 for d in "$root" "$build" "$deps" "$NSMB_SDL2_SOURCE" "$NSMB_ZSTD_SOURCE" "$HOME"; do maps="$maps -ffile-prefix-map=$d=."; done
-cmake -S "$root/pc" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" \
+cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" \
       -DNSMB_SDL2_SOURCE="$NSMB_SDL2_SOURCE" -DNSMB_ZSTD_SOURCE="$NSMB_ZSTD_SOURCE" -DNSMB_GAME_PROGRAM="$elf" -DNSMB_NETDEPS="$deps" > "$build/configure.txt"
 grep -q "online play: yes" "$build/configure.txt" || { echo "online play is missing: $build/configure.txt" >&2; exit 1; }
-ninja -C "$build" -j "$jobs" nsmb-pc > "$build/build.txt" || { grep -E "error|undefined" "$build/build.txt" | head -20; exit 1; }
+ninja -C "$build" -j "$jobs" replumbed > "$build/build.txt" || { grep -E "error|undefined" "$build/build.txt" | head -20; exit 1; }
 bash "$root/tools/hd/build.sh" "$build/hd-maker" > "$build/hd.txt" 2>&1 || { tail -20 "$build/hd.txt"; exit 1; }
 
-version="v$(sed -n 's/^set(NSMB_VERSION "\([^"]*\)").*/\1/p' "$root/pc/CMakeLists.txt" | tr -d '\r')$(sed -n 's/^set(NSMB_PLAYTEST "\([^"]*\)").*/\1/p' "$root/pc/CMakeLists.txt" | tr -d '\r')"
+version="v$(sed -n 's/^set(NSMB_VERSION "\([^"]*\)").*/\1/p' "$root/CMakeLists.txt" | tr -d '\r')$(sed -n 's/^set(NSMB_PLAYTEST "\([^"]*\)").*/\1/p' "$root/CMakeLists.txt" | tr -d '\r')"
 app="$build/AppDir"
 rm -rf "$app"
-mkdir -p "$app/usr/bin" "$app/usr/share/doc/nsmb-pc"
-cp "$build/nsmb-pc" "$app/usr/bin/"
-strip -s "$app/usr/bin/nsmb-pc"
+mkdir -p "$app/usr/bin" "$app/usr/share/doc/replumbed"
+cp "$build/replumbed" "$app/usr/bin/"
+strip -s "$app/usr/bin/replumbed"
 cp -r "$build/hd-maker/hd" "$app/usr/bin/hd"
-cp "$root/pc/LICENSE" "$app/usr/share/doc/nsmb-pc/LICENSE-GPL-3.0.txt"
-for f in "$deps"/licenses/*; do cp "$f" "$app/usr/share/doc/nsmb-pc/online-$(basename "$f")"; done
-cp "$NSMB_ZSTD_SOURCE/LICENSE" "$app/usr/share/doc/nsmb-pc/zstd-LICENSE.txt"
-cp "$NSMB_SDL2_SOURCE/LICENSE.txt" "$app/usr/share/doc/nsmb-pc/SDL2-LICENSE.txt"
-cp "$root/pc/icon/icon.png" "$app/nsmb-pc.png"
-ln -s nsmb-pc.png "$app/.DirIcon"
-ln -s usr/bin/nsmb-pc "$app/AppRun"
-cat > "$app/nsmb-pc.desktop" <<EOF
+cp "$root/LICENSE" "$app/usr/share/doc/replumbed/LICENSE-GPL-3.0.txt"
+for f in "$deps"/licenses/*; do cp "$f" "$app/usr/share/doc/replumbed/online-$(basename "$f")"; done
+cp "$NSMB_ZSTD_SOURCE/LICENSE" "$app/usr/share/doc/replumbed/zstd-LICENSE.txt"
+cp "$NSMB_SDL2_SOURCE/LICENSE.txt" "$app/usr/share/doc/replumbed/SDL2-LICENSE.txt"
+cp "$root/pc/icon/icon.png" "$app/replumbed.png"
+ln -s replumbed.png "$app/.DirIcon"
+ln -s usr/bin/replumbed "$app/AppRun"
+cat > "$app/replumbed.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=New Super Mario Bros
-Exec=nsmb-pc
-Icon=nsmb-pc
+Name=Replumbed
+Exec=replumbed
+Icon=replumbed
 Categories=Game;
 Terminal=false
 EOF
-if grep -rlaF -e "$HOME" -e "$root" "$app" || grep -laE '/mnt/[a-z]/|[/\\]Users[/\\]' "$app/usr/bin/nsmb-pc"; then echo "folders of this PC are in these files" >&2; exit 1; fi
+if grep -rlaF -e "$HOME" -e "$root" "$app" || grep -laE '/mnt/[a-z]/|[/\\]Users[/\\]' "$app/usr/bin/replumbed"; then echo "folders of this PC are in these files" >&2; exit 1; fi
 
 mkdir -p "$root/build/dist"
-out="$root/build/dist/nsmb-pc-$version-linux-x86_64.AppImage"
+out="$root/build/dist/replumbed-$version-linux-x86_64.AppImage"
 rm -f "$out"
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$APPIMAGETOOL" --no-appstream --runtime-file "$APPIMAGE_RUNTIME" --mksquashfs-opt=-no-xattrs "$app" "$build/out.AppImage" > "$build/appimage.txt" 2>&1 \
     || { tail -20 "$build/appimage.txt"; exit 1; }
 mv "$build/out.AppImage" "$out"
-echo "needs glibc $(objdump -T "$app/usr/bin/nsmb-pc" | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)"
+echo "needs glibc $(objdump -T "$app/usr/bin/replumbed" | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)"
 ls -la "$out"

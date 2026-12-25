@@ -251,7 +251,7 @@ public:
     template <CPUExecuteMode mode>
     void Execute();
 
-    // nsmb-ds-decomp: when set, it runs in place of the interpreter until ARM9Target: the game compiled for this
+    // Replumbed: when set, it runs in place of the interpreter until ARM9Target: the game compiled for this
     // computer (pc/host/game_host.cpp).
     void (*NativeRun)(ARMv5* cpu) = nullptr;
 

@@ -5,7 +5,7 @@
 # texts into <prefix>/licenses for the packages. Licenses: libdatachannel and libjuice MPL-2.0 (the packages point at
 # these sources), usrsctp BSD-3-Clause, plog MIT, Mbed TLS Apache-2.0. (The same build as the other gminustwo ports'.)
 #   tools/pc/build_netdeps.sh <prefix>     Windows: an MSYS2 UCRT64 shell (gcc, cmake, ninja); Linux; macOS (arm64)
-# The program's build looks in build/netdeps-win, or where -DNSMB_NETDEPS=<prefix> says (pc/CMakeLists.txt); without them it has no
+# The program's build looks in build/netdeps-win, or where -DNSMB_NETDEPS=<prefix> says (CMakeLists.txt); without them it has no
 # online play, only the local network's.
 # The sources are fetched once into build/netdeps-src. Skipped when <prefix>/lib/libdatachannel.a exists.
 set -euo pipefail
@@ -75,7 +75,7 @@ for d in libjuice:libjuice-${JUICE:0:7} usrsctp:usrsctp-${SCTP:0:7} plog:plog-${
 done
 # One change: on Windows libdatachannel turns a wss:// socket's certificate check off (its OpenSSL build can't read
 # the system's roots there); over Mbed TLS with the roots handed in (netrelay.cpp) the check works, so it stays on.
-perl -0pi -e 's/#ifdef _WIN32\n(\s*if \(std::exchange\(verify, false\)\))/#if defined(_WIN32) && !USE_MBEDTLS  \/\/ (recomp-force: Mbed TLS checks with the roots given)\n$1/' \
+perl -0pi -e 's/#ifdef _WIN32\n(\s*if \(std::exchange\(verify, false\)\))/#if defined(_WIN32) && !USE_MBEDTLS  \/\/ (Mbed TLS checks with the roots given)\n$1/' \
     "$B/ldc/src/impl/websocket.cpp"
 [ "$(grep -c 'defined(_WIN32) && !USE_MBEDTLS' "$B/ldc/src/impl/websocket.cpp")" = 1 ]
 cmake -S "$B/ldc" -B "$B/ldc/out" "${CM[@]}" -DUSE_MBEDTLS=ON -DNO_MEDIA=ON -DNO_EXAMPLES=ON -DNO_TESTS=ON \

@@ -7,7 +7,7 @@
 //
 // All of this is for the game's thread, between two frames. It is not in a file, and neither is the player's save changed.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

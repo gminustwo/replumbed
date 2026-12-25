@@ -35,10 +35,10 @@ std::string Stack(uint64_t sp, int count);
 template <class T> T& At(uint32_t address) { return *(T*)(uintptr_t)address; }
 template <class T> T& Var(const char* name) { return At<T>(Symbol(name)); }
 
-// A value for the game's PC code (include/PC/Values.hpp). It is kept when the game starts again.
+// A value for the game's PC code (decomp/include/PC/Values.hpp). It is kept when the game starts again.
 void SetValue(int index, uint32_t value);
 uint32_t GetValue(int index);
-// What each of an engine's 128 sprites belongs to, as the game loaded them last (PCSprite of include/PC/Port.hpp).
+// What each of an engine's 128 sprites belongs to, as the game loaded them last (PCSprite of decomp/include/PC/Port.hpp).
 struct SpriteOwner
 {
     uint32_t owner;
@@ -64,7 +64,7 @@ struct Signal
 };
 #endif
 void OnFatal(long (*handler)(void*));
-// What the game tells the program (PCEvent of include/PC/Achievements.hpp), on the thread the game runs on.
+// What the game tells the program (PCEvent of decomp/include/PC/Achievements.hpp), on the thread the game runs on.
 void OnEvent(uint32_t (*handler)(uint32_t event, uint32_t a, uint32_t b, uint32_t c));
 uint64_t CallStack();
 

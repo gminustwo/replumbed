@@ -1,7 +1,7 @@
 #include "Host.hpp"
 #include "Nitro/Mi.hpp"
 
-// src/Nitro/MiCpuCopy.cpp, for memory that may be the hardware's (palettes, video memory, sprites, registers).
+// decomp/src/Nitro/MiCpuCopy.cpp, for memory that may be the hardware's (palettes, video memory, sprites, registers).
 
 static inline bool isHardware(const void* from, const void* to) { return PC_isHardware((u32)from) || PC_isHardware((u32)to); }
 

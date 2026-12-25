@@ -40,10 +40,10 @@
 #include "WorldMap/WorldMap.hpp"
 #include "WorldMap/WorldmapActor.hpp"
 
-// Sees when an achievement (include/PC/Achievements.hpp) is earned, from what the game itself keeps. Net::updatePacket calls it
+// Sees when an achievement (decomp/include/PC/Achievements.hpp) is earned, from what the game itself keeps. Net::updatePacket calls it
 // at the end of every frame.
 //
-// This unit came after the first save states: config/pc_layout.txt has it as "added", which puts it behind everything else.
+// This unit came after the first save states: decomp/config/pc_layout.txt has it as "added", which puts it behind everything else.
 // What it remembers is behind the stacks, and save states have it (pc/host/game_host.cpp: kWatch), so that a state goes on
 // with the coins and the room it was saved with. In a state from before there are zeros: then it begins anew.
 

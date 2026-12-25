@@ -71,7 +71,7 @@ MODELS = [
      {'scale': .8, 'out': 32, 'instead': {'body_env': 'lm_02e'}, 'swapped': {'body_R': 'body_S'}, 'looks': {0: {'body_S': 'body_R'}}}),
 ]
 
-# What the DS has flat pictures of (PCModel in include/PC/Values.hpp): parts: file, model, the bone of what is before it that it is
+# What the DS has flat pictures of (PCModel in decomp/include/PC/Values.hpp): parts: file, model, the bone of what is before it that it is
 # at, where there. size: DS pixels for one of Deluxe's. up: of what is at the entity's place. motions, by PCMotion: how many times
 # the DS's own runs meanwhile; the frames used; for each part the motion and how often it runs, or None: it is not seen then; up: for this motion alone.
 PICTURES = [

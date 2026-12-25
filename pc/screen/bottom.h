@@ -8,7 +8,7 @@
 // - In a level, the stored item's button (Select's unless the player chose another: frontend/controls.h) uses it: it touches the item's circle on the bottom screen for the
 //   game (the DS uses it only by touch). What else is there is on the one screen too: hud.h.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 

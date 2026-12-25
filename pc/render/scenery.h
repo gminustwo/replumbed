@@ -2,7 +2,7 @@
 // (BG1, the far one, and BG3, the near one). They come out of a pack that tools/models/make_scenes.py makes from the player's own
 // copy; it says which scene is behind which level and how each is looked at.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <memory>

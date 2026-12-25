@@ -4,7 +4,7 @@
 // and it is the reference the GPU renderer is tested against); this wraps it and records what it
 // was given.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <atomic>
 #include <cstdint>

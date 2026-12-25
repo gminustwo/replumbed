@@ -5,7 +5,7 @@
 // entries from a table and copies them into BG2's map (512x512, wrapping). The tile number is drawn as it is but for some
 // ranges and for tiles that are shown as models (StageLayout::showModelTile, DrawnTile below).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "level.h"
 
 #include <algorithm>
@@ -32,7 +32,7 @@ struct Places
         return true;
     }
 };
-uint32_t TileKind(int index)            // the tables of src/Game/StageLayoutTileKinds.cpp
+uint32_t TileKind(int index)            // the tables of decomp/src/Game/StageLayoutTileKinds.cpp
 {
     const uint32_t tables = game::Symbol("PC_tileKinds");
     return tables ? game::At<uint32_t>(tables + index * 4) : 0;
@@ -113,7 +113,7 @@ void ShowColumns(render::LevelLayer& l, const Columns& c)
         }
 }
 
-// A part that the player goes through again and again (src/Game/StageLayoutLoop.cpp): its end and its start are alike for as far as
+// A part that the player goes through again and again (decomp/src/Game/StageLayoutLoop.cpp): its end and its start are alike for as far as
 // the DS's screen shows. Whoever is caught sees its start behind its end, and its end in front of its start after coming back, so
 // that nothing changes in a wide view either. StageLayout: viewIDs, loops[view].parts[part]; LoopPart: startX, box, cameBack.
 void ShowLoop(render::LevelLayer& l, uint32_t layout)
@@ -230,7 +230,7 @@ bool ReadTitleBackdrop(render::Backdrop& out, float width)
     const uint32_t title = game::At<uint32_t>(scene);
     if (!InRam(title, 0x10)) return false;
     const bool intro = game::At<uint32_t>(title + 8) != 0;  // (Base::settings)
-    // BG3 has the DS's castle (src/Title/TitleDemo.cpp): 192 pixels from the left when the picture has come to a halt, and 288 is
+    // BG3 has the DS's castle (decomp/src/Title/TitleDemo.cpp): 192 pixels from the left when the picture has come to a halt, and 288 is
     // where its map starts.
     const float across = (float)game::At<int32_t>(x + 3 * 4) / 4096.0f, down = (float)game::At<int32_t>(y + 3 * 4) / 4096.0f - 288.0f;
     if (std::fabs(down) > 64.0f || std::fabs(across) > 256.0f) return false;    // (the title is still being made)

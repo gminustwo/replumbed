@@ -1,6 +1,6 @@
 // The packets of a game for several consoles, kept in step (frames.h).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "frames.h"
 
 #include <algorithm>

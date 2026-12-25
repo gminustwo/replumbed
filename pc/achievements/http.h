@@ -1,4 +1,4 @@
-// One HTTP request, with Windows' own client or the system's libcurl. Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// One HTTP request, with Windows' own client or the system's libcurl. Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

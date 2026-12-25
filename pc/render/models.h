@@ -4,7 +4,7 @@
 //
 // The game tells which model it draws and where its joints are (command 0x0E, pc/game/Models.cpp).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -30,7 +30,7 @@ public:
     // Its flag, for the strip that shows how far a level is: likewise.
     unsigned Flag() const { return FlagTexture; }
     static const int kFace = 256;
-    // What the game has to know (PC_MODELS in include/PC/Values.hpp).
+    // What the game has to know (PC_MODELS in decomp/include/PC/Values.hpp).
     uint32_t ForTheGame() const { return IsOpen() ? 0x80000000u | (Original ? 0 : Pictures) : 0; }
     // The DS's own models, with the pack kept ready. (The game still draws what it draws with models alone for the frames that it
     // has made already: those stay until its next ones, which have ForTheGame's pictures.)

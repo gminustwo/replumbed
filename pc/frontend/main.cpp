@@ -1,10 +1,10 @@
-// nsmb-pc: New Super Mario Bros. (DS) for the PC, from its decompiled source.
+// Replumbed: New Super Mario Bros. (DS) for the PC, from its decompiled source.
 //
 // This is the program: the window, input, sound, saves, the log and the test modes. The game itself (src/ and pc/game,
 // compiled by tools/pc/build.py) is inside it and runs as the ARM9 of melonDS (host/game_host.h), which is the rest of the
 // DS. The game's pictures, sounds and levels come from the player's own ROM.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include <SDL.h>
 #include <zlib.h>
 
@@ -356,7 +356,7 @@ void CheckBetween(render::GLRenderer& gl, const render::Frame& now, int least, c
 void Usage()
 {
     fprintf(stderr,
-        "usage: nsmb-pc [rom.nds] [options]\n"
+        "usage: replumbed [rom.nds] [options]\n"
         "  --headless         no window, no input, no sound (tests)\n"
         "  --hidden           a hidden window, no input, no sound (tests of the window path)\n"
         "  --mute             no sound\n"
@@ -588,7 +588,7 @@ Settings LoadSettings(const std::string& path)
 
 bool SaveSettings(const std::string& path, const Settings& s)
 {
-    std::string text = "; New Super Mario Bros. for the PC: only settings that differ from the defaults are here.\n";
+    std::string text = "; Replumbed: only settings that differ from the defaults are here.\n";
     std::string section = "\x01";
     for (const auto& [name, value] : s)
     {
@@ -1318,7 +1318,7 @@ int main(int argc, char** argv)
     {
         fprintf(stderr, "start: error: %s\n", noRoom.c_str());
         log_finish("no room for the DS's memory");
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "New Super Mario Bros.",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed",
                                  "The addresses that the game needs in memory are taken by another program that loads into this one "
                                  "(an overlay or an antivirus program, for example). Start the game again; the log in user/logs says more.", nullptr);
         return 1;
@@ -1478,7 +1478,7 @@ int main(int argc, char** argv)
         Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_OPENGL;
         if (opt.hidden) flags |= SDL_WINDOW_HIDDEN;
         if (opt.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-        const std::string windowTitle = std::string("New Super Mario Bros. v") + NSMB_VERSION + NSMB_PLAYTEST;
+        const std::string windowTitle = std::string("Replumbed v") + NSMB_VERSION + NSMB_PLAYTEST;
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -2026,7 +2026,7 @@ int main(int argc, char** argv)
         {
             fprintf(stderr, "game: error: %s\n", why.c_str());
             log_finish("the game could not be loaded");
-            if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "New Super Mario Bros.", ("The game could not be started: " + why + ".").c_str(), nullptr);
+            if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", ("The game could not be started: " + why + ".").c_str(), nullptr);
             return 1;
         }
     }
@@ -2101,7 +2101,7 @@ int main(int argc, char** argv)
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-        glWindow = SDL_CreateWindow("nsmb-pc gl test", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 64, 64,
+        glWindow = SDL_CreateWindow("Replumbed gl test", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 64, 64,
                                     SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         glContext = glWindow ? SDL_GL_CreateContext(glWindow) : nullptr;
         std::string why;

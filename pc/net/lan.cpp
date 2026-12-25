@@ -1,7 +1,7 @@
 // The link's datagrams on the local network: a host listens on the first of a few ports that is free, whoever looks for one asks on
 // all of them. An address is an IPv4 address and a port.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "carrier.h"
 
 #include <chrono>

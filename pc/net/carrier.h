@@ -1,7 +1,7 @@
 // What carries the link's datagrams: the local network (lan.cpp) or the room service's connections (online.cpp). An address is a
 // number; each datagram arrives whole or not at all.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <functional>

@@ -1,7 +1,7 @@
 // What comes with a character that plays in Mario's place, beside its models (render/models.h): its sounds, and its name in the
 // words that a level is won with ("Sonic Clear"). A character's file is tools/characters/make_character.py's.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstdint>

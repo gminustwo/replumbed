@@ -1,6 +1,6 @@
 // The program's lettering, icons and pictures (look.h).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "look.h"
 
 #include <zlib.h>

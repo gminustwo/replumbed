@@ -1,6 +1,6 @@
 // A crash's report in the session log (see crash.h).
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "crash.h"
 
 #include <cstdio>

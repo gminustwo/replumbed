@@ -4,7 +4,7 @@
 // which say where its lives, star coins, coins, score and time are to each other; the pieces' places on the DS's screens were
 // measured on its picture.
 //
-// Copyright (C) 2026 the nsmb-ds-recomp authors. GPL-3.0-or-later.
+// Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hud.h"
 
 #include <algorithm>
