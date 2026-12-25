@@ -3268,6 +3268,13 @@ int main(int argc, char** argv)
             if (playGL && had != playGL->Textures().HasElements()) applyModels();
         }
         else if (key == "display.models") applyModels();
+        else if (key == "game.player")          // (what plays is changed below, as for the choice beside the files)
+        {
+            const std::string name = setting("game.player");
+            const auto it = std::find(characters.begin(), characters.end(), name);
+            host::playerChosen = it != characters.end() ? 2 + (int)(it - characters.begin()) : name == "luigi" ? 1 : 0;
+            game::SetValue(PC_LUIGI, host::playerChosen == 1);
+        }
         else if (key == "display.scenes") applyScenes();
         else if (key == "display.hd") applyLook();
         else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
@@ -3283,6 +3290,7 @@ int main(int argc, char** argv)
     uiModel.elementPacks = elementPacks;
     uiModel.modelPacks = modelPacks;
     uiModel.scenePacks = scenePacks;
+    uiModel.characters = characters;
     uiModel.settings = &settings;
     uiModel.inGame = true;
     uiModel.version = versionText;
@@ -3581,6 +3589,7 @@ int main(int argc, char** argv)
                     uiModel.elementPacks = elementPacks;
                     uiModel.modelPacks = modelPacks;
                     uiModel.scenePacks = scenePacks;
+                    uiModel.characters = characters;
                     applyTextures();
                     ui::UseElements(menuElements());
                     applyModels();

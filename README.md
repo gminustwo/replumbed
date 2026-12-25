@@ -182,7 +182,8 @@ played meanwhile. It only reads that folder, which isn't needed afterwards.
 
 ### Mods
 
-The start screen's "Mods" page has what is added to the game: characters.
+The start screen's "Mods" page has what is added to the game: characters. The menu in the game has a "Mods" page too, which turns them on and
+off.
 
 Other characters can play in Mario's place. "Add" on that page makes one from a file, or the file is dropped on the start screen; the
 arrows beside the files then go through Mario, Luigi and those there are, as "Play as" on the page does. A character does all that
