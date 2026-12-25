@@ -89,7 +89,8 @@ std::vector<fs::path> Logos(const std::string& userDir)
 std::thread reader;
 std::atomic<bool> running{false}, ended{false}, stopped{false};
 std::atomic<float> progress{0.0f};
-std::string trouble;                    // (of the reader, until ended)
+std::string trouble, name;              // (of the reader, until ended; the character's)
+bool character = false;
 #ifdef _WIN32
 HANDLE process = nullptr, job = nullptr, output = nullptr;
 #else
@@ -107,6 +108,7 @@ void Line(std::string line, bool& done)
     }
     if (line == "done") done = true;
     else if (line.compare(0, 7, "error: ") == 0) trouble = line.substr(7);
+    else if (line.compare(0, 5, "name ") == 0) name = line.substr(5);
     if (!line.empty()) fprintf(stderr, "hd: %s\n", line.c_str());
 }
 
@@ -245,21 +247,64 @@ bool CanMake(const std::string& programDir)
     return fs::is_regular_file(Maker(programDir), e);
 }
 
+static bool Run(const std::vector<fs::path>& args);
+
 bool Start(const std::string& programDir, const std::string& rom, const std::string& files, const std::string& wii, const std::string& wiiTextures,
            const std::string& userDir)
 {
     if (Running()) return false;
-    if (reader.joinable()) reader.join();
     std::vector<fs::path> args = {Maker(programDir), fs::u8path(rom), fs::u8path(files), fs::u8path(userDir)};
     if (!wii.empty()) args.push_back("--wii"), args.push_back(fs::u8path(wii));
     if (!wiiTextures.empty()) args.push_back("--wii-textures"), args.push_back(fs::u8path(wiiTextures));
     const std::vector<fs::path> logos = Logos(userDir);
     for (const fs::path& logo : logos) args.push_back("--logo"), args.push_back(logo);
+    fprintf(stderr, "hd: making the packs from %s%s%s%s%s%s\n", files.c_str(), wii.empty() ? "" : " and ", wii.c_str(),
+            wiiTextures.empty() ? "" : ", with the textures of ", wiiTextures.c_str(), logos.empty() ? "" : ", with a picture of the logo");
+    character = false;
+    return Run(args);
+}
+
+static std::string Kind(const fs::path& file)
+{
+    std::string kind = file.extension().u8string();
+    for (char& c : kind) c = (char)tolower((unsigned char)c);
+    return kind;
+}
+
+bool IsCharacter(const std::string& file)
+{
+    const std::string kind = Kind(fs::u8path(file));
+    return kind == ".nsmbcharacter" || kind == ".glb" || kind == ".vrm" || kind == ".cue" || kind == ".bin" || kind == ".iso";
+}
+
+bool StartCharacter(const std::string& programDir, const std::string& rom, const std::string& file, const std::string& userDir)
+{
+    if (Running()) return false;
+    fprintf(stderr, "hd: a character from %s\n", file.c_str());
+    const fs::path from = fs::u8path(file);
+    character = true;
+    name.clear();
+    if (Kind(from) != ".nsmbcharacter") return Run({Maker(programDir), "--character", fs::u8path(rom), from, fs::u8path(userDir)});
+    if (reader.joinable()) reader.join();
+    name = from.stem().u8string();
+    trouble.clear();
+    std::error_code e;
+    const fs::path folder = fs::u8path(userDir) / "characters";
+    fs::create_directories(folder, e);
+    if (!fs::copy_file(from, folder / fs::u8path(name + ".nsmbcharacter.new"), fs::copy_options::overwrite_existing, e)) trouble = "The file could not be copied.";
+    ended = true;
+    return true;
+}
+
+bool MakesCharacter() { return character; }
+const std::string& Character() { return name; }
+
+static bool Run(const std::vector<fs::path>& args)
+{
+    if (reader.joinable()) reader.join();
     ended = stopped = false;
     progress = 0;
     trouble.clear();
-    fprintf(stderr, "hd: making the packs from %s%s%s%s%s%s\n", files.c_str(), wii.empty() ? "" : " and ", wii.c_str(),
-            wiiTextures.empty() ? "" : ", with the textures of ", wiiTextures.c_str(), logos.empty() ? "" : ", with a picture of the logo");
 #ifdef _WIN32
     std::wstring command;
     for (const fs::path& a : args) command += (command.empty() ? L"\"" : L" \"") + a.wstring() + L"\"";
@@ -362,16 +407,18 @@ bool Ended(std::string& problem)
 
 bool Take(const std::string& userDir)
 {
-    for (const char* pack : kPacks)
+    std::vector<std::string> packs(std::begin(kPacks), std::end(kPacks));
+    if (character) packs = {"characters/" + name + ".nsmbcharacter"};
+    for (const std::string& pack : packs)
     {
-        const fs::path to = fs::u8path(userDir) / pack;
+        const fs::path to = fs::u8path(userDir) / fs::u8path(pack);
         fs::path from = to;
         from += ".new";
         std::error_code e;
         fs::rename(from, to, e);
         if (e)
         {
-            fprintf(stderr, "hd: error: %s could not be put in its place: %s\n", pack, e.message().c_str());
+            fprintf(stderr, "hd: error: %s could not be put in its place: %s\n", pack.c_str(), e.message().c_str());
             return false;
         }
     }

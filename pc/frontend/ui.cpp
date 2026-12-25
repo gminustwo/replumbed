@@ -1264,7 +1264,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemHd, ItemCoffee, ItemSettings, ItemQuit, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemFolder, ItemBack };
+enum Item { ItemPlay, ItemFiles, ItemHd, ItemCoffee, ItemSettings, ItemQuit, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemCharacters, ItemFolder, ItemBack };
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1358,11 +1358,11 @@ void DrawBrand(ImDrawList* dl)
 
 // ---------------------------------------------------------------- choosing a file or a folder
 
-// Folder by folder, so that it works with a controller and over a game's full screen: for the DS's game (its .nds file) or for the
+// Folder by folder, so that it works with a controller and over a game's full screen: for the DS's game (its .nds file), a character or the
 // folder that Deluxe's or the Wii game's files or its textures are in, which is marked where it is seen.
 namespace fs = std::filesystem;
 
-enum class Pick { Rom, Deluxe, Wii, WiiTextures };
+enum class Pick { Rom, Deluxe, Wii, WiiTextures, Character };
 struct
 {
     const char* title;
@@ -1371,7 +1371,8 @@ struct
     Item item;                              // on the page with the files
 } const kPicks[] = {{"New Super Mario Bros. (USA)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
                     {"New Super Mario Bros. Wii", hd::WiiFiles, Act::UseWii, ItemWii},
-                    {"New Super Mario Bros. Wii: HD textures", hd::WiiTextures, Act::UseWiiTextures, ItemWiiTextures}};
+                    {"New Super Mario Bros. Wii: HD textures", hd::WiiTextures, Act::UseWiiTextures, ItemWiiTextures},
+                    {"Characters", nullptr, Act::AddCharacter, ItemCharacters}};
 
 struct Browser
 {
@@ -1388,8 +1389,10 @@ struct Browser
     int chosen = 0;
     float scroll = 0;
     double since = 0;
+    bool canMake = false;                   // (characters from other files)
 };
 Browser browser;
+std::string characterFrom;                  // the file the last one was made from
 
 std::string Lower(std::string s)
 {
@@ -1447,8 +1450,14 @@ void Enter(const fs::path& to, const fs::path& on = {})
         if (const DWORD kind = GetFileAttributesW(d.path().c_str()); kind != INVALID_FILE_ATTRIBUTES && kind & FILE_ATTRIBUTE_HIDDEN) continue;
 #endif
         if (d.is_directory(e)) add(d.path(), name);
-        else if (browser.what == Pick::Rom && Lower(d.path().extension().u8string()) == ".nds") list.push_back({name, d.path(), false, true});
+        const std::string kind = Lower(d.path().extension().u8string());
+        if (browser.what == Pick::Rom ? kind == ".nds" : browser.what == Pick::Character && hd::IsCharacter(name) && (browser.canMake || kind == ".nsmbcharacter"))
+            list.push_back({name, d.path(), false, true});
     }
+    // (a disc's tracks: the file that names them is enough)
+    const auto is = [](const Browser::Entry& n, const char* kind) { return !n.folder && Lower(n.path.extension().u8string()) == kind; };
+    if (std::any_of(list.begin(), list.end(), [&](const Browser::Entry& n) { return is(n, ".cue"); }))
+        list.erase(std::remove_if(list.begin(), list.end(), [&](const Browser::Entry& n) { return is(n, ".bin"); }), list.end());
     std::sort(list.begin(), list.end(), [](const Browser::Entry& a, const Browser::Entry& b) {
         return a.folder != b.folder ? a.folder : Lower(a.name) < Lower(b.name);
     });
@@ -1467,10 +1476,11 @@ void Browse(const Model& m, Pick what)
     browser.since = Clock();
     screen = Screen::Browse;
     std::error_code e;
-    const std::string& had = what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : what == Pick::Wii ? m.wii : m.wiiTextures;
+    browser.canMake = m.canMakeHd;
+    const std::string& had = what == Pick::Character ? characterFrom : what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : what == Pick::Wii ? m.wii : m.wiiTextures;
     std::string there = had;
     if (had.empty() && what == Pick::WiiTextures) there = hd::DolphinsTextures();
-    if (there.empty() && what != Pick::Rom) there = hd::Nearby(m.programDir, kPicks[(int)what].files);
+    if (there.empty() && kPicks[(int)what].files) there = hd::Nearby(m.programDir, kPicks[(int)what].files);
     fs::path on = fs::u8path(there);
     if (on.empty() || !fs::exists(on, e)) on.clear();
     Enter(on.empty() ? Home() : on.parent_path(), on);
@@ -1543,6 +1553,7 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
     if (n.good)
     {
         requests.push_back({kPicks[(int)browser.what].use, 0, n.path.u8string()});
+        if (browser.what == Pick::Character) characterFrom = n.path.u8string();
         leave();
     }
     else want = 0, Enter(n.path, picked == 0 && n.name == ".." ? browser.at : fs::path());
@@ -1620,10 +1631,11 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
 void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
 {
     if (item < ItemRom) item = ItemRom;
+    const bool game = !m.romPath.empty() && m.romProblem.empty();
     // (from the button to go back at the top down the list)
     const auto next = [&](int i, bool down) {
         do i = down ? (i == ItemBack ? ItemRom : std::min(i + 1, (int)ItemFolder)) : i == ItemBack || i == ItemRom ? ItemBack : i - 1;
-        while (!m.canMakeHd && (i == ItemDeluxe || i == ItemWii || i == ItemWiiTextures));
+        while (!m.canMakeHd && (i == ItemDeluxe || i == ItemWii || i == ItemWiiTextures) || (!game && i == ItemCharacters));
         return i;
     };
     if (nav[Down]) item = next(item, true);
@@ -1658,7 +1670,6 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         y += h + 10 * S;
         return DrawButton(dl, id, button, ImVec2(b.x - 20 * S - cw, a.y + (h - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S);
     };
-    const bool game = !m.romPath.empty() && m.romProblem.empty();
     if (card(ItemRom, look::Box, "New Super Mario Bros. (USA)", game ? m.romPath : m.romProblem, game, game ? "Change" : "Choose"))
         return Browse(m, Pick::Rom);
     if (m.canMakeHd)
@@ -1676,6 +1687,14 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         if (card(ItemWiiTextures, look::Box, "New Super Mario Bros. Wii: HD textures (optional)", m.wiiTextures.empty() ? "Not chosen yet." : m.wiiTextures, !m.wiiTextures.empty(),
                  m.wiiTextures.empty() ? "Choose" : "Change"))
             return Browse(m, Pick::WiiTextures);
+    }
+    if (game)
+    {
+        std::string names;
+        for (const std::string& n : m.characters) names += (names.empty() ? "" : ", ") + n;
+        if (card(ItemCharacters, look::Box, "Characters (optional)", m.makesCharacter ? "Making one..." : names.empty() ? "None yet." : names, !names.empty() && !m.makesCharacter, "Add")
+            && !m.makesCharacter)
+            return Browse(m, Pick::Character);
     }
     if (card(ItemFolder, look::Folder, "Saves, settings and logs", m.userDir, false, "Open")) requests.push_back({Act::OpenUserFolder});
 }

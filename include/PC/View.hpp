@@ -33,6 +33,7 @@ void PC_tagDirect3D();                  // before an object sends polygons on it
 // The program may have other models to draw in place of the DS's (pc/render/models.h). While one of those is drawn, it is told
 // which it is and where each joint is.
 extern u32 PC_modelVariant;             // which of its colors the next one that is drawn has
+u32 PC_playerLook(const NNSG3dResMdl* model);     // the same for Mario and Luigi, by the palette they are drawn with (pc/game/Watch.cpp)
 void PC_beginModel(const NNSG3dRenderObj* object);
 void PC_sendJoint(u32 node);
 void PC_endModel();

@@ -31,6 +31,12 @@ bool CanMake(const std::string& programDir);            // the maker is there
 // the user folder.
 bool Start(const std::string& programDir, const std::string& rom, const std::string& files, const std::string& wii, const std::string& wiiTextures,
            const std::string& userDir);
+// Or a character to play as, for the user folder's "characters": from a character's file (.nsmbcharacter, which is only copied), a model
+// (.glb, .vrm) or a disc (tools/characters). Only one of the two is made at a time.
+bool IsCharacter(const std::string& file);              // by its name
+bool StartCharacter(const std::string& programDir, const std::string& rom, const std::string& file, const std::string& userDir);
+bool MakesCharacter();                                  // until the next Start
+const std::string& Character();                         // the one made: its name
 void Stop();
 bool Running();
 float Progress();                                       // 0 to 1, while it runs

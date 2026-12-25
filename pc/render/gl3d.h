@@ -37,7 +37,7 @@ public:
     // moved between two game frames, which keeps the game frame's textures).
     // hd: a texture pack to take the polygons' textures from, where it has them (hdtex.h).
     // models: what else is in the scene (models.h).
-    void Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd = nullptr, Models* models = nullptr);
+    void Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd = nullptr, std::vector<Models*> models = {});
     void Render(const Frame3D& f) { Render(f, f); }
     // The most polygons a scene can have: as many as the geometry engine keeps a frame
     // (melonDS::GPU3D::MaxPolygons, more than a DS's 2048) and some the renderer adds (GLRenderer::Hold3D).
@@ -113,7 +113,7 @@ private:
 
     GLuint ShaderConfigUBO {};
     const HdTextures* Hd = nullptr;    // (Render's)
-    Models* Others = nullptr;          // (the same)
+    std::vector<Models*> Others;          // (the same)
     mutable uint64_t HdOf = ~0ull;          // the last texture looked up, and what it was
     mutable u32 HdIs = 0;
     u32 HdTexture(const Polygon* poly) const;

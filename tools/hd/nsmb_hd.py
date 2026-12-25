@@ -1,6 +1,7 @@
 """Makes the HD packs from the player's own games: what the port's start screen runs (pc/frontend/hd.cpp).
 
     nsmb-hd ROM ROMFS USER [--wii FILES] [--wii-textures FOLDER] [--logo PNG]...
+    nsmb-hd --character ROM SOURCE USER
 
 ROM: New Super Mario Bros. (USA) for the DS. ROMFS: the files of New Super Mario Bros. U Deluxe (a folder with Pack, Model, ...).
 USER: the port's user folder; the packs go into its "elements", "models" and "scenes", with ".new" after their names: the port puts them in
@@ -8,6 +9,9 @@ their places. FILES: those of New Super Mario Bros. Wii (a folder with Object, S
 stays the DS's. FOLDER: a texture pack of that game for the Dolphin emulator (Load/Textures/SMN...), for what it has larger; without one that
 is Deluxe's. --logo: a large picture of the DS game's logo, for the title (the first one that is that logo is taken; without one it is drawn
 from the DS's).
+
+The second one makes a character to play as (tools/characters/make_character.py has what SOURCE can be) for USER's "characters", with ".new"
+after its name too, and says "name NAME".
 
 It says how far it is on its output: "progress 0.42", then "done", or "error: ..." and exit code 1. All else goes to stderr.
 """
@@ -23,8 +27,9 @@ from multiprocessing import freeze_support
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')         # (numpy's: memory for each of the processor's threads in every process here, 10 GB in all)
 HERE = os.path.dirname(os.path.abspath(__file__))
 if not getattr(sys, 'frozen', False):
-    sys.path[:0] = [os.path.join(HERE, '..', p) for p in ('elements', 'models', 'textures')]
+    sys.path[:0] = [os.path.join(HERE, '..', p) for p in ('elements', 'models', 'textures', 'characters')]
 import make  # noqa: E402
+import make_character  # noqa: E402
 import make_pack  # noqa: E402
 import make_scenes  # noqa: E402
 
@@ -44,7 +49,21 @@ def scenes(romfs, target, textures):
     make_scenes.make(romfs, target, textures=textures)
 
 
+def character(rom, source, user):
+    out, sys.stdout = sys.stdout, sys.stderr
+    folder = os.path.join(user, 'characters')
+    os.makedirs(folder, exist_ok=True)
+    try:
+        out.write('name %s\ndone\n' % make_character.make(rom, source, folder, '.new'))
+    except Exception as e:
+        traceback.print_exc()
+        out.write('error: %s\n' % (' '.join(str(e).split()) or type(e).__name__))
+        sys.exit(1)
+
+
 def main():
+    if sys.argv[1:2] == ['--character'] and len(sys.argv) == 5:
+        return character(*sys.argv[2:])
     args, more = sys.argv[1:], {'--logo': [], '--wii': [], '--wii-textures': []}
     for option, values in more.items():
         while option in args:

@@ -37,6 +37,7 @@ struct HudPiece
     bool up = false;                        // an arrow that points up
     float rim = 0.0f;                       // of a box: how wide its edge's own edge is, in the same width
     uint32_t rimColor = 0;
+    bool face = false;                      // of the sheet's kind: the picture is the character's head (GLRenderer::Character)
 };
 
 class GLRenderer
@@ -116,11 +117,15 @@ public:
     bool SetHd(bool on, std::string& why);
     // Models to draw in place of the DS's (models.h): opened and closed through this.
     Models& OtherModels() { return Enemies; }
+    // The character that plays in Mario's place (a pack of its own, in both looks).
+    Models& Character() { return Player; }
+    // What the game has to know of both (PC_MODELS).
+    uint32_t ModelsForTheGame() const { return Enemies.ForTheGame() | Player.ForTheGame(); }
     // Backgrounds to draw in place of the DS's (scenery.h), when the textures or elements are the packs'.
     Scenery& Backgrounds() { return Behind; }
     bool HdActive() const { return HdOn && !Original && Pack.IsOpen(); }
     // The game's own look, both packs kept ready: the other look is there at once. (The frame shown has to be uploaded again, and
-    // the game told OtherModels().ForTheGame().)
+    // the game told ModelsForTheGame().)
     void SetOriginal(bool on) { Original = on; Enemies.SetOriginal(on); }
     // The elements' pictures are in use for the HUD.
     bool HasHudSheet() const { return HdActive() && Pack.HudSheet() != 0; }
@@ -148,7 +153,8 @@ private:
     static float HdLod(float scale) { return scale >= 8.0f ? 0.0f : scale <= 1.0f ? 3.0f : 3.0f - std::log2(scale); }
     HdTextures Pack;
     bool HdOn = false, Original = false;
-    Models Enemies;
+    Models Enemies, Player;
+    std::vector<char> HiddenByOthers;       // (which of the frame's polygons are not to be drawn)
     Scenery Behind;
     int MaxUnits = 0;                       // (OpenGL 3.3 promises 16: BindEngine's)
     static const int kBehindUnit = 16;

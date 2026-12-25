@@ -775,9 +775,10 @@ void GL3D::RenderSceneChunk(const Frame3D& gpu3d, int y, int h)
         i += RenderPolygonBatch(i);
     }
 
-    if (Others && Others->Any())
+    for (Models* others : Others)
     {
-        Others->Draw(fogenable);
+        if (!others->Any()) continue;
+        others->Draw(fogenable);
         CurShaderID = -1;
         glBindVertexArray(VertexArrayID);
         glActiveTexture(GL_TEXTURE1);
@@ -1100,7 +1101,7 @@ void GL3D::RenderSceneChunk(const Frame3D& gpu3d, int y, int h)
 }
 
 
-void GL3D::Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd, Models* models)
+void GL3D::Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd, std::vector<Models*> models)
 {
     HiresScale = (float)f.HiresScale;
     CurShaderID = -1;
@@ -1236,8 +1237,8 @@ void GL3D::Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd, Mo
         glDrawArrays(GL_TRIANGLES, 0, 2*3);
     }
 
-    Others = models;
-    if (f.RenderNumPolygons || (models && models->Any()))
+    Others = std::move(models);
+    if (f.RenderNumPolygons || std::any_of(Others.begin(), Others.end(), [](const Models* m) { return m->Any(); }))
     {
 
         int npolys = 0;

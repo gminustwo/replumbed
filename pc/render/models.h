@@ -25,6 +25,9 @@ public:
     void Close();
     bool IsOpen() const { return Program != 0; }
     int Count() const { return (int)List.size(); }
+    // A character's head as a picture, kFace pixels square, its colors times how opaque it is (0: the pack is none).
+    unsigned Face() const { return FaceTexture; }
+    static const int kFace = 256;
     // What the game has to know (PC_MODELS in include/PC/Values.hpp).
     uint32_t ForTheGame() const { return IsOpen() ? 0x80000000u | (Original ? 0 : Pictures) : 0; }
     // The DS's own models, with the pack kept ready. (The game still draws what it draws with models alone for the frames that it
@@ -93,6 +96,7 @@ private:
     std::vector<unsigned> Textures;
     std::unordered_map<uint64_t, int> Bindings;
     uint32_t Pictures = 0;
+    unsigned FaceTexture = 0;               // (one of Textures)
     bool Original = false;
     std::vector<Thing> Now, Before;
     const Frame3D* Frame = nullptr;
@@ -102,6 +106,6 @@ private:
     std::vector<float> Bones;                // of what is drawn, all after each other
     float Alpha = 1;
     unsigned Program = 0, Vao = 0, Vertices = 0, Indices = 0, BoneBuffer = 0;
-    int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1;
+    int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1, UStar = -1;
 };
 }

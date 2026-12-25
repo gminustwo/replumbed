@@ -218,7 +218,7 @@ void TitleScene::selectFile()
         } else if (PC_hasTitleRows() && PC_touchedTitleRow() >= 0) {
             s32 row = PC_touchedTitleRow();
             if (row == PC_TOUCH_CHARACTER) {
-                PC_changeCharacter();
+                PC_changeCharacter(1);
                 return;
             }
             fileSelection = PC_SELECT_MINIGAMES + row;
@@ -277,7 +277,7 @@ void TitleScene::selectFile()
 #ifdef NSMB_PC
         if (PC_hasTitleRows()) {
             if (keys & (PAD_KEY_LEFT | PAD_KEY_RIGHT) && oldSelection < SAVE_FILE_COUNT) {
-                PC_changeCharacter();
+                PC_changeCharacter(keys & PAD_KEY_LEFT ? -1 : 1);
                 return;
             }
             // Between the files and the two buttons.

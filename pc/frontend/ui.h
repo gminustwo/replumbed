@@ -46,6 +46,8 @@ struct Model
     std::vector<std::string> elementPacks;   // in user/elements
     std::vector<std::string> modelPacks;     // in user/models, by name
     std::vector<std::string> scenePacks;     // in user/scenes, by name
+    std::vector<std::string> characters;     // in user/characters, by name
+    bool makesCharacter = false;             // another one is being made
     // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
     bool twoPictures = false;       // the minigames': the one below is the other half
@@ -66,6 +68,7 @@ enum class Act
     EnterCode,        // key: the room's
     LeaveCode,
     UseRom, UseDeluxe, UseWii, UseWiiTextures,  // key: the file, the folder
+    AddCharacter,     // key: the file it is made from
     StopHd,
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
 };

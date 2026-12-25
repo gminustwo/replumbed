@@ -15,7 +15,7 @@ inline bool PC_hasTitleRows() { return PC_value(PC_HUD_PIECES) != 0; }
 bool PC_isModeSelected(const TitleScene& scene);        // one of the two rows (not inline: the switches after it stay as they are)
 
 s32 PC_touchedTitleRow();                   // PCFileTouch, -1: none of them
-void PC_changeCharacter();
+void PC_changeCharacter(s32 way);        // 1: the next one, -1: the one before
 // How far a row is out to the right while all of them come or leave.
 s32 PC_rowDistance(const TitleScene& scene, s32 row);
 s32 PC_rowFrames();                         // of all that

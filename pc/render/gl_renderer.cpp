@@ -1520,6 +1520,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
     Enemies.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
+    Player.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
     if (Scene.Held() && (++Held3DEvents <= 3 || Hold3DLogAll))
         fprintf(stderr, "render: %d 3D terrain tiles the game stopped drawing a frame before what replaces them drawn one frame "
                 "longer, the game's frame %llu\n", Scene.Held(), (unsigned long long)Current->number);
@@ -1558,9 +1559,16 @@ void GLRenderer::Draw(float scale, float alpha)
         Hi3D->SetTime(((float)(Current->number % kLiquidFrames) + alpha) / kLiquidFrames);
         if (Scene.Ready())
         {
-            Models* const others = Enemies.IsOpen() ? &Enemies : nullptr;
-            Scene.Hide(others ? &others->Hidden() : nullptr);
-            if (others) others->At(alpha);
+            std::vector<Models*> others;
+            HiddenByOthers.assign(now.Sent.size(), 0);
+            for (Models* m : {&Enemies, &Player})
+            {
+                if (!m->IsOpen()) continue;
+                others.push_back(m);
+                m->At(alpha);
+                for (size_t i = 0; i < std::min(HiddenByOthers.size(), m->Hidden().size()); i++) HiddenByOthers[i] |= m->Hidden()[i];
+            }
+            Scene.Hide(others.empty() ? nullptr : &HiddenByOthers);
             // (a picture for 256 pixels, seen wider: what goes across all of those, a fade, goes across the wide one)
             const float gw = Current->gameWidth, side = (gw - 256.0f) / 2.0f;
             const bool wider = TopShift > 0.0f && gw > 256.5f;
@@ -1647,7 +1655,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         if (p.kind != HudPiece::Screen)
         {
             size_t end = i;
-            while (end < HudPieces.size() && HudPieces[end].kind != HudPiece::Screen) end++;
+            while (end < HudPieces.size() && HudPieces[end].kind != HudPiece::Screen && HudPieces[end].face == p.face) end++;
             bound = -1;
             glUseProgram(HudProgram);
             const auto at = [&](const char* name) { return glGetUniformLocation(HudProgram, name); };
@@ -1655,7 +1663,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
             glBindTexture(GL_TEXTURE_BUFFER, HudItemsTex);
             glUniform1i(at("uItems"), 0);
             glActiveTexture(GL_TEXTURE0 + 1);
-            glBindTexture(GL_TEXTURE_2D, Pack.HudSheet());
+            glBindTexture(GL_TEXTURE_2D, p.face ? Player.Face() : Pack.HudSheet());
             glUniform1i(at("uSheet"), 1);
             glActiveTexture(GL_TEXTURE0 + 11);
             glBindTexture(GL_TEXTURE_BUFFER, E[top].linesTex);

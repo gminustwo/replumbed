@@ -122,6 +122,6 @@ enum PCAchievement {
 // What PCH_event tells the program.
 enum PCEvent {
     PC_EVENT_ACHIEVEMENT = 1,           // a: PCAchievement
-    PC_EVENT_CHARACTER,                 // the player chose who plays: a: 1 Luigi
+    PC_EVENT_CHARACTER,                 // the player chose who plays: a: 1 the next one, -1 the one before
     PC_EVENT_LINK                       // a: PCLinkCall; it has an answer
 };

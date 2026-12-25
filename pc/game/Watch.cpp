@@ -29,7 +29,9 @@
 #include "Minigame/SoundIDs.hpp"
 #include "PC/Achievements.hpp"
 #include "PC/Values.hpp"
+#include "PC/View.hpp"
 #include "Player/Player.hpp"
+#include "Player/PlayerModel.hpp"
 #include "Sound/SND.hpp"
 #include "System/App.hpp"
 #include "System/Input.hpp"
@@ -761,4 +763,21 @@ void PC_watchFrame()
     u32 scene = Scene::currentSceneID;
     watchFile(scene == SCENE_WORLD_MAP || scene == SCENE_STAGE || scene == SCENE_STAGE_INTRO || scene == SCENE_ENDING);
     watchLevel();
+}
+
+// How Mario or Luigi looks: 1 with the Fire Flower, 3 in one color (the Starman); that is the palette of his body
+// (PlayerModel::render). 0: as always, or another model.
+u32 PC_playerLook(const NNSG3dResMdl* model)
+{
+    const NNSG3dResMat* materials = NNS_G3dGetMat(model);
+    if (model->info.numNode != 16 || materials->dict.numEntry != 1)
+        return 0;
+    u32 palette = NNS_G3dGetMatDataByIdx((NNSG3dResMat*)materials, 0)->texPlttBase;
+    for (u32 i = 0; i < 4; i++) {
+        u32 own = Game::getPlayerPaletteParams(PlayerModel::bodyPaletteSlots[i >> 1][i & 1]);
+        for (u32 look = 1; look < 4; look++)
+            if (own != 0 && palette == own + PlayerModel::bodyPaletteOffsets[look])
+                return look;
+    }
+    return 0;
 }
