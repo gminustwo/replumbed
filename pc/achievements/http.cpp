@@ -24,9 +24,9 @@ struct Handle
     ~Handle() { if (h) WinHttpCloseHandle(h); }
 };
 constexpr size_t kMost = 16 << 20;
-}
 
-Reply Post(const std::string& url, const std::string& data, const std::string& contentType, const std::string& userAgent)
+// data: what is sent, or null (GET).
+Reply Ask(const std::string& url, const std::string* data, const std::string& contentType, const std::string& userAgent, const Taker& take)
 {
     Reply r;
     const std::wstring wide = Wide(url);
@@ -41,14 +41,15 @@ Reply Post(const std::string& url, const std::string& data, const std::string& c
     if (!session.h || !WinHttpSetTimeouts(session.h, 10000, 10000, 15000, 30000)) return failed();
     const Handle connection{WinHttpConnect(session.h, host, parts.nPort, 0)};
     if (!connection.h) return failed();
-    const Handle request{WinHttpOpenRequest(connection.h, L"POST", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+    const Handle request{WinHttpOpenRequest(connection.h, data ? L"POST" : L"GET", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                             parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)};
     if (!request.h) return failed();
     const std::wstring header = L"Content-Type: " + Wide(contentType);
-    if (!WinHttpSendRequest(request.h, header.c_str(), (DWORD)-1, (void*)data.data(), (DWORD)data.size(), (DWORD)data.size(), 0)
+    const DWORD size = data ? (DWORD)data->size() : 0;
+    if (!WinHttpSendRequest(request.h, data ? header.c_str() : WINHTTP_NO_ADDITIONAL_HEADERS, data ? (DWORD)-1 : 0, data ? (void*)data->data() : nullptr, size, size, 0)
         || !WinHttpReceiveResponse(request.h, nullptr)) return failed();
-    DWORD status = 0, size = sizeof status;
-    if (!WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size,
+    DWORD status = 0, statusSize = sizeof status;
+    if (!WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize,
                              WINHTTP_NO_HEADER_INDEX)) return failed();
     r.status = (int)status;
     for (;;)
@@ -57,9 +58,15 @@ Reply Post(const std::string& url, const std::string& data, const std::string& c
         DWORD got = 0;
         if (!WinHttpReadData(request.h, part, sizeof part, &got)) return failed();
         if (!got) return r;
+        if (take && r.status == 200)
+        {
+            if (!take(part, got)) return r.status = 0, r;
+            continue;
+        }
         r.body.append(part, got);
         if (r.body.size() > kMost) return r.status = 0, r;
     }
+}
 }
 }
 #else
@@ -96,42 +103,72 @@ struct Curl
     }
 };
 constexpr int kUrl = 10002, kPostFields = 10015, kPostSize = 60, kHeaders = 10023, kUserAgent = 10018, kWriteFunction = 20011, kWriteData = 10001,
-              kNoSignal = 99, kTimeout = 13, kConnectTimeout = 78, kStatus = 0x200002;
+              kNoSignal = 99, kTimeout = 13, kConnectTimeout = 78, kStatus = 0x200002, kFollow = 52, kSlowest = 19, kSlowFor = 20, kProtocols = 181,
+              kFollowProtocols = 182, kOnlyHttps = 2, kFailOnError = 45;
 constexpr size_t kMost = 16 << 20;
 
-size_t Take(const char* data, size_t one, size_t count, void* to)
+struct Into
 {
-    std::string& body = *(std::string*)to;
-    if (body.size() + one * count > kMost) return 0;
-    body.append(data, one * count);
+    std::string* body;
+    const Taker* take;
+};
+
+size_t Take(const char* data, size_t one, size_t count, void* into)
+{
+    const Into& to = *(const Into*)into;
+    if (*to.take) return (*to.take)(data, one * count) ? one * count : 0;
+    if (to.body->size() + one * count > kMost) return 0;
+    to.body->append(data, one * count);
     return one * count;
 }
-}
 
-Reply Post(const std::string& url, const std::string& data, const std::string& contentType, const std::string& userAgent)
+// data: what is sent, or null (GET).
+Reply Ask(const std::string& url, const std::string* data, const std::string& contentType, const std::string& userAgent, const Taker& take)
 {
     static const Curl curl;
     Reply r;
     void* const c = curl.ok ? curl.open() : nullptr;
     if (!c) return r.error = 2, r;
-    void* const headers = curl.append(nullptr, ("Content-Type: " + contentType).c_str());
+    void* const headers = data ? curl.append(nullptr, ("Content-Type: " + contentType).c_str()) : nullptr;
+    const Into into{&r.body, &take};
     curl.set(c, kUrl, url.c_str());
-    curl.set(c, kPostFields, data.c_str());
-    curl.set(c, kPostSize, (long)data.size());
-    curl.set(c, kHeaders, headers);
+    if (data)
+    {
+        curl.set(c, kPostFields, data->c_str());
+        curl.set(c, kPostSize, (long)data->size());
+        curl.set(c, kHeaders, headers);
+    }
+    else
+    {
+        curl.set(c, kFollow, 1L);
+        if (url.compare(0, 8, "https://") == 0) curl.set(c, kProtocols, (long)kOnlyHttps), curl.set(c, kFollowProtocols, (long)kOnlyHttps);
+        if (take) curl.set(c, kFailOnError, 1L);        // (what comes is the file or nothing)
+    }
     curl.set(c, kUserAgent, userAgent.c_str());
     curl.set(c, kWriteFunction, Take);
-    curl.set(c, kWriteData, &r.body);
+    curl.set(c, kWriteData, &into);
     curl.set(c, kNoSignal, 1L);
     curl.set(c, kConnectTimeout, 10L);
-    curl.set(c, kTimeout, 45L);
+    if (take) curl.set(c, kSlowest, 1000L), curl.set(c, kSlowFor, 30L);     // (a file takes as long as it takes)
+    else curl.set(c, kTimeout, 45L);
     long status = 0;
     const int error = curl.perform(c);
     if (error) r.error = (unsigned long)error;
     else if (curl.info(c, kStatus, &status) == 0) r.status = (int)status;
-    curl.freeList(headers);
+    if (headers) curl.freeList(headers);
     curl.close(c);
     return r;
 }
 }
+}
 #endif
+
+namespace http
+{
+Reply Post(const std::string& url, const std::string& data, const std::string& contentType, const std::string& userAgent)
+{
+    return Ask(url, &data, contentType, userAgent, nullptr);
+}
+
+Reply Get(const std::string& url, const std::string& userAgent, const Taker& take) { return Ask(url, nullptr, "", userAgent, take); }
+}
