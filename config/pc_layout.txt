@@ -112,6 +112,11 @@ src/Actors/CheepskipperChild.cpp _ZN17CheepskipperChild8onCreateEv 0x1c7
 src/Actors/CheepskipperChild.cpp _ZN17CheepskipperChild9swimStateEl 0x3e6
 src/Actors/BowserDefeat.cpp _ZN6Bowser14giantFallStateEb 0x2a9
 src/Actors/LakithunderStates.cpp _ZN11Lakithunder10startSwoopEv 0x1b4
+src/Game/StageLayoutLoop.cpp _ZN11StageLayout10updateLoopERK4Vec3l 0x40b
+src/Game/StageLayoutLoop.cpp _ZN11StageLayout9enterLoopERK4Vec3l 0x95
+src/Game/StageLayoutLoop.cpp _ZN11StageLayout9leaveLoopEl 0xd1
+src/Actors/FireBar.cpp _ZN7FireBar8onRenderEv 0x23c
+src/Actors/Podoboo.cpp _ZN7Podoboo8onRenderEv 0x1fc
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

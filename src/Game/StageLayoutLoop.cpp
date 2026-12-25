@@ -56,6 +56,9 @@ void StageLayout::enterLoop(const Vec3& position, s32 playerID)
             currentLoops[playerID] = i + 1;
             loopRepeats[playerID] = 0;
             loopTrapsPassed[playerID] = 0;
+#ifdef NSMB_PC
+            view.parts[i].cameBack = false;
+#endif
             return;
         }
     }
@@ -95,6 +98,10 @@ void StageLayout::updateLoop(const Vec3& position, s32 playerID)
         return;
     }
 
+#ifdef NSMB_PC
+    if (part.cameBack && Stage::cameraX[playerID] > part.startX + SCREEN_COLUMN)
+        part.cameBack = false;
+#endif
     if (loopRepeats[playerID] != 0)
         return;
     for (u8 i = 0; i < part.trapCount; i++) {
@@ -133,6 +140,10 @@ void StageLayout::leaveLoop(s32 playerID)
     loopColumnLeft = 0;
     loopColumnRight = 0;
     Player* player = Game::getPlayer(playerID);
+#ifdef NSMB_PC
+    // pc/screen/level.cpp draws the part's end in front of its start until that is out of the picture.
+    loops[(u8)(loopRepeats[playerID] - 1)].parts[(u8)(currentLoops[playerID] - 1)].cameBack = true;
+#endif
     const LoopPart& part = loops[(u8)(loopRepeats[playerID] - 1)].parts[(u8)(currentLoops[playerID] - 1)];
     fx32 oldX = player->position.x;
     player->position.x = oldX & (SCREEN_COLUMN - 1);

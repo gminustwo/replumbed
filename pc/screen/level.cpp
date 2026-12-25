@@ -23,10 +23,10 @@ namespace
 struct Places
 {
     uint32_t layout, chunks, cells, stageBlocks, cameraX, cameraY, turn, replacements, tileset, textures300, textures315,
-        quicksand, water, modelTiles;
+        quicksand, water, modelTiles, loop, loopRepeats;
     bool Found() const
     {
-        for (const uint32_t* p = &layout; p <= &modelTiles; p++) if (!*p) return false;
+        for (const uint32_t* p = &layout; p <= &loopRepeats; p++) if (!*p) return false;
         return true;
     }
 };
@@ -41,7 +41,8 @@ const Places& Where()
         game::Symbol("_ZN5Stage11stageLayoutE"), game::Symbol("_ZN11StageLayout6chunksE"), game::Symbol("_ZN11StageLayout9tileCellsE"),
         game::Symbol("_ZN5Stage11stageBlocksE"), game::Symbol("_ZN5Stage7cameraXE"), game::Symbol("_ZN5Stage7cameraYE"),
         game::Symbol("_ZN11StageLayout4turnE"), game::Symbol("_ZN11StageLayout12replacementsE"), game::Symbol("_ZN11StageLayout7tilesetE"),
-        TileKind(0), TileKind(1), TileKind(2), TileKind(3), game::Symbol("_ZN11StageLayout17modelTileTexturesE") };
+        TileKind(0), TileKind(1), TileKind(2), TileKind(3), game::Symbol("_ZN11StageLayout17modelTileTexturesE"),
+        game::Symbol("_ZN11StageLayout12currentLoopsE"), game::Symbol("_ZN11StageLayout11loopRepeatsE") };
     return p;
 }
 const int kTerrainBG = 2;
@@ -78,6 +79,53 @@ uint16_t DrawnTile(uint16_t t, R8 rd8, R16 rd16)
             if (listed == t) return t;
         }
     return kind ? blank : t;
+}
+
+// Where the level has something else than what is to be seen there: the columns from (to not included) show those `shift` further on.
+struct Columns { int from, to, shift; };
+
+void ShowColumns(render::LevelLayer& l, const Columns& c)
+{
+    const int from = std::max(c.from, 0), to = std::min(c.to, 32 * 256);
+    if (from >= to) return;
+    uint8_t own[512];                   // (what is copied is the level's, not a copy)
+    memcpy(own, l.chunkTable, sizeof own);
+    for (int row = 0; row < 16; row++)
+        for (int place = from >> 8; place <= (to - 1) >> 8; place++)
+        {
+            const size_t count = l.chunks.size() / 256;
+            if (count > 255) return;
+            uint16_t tiles[256];
+            const uint16_t* was = &l.chunks[(size_t)own[row * 32 + place] * 256];
+            memcpy(tiles, was, sizeof tiles);
+            for (int column = 0; column < 16; column++)
+            {
+                const int x = place * 256 + column * 16, at = x + c.shift;
+                if (x < from || x >= to || at < 0 || at >= 32 * 256) continue;
+                const uint16_t* source = &l.chunks[(size_t)own[row * 32 + (at >> 8)] * 256];
+                for (int y = 0; y < 256; y += 16) tiles[y + column] = source[y + (at >> 4 & 15)];
+            }
+            if (!memcmp(tiles, was, sizeof tiles)) continue;
+            l.chunks.insert(l.chunks.end(), tiles, tiles + 256);
+            l.chunkTable[row * 32 + place] = (uint8_t)count;
+        }
+}
+
+// A part that the player goes through again and again (src/Game/StageLayoutLoop.cpp): its end and its start are alike for as far as
+// the DS's screen shows. Whoever is caught sees its start behind its end, and its end in front of its start after coming back, so
+// that nothing changes in a wide view either. StageLayout: viewIDs, loops[view].parts[part]; LoopPart: startX, box, cameBack.
+void ShowLoop(render::LevelLayer& l, uint32_t layout)
+{
+    const Places& w = Where();
+    const int part = game::At<uint8_t>(w.loop) - 1, view = game::At<uint8_t>(layout + 0x478);
+    if (part < 0 || part >= 4 || view >= 16) return;
+    const uint32_t p = layout + 0x7824 + (uint32_t)view * 0x304 + (uint32_t)part * 0xC0;
+    if (!InRam(p, 0xC0) || game::At<uint8_t>(p + 0xBC)) return;     // (none goes left)
+    const int start = (int)(game::At<uint32_t>(p) >> 12) & ~15, end = (int)(game::At<uint32_t>(p + 0x14) >> 12) & ~15;
+    const int length = end - start;
+    if (length <= 0) return;
+    if (game::At<uint8_t>(w.loopRepeats)) ShowColumns(l, {end, end + length, -length});
+    else if (game::At<uint32_t>(p + 0x18) == 1) ShowColumns(l, {start - length, start, length});
 }
 }
 
@@ -127,6 +175,7 @@ bool ReadLevelLayer(render::LevelLayer& out)
     out.loopMask = InRam(area, 4) && (rd16(area + 2) & 0x20) ? rd16(layout + 0x470) : 0xFFFF;
     out.cameraX = (int32_t)rd32(w.cameraX) >> 12;
     out.cameraY = (int32_t)rd32(w.cameraY) >> 12;
+    ShowLoop(out, layout);
     out.bg = kTerrainBG;
     return true;
 }
