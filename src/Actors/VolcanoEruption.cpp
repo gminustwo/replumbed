@@ -10,6 +10,9 @@
 #include "Player/Player.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 GXOamAttr VolcanoEruption::rockPicture[] = {
     LAST_SPRITE(-16, -16, SPRITE_32X32 | SPRITE_256_COLORS, 0, 3)
@@ -384,6 +387,9 @@ void VolcanoEruption::spawnFallingRock(s32 rockID)
     // Ahead of the player who runs.
     rockPositions[rockID].x = Stage::cameraX[closestPlayerID] + (player->velocity.x << 5)
                               + (fallOffsetFactors[fallSpreadSet][rockID] << 12);
+#ifdef NSMB_PC
+    rockPositions[rockID].x += PC_viewSide(closestPlayerID);
+#endif
     rockPositions[rockID].y = above - Stage::cameraY[closestPlayerID];
     const StageActor* flag = (const StageActor*)ProcessManager::getNextObjectByObjectID(OBJECT_GOAL_FLAG, NULL);
     if (flag != NULL && viewID == flag->viewID && rockPositions[rockID].x > flag->position.x - FX32(32)) {

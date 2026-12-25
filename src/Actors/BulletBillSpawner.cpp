@@ -8,6 +8,9 @@
 #include "Net/Net.hpp"
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     GROUP_TIME = 160,               // from one group to the next
@@ -35,6 +38,12 @@ inline void BulletBillSpawner::spawnAround(u8 first, u8 end)
     Vec3 place(0, 0, 0);
     for (u8 i = first; i < end; i++) {
         place.x = Stage::cameraX[playerID] + spawnOffsetsX[i];
+#ifdef NSMB_PC
+        if (spawnOffsetsX[i] >= FX32(256))              // from the sides of a wide view as well
+            place.x += PC_playerViewWidth(playerID) - FX32(256);
+        else if (spawnOffsetsX[i] >= 0)
+            place.x += PC_viewSide(playerID);
+#endif
         place.z = BULLET_Z;
         place.y = -(Stage::cameraY[playerID] + spawnOffsetsY[i]);
         spawnActor(BulletBill::BULLET_BILL, BulletBill::ROTATED + i, &place, NULL, NULL, NULL);

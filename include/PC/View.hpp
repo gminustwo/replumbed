@@ -10,6 +10,9 @@ inline s32 PC_value(u32 index) { return PC_shared.values[index]; }
 inline fx32 PC_viewWidth() { return PC_value(PC_VIEW_WIDTH); }
 fx32 PC_playerViewWidth(s32 playerID);      // in a match, both have to know the other's (pc/game/Link.cpp)
 
+// How much more than the DS's screen a player's view shows on each side, in whole pixels: the DS's screen is its middle.
+inline fx32 PC_viewSide(s32 playerID) { return (PC_playerViewWidth(playerID) - FX32(256)) >> 1 & ~(FX32(1) - 1); }
+
 // Where a counter goes that the DS's screen has at x.
 inline s32 PC_hudX(s32 x)
 {

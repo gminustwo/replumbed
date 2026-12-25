@@ -10,6 +10,9 @@
 #include "Net/Net.hpp"
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum { OBJECT_KEY = 0x5D, OBJECT_WATER_SPLASH = 0x12E };
 
@@ -382,7 +385,16 @@ bool Cheepskipper::swimState(void* arg)
         // It turns around near the edge of the picture.
         if (targetVelocity.x == velocity.x) {
             fx32 left = Stage::cameraX[playerID];
+#ifdef NSMB_PC
+            fx32 width = Stage::cameraWidth[playerID];
+            if (PC_viewSide(playerID) != 0) {
+                left = roomLeft;
+                width = FX32(256);
+            }
+            if ((velocity.x > 0 && left + width - FX32(48) < position.x)
+#else
             if ((velocity.x > 0 && left + Stage::cameraWidth[playerID] - FX32(48) < position.x)
+#endif
                     || (velocity.x < 0 && left + FX32(48) > position.x))
                 targetVelocity.x = -targetVelocity.x;
         }
@@ -433,6 +445,9 @@ bool Cheepskipper::waitState(void* arg)
     } else if (updateStep != -1 && (eventMask & Stage::events)) {
         Game::getPlayer(0)->endCutscene();
         roomLeft = Stage::cameraX[0];
+#ifdef NSMB_PC
+        roomLeft += PC_viewSide(0);
+#endif
         roomRight = roomLeft + FX32(256);
         Stage::busyFlags &= ~Stage::BUSY_BOSS_SCENE;
         Stage::clockStops &= ~Stage::CLOCK_BOSS;

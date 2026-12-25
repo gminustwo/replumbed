@@ -10,6 +10,9 @@
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_ANIMATION = 0x55E,
@@ -388,7 +391,11 @@ s32 Lakitu::onCreate()
     activeCollider.link();
     if (settings & SETTING_APPEARS) {
         s8 playerID = player->linkedPlayerID;
+#ifdef NSMB_PC
+        position.x = Stage::cameraX[playerID] + (Stage::cameraWidth[playerID] >> 1);
+#else
         position.x = Stage::cameraX[playerID] + FX_Mul(FX32(128), Stage::cameraZoom[playerID]);
+#endif
         direction = RIGHT;
         scale.x = 1;
         scale.y = 1;

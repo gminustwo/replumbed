@@ -191,7 +191,11 @@ bool Lakithunder::defeatedState()
             fx32 x = position.x - Stage::cameraX[0];
             if (x <= FX32(64))
                 side = RIGHT;
+#ifdef NSMB_PC
+            else if (x < Stage::cameraWidth[0] - FX32(80))
+#else
             else if (x < FX32(176))
+#endif
                 side = direction;
             velocity.x = defeatVelocities[side];
             velocity.y = FX32(6);
@@ -668,7 +672,11 @@ void Lakithunder::startSwoop()
     fx32 playerX = place.x - Stage::cameraX[playerID];
     if (playerX <= FX32(48))
         swoopKind = side != 0 ? SWOOP_FAR : SWOOP_NEAR;
+#ifdef NSMB_PC
+    else if (playerX >= Stage::cameraWidth[playerID] - FX32(64))
+#else
     else if (playerX >= FX32(192))
+#endif
         swoopKind = side == 0 ? SWOOP_FAR : SWOOP_NEAR;
     else if (side == playerSide)
         swoopKind = SWOOP_NEAR;
