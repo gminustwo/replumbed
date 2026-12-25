@@ -15,14 +15,14 @@ sound, the graphics hardware) comes from the [melonDS](https://github.com/melonD
 (`A2DE`, SHA-1 `a22713711b5cd58dfbafc9688dadea66c59888ce`). Pictures, sounds and levels are read from it. Other versions of the
 game don't work.
 
-> Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi. There is no
-> release yet: [build it](#building) yourself.
+> Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi.
 
 ## Installing and updating
 
 - **Windows** (x64): extract `replumbed-<version>-windows-x64.zip` from the [releases](https://github.com/gminustwo/replumbed/releases) into
   a folder of its own and start `replumbed.exe`.
 - **Linux** (x86-64) and the **Steam Deck**: `replumbed-<version>-linux-x86_64.AppImage` from the same page, made executable.
+- Or with [RecompLauncher](https://recomplauncher.com), which installs and updates it by itself and keeps what it writes in its own folder.
 - The start screen asks for your ROM once. One in the program's folder is found by itself.
 - **Updates come in the program.** It looks for a newer version when it starts, and "Update" at the start screen's upper right shows what is
   new, installs it and starts again. In the game it is on the settings' Quit page. The saves, settings, ROM and shortcuts stay as they are.
