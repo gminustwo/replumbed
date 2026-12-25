@@ -6,7 +6,7 @@ from collections import namedtuple
 import numpy as np
 
 Bone = namedtuple('Bone', 'name parent local world')
-Texture = namedtuple('Texture', 'name width height format srgb channels mips')      # format: BC1 .. BC7, RGBA8; mips: bytes each
+Texture = namedtuple('Texture', 'name width height format srgb channels mips')      # format: BC1 .. BC7, BC5S (-1 to 1), RGBA8; mips: bytes each
 Material = namedtuple('Material', 'name textures params infos wraps options')     # wraps: by sampler, (u, v): 0 repeat, 1 mirror, 2 clamp
 Shape = namedtuple('Shape', 'name material position normal uv color joints weights index')
 Model = namedtuple('Model', 'name bones materials shapes')
@@ -64,7 +64,7 @@ def sarc(d):
 
 
 FORMATS = {0x02: 'R8', 0x09: 'RG8', 0x0B: 'RGBA8', 0x1A: 'BC1', 0x1B: 'BC2', 0x1C: 'BC3', 0x1D: 'BC4', 0x1E: 'BC5', 0x20: 'BC7', 0x2D: 'ASTC'}
-BLOCK = {'R8': (1, 1), 'RG8': (1, 2), 'RGBA8': (1, 4), 'BC1': (4, 8), 'BC2': (4, 16), 'BC3': (4, 16), 'BC4': (4, 8), 'BC5': (4, 16), 'BC7': (4, 16), 'ASTC': (4, 16)}
+BLOCK = {'R8': (1, 1), 'RG8': (1, 2), 'RGBA8': (1, 4), 'BC1': (4, 8), 'BC2': (4, 16), 'BC3': (4, 16), 'BC4': (4, 8), 'BC5': (4, 16), 'BC5S': (4, 16), 'BC7': (4, 16), 'ASTC': (4, 16)}
 
 
 def linear(d, width, height, size, block_height):
@@ -95,7 +95,7 @@ def bntx(d, layer=0):
         layers = max(struct.unpack_from('<I', d, p + 0x30)[0], 1)
         name, = struct.unpack_from('<Q', d, p + 0x60)
         where, = struct.unpack_from('<Q', d, p + 0x70)
-        form = FORMATS.get(kind >> 8)
+        form = 'BC5S' if kind == 0x1E02 else FORMATS.get(kind >> 8)
         name = d[name + 2:name + 2 + struct.unpack_from('<H', d, name)[0]].decode()
         if form is None:
             raise ValueError('%s: texture format %X is not known' % (name, kind))
@@ -132,7 +132,7 @@ def euler(x, y, z):
 
 
 ATTRIBUTES = {0x0101: ('u1', 1, 255), 0x0901: ('u1', 2, 255), 0x0902: ('i1', 2, 127), 0x0B01: ('u1', 4, 255), 0x0B02: ('i1', 4, 127),
-              0x0203: ('u1', 1, 0), 0x0903: ('u1', 2, 0), 0x0B03: ('u1', 4, 0), 0x0A05: ('<f2', 1, 0), 0x1201: ('<u2', 2, 65535),
+              0x0203: ('u1', 1, 0), 0x1403: ('<u4', 1, 0), 0x0903: ('u1', 2, 0), 0x0B03: ('u1', 4, 0), 0x0A05: ('<f2', 1, 0), 0x1201: ('<u2', 2, 65535),
               0x1202: ('<i2', 2, 32767), 0x1205: ('<f2', 2, 0), 0x1501: ('<u2', 4, 65535), 0x1502: ('<i2', 4, 32767), 0x1505: ('<f2', 4, 0),
               0x1405: ('<f4', 1, 0), 0x1705: ('<f4', 2, 0), 0x1805: ('<f4', 3, 0), 0x1905: ('<f4', 4, 0), 0x0201: ('u1', 1, 255)}
 

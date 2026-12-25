@@ -2405,6 +2405,7 @@ int main(int argc, char** argv)
         theCapture->SetLevelLayer(levelLayerShown);
         render::Backdrop backdrop;
         if (inLevel) nsmb::ReadBackdrop(backdrop);
+        else if (gs.scene == (uint16_t)nsmb::Scene::TitleScreen && !gs.bottomMenu) nsmb::ReadTitleBackdrop(backdrop, nsmb::FrameViewWidth());
         if (backdrop.back < 0 || backdropShown.back < 0) backdropShown = backdrop;
         theCapture->SetBackdrop(backdropShown);
         backdropShown = backdrop;

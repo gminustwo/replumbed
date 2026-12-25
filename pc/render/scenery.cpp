@@ -17,12 +17,12 @@ namespace render
 {
 namespace
 {
-const uint32_t kVersion = 1;
+const uint32_t kVersion = 2;
 const size_t kKept = 3;                 // scenes in memory: a level has a few areas, one after the other
 const float kDistance = 714.6f;         // the camera is this far in front of the level and sees 20 degrees
 const float kZoom = 5.6712818f;
 const float kNear = 100.0f, kFar = 250000.0f;
-const float kWidest = 2.4f;             // the scenes are made for pictures up to this wide
+const uint32_t kMostJoints = 8;         // of a part: scenery_shaders.h
 const float kCut = 96.0f;               // pixels in one frame: the player is somewhere else
 
 struct Reader
@@ -252,7 +252,7 @@ Scenery::Scene* Scenery::Load(int number, std::string& why)
     glActiveTexture(GL_TEXTURE0);
     for (uint32_t i = 0; i < n[0] && in.good; i++)
     {
-        static const GLenum kinds[8] = {GL_RGBA8, 0x83F1, 0x83F2, 0x83F3, 0x8DBB, 0x8DBD, 0, 0x8E8C};       // BC1-5 and 7
+        static const GLenum kinds[8] = {GL_RGBA8, 0x83F1, 0x83F2, 0x83F3, 0x8DBB, 0x8DBD, 0x8DBE, 0x8E8C};       // BC1-5, 5 with signs, 7
         const uint32_t format = in.Get<uint32_t>() & 7, w = in.Get<uint32_t>(), h = in.Get<uint32_t>(), mips = in.Get<uint32_t>();
         uint8_t channels[4];
         in.Copy(channels, 4);
@@ -313,8 +313,8 @@ Scenery::Scene* Scenery::Load(int number, std::string& why)
     for (uint32_t i = 0; i < n[4] && in.good; i++)
     {
         Part p;
-        p.material = in.Get<uint32_t>(), p.joint = in.Get<int>(), p.first = in.Get<uint32_t>(), p.count = in.Get<uint32_t>();
-        if (p.material >= n[1] || p.joint >= (int)n[3] || p.first > n[6] || p.count > n[6] - p.first || s->materials[p.material].look < 0) in.good = false;
+        p.material = in.Get<uint32_t>(), p.joint = in.Get<int>(), p.joints = in.Get<uint32_t>(), p.first = in.Get<uint32_t>(), p.count = in.Get<uint32_t>();
+        if (p.material >= n[1] || p.joints < 1 || p.joints > kMostJoints || p.joint >= (int)n[3] || (p.joint >= 0 && p.joint + p.joints > n[3]) || p.first > n[6] || p.count > n[6] - p.first || s->materials[p.material].look < 0) in.good = false;
         s->parts.push_back(p);
     }
     const uint8_t* corners = in.Skip((size_t)n[5] * 44);
@@ -333,7 +333,8 @@ Scenery::Scene* Scenery::Load(int number, std::string& why)
         glVertexAttribPointer(1, 3, GL_BYTE, GL_TRUE, 44, (void*)12);
         glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, 44, (void*)16);
         for (int k = 0; k < 3; k++) glVertexAttribPointer(3 + k, 2, GL_FLOAT, GL_FALSE, 44, (void*)(uintptr_t)(20 + 8 * k));
-        for (int k = 0; k < 6; k++) glEnableVertexAttribArray(k);
+        glVertexAttribPointer(6, 1, GL_BYTE, GL_FALSE, 44, (void*)15);
+        for (int k = 0; k < 7; k++) glEnableVertexAttribArray(k);
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         for (const Part& p : s->parts)
@@ -468,8 +469,7 @@ unsigned Scenery::Draw(int w, int h, float alpha)
     }
     const float x = From.x + (To.x - From.x) * alpha, y = From.y + (To.y - From.y) * alpha, shift = From.shift + (To.shift - From.shift) * alpha;
     const double time = From.time + (To.time - From.time) * alpha;
-    const float aspect = (float)w / (float)h, wide = std::min(s.wide, kWidest);
-    const float zoom = kZoom * std::max(1.0f, aspect / wide);
+    const float aspect = (float)w / (float)h, zoom = kZoom * std::max(1.0f, aspect / s.wide);
     // The projection times where the camera is, columns.
     const float zx = zoom / aspect, za = (kFar + kNear) / (kNear - kFar), zb = 2 * kFar * kNear / (kNear - kFar);
     const float view[16] = {zx, 0, 0, 0, 0, zoom, 0, 0, 0, -shift, za, -1, -zx * x, -zoom * y + shift * kDistance, zb - za * kDistance, kDistance};
@@ -501,7 +501,7 @@ unsigned Scenery::Draw(int w, int h, float alpha)
         glUseProgram(l.program);
         glUniformMatrix4fv(l.view, 1, GL_FALSE, view);
         static const float still[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-        glUniform4fv(l.place, 3, p.joint < 0 ? still : &joints[p.joint * 12]);
+        glUniform4fv(l.place, p.joint < 0 ? 3 : 3 * (GLsizei)p.joints, p.joint < 0 ? still : &joints[p.joint * 12]);
         glUniform3f(l.eye, x, y, kDistance);
         if (l.moves >= 0)
         {

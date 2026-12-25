@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import astc
 import bfres
 
-DXGI = {'BC1': 71, 'BC2': 74, 'BC3': 77, 'BC4': 80, 'BC5': 83, 'BC7': 98}
+DXGI = {'BC1': 71, 'BC2': 74, 'BC3': 77, 'BC4': 80, 'BC5': 83, 'BC5S': 84, 'BC7': 98}
 
 
 def picture(t):

@@ -21,7 +21,7 @@ from enemies import MODELS, PICTURES  # noqa: E402
 from objects import OBJECTS  # noqa: E402
 
 VERSION = 2
-FORMATS = {'RGBA8': 0, 'BC1': 1, 'BC2': 2, 'BC3': 3, 'BC4': 4, 'BC5': 5, 'BC7': 7}
+FORMATS = {'RGBA8': 0, 'BC1': 1, 'BC2': 2, 'BC3': 3, 'BC4': 4, 'BC5': 5, 'BC5S': 6, 'BC7': 7}
 MAX_BONES = 128
 CUT, ENV_IS_LIGHT = 1, 2
 IS_ENEMY, IS_PICTURE, IS_OBJECT = 0, 1, 2      # what a model is used for (Models::Open)

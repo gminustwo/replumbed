@@ -13,8 +13,9 @@ layout(location = 2) in vec4 aColor;
 layout(location = 3) in vec2 uv0;
 layout(location = 4) in vec2 uv1;
 layout(location = 5) in vec2 uv2;
+layout(location = 6) in float joint;
 uniform mat4 view;              // from the scene to the picture
-uniform vec4 place[3];          // the shape's joint, rows
+uniform vec4 place[24];         // the shape's joints, rows
 uniform vec3 eye;
 out vec3 vNormal;
 out vec4 vColor;
@@ -23,8 +24,9 @@ out float vFar;
 void main()
 {
     vec4 p = vec4(position, 1.0);
-    p = vec4(dot(place[0], p), dot(place[1], p), dot(place[2], p), 1.0);
-    vNormal = vec3(dot(place[0].xyz, normal), dot(place[1].xyz, normal), dot(place[2].xyz, normal));
+    int j = int(joint + 0.5) * 3;
+    p = vec4(dot(place[j], p), dot(place[j + 1], p), dot(place[j + 2], p), 1.0);
+    vNormal = vec3(dot(place[j].xyz, normal), dot(place[j + 1].xyz, normal), dot(place[j + 2].xyz, normal));
     vColor = aColor;
     vUv0 = uv0;
     vUv1 = uv1;

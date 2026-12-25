@@ -146,7 +146,7 @@ class Maker:
         tilesets = {n for f in ground.files().values() for n in f if n} | {n + e for n in flats.table() for e in ('.nsbtx', '.nsbmd')}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
-            if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg', '.spa')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
+            if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'tikei_demo_castle_nsc.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg', '.spa')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
                     or name.startswith(('I_dokan', 'I_mamedokan', 'I_do_kanagu', 'I_do_hahen')) and name.endswith('.nsbtx'):
                 self.files[name] = rom.unpack(data[4:] if data[:4] == b'LZ77' else data)
         self.d = Deluxe(romfs)

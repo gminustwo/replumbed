@@ -9,6 +9,7 @@
 #include "level.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -218,6 +219,33 @@ bool ReadBackdrop(render::Backdrop& out)
         const uint32_t at = layout + 0x7824 + (uint32_t)view * 0x304 + (uint32_t)part * 0xC0;       // (as ShowLoop)
         if (InRam(at, 0xC0)) out.repeats = std::max(0, (game::At<int32_t>(at + 0x14) - game::At<int32_t>(at)) >> 12);
     }
+    return true;
+}
+
+bool ReadTitleBackdrop(render::Backdrop& out, float width)
+{
+    out = {};
+    static const uint32_t x = game::Symbol("_ZN3GFX3bgXE"), y = game::Symbol("_ZN3GFX3bgYE"), scene = game::Symbol("_ZN9TitleDemo5sceneE");
+    if (!x || !y || !scene) return false;
+    const uint32_t title = game::At<uint32_t>(scene);
+    if (!InRam(title, 0x10)) return false;
+    const bool intro = game::At<uint32_t>(title + 8) != 0;  // (Base::settings)
+    // BG3 has the DS's castle (src/Title/TitleDemo.cpp): 192 pixels from the left when the picture has come to a halt, and 288 is
+    // where its map starts.
+    const float across = (float)game::At<int32_t>(x + 3 * 4) / 4096.0f, down = (float)game::At<int32_t>(y + 3 * 4) / 4096.0f - 288.0f;
+    if (std::fabs(down) > 64.0f || std::fabs(across) > 256.0f) return false;    // (the title is still being made)
+    float castle = 192.0f - across;
+    if (!intro)
+    {
+        // In the middle between the logo, which ends at 232, and the picture's right end, and as much of it to be seen as there is
+        // room for.
+        const float side = std::max(0.0f, (width - 256.0f) / 2.0f);
+        castle = std::min(232.0f + (24.0f + side) / 2.0f, 256.0f + side - 30.0f) - across;
+    }
+    out.back = 1000;                                        // (tools/models/make_scenes.py)
+    out.world = out.level = 1;
+    out.x = 128.0f - castle;
+    out.up = 100.0f - down;
     return true;
 }
 

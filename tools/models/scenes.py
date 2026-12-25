@@ -2,11 +2,12 @@
 DS's two pictures (pc/render/scenery.h). This reads them; make_scenes.py says which goes with which background of the DS and packs them."""
 import struct
 import zlib
+from types import SimpleNamespace
 
 import numpy as np
 
 import bfres
-from scene_looks import LOOKS, USE
+from scene_looks import LOOKS, OPENING, USE
 
 COLORS = ['mat_color0', 'tev_color0', 'tev_color1', 'tev_color2', 'konst0', 'konst1', 'konst3']     # as the program's Material has them
 SHADER = ['mat0', 'tev0', 'tev1', 'tev2', 'k0', 'k1', 'k3']
@@ -105,6 +106,8 @@ def params_of(f, m):
 
 
 class Scene:
+    scale, start = 1.0, (0.0, 0.0, 0.0)             # its own units -> the program's
+
     def __init__(self, game, name):
         self.name = name
         files = bfres.sarc(bfres.yaz0(open('%s/Model/%s.Nin_NX_NVN.szs' % (game.folder, name), 'rb').read()))
@@ -118,6 +121,34 @@ class Scene:
         self.looks = {m: k for k, names in USE[name].items() for m in names.split()}
 
 
+class Opening(Scene):
+    """Princess Peach's castle and the land around it, out of Deluxe's opening (Demo/Opening.szs): two files, their materials' pictures
+    put in the order of what they are: the surface, the light, the shine, the bumps, how much of the shine."""
+
+    def __init__(self, game, scale, start):
+        self.name, self.scale, self.start = 'Opening', scale, start
+        files = bfres.sarc(bfres.yaz0(open(game.folder + '/Demo/Opening.szs', 'rb').read()))
+        self.file, self.models, self.motions, self.moves = SimpleNamespace(textures={}), [], [], []
+        self.camera, self.fogs, self.looks = {}, {}, {}
+        for name in ('DV_CastleforOutside', 'CastleOutside'):
+            f = bfres.File(bfres.sarc(files[name + '.sarc'])['output.bfres'])
+            model, = f.models.values()
+            self.file.textures.update({name + '/' + k: t for k, t in f.textures.items()})
+            materials = []
+            for m in model.materials:
+                order = [None] * 5
+                for sampler, t in m.textures.items():
+                    order[1 if t.startswith('lm_01') else 2 if t.startswith('lm_02') else 3 if t.endswith('_nml') else 4 if t.endswith('_spm') else 0] = t, m.wraps[sampler]
+                bumps = order[3] and f.textures[order[3][0]].format == 'BC5S'
+                look = OPENING['plain' if not order[1] else 'bumps' if bumps and order[4] else 'soft bumps' if bumps else 'light']
+                self.looks[m.name] = look[m.infos['gsys_render_state_mode'][0] == 'mask']
+                order = {'_a%d' % i: o for i, o in enumerate(order) if o}
+                materials.append(m._replace(textures={k: name + '/' + o[0] for k, o in order.items()}, wraps={k: o[1] for k, o in order.items()}))
+            self.models.append(model._replace(materials=materials))
+            self.motions += material_motions(f)[:1]
+            self.moves += list(f.motions.values())[:1]
+
+
 def srt(v):
     """The program's texture matrix of (kind, scale x and y, turn, move x and y), as rows (u, v, 1)."""
     _, sx, sy, r, tx, ty = v
@@ -128,6 +159,7 @@ def srt(v):
 
 MOVES, BENDS, PAINT, REF = 0, 30, 40, 68          # where a material's texture matrices, bends, colors and ref are in its numbers
 NUMBERS = 69
+MOST_JOINTS = 8                                 # of a part (scenery_shaders.h)
 CORNER = np.dtype([('p', '<f4', 3), ('n', 'i1', 4), ('c', 'u1', 4), ('uv', '<f4', 6)])
 
 
@@ -135,12 +167,12 @@ def params(m):
     """A material's numbers, as the program keeps them."""
     v = np.zeros(NUMBERS, np.float32)
     for i in range(6):
-        v[MOVES + 5 * i:MOVES + 5 * i + 5] = m.params['texmtx%d' % i][1:]
+        v[MOVES + 5 * i:MOVES + 5 * i + 5] = m.params.get('texmtx%d' % i, (0, 1, 1, 0, 0, 0))[1:]
     for i in range(2):
-        v[BENDS + 5 * i:BENDS + 5 * i + 5] = m.params['ind_texmtx%d' % i]
+        v[BENDS + 5 * i:BENDS + 5 * i + 5] = m.params.get('ind_texmtx%d' % i, 0)
     for i, n in enumerate(COLORS):
-        v[PAINT + 4 * i:PAINT + 4 * i + 4] = m.params[n]
-    v[REF] = m.params['gsys_alpha_test_ref_value'][0]
+        v[PAINT + 4 * i:PAINT + 4 * i + 4] = m.params.get(n, 1)
+    v[REF] = m.params.get('gsys_alpha_test_ref_value', (.5,))[0]
     return v
 
 
@@ -198,23 +230,36 @@ def build(scene):
             materials.append(dict(name=m.name, look=look, textures=ids, wraps=[m.wraps.get('_a%d' % k, (0, 0)) for k in range(6)], blend=blend,
                                   write=I['gsys_depth_test_write'][0] == 'true', test=I['gsys_depth_test_enable'][0] == 'true', face=face,
                                   cut=I['gsys_render_state_mode'][0] == 'mask', priority=I['priority'][0], numbers=params(m)))
-        moving = [mv for mv in scene.moves if any(c[3] for c in mv.joints.values())]
+        own = {b.name for b in model.bones}
+        moving = [mv for mv in scene.moves if any(c[3] and n in own for n, c in mv.joints.items())]
         world = {}
         if moving:
             mv = moving[0]
+            units = np.diag([scene.scale] * 3 + [1.0])
+            units[:3, 3] = scene.start
+            back = np.linalg.inv(units)
             rest = np.array([np.linalg.pinv(b.world) for b in model.bones])
             cache = {}
 
             def at(t):
                 if t not in cache:
-                    cache[t] = np.array(bfres.pose(model, mv, t)) @ rest
+                    cache[t] = units @ np.array(bfres.pose(model, mv, t)) @ rest @ back
                 return cache[t]
         for s in model.shapes:
             if materials[first + s.material]['look'] is None:
                 continue
             b = int(s.joints[0, 0])
-            joint = -1
-            if moving:
+            joint, count = -1, 1
+            v = np.zeros(len(s.position), CORNER)
+            each, which = np.unique(s.joints[:, 0], return_inverse=True)
+            if moving and 1 < len(each) <= MOST_JOINTS and (s.weights[:, 0] > .999).all():
+                # A flag: its corners go with several joints, which are one after the other then.
+                parts_ = [samples(lambda t: at(t)[int(k)][:3], mv.frames, 65) for k in each]
+                if max(np.abs(m - np.eye(4)[:3]).max() for m in parts_) > 1e-4:
+                    joint, count = len(joints), len(each)
+                    joints += [(mv.frames, m.astype(np.float32)) for m in parts_]
+                    v['n'][:, 3] = which.reshape(-1)
+            elif moving:
                 if b not in bone_at:
                     m = samples(lambda t: at(t)[b][:3], mv.frames, 65)
                     bone_at[b] = -1
@@ -222,14 +267,13 @@ def build(scene):
                         bone_at[b] = len(joints)
                         joints.append((mv.frames, m.astype(np.float32)))
                 joint = bone_at[b]
-            v = np.zeros(len(s.position), CORNER)
-            v['p'] = s.position
+            v['p'] = s.position * scene.scale + np.asarray(scene.start)
             v['n'][:, :3] = np.round(s.normal * 127)
             v['c'] = 255 if s.color is None else np.round(np.clip(np.pad(s.color, ((0, 0), (0, 4 - s.color.shape[1])), constant_values=1), 0, 1) * 255)
             for k, uv in enumerate(s.uv[:3]):
                 v['uv'][:, 2 * k:2 * k + 2] = uv
             i = np.asarray(s.index).reshape(-1)
-            parts.append(dict(material=first + s.material, joint=joint, first=sum(len(x) for x in index), count=len(i)))
+            parts.append(dict(material=first + s.material, joint=joint, joints=count, first=sum(len(x) for x in index), count=len(i)))
             index.append(i + sum(len(x) for x in corners))
             corners.append(v)
     for frames, mats in scene.motions:
