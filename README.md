@@ -18,6 +18,19 @@ game don't work.
 > Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi. There is no
 > release yet: [build it](#building) yourself.
 
+## Installing and updating
+
+- **Windows** (x64): extract `replumbed-<version>-windows-x64.zip` from the [releases](https://github.com/gminustwo/replumbed/releases) into
+  a folder of its own and start `replumbed.exe`.
+- **Linux** (x86-64) and the **Steam Deck**: `replumbed-<version>-linux-x86_64.AppImage` from the same page, made executable.
+- The start screen asks for your ROM once. One in the program's folder is found by itself.
+- **Updates come in the program.** It looks for a newer version when it starts, and "Update" at the start screen's upper right shows what is
+  new, installs it and starts again. In the game it is on the settings' Quit page. The saves, settings, ROM and shortcuts stay as they are.
+  "Check for updates" on the settings' Prelaunch page turns the search off; it asks GitHub for the list of releases and sends nothing else.
+- **It is portable.** Saves, save states, settings, achievements, packs and logs are in the folder `user` beside the program (or beside the
+  AppImage), and nothing is written anywhere else. Move or copy the whole folder, and everything comes along, a ROM in it too. It has to be a
+  folder that you can write to, so not `Program Files`.
+
 ## What it does
 
 - **One screen.** The lower screen takes the upper one's place while the game has a menu there; what else it showed is on the upper
@@ -55,9 +68,6 @@ however short it is, and a quarter of a trigger's way is enough. The settings' C
 | HD or the game's own graphics | Shift + F1 | L3 |
 | Fullscreen | F11 | |
 | A mark in the log | F8 | |
-
-Everything the program writes goes into the folder `user` beside it (or beside the AppImage): saves, save states, settings,
-achievements, packs and logs.
 
 ## Playing together
 
@@ -145,6 +155,8 @@ lld are elsewhere than in `C:/msys64/ucrt64/bin`, `NSMB_CLANG_BIN` names their f
 The HD maker is a program of its own, in the folder `hd` beside the exe (without it the start screen doesn't offer HD graphics):
 `tools/hd/build.sh WORK` packs it into `WORK/hd`, on each system for that one (on Windows with Python from python.org).
 
+`tools/package/windows.sh` makes the release's zip from both.
+
 **Linux** (x86-64): `tools/package/appimage.sh` builds an AppImage with all of it; its first lines say what it needs. The game's code
 (`game.elf`) is the Windows build's, so save states go from one system to the other.
 
@@ -156,7 +168,8 @@ Open an issue on the [Issues](https://github.com/gminustwo/replumbed/issues/new/
 **Bug report**: the form asks for what helps. Please check the open issues first, and report one
 problem per issue. What to have at hand:
 
-- **Replumbed's version**: in the lower right corner of the start screen. Newer versions may already fix it.
+- **Replumbed's version**: in the lower right corner of the start screen. A newer one may already fix it:
+  the start screen offers it.
 - **What happened and where**: the level (or the map, a menu, a minigame) and the moment, whether it happens
   every time, and how to get there.
 - **The session log (required)**: a bug report needs the log of the play session where the

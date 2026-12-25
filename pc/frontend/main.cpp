@@ -78,6 +78,7 @@ extern "C" {
 #include "rewind.h"
 #include "savestate.h"
 #include "ui.h"
+#include "update.h"
 #include "title.h"
 #include "files.h"
 #include "minigames.h"
@@ -198,6 +199,7 @@ struct Options
     // --input: from each frame on, these DS keys are held (tests). Empty: the player's input.
     std::vector<std::pair<long, u32>> script;
     bool launcher = false;      // --launcher: the launcher, even when it is set to be skipped
+    bool update = false;        // --update: the launcher, which installs the newest version if there is a newer one
     bool play = false;          // --play: the game at once, without the launcher
     int loadState = 0;          // --load-state N: the game starts from save state slot N
     // --state-script "F:save:N,F:load:N" (tests): save or load a state before frame F
@@ -560,6 +562,42 @@ bool WritePng(const std::string& path, const u32* top, const u32* bottom, int sw
 // written, so the log's copy of the file at the start lists exactly what the player changed.
 using Settings = std::map<std::string, std::string>;   // "section.key" -> value
 
+std::string AbsolutePath(const std::string& p)
+{
+#ifdef _WIN32
+    char buf[MAX_PATH * 4];
+    if (_fullpath(buf, p.c_str(), sizeof buf)) return buf;
+#else
+    if (char* r = realpath(p.c_str(), nullptr)) { std::string out = r; free(r); return out; }
+#endif
+    return p;
+}
+
+// The files and folders that were chosen: one in the program's folder is kept from there on, so that the folder can be moved.
+bool IsPlace(const std::string& setting)
+{
+    return setting == "game.rom" || setting == "game.deluxe" || setting == "game.wii" || setting == "game.wii_textures";
+}
+
+std::string KeptPlace(const std::string& path)
+{
+    const std::string base = AbsolutePath(ProgramDir());
+    const size_t n = base.size();
+    if (path.size() < n + 2 || (path[n] != '/' && path[n] != '\\')) return path;
+#ifdef _WIN32
+    if (_strnicmp(path.c_str(), base.c_str(), n)) return path;
+#else
+    if (path.compare(0, n, base)) return path;
+#endif
+    return path.substr(n + 1);
+}
+
+std::string PlaceFrom(const std::string& kept)
+{
+    const std::filesystem::path p = std::filesystem::u8path(kept);
+    return kept.empty() || p.has_root_directory() || p.has_root_name() ? kept : AbsolutePath(AbsolutePath(ProgramDir()) + "/" + kept);
+}
+
 Settings LoadSettings(const std::string& path)
 {
     Settings s;
@@ -580,7 +618,7 @@ Settings LoadSettings(const std::string& path)
         std::string key = l.substr(0, eq), value = l.substr(eq + 1);
         while (!key.empty() && key.back() == ' ') key.pop_back();
         while (!value.empty() && value[0] == ' ') value.erase(0, 1);
-        s[section + "." + key] = value;
+        s[section + "." + key] = IsPlace(section + "." + key) ? PlaceFrom(value) : value;
     }
     fclose(f);
     return s;
@@ -595,20 +633,9 @@ bool SaveSettings(const std::string& path, const Settings& s)
         size_t dot = name.find('.');
         std::string sec = name.substr(0, dot), key = name.substr(dot + 1);
         if (sec != section) { text += "\n[" + sec + "]\n"; section = sec; }
-        text += key + "=" + value + "\n";
+        text += key + "=" + (IsPlace(name) ? KeptPlace(value) : value) + "\n";
     }
     return WriteFileAtomic(path, (const u8*)text.data(), text.size());
-}
-
-std::string AbsolutePath(const std::string& p)
-{
-#ifdef _WIN32
-    char buf[MAX_PATH * 4];
-    if (_fullpath(buf, p.c_str(), sizeof buf)) return buf;
-#else
-    if (char* r = realpath(p.c_str(), nullptr)) { std::string out = r; free(r); return out; }
-#endif
-    return p;
 }
 
 bool WriteScreensPng(const std::string& path, const std::vector<u32>& top, const std::vector<u32>& bottom, int topW,
@@ -1046,16 +1073,17 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
 
 // From the game back to the start screen: the program starts again with it. The first one stays, without a window, until the last
 // one ends: whatever started it (Steam) sees the game running.
-int StartAgain(char** argv)
+// update: it loads and installs the newer version first. (After that the program's file is the new one.)
+int StartAgain(char** argv, bool update)
 {
 #ifdef _WIN32
-    const DWORD kAgain = 77;            // (what the ones after the first end with, for the next)
-    if (GetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", nullptr, 0)) return (int)kAgain;
+    const DWORD kAgain = 77, kAgainToUpdate = 78;       // (what the ones after the first end with, for the next)
+    DWORD code = update ? kAgainToUpdate : kAgain;
+    if (GetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", nullptr, 0)) return (int)code;
     SetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", L"1");
-    DWORD code = kAgain;
-    while (code == kAgain)
+    while (code == kAgain || code == kAgainToUpdate)
     {
-        std::wstring command = std::wstring(GetCommandLineW()) + L" --launcher";
+        std::wstring command = std::wstring(GetCommandLineW()) + L" --launcher" + (code == kAgainToUpdate ? L" --update" : L"");
         STARTUPINFOW si{};
         si.cb = sizeof si;
         PROCESS_INFORMATION pi{};
@@ -1071,8 +1099,9 @@ int StartAgain(char** argv)
     // (the same process, so whatever started it goes on seeing it)
     std::vector<char*> args;
     for (char** a = argv; *a; a++)
-        if (strcmp(*a, "--launcher")) args.push_back(*a);
+        if (strcmp(*a, "--launcher") && strcmp(*a, "--update")) args.push_back(*a);
     args.push_back((char*)"--launcher");
+    if (update) args.push_back((char*)"--update");
     args.push_back(nullptr);
     if (DIR* d = opendir("/proc/self/fd"))
     {
@@ -1084,6 +1113,7 @@ int StartAgain(char** argv)
         closedir(d);
     }
     log_give_back();
+    if (const char* image = getenv("APPIMAGE")) execv(image, args.data());
     execv("/proc/self/exe", args.data());
     return 1;
 #endif
@@ -1233,6 +1263,7 @@ int main(int argc, char** argv)
             if (!ParseScript(next(), opt.script)) { fprintf(stderr, "--input: could not read the script\n"); return 2; }
         }
         else if (a == "--launcher") opt.launcher = true;
+        else if (a == "--update") opt.launcher = opt.update = true;
         else if (a == "--ui-shots") opt.uiShots = next();
         else if (a == "--ui-script")
         {
@@ -1310,6 +1341,20 @@ int main(int argc, char** argv)
     log_start_lines();
     crash::Install(CrashState);
     fprintf(stderr, "start: the user folder (saves, settings, logs): %s\n", host::UserDir.c_str());
+    {
+        const std::string test = host::UserDir + "/write_test";
+        FILE* f = fopen(test.c_str(), "wb");
+        if (f) fclose(f), remove(test.c_str());
+        else
+        {
+            fprintf(stderr, "start: error: the user folder can't be written to: %s\n", strerror(errno));
+            log_finish("nowhere to save");
+            if (!opt.headless && !opt.hidden)
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", ("Nothing can be saved in this folder:\n" + host::UserDir +
+                                         "\n\nMove Replumbed to a folder that you can write to.").c_str(), nullptr);
+            return 1;
+        }
+    }
     LogPc();
 #ifndef _WIN32
     if (inMemory) fprintf(stderr, "start: %ld kB of the program copied into its own memory (the AppImage's files can go before it does)\n", inMemory);
@@ -1397,6 +1442,10 @@ int main(int argc, char** argv)
     });
     achievements::SetOn(setting("achievements.on", "1") == "1");
     retro::Start(host::UserDir, NSMB_VERSION, testRun);
+    // (a test looks for a newer version only when it brings its own list of them)
+    const bool updates = !testRun || getenv("NSMB_UPDATE_LIST");
+    if (updates) update::Start(ProgramDir(), NSMB_VERSION);
+    if (updates && (opt.update || setting("update.check", "1") == "1")) update::Check();
     if (opt.testCrash) fprintf(stderr, "test: --test-crash: the program will crash on purpose after 60 frames\n");
 
     if (getenv("SDL_AUDIO_DRIVER") && !strcmp(getenv("SDL_AUDIO_DRIVER"), "dummy")) opt.mute = true;
@@ -1848,13 +1897,13 @@ int main(int argc, char** argv)
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
-            return canMakeHd && m.romProblem.empty() && !m.deluxe.empty() && !hd::Running() && hdProblem.empty()
+            return canMakeHd && m.romProblem.empty() && !m.deluxe.empty() && !hd::Running() && !update::Busy() && hdProblem.empty()
                 && setting("game.deluxe_made") != kHdMade;
         };
         ui::Open(true);
         if (uiPages) ui::ShowPage(0);
-        bool play = false, quitLauncher = false;
-        while ((!play || makesCharacter()) && !quitLauncher)
+        bool play = false, quitLauncher = false, updateAsked = opt.update;
+        while ((!play || makesCharacter()) && !quitLauncher && update::Now().state != update::State::Installed)
         {
             SDL_Event e;
             uiScriptBefore();
@@ -1913,6 +1962,14 @@ int main(int argc, char** argv)
             m.makesCharacter = makesCharacter();
             m.hdProgress = hd::Running() && !m.makesCharacter ? hd::Progress() : -1.0f;
             m.deluxeProblem = hdProblem;
+            m.update = update::Now();
+            if (updateAsked && m.update.state != update::State::None && !m.makesCharacter)
+            {
+                updateAsked = false;
+                hd::Stop();             // (its files are replaced too)
+                ui::ShowUpdate();
+                update::Install();
+            }
             ui::Frame(m, dw, dh, Now());
             for (const ui::Request& r : ui::Take())
                 switch (r.act)
@@ -1933,6 +1990,11 @@ int main(int argc, char** argv)
                     saveSettings();
                     m.deluxe.clear();
                     break;
+                case ui::Act::Update: updateAsked = true; break;
+                case ui::Act::StopUpdate:
+                    updateAsked = false;
+                    update::Stop();
+                    break;
                 case ui::Act::Quit: quitLauncher = true; break;
                 case ui::Act::OpenUserFolder: ui::OpenFolder(host::UserDir); break;
                 case ui::Act::SettingChanged:
@@ -1940,6 +2002,7 @@ int main(int argc, char** argv)
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
                     if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
                     if (r.key == "display.elements") ui::UseElements(menuElements());
+                    if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
                     if (r.key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
                     break;
                 default: break;
@@ -1971,7 +2034,9 @@ int main(int argc, char** argv)
             if (!vsync) SDL_Delay(8);
         }
         ui::Close();
-        if (!play)
+        update::Finish();
+        const bool updated = update::Now().state == update::State::Installed;
+        if (!play || updated)
         {
             hd::Stop();
             ui::Shutdown();
@@ -1982,8 +2047,8 @@ int main(int argc, char** argv)
             if (window) SDL_DestroyWindow(window);
             SDL_Quit();
             states::FinishWrites();
-            log_finish("closed in the launcher");
-            return 0;
+            log_finish(updated ? "the new version starts" : "closed in the launcher");
+            return updated && !quitLauncher ? StartAgain(argv, false) : 0;
         }
         opt.rom = m.romPath;
         applySettings();
@@ -2239,6 +2304,7 @@ int main(int argc, char** argv)
     long perfFrames = 0;
     bool quit = false, gameFailed = false;
     bool toStart = false;         // (quit: to the start screen)
+    bool toUpdate = false;        // (... for the newer version)
     // Drawing between game frames: the clock's start, the game frames run, the last two frames.
     std::atomic<double> gameStart{0};
     std::atomic<long> gameDone{0}, perfGameFrames{0};
@@ -3576,6 +3642,13 @@ int main(int argc, char** argv)
                 uiModel.rewind = rewindLeft.load();
                 uiModel.ask = Now() - askedAt < 0.5 ? askedFor == PC_LINK_FOR_MINIGAMES ? "Vs. Battle" : "Mario Vs. Luigi" : "";
                 uiModel.online = together::OnlineNow();
+                if (uiModel.update.state == update::State::None && (uiModel.update = update::Now()).state == update::State::Found
+                    && setting("update.told") != uiModel.update.version)
+                {
+                    settings["update.told"] = uiModel.update.version;
+                    saveSettings();
+                    ui::Toast("Replumbed " + uiModel.update.version + " is out", 5.0);
+                }
                 if (hdEnded([&] {
                         ui::UseElements("");
                         if (!playGL) return;
@@ -3612,6 +3685,7 @@ int main(int argc, char** argv)
                     case ui::Act::LeaveCode: backUntil = Now() + 0.1; break;
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
+                    case ui::Act::Update: quit = toStart = toUpdate = true; break;
                     case ui::Act::SaveState: askState(true, r.slot); break;
                     case ui::Act::LoadState:
                         askState(false, r.slot);
@@ -4126,7 +4200,6 @@ int main(int argc, char** argv)
             perfPaired3D = perfUnpaired3D = 0;
             sumPresent = 0;
         }
-        log_tick();
 
         if (presentsPerFrame && frame % 120 == 0 && frame >= 240)
         {
@@ -4205,6 +4278,6 @@ int main(int argc, char** argv)
     nds.reset();
     SDL_Quit();
     log_finish(how);
-    if (toStart) return StartAgain(argv);
+    if (toStart) return StartAgain(argv, toUpdate);
     return gameFailed ? 3 : 0;
 }

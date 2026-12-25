@@ -63,7 +63,7 @@ float Ease() { return 1.0f - std::exp(-ImGui::GetIO().DeltaTime * 24.0f); }
 bool Over(ImVec2 a, ImVec2 b) { return ImGui::IsMouseHoveringRect(a, b, false); }
 
 // The screens: the start screen's own and the settings (in the game only these).
-enum class Screen { Start, Files, Mods, Browse, Settings } screen = Screen::Start;
+enum class Screen { Start, Files, Mods, Browse, Update, Settings } screen = Screen::Start;
 
 // ---------------------------------------------------------------- input
 
@@ -227,7 +227,7 @@ int tab = TabGame;
 int sel[TabCount] = {};
 float scrollY[TabCount] = {};
 bool onTabs = true;                   // the cursor is on the tab bar, not in the page
-int quitAsked = 0;                    // the Quit page: 1 to the start screen, 2 to the desktop
+int quitAsked = 0;                    // the Quit page: 1 to the start screen, 2 to the desktop, 3 to the start screen for the newer version
 double pageSince = 0;                 // when the page came (it slides in)
 double changedAt = 0;                 // when a value last changed (its plate pops)
 bool bringIntoView = true;
@@ -345,6 +345,7 @@ Row PercentRow(const char* label, const char* key, int lo, int hi, int by, int d
 std::vector<Row> PrelaunchRows(const Model&)
 {
     return {Make(Row::Heading, "Start screen"), SwitchRow("Skip the start screen", "launcher.skip", false),
+            SwitchRow("Check for updates", "update.check", true),
             Make(Row::Heading, "Files"), Action("Open the user folder", [] { requests.push_back({Act::OpenUserFolder}); })};
 }
 
@@ -414,17 +415,18 @@ std::vector<Row> AudioRows(const Model&)
     return {Make(Row::Heading, "Sound"), PercentRow("Volume", "audio.volume", 0, 100, 5, 100), SwitchRow("Mute", "audio.mute", false)};
 }
 
-std::vector<Row> QuitRows(const Model&)
+std::vector<Row> QuitRows(const Model& m)
 {
     std::vector<Row> rows = {Make(Row::Heading, "Quit")};
     if (!quitAsked)
     {
         rows.push_back(Action("Quit to Start Screen", [] { quitAsked = 1; }));
         rows.push_back(Action("Quit to Desktop", [] { quitAsked = 2; }));
+        if (m.update.state == update::State::Found) rows.push_back(Action("Update to " + m.update.version, [] { quitAsked = 3; }));
         return rows;
     }
-    rows.push_back(Action(quitAsked == 1 ? "Yes, quit to Start Screen" : "Yes, quit to Desktop",
-                          [to = quitAsked] { requests.push_back({to == 1 ? Act::QuitToStart : Act::Quit}); }));
+    rows.push_back(Action(quitAsked == 1 ? "Yes, quit to Start Screen" : quitAsked == 2 ? "Yes, quit to Desktop" : "Yes, quit and update",
+                          [to = quitAsked] { requests.push_back({to == 1 ? Act::QuitToStart : to == 2 ? Act::Quit : Act::Update}); }));
     rows.push_back(Action("Cancel", [] { quitAsked = 0; }));
     return rows;
 }
@@ -1281,7 +1283,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemCoffee, ItemSettings, ItemQuit, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemFolder, ItemBack, ItemAdd, ItemCharacter };  // (the last: the first of them)
+enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemFolder, ItemBack, ItemAdd, ItemCharacter };  // (the last: the first of them)
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1581,16 +1583,17 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     const bool game = !m.romPath.empty() && m.romProblem.empty();
     // The HD graphics: a way to them until there are some.
     const bool offerHd = game && m.canMakeHd && !m.hdMade && m.hdProgress < 0;
-    if ((item == ItemHd && !offerHd) || (item == ItemMods && !game)) item = ItemPlay;
+    const bool newer = m.update.state != update::State::None;
+    if ((item == ItemHd && !offerHd) || (item == ItemMods && !game) || (item == ItemUpdate && !newer)) item = ItemPlay;
     // Where each direction leads.
     static const struct { int from; Nav way; int to; } kWays[] = {
         {ItemPlay, Up, ItemSettings}, {ItemPlay, Down, ItemFiles}, {ItemFiles, Up, ItemPlay},
         {ItemCoffee, Right, ItemSettings}, {ItemSettings, Left, ItemCoffee}, {ItemSettings, Right, ItemQuit}, {ItemQuit, Left, ItemSettings},
-        {ItemCoffee, Down, ItemPlay}, {ItemSettings, Down, ItemPlay}, {ItemQuit, Down, ItemPlay},
+        {ItemCoffee, Left, ItemUpdate}, {ItemUpdate, Right, ItemCoffee}, {ItemUpdate, Down, ItemPlay}, {ItemCoffee, Down, ItemPlay}, {ItemSettings, Down, ItemPlay}, {ItemQuit, Down, ItemPlay},
         {ItemFiles, Right, ItemMods}, {ItemMods, Left, ItemFiles}, {ItemMods, Up, ItemPlay}, {ItemMods, Right, ItemHd}, {ItemHd, Left, ItemMods}, {ItemHd, Up, ItemPlay}};
     if (item > ItemQuit) item = ItemPlay;
     for (const auto& w : kWays)
-        if (item == w.from && nav[w.way] && (w.to != ItemHd || offerHd) && (w.to != ItemMods || game)) { item = w.to; break; }
+        if (item == w.from && nav[w.way] && (w.to != ItemHd || offerHd) && (w.to != ItemMods || game) && (w.to != ItemUpdate || newer)) { item = w.to; break; }
 
     const float hero = 168 * S, title = 30 * S, sub = 15 * S, bw = 240 * S, bh = 52 * S;
     const float total = hero + 30 * S + title * 1.25f + 10 * S + sub + 30 * S + bh + 14 * S + 30 * S;
@@ -1653,6 +1656,12 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     }
     bx -= bz + 10 * S;
     if (DrawRound(dl, ItemCoffee, look::Heart, ImVec2(bx, by), bz, "Buy Me a Coffee", size.x)) SDL_OpenURL(kSupportUrl);
+    if (newer)
+    {
+        const std::string name = "Update to " + m.update.version;
+        const float uw = look::Measure(look::SemiBold, 14 * S, name.c_str()).x + 52 * S;
+        if (DrawButton(dl, ItemUpdate, name.c_str(), ImVec2(bx - 14 * S - uw, by), ImVec2(uw, bz), Kind::Secondary, look::Download, 14 * S)) ShowUpdate();
+    }
     const std::string version = "Replumbed " + m.version;
     look::Text(dl, look::Regular, 12.5f * S, ImVec2(size.x - 28 * S - look::Measure(look::Regular, 12.5f * S, version.c_str()).x, size.y - 24 * S - 12.5f * S),
                C(start::kTextFaint), version.c_str());
@@ -1719,6 +1728,56 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
             return Browse(m, Pick::WiiTextures);
     }
     if (card(ItemFolder, look::Folder, "Saves, settings and logs", m.userDir, false, "Open")) requests.push_back({Act::OpenUserFolder});
+}
+
+// The newer version: what is new in it, and the button for it; then how far it is.
+void DrawUpdate(ImDrawList* dl, const Model& m, ImVec2 size)
+{
+    using update::State;
+    const update::View& u = m.update;
+    const bool loading = u.state == State::Loading, installing = u.state == State::Installing || u.state == State::Installed;
+    if (u.state == State::None) { screen = Screen::Start; return; }
+    if (nav[Up]) item = ItemBack;
+    if (nav[Down] || (item != ItemBack && item != ItemInstall) || installing) item = ItemInstall;
+    DrawBrand(dl);
+    const float bz = 36 * S;
+    if (!installing && (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x) || nav[Back]))
+    {
+        if (loading) requests.push_back({Act::StopUpdate});
+        screen = Screen::Start;
+        item = ItemUpdate;
+        return;
+    }
+    const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2, bw = 200 * S, bh = 48 * S, row = 30 * S;
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 92 * S), C(start::kText), ("Replumbed " + u.version).c_str());
+    float y = 146 * S;
+    const int fit = std::max(0, (int)((size.y - 130 * S - y) / row)), count = std::min((int)u.news.size(), fit);
+    if (count)
+    {
+        const ImVec2 a(x, y), b(x + w, y + (float)count * row + 24 * S);
+        dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
+        dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
+        for (int i = 0; i < count; i++)
+        {
+            const float cy = y + 12 * S + ((float)i + 0.5f) * row;
+            dl->AddCircleFilled(ImVec2(x + 25 * S, cy), 3 * S, C(start::kGold), 16);
+            look::Text(dl, look::Regular, 15 * S, ImVec2(x + 40 * S, cy - 9 * S), C(start::kText), look::Fit(look::Regular, 15 * S, u.news[(size_t)i], w - 60 * S).c_str());
+        }
+        y = b.y;
+    }
+    y += 24 * S;
+    if (!installing && DrawButton(dl, ItemInstall, loading ? "Stop" : u.state == State::Failed ? "Try again" : "Update", ImVec2(x, y), ImVec2(bw, bh),
+                                  loading ? Kind::Secondary : Kind::Primary, loading ? look::None : look::Download, 16 * S))
+        requests.push_back({loading ? Act::StopUpdate : Act::Update});
+    const float tx = installing ? x : x + bw + 24 * S;
+    if (loading || installing)
+    {
+        const std::string text = installing ? "Installing..." : std::to_string((int)(u.progress * 100)) + "%";
+        look::Text(dl, look::SemiBold, 14 * S, ImVec2(tx, y + 8 * S), C(start::kText), text.c_str());
+        Bar(dl, ImVec2(tx, y + 33 * S), x + w - tx, installing ? 1.0f : u.progress);
+    }
+    else if (u.state == State::Failed)
+        look::Text(dl, look::Regular, 15 * S, ImVec2(tx, y + 15 * S), C(start::kBad), look::Fit(look::Regular, 15 * S, u.problem, x + w - tx).c_str());
 }
 
 // What is added to the game: so far characters that play in Mario's place.
@@ -2444,6 +2503,7 @@ void Frame(Model& m, int dw, int dh, double now)
         case Screen::Files: DrawFiles(dl, m, size); break;
         case Screen::Mods: DrawMods(dl, m, size); break;
         case Screen::Browse: DrawBrowser(dl, m, size); break;
+        case Screen::Update: DrawUpdate(dl, m, size); break;
         case Screen::Settings: DrawSettings(dl, m, size, now); break;
         }
         if (io.MouseReleased[0]) itemClicked = false;
@@ -2489,6 +2549,13 @@ void ShowPage(int page)
     int left = launcher ? page - 3 : page;
     for (int t = 0; t < TabCount; t++)
         if (Shows(t) && left-- == 0) SwitchTab(t);
+}
+
+void ShowUpdate()
+{
+    if (!launcher) return;
+    screen = Screen::Update;
+    item = ItemInstall;
 }
 
 void OpenFolder(const std::string& path)

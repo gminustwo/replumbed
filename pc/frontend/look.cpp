@@ -599,6 +599,15 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float z, ImU32 col)
         dl->AddTriangleFilled(ImVec2(c.x - r * 1.92f, c.y - r * 0.25f), ImVec2(c.x + r * 1.92f, c.y - r * 0.25f), ImVec2(c.x, c.y + r * 1.75f), col);
         break;
     }
+    case Download:
+    {
+        const float h = z * 0.36f;
+        dl->AddLine(ImVec2(c.x, c.y - h), ImVec2(c.x, c.y + h * 0.4f), col, t);
+        dl->AddLine(ImVec2(c.x, c.y + h * 0.4f), ImVec2(c.x - h * 0.6f, c.y - h * 0.2f), col, t);
+        dl->AddLine(ImVec2(c.x, c.y + h * 0.4f), ImVec2(c.x + h * 0.6f, c.y - h * 0.2f), col, t);
+        dl->AddLine(ImVec2(c.x - h, c.y + h), ImVec2(c.x + h, c.y + h), col, t);
+        break;
+    }
     case Back:
     {
         const float h = z * 0.32f;

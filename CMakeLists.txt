@@ -4,7 +4,7 @@ project(replumbed LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.1")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "zf")
+set(NSMB_PLAYTEST "zg")
 
 if(MINGW)
     enable_language(RC)
@@ -132,7 +132,7 @@ set_source_files_properties(pc/host/game_program.S PROPERTIES
 set_source_files_properties(pc/frontend/look_files.S PROPERTIES
     COMPILE_OPTIONS "-Wa,-I${NSMB_ROOT}/pc"
     OBJECT_DEPENDS "${NSMB_ROOT}/pc/icon/icon.png")
-set_source_files_properties(pc/icon/icon.rc PROPERTIES OBJECT_DEPENDS "${NSMB_ROOT}/pc/icon/icon.ico")
+set_source_files_properties(pc/icon/icon.rc PROPERTIES OBJECT_DEPENDS "${NSMB_ROOT}/pc/icon/icon.ico;${NSMB_ROOT}/pc/icon/program.manifest")
 if(WIN32)
     set(PROGRAM_ICON pc/icon/icon.rc)
 endif()
@@ -148,6 +148,7 @@ add_executable(replumbed
     pc/frontend/hotkeys.cpp
     pc/frontend/controls.cpp
     pc/frontend/hd.cpp
+    pc/frontend/update.cpp
     pc/frontend/character.cpp
     pc/frontend/savestate.cpp
     pc/frontend/rewind.cpp

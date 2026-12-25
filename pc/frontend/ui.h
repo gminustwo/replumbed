@@ -13,6 +13,7 @@
 
 #include "link.h"
 #include "title.h"
+#include "update.h"
 
 namespace ui
 {
@@ -28,6 +29,7 @@ struct Model
     std::string romPath;            // the ROM chosen ("" none)
     std::string romProblem;         // why it cannot be played ("" when it can)
     std::string userDir;
+    update::View update;            // a newer version of the program
     // the HD graphics from Deluxe (hd.h)
     bool canMakeHd = false;         // the maker is there
     std::string deluxe;             // the folder chosen ("" none)
@@ -70,6 +72,7 @@ enum class Act
     UseRom, UseDeluxe, UseWii, UseWiiTextures,  // key: the file, the folder
     AddCharacter,     // key: the file it is made from
     StopHd,
+    Update, StopUpdate,             // to the newer version (in the game: back to the start screen for it)
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
 };
 struct Request
@@ -109,6 +112,7 @@ bool WantsMouse();
 // (tests) Shows this page: before the game the start screen's two first, then the settings' in their order.
 void ShowPage(int page);
 int PageCount();
+void ShowUpdate();      // the start screen's page of the newer version
 
 void OpenFolder(const std::string& path);
 }

@@ -5,7 +5,7 @@
  *   - writes the player's home folder as %USERPROFILE% (Windows) or ~, so a player can attach the log as it is,
  *   - writes to the file at once: the program's threads only fill the pipe, never wait for the disk,
  *   - stops at 10 MB, after which only errors, crash reports and the last line are written.
- * stderr itself stays fully buffered: the main loop hands its lines over regularly (log_tick), a crash handler at once
+ * stderr itself stays fully buffered: a thread hands its lines over regularly (hand_over), a crash handler at once
  * (log_crash_sync: the rest of its report then goes straight to the file), and the end of the program last (log_finish:
  * the "exit:" line; a log without one ended in a crash or a killed process). Whatever stderr was given before (a
  * console, a test's redirection, RecompLauncher's capture) gets the same lines, unchanged and without the times.
@@ -277,11 +277,15 @@ static void go_direct(void) {
     g_direct = 1;
 }
 
-void log_tick(void) {
-    static unsigned n;
-    if (!g_on || g_direct || ++n % 4) return;
-    fflush(stderr);
-    if (g_stdout_too) fflush(stdout);
+/* The lines so far to the writer, ten times a second: also at the start and in a program that hangs. */
+static void *hand_over(void *arg) {
+    (void)arg;
+    while (!g_finished && !g_direct) {
+        fflush(stderr);
+        if (g_stdout_too) fflush(stdout);
+        sleep_ms(100);
+    }
+    return NULL;
 }
 
 void log_crash_sync(void) {
@@ -453,6 +457,7 @@ int log_start(const char *dir) {
     pthread_t th;
     if (pthread_create(&th, NULL, writer, NULL)) { go_direct(); g_on = 1; return 0; }   /* (straight to the file, without the times) */
     pthread_detach(th);
+    if (!pthread_create(&th, NULL, hand_over, NULL)) pthread_detach(th);
     g_on = 1;
     atexit(log_at_exit);
     return 0;
