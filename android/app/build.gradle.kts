@@ -95,6 +95,6 @@ android {
 android.applicationVariants.configureEach {
     outputs.configureEach {
         (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-            "replumbed-$version$letter-android-arm64${if (buildType.name == "release") "" else "-" + buildType.name}.apk"
+            "replumbed-v$version$letter-android-arm64${if (buildType.name == "release") "" else "-" + buildType.name}.apk"
     }
 }

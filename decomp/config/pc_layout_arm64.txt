@@ -1,0 +1,4 @@
+# For tools/pc/build.py: the program whose save states fit, and where everything in it is.
+program 02953F23
+places cc57ab8412587ff8428caf97fee6adafdd572781
+# What has changed since: the unit, the function and the room it had.
