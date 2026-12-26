@@ -17,7 +17,7 @@ a = Analysis(
     [os.path.join(HERE, 'nsmb_hd.py')],
     pathex=PATHS,
     datas=[(sprites, '.'), (os.path.join(ROOT, 'decomp', 'config', 'assets.txt'), 'decomp/config')],
-    hiddenimports=['make', 'make_character', 'make_pack', 'make_scenes'],
+    hiddenimports=['make', 'make_character', 'make_pack', 'make_scenes', 'wii_scenes'],
     excludes=['tkinter', '_tkinter', 'pydoc', 'doctest', 'pdb', 'IPython', 'setuptools', 'pkg_resources', 'ssl', '_ssl', 'PIL.ImageTk', 'PIL._avif',
               'PIL.ImageQt', 'PIL._webp', 'PIL._imagingcms', 'PIL._imagingft', 'PIL._imagingtk', 'numpy.f2py', 'numpy.testing', 'numpy.distutils',
               'numpy.random', '_decimal', '_multibytecodec', '_codecs_cn', '_codecs_hk', '_codecs_iso2022', '_codecs_jp', '_codecs_kr', '_codecs_tw'],

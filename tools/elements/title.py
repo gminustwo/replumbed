@@ -727,7 +727,9 @@ class Title:
                 if (px == px[0, 0]).all():
                     continue
                 part = a[y * 64:y * 64 + 64, x * 64:x * 64 + 64]
-                m.add(int(common.char_keys(px[None])[0]), 1, 8, 8, px, m.palette(NEAR % 'ncl', ((e >> 12) - 2) * 16, 256), [part])
+                key = int(common.char_keys(px[None])[0])
+                m.part[key, 1] = 2                          # (levels have them too)
+                m.add(key, 1, 8, 8, px, m.palette(NEAR % 'ncl', ((e >> 12) - 2) * 16, 256), [part])
 
     def files(self, message_file):
         # The words, each of one sprite or two (the pictures have every sprite twice, the second for a shadow).
@@ -855,7 +857,9 @@ def straight(a):
 
 
 def fence(d):
-    """Four planks and a rail, 32 x 24 DS pixels, that go on at both ends; of the wood of the doors in Deluxe's castle."""
+    """Four planks and a rail, 32 x 24 DS pixels, that go on at both ends; of the wood of the doors in Deluxe's castle. The Wii game has one of its own."""
+    if d.wii:
+        return np.concatenate([np.concatenate([d.cell('Pa1_nohara', n) for n in row], 1) for row in ((0xB3, 0xB4), (0xC3, 0xC4))])[8 * S:]
     k = 4                                                   # (drawn larger, for smooth edges)
     w, h = 32 * S * k, 24 * S * k
     wood = d.wood()

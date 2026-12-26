@@ -1,7 +1,7 @@
-// The HD graphics from the player's own copy of New Super Mario Bros. U Deluxe: the maker (tools/hd, a program beside this one)
-// takes what it needs from that game's files and the DS's ROM and makes the packs of user/elements, user/models and user/scenes.
-// With the files of New Super Mario Bros. Wii too, what only that game has is from there; with a texture pack of it for the Dolphin
-// emulator, what that has larger.
+// The HD graphics from the player's own copy of New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii: the maker (tools/hd, a
+// program beside this one) takes what it needs from that game's files and the DS's ROM and makes the packs of user/elements, user/models
+// and user/scenes: with both games those of each, from which every part can be chosen. Deluxe's have what only the Wii game has from
+// there. With a texture pack of the Wii game for the Dolphin emulator, what that has larger is in both.
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
@@ -10,7 +10,9 @@
 namespace hd
 {
 // What the packs of this version are made by: a new one makes them again.
-constexpr int kMaker = 8;
+constexpr int kMaker = 9;
+// The packs' names (as in tools/hd/nsmb_hd.py).
+constexpr const char *kDeluxeName = "NSMBU Deluxe", *kWiiName = "NSMB Wii";
 
 // The game's files (the folder with Pack, Model, ...) in this folder: that one itself, its "romfs", or where Reluxe keeps them. ""
 // if there are none.
@@ -27,9 +29,9 @@ std::string Nearby(const std::string& programDir, Finder files);
 std::string DolphinsTextures();
 
 bool CanMake(const std::string& programDir);            // the maker is there
-// It runs beside the program. What it gets: the program's folder, the ROM, GameFiles' folder, WiiFiles' and WiiTextures' ("": none) and
-// the user folder.
-bool Start(const std::string& programDir, const std::string& rom, const std::string& files, const std::string& wii, const std::string& wiiTextures,
+// It runs beside the program. What it gets: the program's folder, the ROM, GameFiles' folder and WiiFiles' (one may be "": none),
+// WiiTextures' ("": none) and the user folder.
+bool Start(const std::string& programDir, const std::string& rom, const std::string& deluxe, const std::string& wii, const std::string& wiiTextures,
            const std::string& userDir);
 // Or a character to play as, for the user folder's "characters": from a character's file (.nsmbcharacter, which is only copied), a model
 // (.glb, .vrm) or a disc (tools/characters). Only one of the two is made at a time.

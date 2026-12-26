@@ -18,6 +18,9 @@
 // number of the thing each belongs to, 0: none. A block's item has kind 5, a look for each variant, and the numbers of its colors
 // are its characters' plus 256 for each character before.
 //
+// "NSMBHD04" has in the upper four bits of an item's kind which part it is of: 0 the coins, blocks and items, 1 the HUD, the title
+// and the menus, 2 the ground. (Kind 4 is always the HUD's, kind 5 always the ground's.)
+//
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hdtex.h"
 
@@ -149,7 +152,10 @@ struct HdTextures::Impl
 #else
         int file = -1;
 #endif
-    } Packs[3];                          // (the last: AddSprite's, in memory)
+    } Packs[5];                          // the textures, up to three of elements, AddSprite's (in memory)
+    static constexpr int kSprites = 4;
+    enum Part { OfBlocks, OfHud, OfGround };
+    bool HasBlocks = false;
     std::vector<Picture> Pictures;
     std::vector<Item> Items;
     std::vector<BlockLook> Looks;
@@ -286,8 +292,8 @@ struct HdTextures::Impl
 #endif
     }
 
-    // Its items are added to the ones there are, in place of those with the same key.
-    bool ReadPack(int number, const std::string& path, bool inMemory, std::string& why)
+    // Its items are added to the ones there are, in place of those with the same key: those of these parts (a bit for each).
+    bool ReadPack(int number, const std::string& path, uint32_t parts, bool inMemory, std::string& why)
     {
         Pack& p = Packs[number];
 #ifdef _WIN32
@@ -305,7 +311,7 @@ struct HdTextures::Impl
 #endif
         char magic[8] = {};
         uint64_t at[2];
-        const bool read = Read(p, 0, magic, 8) && Read(p, 8, at, 16), looks = !memcmp(magic, "NSMBHD03", 8), loops = looks || !memcmp(magic, "NSMBHD02", 8);
+        const bool read = Read(p, 0, magic, 8) && Read(p, 8, at, 16), looks = !memcmp(magic, "NSMBHD03", 8) || !memcmp(magic, "NSMBHD04", 8), loops = looks || !memcmp(magic, "NSMBHD02", 8);
         if (!read || (!loops && memcmp(magic, "NSMBHD01", 8)) || at[0] > p.length || at[1] > p.length - at[0])
         {
             why = "it is not a texture pack of this version";
@@ -381,6 +387,8 @@ struct HdTextures::Impl
             uint16_t variants = 0;
             good = get(&key, 8) && get(&it.kind, 1) && get(&it.cls, 1) && get(&it.w, 2) && get(&it.h, 2) && get(&it.colors, 2) && get(&variants, 2) &&
                    (!loops || (get(&it.loop, 1) && get(&it.frames, 1)));
+            const int part = (it.kind & 15) == 5 ? OfGround : (it.kind & 15) == 4 ? OfHud : it.kind >> 4;
+            it.kind &= 15;
             if (!good || it.cls >= kClasses || it.loop > kLiquid || !it.frames) { good = false; break; }
             it.numbers = (uint32_t)Colors.size();
             Colors.resize(Colors.size() + it.colors);
@@ -417,7 +425,7 @@ struct HdTextures::Impl
                 }
                 it.variants.push_back(va);
             }
-            if (it.variants.empty()) continue;
+            if (it.variants.empty() || !(parts >> part & 1)) continue;
             ByKey[key] = (int32_t)Items.size();
             Items.push_back(std::move(it));
         }
@@ -432,10 +440,20 @@ struct HdTextures::Impl
         return true;
     }
 
-    bool OpenPacks(const std::string& path, const std::string& elements, bool inMemory, std::string& why)
+    bool OpenPacks(const std::string& path, const Elements& elements, bool inMemory, std::string& why)
     {
-        if (!path.empty() && !ReadPack(0, path, inMemory, why)) return false;
-        if (!elements.empty() && !ReadPack(1, elements, true, why)) return false;       // (small)
+        if (!path.empty() && !ReadPack(0, path, ~0u, inMemory, why)) return false;
+        const std::string* const from[] = {&elements.blocks, &elements.hud, &elements.ground};
+        int number = 1;
+        for (int i = 0; i < 3; i++)
+        {
+            uint32_t parts = 0;
+            for (int k = 0; k < 3; k++)
+                if (*from[k] == *from[i]) parts |= 1u << k;
+            if (from[i]->empty() || parts & ((1u << i) - 1)) continue;                  // (it was read for another part)
+            if (!ReadPack(number++, *from[i], parts, true, why)) return false;          // (small)
+        }
+        HasBlocks = !elements.blocks.empty();
         MakeTextures();
         const int workers = std::clamp((int)std::thread::hardware_concurrency() / 2, 2, 8);
         for (int i = 0; i < workers; i++) Workers.emplace_back([this] { Work(); });
@@ -473,8 +491,8 @@ struct HdTextures::Impl
             const size_t n = ZSTD_compress(packed.data(), packed.size(), tiles.data(), tiles.size(), 3);
             if (ZSTD_isError(n)) return;
             Picture pic;
-            Pack& p = Packs[2];
-            pic.pack = 2;
+            Pack& p = Packs[kSprites];
+            pic.pack = kSprites;
             pic.kind = 2;
             pic.tiles = (uint16_t)(w * h / 64);
             pic.offset = p.whole.size();
@@ -1405,7 +1423,7 @@ struct HdTextures::Impl
 
 HdTextures::HdTextures() : I(new Impl) {}
 HdTextures::~HdTextures() = default;
-bool HdTextures::Open(const std::string& path, const std::string& elements, bool inMemory, std::string& why)
+bool HdTextures::Open(const std::string& path, const Elements& elements, bool inMemory, std::string& why)
 {
     I->CloseAll();
     if (I->OpenPacks(path, elements, inMemory, why)) return true;
@@ -1418,7 +1436,7 @@ void HdTextures::AddSprite(const uint8_t* px, int w, int h, const Coloring* colo
     if (I->Open_) I->AddSprite(px, w, h, colorings, count, stride);
 }
 bool HdTextures::IsOpen() const { return I->Open_; }
-bool HdTextures::HasElements() const { return I->Open_ && I->Packs[1].length; }
+bool HdTextures::HasBlocks() const { return I->Open_ && I->HasBlocks; }
 unsigned HdTextures::HudSheet() const { return I->Open_ ? I->HudTex : 0; }
 void HdTextures::SetDump(const std::string& dir) { I->DumpDir = dir; }
 void HdTextures::Prepare(const Frame& f) { I->Prepare(f); }

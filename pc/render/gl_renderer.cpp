@@ -1052,7 +1052,10 @@ uint64_t SupportedFeatures()
     return f;
 }
 
-GLRenderer::GLRenderer() { Enemies.SetBelow(&Player); }
+GLRenderer::GLRenderer()
+{
+    for (Models& m : Others) m.SetBelow(&Player);
+}
 
 GLRenderer::~GLRenderer()
 {
@@ -1526,7 +1529,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     Behind.Prepare(cur, follows);
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
-    Enemies.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
+    for (Models& m : Others) m.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
     Player.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
     if (Scene.Held() && (++Held3DEvents <= 3 || Hold3DLogAll))
         fprintf(stderr, "render: %d 3D terrain tiles the game stopped drawing a frame before what replaces them drawn one frame "
@@ -1568,8 +1571,9 @@ void GLRenderer::Draw(float scale, float alpha)
         {
             std::vector<Models*> others;
             HiddenByOthers.assign(now.Sent.size(), 0);
-            for (Models* m : {&Enemies, &Player})
+            for (int i = 0; i <= kModelPacks; i++)
             {
+                Models* const m = i < kModelPacks ? &Others[i] : &Player;
                 if (!m->IsOpen()) continue;
                 others.push_back(m);
                 m->At(alpha);

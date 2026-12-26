@@ -152,6 +152,7 @@ class Maker:
                 self.files[name] = rom.unpack(data[4:] if data[:4] == b'LZ77' else data)
         self.d = opened(romfs, textures)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
+        self.part = {}                                      # (key, kind) -> 1: of the HUD, the title and the menus, 2: of the ground
         self.cut = {}
         self.shown = []                                     # for the sheet
         self.warnings, self.blocks_ = [], {}
@@ -625,10 +626,10 @@ class Maker:
                     same[r] = (0, 0)
             pictures.append(same[r])
         with open(path + '.part', 'wb') as o:
-            o.write(b'NSMBHD03' + bytes(16))
+            o.write(b'NSMBHD04' + bytes(16))
             for (key, kind, w, h, loop, frames, numbers), variants in self.items.items():
                 size = next(iter(variants.values()))[0].shape[1] if kind == 3 else 256
-                index += struct.pack('<QBBHHHHBB', key, kind, size.bit_length() - 9, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
+                index += struct.pack('<QBBHHHHBB', key, kind | self.part.get((key, kind), 0) << 4, size.bit_length() - 9, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
                 for colors, tiles in variants.items():
                     raw = tuple(t.tobytes() for t in tiles)
                     if raw not in groups:
@@ -687,7 +688,7 @@ def start(rom_path, romfs, logos, textures):
     """The pictures up to the file select: they need nothing of the others, so they are made beside them."""
     m = Maker(rom_path, romfs, False, textures)
     title.add(m, rom_path, logos)
-    return m.items, m.shown, m.warnings
+    return m.items, m.shown, m.warnings, m.part
 
 
 def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, textures=None):
@@ -705,12 +706,14 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, 
         m.things()
         sprites.make(m)
         said('things')
+        in_levels = {k[:2] for k in m.items}
         m.counters()
         said('counters')
         m.places(signs.result())
         said('signs')
         m.hud()
         said('hud')
+        m.part = {k[:2]: 1 for k in m.items if k[:2] not in in_levels}
         for name, param, data, colors, picture in pipe.result():
             m.square(name, param, data, colors, [picture])
         said('pipes')
@@ -719,9 +722,11 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, 
         said('flats')
         m.add_ground([g.result() for g in grounds])
         said('ground')
-        items, shown, warnings = others.result()
+        items, shown, warnings, parts = others.result()
         said('title')
     for key, variants in items.items():
+        if key not in m.items:
+            m.part[key[:2]] = parts.get(key[:2], 1)
         have = m.items.setdefault(key, {})
         have.update((c, v) for c, v in variants.items() if c not in have)
     m.shown += shown

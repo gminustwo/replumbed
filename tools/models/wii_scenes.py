@@ -221,6 +221,8 @@ SCENES = {
     'Castle 7': ('4102', '4102', 'ShiroScene', {}), 'Castle 8': ('4002', '4002', 'ShiroScene', {}),
     'Toad house': ('3D02', None, 'MainScene', {}),
     'Bowser': ('3102', '3102', 'KoopaScene', {}),
+    # (the title places the castle: the near layer goes as far as the title's picture. `up` is 100 and what that shakes)
+    'Title': ('0104', '0104', 'MainScene', dict(x=(-300, 300), y=112.0, up=(1 / 96, 9), lift=100 / 96, tall=0, speeds=(1, .5))),
 }
 # Behind which levels, as make_scenes.PLACES: the DS's background, world, level (0: any), the scene.
 PLACES = [
@@ -238,7 +240,7 @@ PLACES = [
     (25, 6, 8, 'Mushrooms'), (54, 0, 0, 'Mushrooms'), (25, 0, 0, 'Rocks'), (60, 0, 0, 'Rocks'), (62, 0, 0, 'Rocks'),
     (23, 0, 0, 'Ghost house'), (40, 0, 0, 'At the ghost house'), (37, 0, 0, 'At the ghost house'),
     (38, 0, 0, 'Volcano'), (15, 0, 0, 'Volcano'), (56, 0, 0, 'Volcano'), (41, 0, 0, 'Bowser'), (45, 0, 0, 'Bowser'), (55, 0, 0, 'Bowser'),
-    *((back, 0, 0, 'Toad house') for back in (42, 43, 44, 46)), (1000, 0, 0, 'Castle hills'),      # (1000: the title page, the intro)
+    *((back, 0, 0, 'Toad house') for back in (42, 43, 44, 46)), (1000, 0, 0, 'Title'),             # (1000: the title page, the intro)
 ]
 
 

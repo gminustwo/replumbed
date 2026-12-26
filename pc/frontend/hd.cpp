@@ -35,7 +35,9 @@ namespace hd
 {
 namespace
 {
-const char* const kPacks[] = {"elements/NSMBU Deluxe.nsmbhd", "models/NSMBU Deluxe.nsmbmodels", "scenes/NSMBU Deluxe.nsmbscenes"};
+// Each game's packs: the folder in the user folder, and how their names end.
+const std::pair<const char*, const char*> kPacks[] = {{"elements/", ".nsmbhd"}, {"models/", ".nsmbmodels"}, {"scenes/", ".nsmbscenes"}};
+std::vector<std::string> games;         // the names of those that are made
 
 bool Has(const fs::path& folder)
 {
@@ -259,16 +261,18 @@ bool CanMake(const std::string& programDir)
 
 static bool Run(const std::vector<fs::path>& args);
 
-bool Start(const std::string& programDir, const std::string& rom, const std::string& files, const std::string& wii, const std::string& wiiTextures,
+bool Start(const std::string& programDir, const std::string& rom, const std::string& deluxe, const std::string& wii, const std::string& wiiTextures,
            const std::string& userDir)
 {
     if (Running()) return false;
-    std::vector<fs::path> args = {Maker(programDir), fs::u8path(rom), fs::u8path(files), fs::u8path(userDir)};
-    if (!wii.empty()) args.push_back("--wii"), args.push_back(fs::u8path(wii));
+    std::vector<fs::path> args = {Maker(programDir), fs::u8path(rom), fs::u8path(userDir)};
+    games.clear();
+    if (!deluxe.empty()) args.push_back("--deluxe"), args.push_back(fs::u8path(deluxe)), games.push_back(kDeluxeName);
+    if (!wii.empty()) args.push_back("--wii"), args.push_back(fs::u8path(wii)), games.push_back(kWiiName);
     if (!wiiTextures.empty()) args.push_back("--wii-textures"), args.push_back(fs::u8path(wiiTextures));
     const std::vector<fs::path> logos = Logos(userDir);
     for (const fs::path& logo : logos) args.push_back("--logo"), args.push_back(logo);
-    fprintf(stderr, "hd: making the packs from %s%s%s%s%s%s\n", files.c_str(), wii.empty() ? "" : " and ", wii.c_str(),
+    fprintf(stderr, "hd: making the packs from %s%s%s%s%s%s\n", deluxe.c_str(), wii.empty() || deluxe.empty() ? "" : " and ", wii.c_str(),
             wiiTextures.empty() ? "" : ", with the textures of ", wiiTextures.c_str(), logos.empty() ? "" : ", with a picture of the logo");
     character = false;
     return Run(args);
@@ -420,8 +424,11 @@ bool Ended(std::string& problem)
 
 bool Take(const std::string& userDir)
 {
-    std::vector<std::string> packs(std::begin(kPacks), std::end(kPacks));
+    std::vector<std::string> packs;
     if (character) packs = {"characters/" + name + ".nsmbcharacter"};
+    else
+        for (const std::string& game : games)
+            for (const auto& [folder, ending] : kPacks) packs.push_back(folder + game + ending);
     for (const std::string& pack : packs)
     {
         const fs::path to = fs::u8path(userDir) / fs::u8path(pack);
