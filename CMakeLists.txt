@@ -150,6 +150,7 @@ endif()
 add_executable(replumbed
     pc/frontend/main.cpp
     pc/frontend/platform.cpp
+    pc/frontend/place.cpp
     pc/frontend/ui.cpp
     pc/frontend/look.cpp
     pc/frontend/look_files.S
@@ -222,4 +223,6 @@ else()
 endif()
 # A window program: no console opens with it (the log is user/logs; from a console, main() sends what it prints there).
 set_target_properties(replumbed PROPERTIES WIN32_EXECUTABLE TRUE)
-target_link_options(replumbed PRIVATE -static-libgcc -static-libstdc++)
+if(NOT NSMB_ARM64)
+    target_link_options(replumbed PRIVATE -static-libgcc -static-libstdc++)
+endif()

@@ -1,10 +1,23 @@
-# What the program's screens need inside the exe (look.cpp): its icon and Inter's three weights. (Paths from pc/.)
-#ifdef _WIN32
+// What the program's screens need inside the exe (look.cpp): its icon and Inter's three weights. (Paths from pc/.)
+#if defined(_WIN32)
     .section .rdata,"dr"
+#elif defined(__APPLE__)
+    .section __TEXT,__const
 #else
-    .section .note.GNU-stack,"",@progbits
+    .section .note.GNU-stack,"",%progbits
     .section .rodata
 #endif
+#ifdef __APPLE__
+    .macro file name, path
+    .globl _\name
+    .globl _\name\()_end
+    .balign 16
+_\name:
+    .incbin "\path"
+_\name\()_end:
+    .byte 0
+    .endm
+#else
     .macro file name, path
     .globl \name
     .globl \name\()_end
@@ -14,6 +27,7 @@
 \name\()_end:
     .byte 0
     .endm
+#endif
     file look_icon, "icon/icon.png"
     file look_inter_regular, "third_party/fonts/Inter/Inter-Regular.ttf"
     file look_inter_semibold, "third_party/fonts/Inter/Inter-SemiBold.ttf"

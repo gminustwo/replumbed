@@ -40,6 +40,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <sys/sysctl.h>
+#endif
 #endif
 
 #include "clock.h"
@@ -60,6 +64,7 @@ extern "C" {
 #include "log.h"
 #include "game_host.h"
 #include "in_memory.h"
+#include "place.h"
 #include "state.h"
 #include "extra.h"
 #include "PC/Achievements.hpp"
@@ -432,20 +437,7 @@ void Usage()
 
 std::string ProgramDir()
 {
-    char* base = SDL_GetBasePath();
-    std::string dir = base ? base : "./";
-    if (base) SDL_free(base);
-    while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
-#ifndef _WIN32
-    // An AppImage's folder, not the one it is mounted at.
-    if (const char* appimage = getenv("APPIMAGE"))
-    {
-        std::string a = appimage;
-        size_t slash = a.find_last_of('/');
-        if (slash != std::string::npos) dir = a.substr(0, slash);
-    }
-#endif
-    return dir;
+    return place::Folder();
 }
 
 void MakeDirs(const std::string& path)
@@ -889,6 +881,10 @@ void LogPc()
             fprintf(stderr, "pc: RAM: %llu MB total, %llu MB free\n", (unsigned long long)(mem.ullTotalPhys >> 20),
                     (unsigned long long)(mem.ullAvailPhys >> 20));
     }
+#elif defined(__APPLE__)
+    char name[128] = "";
+    size_t size = sizeof name;
+    if (sysctlbyname("machdep.cpu.brand_string", name, &size, nullptr, 0) == 0) fprintf(stderr, "pc: CPU model: %s\n", name);
 #else
     if (FILE* f = fopen("/proc/cpuinfo", "r"))
     {
@@ -1078,7 +1074,7 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
     case PC_LINK_STEP:
     {
         static const uint32_t sum = game::Symbol("PC_matchSum");
-        const uint32_t came = (uint32_t)together::Step((const uint8_t*)(uintptr_t)a, (uint8_t(*)[together::kPacket])(uintptr_t)b, game::At<uint32_t>(sum));
+        const uint32_t came = (uint32_t)together::Step(&game::At<const uint8_t>(a), &game::At<uint8_t[together::kPacket]>(b), game::At<uint32_t>(sum));
         static long step = 0;
         if (came && game::At<uint32_t>(sum))
         {
@@ -1144,7 +1140,12 @@ int StartAgain(char** argv, bool update)
     args.push_back((char*)"--launcher");
     if (update) args.push_back((char*)"--update");
     args.push_back(nullptr);
-    if (DIR* d = opendir("/proc/self/fd"))
+#ifdef __APPLE__
+    const char* const files = "/dev/fd";
+#else
+    const char* const files = "/proc/self/fd";
+#endif
+    if (DIR* d = opendir(files))
     {
         std::vector<int> open;
         while (dirent* e = readdir(d)) open.push_back(atoi(e->d_name));
@@ -1155,7 +1156,7 @@ int StartAgain(char** argv, bool update)
     }
     log_give_back();
     if (const char* image = getenv("APPIMAGE")) execv(image, args.data());
-    execv("/proc/self/exe", args.data());
+    if (const std::string own = place::Program(); !own.empty()) execv(own.c_str(), args.data());
     return 1;
 #endif
 }
@@ -1377,9 +1378,10 @@ int main(int argc, char** argv)
         else opt.rom = a;
     }
 
-    // Portable: everything the program writes is in user/ beside it, or in the folder that RecompLauncher keeps for it.
+    // Portable: everything the program writes is in user/ beside it (macOS and Android: place.h), or in the folder that RecompLauncher
+    // keeps for it.
     const char* const launchersData = getenv("RECOMPLAUNCHER_DATA");
-    host::UserDir = !opt.userDir.empty() ? opt.userDir : launchersData && *launchersData ? launchersData : ProgramDir() + "/user";
+    host::UserDir = !opt.userDir.empty() ? opt.userDir : launchersData && *launchersData ? launchersData : place::UserFolder();
     if (const char* mode = getenv("RECOMPLAUNCHER_MODE"); mode && !strcmp(mode, "bigpicture")) opt.fullscreen = true;
     MakeDirs(host::UserDir);
     log_start((host::UserDir + "/logs").c_str());
@@ -4240,6 +4242,10 @@ int main(int argc, char** argv)
 #ifdef _WIN32
             PROCESS_MEMORY_COUNTERS pmc{};
             if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc)) ramMB = pmc.WorkingSetSize >> 20;
+#elif defined(__APPLE__)
+            task_vm_info_data_t info{};
+            mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+            if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS) ramMB = (size_t)(info.phys_footprint >> 20);
 #else
             if (FILE* f = fopen("/proc/self/statm", "r"))
             {

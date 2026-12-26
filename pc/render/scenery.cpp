@@ -330,11 +330,10 @@ Scenery::Scene* Scenery::Load(int number, std::string& why)
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s->indices);
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)n[6] * 4, index, GL_STATIC_DRAW);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 44, (void*)0);
-        glVertexAttribPointer(1, 3, GL_BYTE, GL_TRUE, 44, (void*)12);
+        glVertexAttribPointer(1, 4, GL_BYTE, GL_TRUE, 44, (void*)12);
         glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, 44, (void*)16);
         for (int k = 0; k < 3; k++) glVertexAttribPointer(3 + k, 2, GL_FLOAT, GL_FALSE, 44, (void*)(uintptr_t)(20 + 8 * k));
-        glVertexAttribPointer(6, 1, GL_BYTE, GL_FALSE, 44, (void*)15);
-        for (int k = 0; k < 7; k++) glEnableVertexAttribArray(k);
+        for (int k = 0; k < 6; k++) glEnableVertexAttribArray(k);
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         for (const Part& p : s->parts)

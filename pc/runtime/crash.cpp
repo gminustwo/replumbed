@@ -15,9 +15,18 @@
 #else
 #include <csignal>
 #include <dlfcn.h>
-#include <execinfo.h>
-#include <ucontext.h>
+#include <pthread.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <sys/ucontext.h>
+#else
+#include <ucontext.h>
+#endif
+#ifdef __ANDROID__
+#include <unwind.h>
+#else
+#include <execinfo.h>
+#endif
 #endif
 
 namespace
@@ -25,7 +34,7 @@ namespace
 std::string (*stateFn)() = nullptr;
 volatile long entered = 0;
 
-bool InGame(uint64_t addr) { return addr >= 0x10000000 && addr < 0x10800000; }
+bool InGame(uint64_t addr) { return game::CodeAt(addr) != 0; }
 
 #ifdef _WIN32
 
@@ -34,7 +43,7 @@ void Where(DWORD64 addr, char* out, size_t n)
 {
     if (InGame(addr))
     {
-        snprintf(out, n, "%s", game::Name((uint32_t)addr).c_str());
+        snprintf(out, n, "%s", game::Name(game::CodeAt(addr)).c_str());
         return;
     }
     HMODULE mod = nullptr;
@@ -116,7 +125,7 @@ LONG WINAPI Handler(EXCEPTION_POINTERS* ep)
 void Where(uint64_t addr, char* out, size_t n)
 {
     Dl_info info{};
-    if (InGame(addr)) snprintf(out, n, "%s", game::Name((uint32_t)addr).c_str());
+    if (InGame(addr)) snprintf(out, n, "%s", game::Name(game::CodeAt(addr)).c_str());
     else if (dladdr((void*)addr, &info) && info.dli_fname)
     {
         const char* base = strrchr(info.dli_fname, '/');
@@ -125,18 +134,62 @@ void Where(uint64_t addr, char* out, size_t n)
     else snprintf(out, n, "0x%lx (no module)", (unsigned long)addr);
 }
 
+// Where it happened, and what it did to the address of info ("": not known).
+void Registers(void* context, uint64_t& pc, uint64_t& sp, const char*& did)
+{
+#ifdef __APPLE__
+    const auto& m = *((ucontext_t*)context)->uc_mcontext;
+    pc = m.__ss.__pc, sp = m.__ss.__sp;
+    did = m.__es.__esr >> 26 == 0x20 || m.__es.__esr >> 26 == 0x21 ? "executed" : m.__es.__esr & 0x40 ? "wrote" : "read";
+#elif defined(__aarch64__)
+    const auto& m = ((ucontext_t*)context)->uc_mcontext;
+    pc = m.pc, sp = m.sp;
+    did = "used";
+#else
+    const greg_t* r = ((ucontext_t*)context)->uc_mcontext.gregs;
+    pc = (uint64_t)r[REG_RIP], sp = (uint64_t)r[REG_RSP];
+    did = r[REG_ERR] & 16 ? "executed" : r[REG_ERR] & 2 ? "wrote" : "read";
+#endif
+}
+
+unsigned long Thread()
+{
+#ifdef __APPLE__
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return (unsigned long)id;
+#else
+    return (unsigned long)gettid();
+#endif
+}
+
+#ifdef __ANDROID__
+int backtrace(void** frames, int count)         // (the system's own is only in Android 13 and later)
+{
+    struct Into { void** at; int left; } into{frames, count};
+    _Unwind_Backtrace([](_Unwind_Context* c, void* to) {
+        Into& i = *(Into*)to;
+        if (!i.left) return _URC_END_OF_STACK;
+        *i.at++ = (void*)_Unwind_GetIP(c), i.left--;
+        return _URC_NO_REASON;
+    }, &into);
+    return count - into.left;
+}
+#endif
+
 void Report(int sig, siginfo_t* info, void* context)
 {
     if (entered) _exit(128 + sig);
     entered = 1;
     log_crash_sync();
-    const greg_t* r = ((ucontext_t*)context)->uc_mcontext.gregs;
-    const uint64_t pc = (uint64_t)r[REG_RIP], sp = (uint64_t)r[REG_RSP];
+    uint64_t pc = 0, sp = 0;
+    const char* did = "";
+    Registers(context, pc, sp, did);
     char where[512];
     Where(pc, where, sizeof where);
-    fprintf(stderr, "crash: signal %d (%s) at %s, thread %d\n", sig, strsignal(sig), where, (int)gettid());
+    fprintf(stderr, "crash: signal %d (%s) at %s, thread %lu\n", sig, strsignal(sig), where, Thread());
     if (sig == SIGSEGV || sig == SIGBUS)
-        fprintf(stderr, "crash: it %s address 0x%lx\n", r[REG_ERR] & 16 ? "executed" : r[REG_ERR] & 2 ? "wrote" : "read", (unsigned long)info->si_addr);
+        fprintf(stderr, "crash: it %s address 0x%lx\n", did, (unsigned long)info->si_addr);
     if (InGame(pc)) fprintf(stderr, "crash: in the game, the functions that led there:\n%s", game::Stack(sp, 32).c_str());
     else
     {
@@ -181,8 +234,11 @@ void Install(std::string (*state)())
     action.sa_sigaction = Handler;
     action.sa_flags = SA_SIGINFO | SA_ONSTACK;
     sigemptyset(&action.sa_mask);
-    for (int sig : {SIGBUS, SIGILL, SIGFPE, SIGABRT}) sigaction(sig, &action, nullptr);
-    // (SIGSEGV is the game host's: the game's accesses to video memory come with it)
+#ifndef __aarch64__
+    sigaction(SIGBUS, &action, nullptr);
+#endif
+    for (int sig : {SIGILL, SIGFPE, SIGABRT}) sigaction(sig, &action, nullptr);
+    // (SIGSEGV, and arm64's SIGBUS, are the game host's: the game's accesses to video memory come with it)
     game::OnFatal([](void* what) -> long {
         const game::Signal& s = *(const game::Signal*)what;
         Report(s.number, (siginfo_t*)s.info, s.context);

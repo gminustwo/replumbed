@@ -1453,7 +1453,7 @@ void Enter(const fs::path& to, const fs::path& on = {})
         for (int i = 0; i < 26; i++)
             if (drives >> i & 1) add(fs::path(std::string(1, (char)('A' + i)) + ":\\"), std::string(1, (char)('A' + i)) + ":");
 #else
-        for (const char* place : {"/run/media", "/media", "/mnt"})      // (memory cards and other disks)
+        for (const char* place : {"/run/media", "/media", "/mnt", "/Volumes"})      // (memory cards and other disks)
             for (const auto& d : fs::directory_iterator(place, fs::directory_options::skip_permission_denied, e))
             {
                 if (d.path().filename() != Home().filename()) add(d.path(), d.path().filename().u8string());

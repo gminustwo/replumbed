@@ -77,7 +77,7 @@ namespace http
 {
 namespace
 {
-// libcurl as every system has it (its numbers have not changed since they exist), looked for when it is needed.
+// libcurl as Linux and macOS have it (its numbers have not changed since they exist), looked for when it is needed.
 struct Curl
 {
     int (*init)(long) = nullptr;
@@ -93,7 +93,7 @@ struct Curl
     Curl()
     {
         void* lib = nullptr;
-        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4"})
+        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4", "/usr/lib/libcurl.4.dylib"})
             if ((lib = dlopen(name, RTLD_NOW | RTLD_LOCAL))) break;
         if (!lib) return;
         const auto get = [&](auto& f, const char* name) { return (f = (std::decay_t<decltype(f)>)dlsym(lib, name)) != nullptr; };
