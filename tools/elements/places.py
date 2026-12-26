@@ -12,7 +12,7 @@ from PIL import Image, ImageFilter
 
 import crisp
 import enlarge
-from deluxe import Deluxe
+from deluxe import opened
 
 SIGNS = {'tower': '@', 'castle': 'A', 'ghost': 'B', 'arrow': 'P', 'house': 'Q', 'emblem': 'U', 'pipe': 'W'}
 EDGE = 8                                        # empty pixels around each, before
@@ -97,15 +97,15 @@ def cannon(d):
     return outlined(p, 15)
 
 
-def make(romfs):
+def make(romfs, textures=None):
     """name -> picture (RGBA, float, 0 to 255)."""
-    d = Deluxe(romfs)
+    d = opened(romfs, textures)
+    if d.wii:                                       # (it has them all)
+        return d.signs()
     f = d.font('PictureFontOutline_42_RGBA8')
     pictures = {}
     for name, c in SIGNS.items():
-        n = f.map[ord(c)]
-        x, y = n % f.across * (f.w + 1) + 1, n // f.across * (f.h + 1) + 1
-        pictures[name] = f.sheet[y:y + f.h, x:x + f.w]
+        pictures[name] = f.picture(c)
     out = larger(pictures)
     out['cannon'] = cannon(d)
     # Bowser's castle: his emblem in front of the castle's gate.

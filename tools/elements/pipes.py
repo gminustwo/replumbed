@@ -30,6 +30,14 @@ MINI_BROKEN = ('I_mamedokan_a_d', 'I_mamedokan_a_u', 'I_mamedokan_h_d', 'I_mamed
 COLORS = (('green', 0, 0), ('red', 1, 256), ('yellow', 2, 512))         # Deluxe's picture, the DS's first color
 
 
+def pieces(f, model):
+    """(shape, how large, how far up) of a model. The Wii has no mini pipes: those are its others, half as large."""
+    if model in f.models or 'mame' not in model:
+        return [(s, 1, 0) for s in f.models[model].shapes]
+    parts = (('A', 8), ('B', 4)) if model[-1] == 'A' else (('B', 4), ('B', -4))
+    return [(s, .5, up) for name, up in parts for s in f.models['obj_dokan_' + name].shapes]
+
+
 def draw(d, model, color, turn, size, center, over=3):
     """A pipe's model, turned by quarters, size and center (what is in the picture's middle) in units."""
     f = d.game.model('obj_dokan')
@@ -39,10 +47,12 @@ def draw(d, model, color, turn, size, center, over=3):
     out, depth = np.zeros((h, w, 4), np.float32), np.full((h, w), -1e9, np.float32)
     c, s = ((1, 0), (0, 1), (-1, 0), (0, -1))[turn]
     r = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]], np.float64)
-    for shape in f.models[model].shapes:
-        p, n = shape.position @ r.T, shape.normal @ r.T
+    for shape, large, up in pieces(f, model):
+        p, n = (shape.position * large + [0, up, 0]) @ r.T, shape.normal @ r.T
         n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
         seen = np.stack([n[:, 0] * .5 + .5, .5 - n[:, 1] * .5], 1)
+        if d.wii and turn in (LEFT, RIGHT):             # (its picture has the light at the left: at the top of one that lies)
+            seen = seen[:, ::-1]
         place = np.stack([w / 2 + (p[:, 0] - center[0]) * k, h / 2 - (p[:, 1] - center[1]) * k, p[:, 2]], 1)
         faces = shape.index.reshape(-1, 3)
         shade = np.asarray(shape.color[0] if isinstance(shape.color, (list, tuple)) else shape.color)[:, 0]
@@ -89,6 +99,10 @@ def broken(whole, px, body, colors, own=None):
 
 def joint(d, model, wide):
     """The plate where pipes meet."""
+    if d.wii:
+        rows = ((0x94, 0x95), (0xA4, 0xA5)) if wide == 2 else ((0x89,),)
+        a = np.concatenate([np.concatenate([d.cell('Pa0_jyotyu', n) for n in row], 1) for row in rows])
+        return np.stack([np.asarray(Image.fromarray(a[..., c]).resize((T * wide, T * wide), Image.BICUBIC)) for c in range(4)], -1).clip(0, 255)
     key = ('model', 'obj_dokan_joint', model)
     if key not in d.cache:
         d.draw('obj_dokan_joint', model, (8, 8), .1, (0, 0, 0))
@@ -152,6 +166,6 @@ def squares(d, files):
     yield 'I_mamedokan_tome', *nsbmd.textures(files['I_mamedokan_tome.nsbtx'])[0], joint(d, 'obj_dokan_jointS', 1)
 
 
-def make(files, romfs):
+def make(files, romfs, textures=None):
     """The same as a list, for a process of its own."""
-    return list(squares(deluxe.Deluxe(romfs), files))
+    return list(squares(deluxe.opened(romfs, textures), files))

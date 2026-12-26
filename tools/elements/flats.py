@@ -17,6 +17,7 @@ import deluxe
 import effects
 import ground_things as things
 import nsbmd
+import wii_flats
 from ground import tone
 
 T = 256
@@ -51,7 +52,7 @@ def pictures(d):
 def front(d, file, model, box=None, k=16, turn=0.0, tip=0.0, only=None):
     """A model from the front: the part of it in box (left, bottom, right, top; all of it if not given), k pixels a unit."""
     if box is None:
-        p = np.concatenate([s.position for s in d.game.model(file).models[model].shapes])
+        p = np.concatenate([s.position for s in d.shapes(file, model)])
         box = p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()
     w, h = max(int(round((box[2] - box[0]) * k)), 1), max(int(round((box[3] - box[1]) * k)), 1)
     return d.draw(file, model, (w, h), k, ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 0), turn, tip, 2, 0.0, only).astype(np.float32)
@@ -188,7 +189,8 @@ def still_water(d):
 # ---- Ropes, vines, spikes ----
 def rope(d):
     """obj_tsuru, one of its turns; the DS's is 8 x 8 and goes on along x."""
-    p = d.game.model('obj_tsuru').models['obj_tsuru'].shapes[0].position
+    if d.wii:
+        return wii_flats.rope(d)
     a = front(d, 'obj_tsuru', 'obj_tsuru', (-420, -50, -220, 50), 3)
     line = a[..., :3].sum(-1) * (a[..., 3] > 128)
     n = line.shape[1]
@@ -207,7 +209,7 @@ def spikes(turns):
 
 
 def leaf(d, angle, long, wide):
-    a = things.resize(things.seen(np.where(np.arange(128)[:, None, None] >= 0, things.texture(d, 'obj_sea_wakame', 'obj_wakame_tex'), 0)), wide * 16, long * 16)
+    a = things.resize(wii_flats.leaf() if d.wii else things.seen(things.texture(d, 'obj_sea_wakame', 'obj_wakame_tex')), wide * 16, long * 16)
     v, u = np.mgrid[-1:1:a.shape[0] * 1j, -1:1:a.shape[1] * 1j]
     a[..., 3] = 255 * np.clip((np.clip(1 - np.abs(v) ** 1.7, 0, 1) ** .7 - np.abs(u)) * a.shape[1] / 3, 0, 1)
     a[..., :3] = a[..., 1:2] * np.float32((.42, 1.12, .2))
@@ -237,7 +239,7 @@ def vine(end):
 def cloud(part):
     """lift_han_sky's small one, again and again: it goes on along x."""
     def make(d):
-        a = things.seen(front(d, 'lift_han_sky', 'lift_han_sky_S'))
+        a = wii_flats.puffs(d) if d.wii else things.seen(front(d, 'lift_han_sky', 'lift_han_sky_S'))
         a[..., :3] = np.clip(a[..., :3] * 1.06 + [4, 8, 12], 0, 255)
         far = a.copy()
         far[..., :3] *= [.8, .9, .97]
@@ -288,6 +290,8 @@ def quicksand(frame, top):
 def net(part):
     """lift_zen_kanaami's: its colors come from what is around it, which isn't drawn here."""
     def make(d):
+        if d.wii:
+            return wii_flats.net(part)(d)
         a = front(d, 'lift_zen_kanaami', 'lift_zen_kanaami_' + part, (-8, -8, 8, 8))
         frame = np.clip((a[..., 0] - 40) / 40, 0, 1)
         solid = [frame if n else a[..., 3] / 255 for n in (0, 1)]
@@ -346,8 +350,7 @@ def bumped(part):
 
 def bricks(d):
     """Four rows of six, and what their other sides look like."""
-    a = d.tiles('Pa0_jyotyu')['block_anime_L']
-    a = a[:a.shape[1]].astype(np.float32)
+    a = d.loop('Pa0_jyotyu', 'block_anime_L')[0]
     side_ = np.full((8, 8, 4), 255, np.float32)
     side_[..., :3] = (92, 36, 14)
     return sheet((128, 64), [(a, x * 16, y * 16, x * 16 + 16, y * 16 + 16) for x in range(6) for y in range(4)] + [(side_, 96, 0, 128, 64)], 1024)
@@ -376,7 +379,7 @@ def cap(file, models, box, *look):
     def make(d):
         parts = []
         for m in models:
-            p = np.concatenate([s.position for s in d.game.model(file).models[m].shapes])
+            p = np.concatenate([s.position for s in d.shapes(file, m)])
             x0, x1 = (round(v / 8) * 8 for v in (p[:, 0].min(), p[:, 0].max()))
             parts.append(front(d, file, m, (x0, box[0], x1, box[1])))
         return painted(side(*parts), *look)
@@ -533,8 +536,11 @@ def pile(d):
 def castle(part):
     """The castles' moving stones: Deluxe's castle in the color its tiles have here; the DS shows half of the upper and lower ones."""
     def make(d):
-        a = np.concatenate([np.concatenate([things.cell(d, 'Pa1_3-23_1', n) for n in r], 1) for r in ((0xA7, 0xA8), (0xA9, 0xAA))])
-        a[..., :3] = tone(a[..., :3], .5, .72)             # (as CASTLE in ground_themes.py)
+        if d.wii:
+            a = np.concatenate([np.concatenate([d.cell('Pa1_shiro', n) for n in r], 1) for r in ((0x18, 0x19), (0x28, 0x29))])
+        else:
+            a = np.concatenate([np.concatenate([things.cell(d, 'Pa1_3-23_1', n) for n in r], 1) for r in ((0xA7, 0xA8), (0xA9, 0xAA))])
+            a[..., :3] = tone(a[..., :3], .5, .72)         # (as CASTLE in ground_themes.py)
         n = a.shape[0]
         half, mid = n // 2, slice(n // 2 - n // 8, n // 2 + n // 8)
         q = n // 4
@@ -768,8 +774,8 @@ def table():
 
 def make(files, romfs, textures=None):
     """[(name, the DS's texture's parameters, its data, a compressed one's second part, its colors, its new picture, loop)]."""
-    d, out = deluxe.Deluxe(romfs, textures), []
-    for file, new in table().items():
+    d, out = deluxe.opened(romfs, textures), []
+    for file, new in (wii_flats.table(table()) if d.wii else table()).items():
         have = pictures(files.get(file + '.nsbtx') or files[file + '.nsbmd'])
         assert None in new or set(new) <= set(have), (file, set(new) - set(have))
         drawn = {}

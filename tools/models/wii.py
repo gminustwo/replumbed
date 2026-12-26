@@ -133,6 +133,20 @@ def picture(d, w, h, form, palette=None):
     return {3: ia8, 4: rgb565, 5: rgb5a3}[form](v)
 
 
+def tpl(d, pictures=None):
+    """The first picture of a .tpl file, or a texture pack's one for it."""
+    image, colors = struct.unpack_from('>II', d, struct.unpack_from('>I', d, 8)[0])
+    h, w, form, at = struct.unpack_from('>HHII', d, image)
+    own = pictures and pictures.get(dolphin.hashed(d[at:at + size_of(w, h, form)]))
+    if own is not None:
+        return own
+    palette = None
+    if colors:
+        count, _, how, where = struct.unpack_from('>HHII', d, colors)
+        palette = (ia8, rgb565, rgb5a3)[how](np.frombuffer(d, '>u2', count, where))
+    return picture(d[at:], w, h, form, palette)
+
+
 def enlarged(a, wrap):
     """Twice as large as often as fits, smoothly; what is over its edges is what the model shows there."""
     from PIL import Image
@@ -531,10 +545,13 @@ class Game:
                 self.known[name] = File(f.read(), self.pictures)
         return self.known[name]
 
-    def tiles(self, name):
-        """A tileset's picture: 256 blocks, 32 in a row, of 32 pixels; the outer 4 of each repeat the block's edges."""
+    def tiles(self, name, pictures=None):
+        """A tileset's picture: 256 blocks, 32 in a row, of 32 pixels; the outer 4 of each repeat the block's edges. Larger if a texture
+        pack (pictures) has it."""
         files = archive(open('%s/Stage/Texture/%s.arc' % (self.folder, name), 'rb').read())
-        return picture(unlz(next(d for n, d in files.items() if n.endswith('_tex.bin.LZ'))), 1024, 256, 5)
+        d = unlz(next(d for n, d in files.items() if n.endswith('_tex.bin.LZ')))
+        own = pictures.get(dolphin.hashed(d[:size_of(1024, 256, 5)])) if pictures else None
+        return own if own is not None else picture(d, 1024, 256, 5)
 
 
 class Font:

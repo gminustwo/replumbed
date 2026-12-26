@@ -17,9 +17,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', '..', 'decomp', 'tools'), os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '..', 'models')]
 import common
-import bfres
 import crisp
-import deluxe
 import ground
 import ground_things as things
 import ndsrom
@@ -860,8 +858,7 @@ def fence(d):
     """Four planks and a rail, 32 x 24 DS pixels, that go on at both ends; of the wood of the doors in Deluxe's castle."""
     k = 4                                                   # (drawn larger, for smooth edges)
     w, h = 32 * S * k, 24 * S * k
-    castle = bfres.File(bfres.sarc(bfres.sarc(bfres.yaz0(d.read('Demo/Opening.szs')))['CastleOutside.sarc'])['output.bfres'])
-    wood = deluxe.picture(castle.textures['woodPlane_alb'])[..., :3].astype(np.float32)
+    wood = d.wood()
     wood = np.clip((wood - wood.mean((0, 1))) * 1.5 + np.float32([226, 164, 124]), 0, 255)
     out = np.zeros((h, w, 4), np.float32)
     y, x = np.mgrid[0:h, 0:w].astype(np.float32) / (S * k)

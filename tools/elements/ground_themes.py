@@ -430,7 +430,7 @@ THEMES = {
         11F: lava_steep[1,0]
         12F: lava_steep[1,1]
         '''),
-    'I_M_koopa_iwa': dict(names=LAVA, sheets='b=1.8-1_1', blocks=VOLCANO),
+    'I_M_koopa_iwa': dict(names=NAMES, sheets='b=1.8-1_1', blocks=VOLCANO),
     # Ghost houses: the Swaying one
     'S_M_obakeyasiki': dict(sheets='a=1.4-20_1', blocks='''
         1C2: a.13-18 / a.1B-20 / a.23-28 / a.2B-30 / a.33-38 / a.3B-40
