@@ -74,14 +74,20 @@ def check_game(exe, rom, profile, language, levels):
         "--touch", "420:140-131,430:-,830:110-140,840:-,1130:38-72,1140:-,1200:112-68,1210:-",
         expect=("state: scene: the minigames (337)",))
     menus = file_menu, picture(profile, 820), picture(profile, 1410)
+    # Let Snowball Slalom time out. Its result and buttons come from overlays,
+    # separate from the translated instructions checked above.
+    run(exe, rom, profile, "--title-skip", "off", "--frames", "3500", "--shot-at", "3480",
+        "--touch", "420:140-131,430:-,830:110-140,840:-,1130:38-24,1140:-,1200:110-70,1210:-,1450:125-160,1460:-",
+        expect=("state: place: Minigames, Snowball Slalom",))
+    result = picture(profile, 3480)
     if levels:
         check_levels(exe, rom, profile)
     print(f"{code} {language or 'US'} passed", flush=True)
-    return menus
+    return (*menus, result)
 
 
 def check_europe(exe, rom, root, levels):
-    screens = [set(), set(), set()]
+    screens = [set() for _ in range(4)]
     for language in LANGUAGES:
         profile = root / language
         profile.mkdir()
@@ -89,7 +95,7 @@ def check_europe(exe, rom, root, levels):
         for seen, capture in zip(screens, captures):
             seen.add(capture)
     if any(len(seen) != len(LANGUAGES) for seen in screens):
-        raise RuntimeError("The file and minigame menus should each have five distinct translations")
+        raise RuntimeError("Expected five translations of each menu, instruction screen and Slalom result")
 
     # A misplaced snapshot must still be rejected, even though the ROM hash matches.
     source = root / "en" / "states" / "A2DP-en" / "slot_5.state"

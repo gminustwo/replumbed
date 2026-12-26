@@ -287,6 +287,23 @@ void Common(const Program& program, const Bytes& block, int lang, Parts menuFile
     Put(messageSlot, program.archiveSpace + delta);
 }
 
+// Overlay 9 moves the file number and its shadow to fit the translated label.
+// The first two OAM entries of each file picture hold their X coordinates in bits 16-24.
+void FileNumbers(const Program& program, int language)
+{
+    constexpr u32 shift[] = {0, 10, 7, 0, 7}; // English, French, German, Italian, Spanish
+    const u8* files = Destination(program, game::Symbol("_ZN13TitlePictures12filePicturesE"), 3 * 4);
+    for (int i = 0; i < 3; ++i)
+    {
+        u8* number = Destination(program, Get32(files + 4 * i), 2 * 8);
+        for (int j = 0; j < 2; ++j)
+        {
+            u8* sprite = number + 8 * j;
+            Put(sprite, Get32(sprite) + (shift[language] << 16));
+        }
+    }
+}
+
 // The PC menu indexes 230 arrays of DS sprite descriptors. The EU sheet
 // has different tile numbers and positions. Copy the matching descriptors
 // into the now-unused old menu buffer and rebase its data pointers.
@@ -309,6 +326,74 @@ void Sprites(const Program& program, const Bytes& arm9)
 }
 } // namespace
 
+// Overlay 127 has parallel tables for the compressed tiles and the sprite lists
+// that place them. Each row points to five translations. Their sizes vary, so
+// keep the data in place and redirect the PC game's pointers instead of copying
+// translated text into buffers sized for the English version.
+void Banners(const Program& program, int language, const Bytes& tables, const Bytes& graphics, const Bytes& buttons)
+{
+    constexpr u32 tableBase = 0x20AAF80, graphicsBase = 0x20C2020, buttonBase = 0x2174B00;
+    constexpr u32 tiles = 0x20BB6EC, pictures = 0x20BB780;
+    if (language < 0 || language >= 5 || graphics.size() + buttons.size() > kBannerSpace)
+        throw std::runtime_error("invalid European banner data");
+    const u32 base = program.archiveSpace + kArchiveSpace;
+    memcpy((void*)(uintptr_t)base, graphics.data(), graphics.size());
+    memcpy((void*)(uintptr_t)(base + graphics.size()), buttons.data(), buttons.size());
+
+    auto read = [](const Bytes& data, u32 offset) {
+        if (offset % 4 || size_t(offset) + 4 > data.size()) throw std::runtime_error("invalid European banner pointer");
+        return Get32(data.data() + offset);
+    };
+    auto localized = [&](u32 table, int row) {
+        const u32 languages = read(tables, table - tableBase + row * 4);
+        return read(tables, languages - tableBase + language * 4);
+    };
+    auto picture = [&](int row, int index) {
+        const u32 list = localized(pictures, row);
+        const u32 address = read(graphics, list - graphicsBase + index * 4);
+        const u32 offset = address - graphicsBase;
+        if (offset % 4 || size_t(offset) + 8 > graphics.size()) throw std::runtime_error("invalid European banner sprite");
+        return base + offset;
+    };
+    auto pointers = [&](const char* symbol, int count) {
+        return Destination(program, game::Symbol(symbol), count * 4);
+    };
+    u8* tileTable = pointers("_ZN8Minigame11bannerTilesE", 47);
+    u8* pictureTable = pointers("_ZN8Minigame14bannerPicturesE", 47);
+    // The PC enum has two additional Quit entries and expands the turn and
+    // round groups. EU row 5 is unused. See Minigame/Banner.hpp.
+    auto group = [&](int kind, int row, int count = 1) {
+        const bool button = row == 0;
+        const Bytes& data = button ? buttons : graphics;
+        const u32 offset = localized(tiles, row) - (button ? buttonBase : graphicsBase);
+        const u32 header = read(data, offset);
+        // Each LZ10 stream expands to either 2 or 4 KiB.
+        if (header != 0x80010 && header != 0x100010) throw std::runtime_error("invalid European banner tiles");
+        for (int i = 0; i < count; ++i)
+        {
+            Put(tileTable + 4 * (kind + i), base + (button ? graphics.size() : 0) + offset);
+            Put(pictureTable + 4 * (kind + i), picture(row, i));
+        }
+    };
+    group(0, 0);
+    Put(pictureTable + 4, picture(0, 2));
+    Put(pictureTable + 8, picture(0, 2));
+    for (int row = 1; row <= 4; ++row) group(row + 2, row);
+    for (int row = 6; row <= 26; ++row) group(row + 1, row);
+    group(28, 27, 4);
+    group(32, 28, 7);
+    for (int row = 29; row <= 36; ++row) group(row + 10, row);
+
+    auto variants = [&](const char* symbol, int row, int first, int count) {
+        u8* table = pointers(symbol, count);
+        for (int i = 0; i < count; ++i) Put(table + i * 4, picture(row, first + i));
+    };
+    variants("_ZN8Minigame14buttonPicturesE", 0, 0, 4);
+    variants("_ZN8Minigame12turnPicturesE", 27, 0, 4);
+    variants("_ZN8Minigame17otherTurnPicturesE", 27, 4, 4);
+    variants("_ZN8Minigame14winnerPicturesE", 36, 0, 8);
+}
+
 void Prepare(Bytes& rom, int language, const Bytes& arm9, const Bytes& archives, const Program& program)
 {
     if (language < 0 || language >= 5 || rom.size() != 0x2000000 || memcmp(rom.data() + 12, "A2DP", 4))
@@ -322,6 +407,7 @@ void Prepare(Bytes& rom, int language, const Bytes& arm9, const Bytes& archives,
     u8* fat = rom.data() + fatOffset;
     const Bytes original(fat, fat + fatSize);
     Common(program, archives, language, ReadArchive(rom, original.data(), kMenuArchive + 1 + language));
+    FileNumbers(program, language);
     Sprites(program, arm9);
     MapArchives(rom, language, original, fat, rom.data() + fntOffset);
     MapExternalFiles(fat, original, language);
@@ -333,6 +419,8 @@ bool Relocate(u32& kind, u32& address)
 {
     // Common menu and messages are assembled from separate archives in Prepare.
     if (address == 0x2026CE0 || address == 0x203267C) return false;
+    // The translated minigame banners and replay buttons are selected together in Banners.
+    if (kind == 3 + 127 || address == 0x21391CC) return false;
 
     struct Resource { u32 us, eu; int overlay; };
     constexpr Resource locations[] = {
@@ -348,7 +436,6 @@ bool Relocate(u32& kind, u32& address)
         {0x20FDFC0, 0x21366FC, 129}, // pause menu
         {0x20FE000, 0x213EEC8, 130},
         {0x21387C8, 0x21722A8, 133},
-        {0x21391CC, 0x2174B20, 134}, // play again
     };
     for (const auto& resource : locations)
     {
@@ -363,11 +450,6 @@ bool Relocate(u32& kind, u32& address)
         address += 0x202B744 - 0x203BD9C;
     else if (kind == 3 + 1) // boot scene
         address += 0x20DF1C4 - 0x20CD144;
-    else if (kind == 3 + 127)
-    {
-        kind = 3 + 128;
-        address += 0x20C2040 - 0x20A9140;
-    }
     else if (kind == 3 + 128)
     {
         kind = 3 + 129;

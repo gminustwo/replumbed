@@ -140,7 +140,7 @@ constexpr u32 kHardware = 0x04000000, kHardwareEnd = 0x0A000000;
 constexpr u32 kArena = 0x021901E0;              // the game's own memory starts here; below it the program's variables
 constexpr u32 kStacks = 0x0C000000, kStackSize = 0x40000, kStackCount = 32, kScratch = 0x80000;
 constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize = 0x2000;      // the variables of pc/game (tools/pc/build.py: WATCH_SIZE)
-constexpr u32 kStackRegion = kStackSize * kStackCount + kScratch + kWatchSize + europe::kArchiveSpace;
+constexpr u32 kStackRegion = kStackSize * kStackCount + kScratch + kWatchSize + europe::kArchiveSpace + europe::kBannerSpace;
 constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
 constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
 
@@ -542,6 +542,12 @@ std::vector<u8> Unpack(const u8* data, size_t size)
 
 struct Block { u32 ram; std::vector<u8> data; };
 
+std::vector<u8> ReadOverlay(const u8* rom, const Overlay& o)
+{
+    if (o.flags & (1 << 24)) return Unpack(rom + o.romOffset, o.flags & 0xFFFFFF);
+    return {rom + o.romOffset, rom + o.romOffset + o.romSize};
+}
+
 bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::string& why)
 {
     // blocks: the main program, what it copies to the CPU's fast memories and elsewhere, then the overlays.
@@ -759,8 +765,7 @@ try
         {
             if (kind - 3 >= overlays.size()) { why = "the ROM has too few overlays"; return false; }
             const Overlay& o = overlays[kind - 3];
-            overlay = o.flags & 1 << 24 ? Unpack(rom + o.romOffset, o.flags & 0xFFFFFF)
-                                        : std::vector<u8>(rom + o.romOffset, rom + o.romOffset + o.romSize);
+            overlay = ReadOverlay(rom, o);
             from = &overlay;
             base = o.ram;
         }
@@ -778,7 +783,10 @@ try
     {
         const auto archives = std::find_if(blocks.begin(), blocks.end(), [](const Block& b) { return b.ram == europe::kArchiveBase; });
         if (blocks.front().ram != kMain || archives == blocks.end()) { why = "missing European ARM9 data"; return false; }
-        europe::Prepare(cartridge, euLanguage, blocks.front().data, archives->data, {image, kMain, kWatch + kWatchSize});
+        const europe::Program program{image, kMain, kWatch + kWatchSize};
+        europe::Banners(program, euLanguage, ReadOverlay(rom, overlays.at(127)), ReadOverlay(rom, overlays.at(128)),
+                        ReadOverlay(rom, overlays.at(134)));
+        europe::Prepare(cartridge, euLanguage, blocks.front().data, archives->data, program);
     }
     void* const functions[] = { (void*)Read8, (void*)Read16, (void*)Read32, (void*)Write8, (void*)Write16, (void*)Write32, (void*)Copy,
                                 (void*)Fill, (void*)Send, (void*)Halt, (void*)Wait, (void*)ResetModule, (void*)OverlayInfo, (void*)WantReset,

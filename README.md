@@ -110,6 +110,9 @@ blocks, pipes, the ground, the HUD and menus, and the levels' backgrounds. The g
 folder, which isn't needed afterwards. **None of these graphics are in this repository or in a download**: every player's program makes
 them from the player's own files.
 
+With a European ROM, one pack covers all five languages. The generator enlarges the original translated lettering
+for menus and messages. You can change the language without rebuilding the pack.
+
 - New Super Mario Bros. Wii has a few things that Deluxe doesn't: Crowbers, the springboard, the castles' keys and the cannon to
   another world. "Game files" asks for that game's folder too, your own copy, extracted (the folder with `Object` and
   `Stage` in it). It is optional: without it these few stay the DS's.
@@ -181,8 +184,11 @@ The HD maker is a program of its own, in the folder `hd` beside the exe (without
 
 To check a build, run `python tools/pc/test_roms.py build/host/replumbed.exe --eu path/to/europe.nds`.
 Use `--us path/to/usa.nds` for the US release, or supply both. The script runs without a window and uses temporary
-profiles. It checks the file menu, World 1-1, save states and the minigame menus. Add `--levels` to load the first
+profiles. It checks the file menu, World 1-1, save states, minigame menus and the result of Snowball Slalom. Add `--levels` to load the first
 area of each level. Only use your own local copies and keep them out of the repository.
+
+With the HD maker's Python dependencies installed, `python tools/hd/test_europe.py path/to/europe.nds` checks the
+European boot images and translated text without needing Deluxe files.
 
 ## Reporting a problem
 

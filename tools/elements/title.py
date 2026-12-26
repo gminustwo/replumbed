@@ -49,12 +49,27 @@ class Code:
 
     def __getitem__(self, name):
         module, at, size = self.places[name]
+        if self.rom.sha1 == rom.EU_SHA1 and module == 'ov001':
+            # The three boot images moved together in A2DP.
+            at += 0x020DF1C4 - 0x020CD144
         if module == 'main':
             base, image = self.rom.arm9_ram, self.rom.main
         else:
             o, = (o for o in self.rom.overlays if 'ov%03d' % o.id == module)
             base, image = o.ram, o.image
         return image[at - base:at - base + size]
+
+    def text_font(self):
+        if self.rom.sha1 == rom.EU_SHA1:
+            # A2DP splits the shared font archive from the translated messages.
+            block = next(b for b in self.rom.autoloads if b.ram == 0x02074E40)
+            at = 0x02089960 - block.ram
+            size, = struct.unpack_from('<I', block.image, at + 8)
+            archive, index = block.image[at:at + size], 2
+        else:
+            archive, index = self['_ZN2FS7Archive19messageCommonBinaryE'], 3
+        fonts = [data for _, data in rom.narc('', archive)]
+        return Font(rom.unpack(fonts[index][4:]))
 
 
 class Font:
@@ -417,6 +432,7 @@ class Title:
     def __init__(self, m, rom_path, logos=()):
         self.m, self.d, self.logos = m, m.d, logos
         self.code, self.lists = Code(rom_path), lists()
+        self.font = self.code.text_font()
 
     # -- the DS's pictures of several sprites --
     def canvas(self, name, file, step):
@@ -612,24 +628,32 @@ class Title:
         whole[:, (box[0] - 1) * S:] = a[:, (box[0] - 1) * S:]
 
     # -- the windows with texts over a level and the map: the pause menus, the questions --
+    def dialog_lines(self, name, number):
+        for file in self.m.translations(name):
+            yield from enumerate(lines(self.m.files[file], number))
+
     def dialogs(self):
         """The game writes them into sprites (TextBox): 224 by 96 pixels for a text, 64 by 16 for each answer."""
         window = [(0, 0, 64, 64), (64, 0, 64, 64), (128, 0, 64, 64), (192, 0, 32, 64),
                   (0, 64, 64, 32), (64, 64, 64, 32), (128, 64, 64, 32), (192, 64, 32, 32)]
         answer = [(0, 0, 32, 16), (32, 0, 32, 16)]
-        fonts = [f for _, f in rom.narc('', self.code['_ZN2FS7Archive19messageCommonBinaryE'])]
-        font, done = Font(rom.unpack(fonts[3][4:])), set()
+        done = set()
         palette = self.m.palette('UI_O_1P_game_in_o_ud_ncl.bin', 0, 16)     # (the map's has the same for texts)
-        f = self.d.font('MarioFontOutline_86')
+        if not self.m.europe:
+            f = self.d.font('MarioFontOutline_86')
         for file, number in (('course.bmg', '5'), ('game.bmg', '20')):
-            for i, text in enumerate(lines(self.m.files[file], number)):
+            for i, text in self.dialog_lines(file, number):
                 w, h, parts = (64, 16, answer) if i < 2 else (224, 96, window)
                 if str((text, w)) in done or i in (2, 3, 4) or (file, i) == ('course.bmg', 5):      # (the menus' lines, one by one)
                     continue
                 done.add(str((text, w)))
                 px = np.zeros((h, w), np.uint8)
                 for k, (t, color) in enumerate(text):
-                    font.draw(t, w, h, k * 19, 11 if color == 2 else 13, px)
+                    self.font.draw(t, w, h, k * 19, 11 if color == 2 else 13, px)
+                if self.m.europe:
+                    for x, y, pw, ph in parts:
+                        self.m.add_text(px[y:y + ph, x:x + pw], palette)
+                    continue
                 inside = np.zeros((h * S, w * S), bool)         # the sprites that the DS's text is in: there are no others to draw in
                 for x, y, pw, ph in parts:
                     inside[y * S:(y + ph) * S, x * S:(x + pw) * S] = px[y:y + ph, x:x + pw].any()
@@ -731,7 +755,11 @@ class Title:
                 part = a[y * 64:y * 64 + 64, x * 64:x * 64 + 64]
                 m.add(int(common.char_keys(px[None])[0]), 1, 8, 8, px, m.palette(NEAR % 'ncl', ((e >> 12) - 2) * 16, 256), [part])
 
-    def files(self, message_file):
+    def label(self, px, rows):
+        for row in range(rows):
+            self.m.add_text(px, self.m.palette(FILES_COLORS, row, 16))
+
+    def files(self):
         # The words, each of one sprite or two (the pictures have every sprite twice, the second for a shadow).
         words = [('World', ((135, 32, 16), (143, 16, 16))), ('New', ((119, 32, 16), (127, 32, 16))), ('File', ((95, 32, 16), (103, 32, 16))),
                  ('Yes', ((147, 32, 16), (155, 16, 16))), ('No', ((170, 32, 16), (178, 16, 16))), ('Copy', ((186, 32, 16), (194, 32, 16))),
@@ -741,6 +769,11 @@ class Title:
         for i in range(3):
             words.append((str(i + 1), tuple(s[4:5] + s[2:4] for s in self.lists['file%d' % (i + 1)] if s[4] not in (95, 103))[:1]))
         for text, parts in words:
+            if self.m.europe:
+                for file in self.m.translations(FILES):
+                    for part in parts:
+                        self.label(self.m.sprite_px(file, *part, True), 13)
+                continue
             px = np.hstack([self.m.sprite_px(FILES, *part, True) for part in parts])
             ys, xs = np.nonzero(px)
             box = xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
@@ -774,11 +807,13 @@ class Title:
                     del self.m.shown[-len(parts):]
         self.modes()
         # The messages on the bar above: the game writes them, 256 pixels wide, into four sprites.
-        fonts = [f for _, f in rom.narc('', self.code['_ZN2FS7Archive19messageCommonBinaryE'])]
-        font = Font(rom.unpack(fonts[3][4:]))
         palette = self.m.palette(FILES_COLORS, 0, 16)
-        for text in messages(message_file):
-            px = font.draw(text)
+        for text in (t for file in self.m.translations('data.bmg') for t in messages(self.m.files[file])):
+            px = self.font.draw(text)
+            if self.m.europe:
+                for x in range(0, 256, 64):
+                    self.m.add_text(px[:, x:x + 64], palette)
+                continue
             a = self.line(text, 'MarioFontOutline_86', (255, 255, 255), (24, 24, 24), 19.5 * S)
             shown = np.nonzero(a[..., 3].any(0))[0]
             a = a[:, shown.min():shown.max() + 1]
@@ -798,9 +833,17 @@ class Title:
 
     def modes(self):
         """The two rows below the files: words of the DS's menu before it (its tiles are in rows of 32)."""
-        cells = self.m.cells(MODES, True)
+        def mode_sprite(cells, tile, w):
+            return np.vstack([np.hstack(cells[tile + y:tile + y + w // 8]) for y in (0, 32)])
+
+        sheets = [self.m.cells(file, True) for file in self.m.translations(MODES)]
         for text, parts in (('Minigames', ((128, 32), (132, 32), (136, 32))), ('Mario Vs. Luigi', ((78, 32), (82, 32), (86, 32), (90, 32), (94, 16)))):
-            px = np.hstack([np.vstack([np.hstack(cells[tile + 32 * y:tile + 32 * y + w // 8]) for y in (0, 1)]) for tile, w in parts])
+            if self.m.europe:
+                for sheet in sheets:
+                    for tile, w in parts:
+                        self.label(mode_sprite(sheet, tile, w), 3)
+                continue
+            px = np.hstack([mode_sprite(sheets[0], tile, w) for tile, w in parts])
             ys, xs = np.nonzero(px)
             box = xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
             for row in range(3):
@@ -897,5 +940,5 @@ def add(m, rom_path, logos=()):
     t.title_logo()
     t.dialogs()
     t.back()
-    t.files(m.files['data.bmg'])
+    t.files()
     t.near()

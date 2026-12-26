@@ -3,7 +3,7 @@
     nsmb-hd ROM ROMFS USER [--wii FILES] [--wii-textures FOLDER] [--logo PNG]...
     nsmb-hd --character ROM SOURCE USER
 
-ROM: New Super Mario Bros. (USA) for the DS. ROMFS: the files of New Super Mario Bros. U Deluxe (a folder with Pack, Model, ...).
+ROM: New Super Mario Bros. (USA or Europe revision 0) for the DS. ROMFS: the files of New Super Mario Bros. U Deluxe (a folder with Pack, Model, ...).
 USER: the port's user folder; the packs go into its "elements", "models" and "scenes", with ".new" after their names: the port puts them in
 their places. FILES: those of New Super Mario Bros. Wii (a folder with Object, Stage, ...), for what only that game has; without them that
 stays the DS's. FOLDER: a texture pack of that game for the Dolphin emulator (Load/Textures/SMN...), for what it has larger; without one that

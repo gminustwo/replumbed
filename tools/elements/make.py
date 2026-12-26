@@ -138,6 +138,9 @@ def coin(job):
 
 class Maker:
     def __init__(self, rom_path, romfs, coins=True, textures=None):
+        self.europe = rom.is_europe(rom_path)
+        self.localized = collections.defaultdict(list)
+        self.text_sprites = set()
         if coins:
             with ProcessPoolExecutor(8) as ex:
                 parts = list(ex.map(coin, [(romfs, m, range(i, i + 8)) for m in ('obj_coin', 'obj_coin_red') for i in range(0, COIN_FRAMES, 8)]))
@@ -147,9 +150,20 @@ class Maker:
         tilesets = {n for f in ground.files().values() for n in f if n} | {n + e for n in flats.table() for e in ('.nsbtx', '.nsbmd')}
         for path, data in rom.files(rom_path):
             name = os.path.basename(path)
+            stem, _, suffix = name.rpartition('.')
+            translated = self.europe and suffix in ('EEN', 'EFR', 'EGE', 'EIT', 'ESP')
+            if translated:
+                name = stem
             if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'tikei_demo_castle_nsc.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg', '.spa')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
                     or name.startswith(('I_dokan', 'I_mamedokan', 'I_do_kanagu', 'I_do_hahen')) and name.endswith('.nsbtx'):
-                self.files[name] = rom.unpack(data[4:] if data[:4] == b'LZ77' else data)
+                decoded = rom.unpack(data[4:] if data[:4] == b'LZ77' else data)
+                if translated:
+                    variant = name + '.' + suffix
+                    self.localized[name].append(variant)
+                    self.files[variant] = decoded
+                # The shared pictures in these sheets can still be addressed by their US names.
+                if not translated or suffix == 'EEN':
+                    self.files[name] = decoded
         self.d = Deluxe(romfs, textures)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
         self.cut = {}
@@ -157,6 +171,23 @@ class Maker:
         self.warnings, self.blocks_ = [], {}
 
     # -- the DS's --
+    def translations(self, name):
+        return self.localized.get(name, (name,))
+
+    def add_text(self, px, palette):
+        """Keep the original lettering where an English replacement would change the translation."""
+        if not px.any():
+            return
+        h, w = px.shape
+        # Many languages share a sprite, and many palette rows use the same text colors.
+        key = common.sprite_key(px)
+        variant = key, w, h, palette[np.unique(px)].tobytes()
+        if variant in self.text_sprites:
+            return
+        self.text_sprites.add(variant)
+        rgba = np.dstack([common.rgb(palette[px]), np.where(px > 0, 255, 0)])
+        self.add(key, 2, w, h, px, palette, [smooth(rgba)])
+
     def cells(self, name, four):
         a = np.frombuffer(self.files[name], np.uint8)
         if four:
@@ -195,6 +226,13 @@ class Maker:
         """at: (file, first cell); palettes: (file, row), ...; make(box): its pictures, for the part of it that the DS's fills
         (x, y, width, height in DS pixels)."""
         px = self.sprite_px(at[0], at[1], size[0], size[1], four)
+        if at[0] in self.localized:
+            images = [self.sprite_px(file, at[1], *size, four) for file in self.translations(at[0])]
+            if any(not np.array_equal(image, px) for image in images):
+                for image in images:
+                    for file, row in palettes:
+                        self.add_text(image, self.palette(file, row, 16 if four else 256))
+                return
         assert px.any(), at
         ys, xs = np.nonzero(px)
         box = (xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min())

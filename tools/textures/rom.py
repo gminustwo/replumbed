@@ -1,9 +1,22 @@
 """The 3D textures in the player's ROM: every NSBMD and NSBTX file, also the ones in its archives."""
+import hashlib
 import struct
 import numpy as np
 from common import Texture
 
 SHA1 = 'a22713711b5cd58dfbafc9688dadea66c59888ce'
+EU_SHA1 = 'b0f7886720e842ed922569e1bb5c39c0fa090331'
+
+
+def is_europe(path):
+    """The European file names and addresses below are for revision 0 only."""
+    with open(path, 'rb') as f:
+        if f.read(16)[12:] != b'A2DP':
+            return False
+        f.seek(0)
+        if hashlib.sha1(f.read()).hexdigest() != EU_SHA1:
+            raise ValueError('Unsupported European ROM. Use A2DP revision 0.')
+        return True
 
 
 def unpack(d):
