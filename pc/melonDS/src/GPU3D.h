@@ -116,6 +116,7 @@ struct SentModel
 };
 struct SentJoint
 {
+    static const u32 Hidden = 0x80;     // (with a joint's number: what hangs on it isn't drawn)
     u32 Node;
     s32 Matrix[16];
 };

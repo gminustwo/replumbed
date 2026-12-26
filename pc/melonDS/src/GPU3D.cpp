@@ -2229,7 +2229,7 @@ void GPU3D::ExecuteCommand() noexcept
                         SentModels.back().End = (u32)SentPolygons.size();
                         InModel = false;
                     }
-                    else if (what < 64 && SentModels.back().JointCount < 64)
+                    else if ((what & ~SentJoint::Hidden) < 64 && SentModels.back().JointCount < 128)
                     {
                         SentJoint& j = SentJoints.emplace_back();
                         j.Node = what;

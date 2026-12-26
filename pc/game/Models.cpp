@@ -8,7 +8,7 @@
 
 enum { G3OP_MODEL = 0x0E };
 
-enum ModelCommand {                         // below these: a joint's number
+enum ModelCommand {                         // below these: a joint's number, with PC_HIDDEN_JOINT or without
     MODEL_BEGIN = 0x80000000,               // the parameter: what is known of the DS's model, as one number
     MODEL_BEGIN_OWN,                        // PCModel
     MODEL_VARIANT,

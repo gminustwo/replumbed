@@ -94,6 +94,8 @@ public:
     }
     // The framebuffer holding a screen (to blit it to the window).
     unsigned ScreenFbo(int screen) const { return E[0].screen == screen ? E[0].fbo : E[1].fbo; }
+    // The same as small as it can be got by halves for a place this high (one taken smaller at once would flicker): w and h become its size.
+    unsigned ScreenFbo(int screen, int high, int& w, int& h);
     // A level's HUD in pieces (screen/hud.h), for the next Draw: the sprites of the game's HUD are left out of the top
     // screen where the game has them, and these are drawn on it, under the game's own fades and wipes. Off: as the game has it.
     void SetHud(bool on, std::vector<HudPiece> pieces)
@@ -164,6 +166,7 @@ private:
     unsigned HdProgram = 0, Drawing = 0;    // (Drawing: the one BindEngine bound)
     unsigned Program = 0, Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};
     unsigned ScreenTex[2] = {0, 0};         // by engine (each engine's render target)
+    struct Half { unsigned tex = 0, fbo = 0; int w = 0, h = 0; } Halves[2][4];      // (ScreenFbo: by screen)
     bool HudOn = false;                     // (SetHud)
     std::vector<HudPiece> HudPieces;
     unsigned HudProgram = 0, HudItems = 0, HudItemsTex = 0;

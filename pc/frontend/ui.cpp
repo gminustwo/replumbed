@@ -417,6 +417,8 @@ std::vector<Row> StateRows(const Model& m)
     return rows;
 }
 
+int windowH = 0;                        // in pixels
+
 std::vector<Row> VideoRows(const Model& m)
 {
     // ("auto": the first pack there is)
@@ -431,6 +433,8 @@ std::vector<Row> VideoRows(const Model& m)
 #ifndef __ANDROID__
     rows.push_back(SwitchRow("Fullscreen", "display.fullscreen", false));
 #endif
+    rows.push_back(ChoiceRow("Resolution", "display.resolution",
+                             {{"", "Native (" + std::to_string(windowH) + "p)"}, {"2160", "4K (2160p)"}, {"1440", "1440p"}, {"1080", "1080p"}, {"720", "720p"}, {"480", "480p"}}));
     rows.push_back(ChoiceRow("Frame rate", "display.fps",
                              {{"", "Display (" + std::to_string(m.displayHz) + ")"}, {"60", "60"}, {"90", "90"}, {"120", "120"}, {"144", "144"},
                               {"native", "59.8 (original)"}}));
@@ -447,6 +451,9 @@ std::vector<Row> VideoRows(const Model& m)
     if (!m.elementPacks.empty()) rows.push_back(packRow("Coins, blocks and HUD", "display.elements", m.elementPacks));
     if (!m.modelPacks.empty()) rows.push_back(packRow("Enemies", "display.models", m.modelPacks));
     if (!m.scenePacks.empty()) rows.push_back(packRow("Backgrounds", "display.scenes", m.scenePacks));
+    if (!m.people) return rows;
+    rows.push_back(Make(Row::Heading, "HD characters"));
+    for (const Person& p : kPeople) rows.push_back(SwitchRow(p.name, p.key, true));
     return rows;
 }
 
@@ -2586,6 +2593,7 @@ void Frame(Model& m, int dw, int dh, double now)
     if (!ready) return;
     settings = m.settings;
     modded = !m.mod.empty(), ownProgram = m.ownProgram;
+    windowH = dh;
     // Inter for this window's size (made again when it changes).
     // (on a phone's small screen all of it is a little larger)
     const float larger = touch::Here() ? 1.25f : 1.0f;

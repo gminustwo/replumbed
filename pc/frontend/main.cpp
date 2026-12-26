@@ -1715,6 +1715,7 @@ int main(int argc, char** argv)
     // The packs by name: the textures in user/textures, the elements (coins, blocks, items, the HUD) in user/elements, the models
     // in user/models, the backgrounds in user/scenes. Those to play as in user/characters.
     std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, characters, gameMods;
+    bool people = false;            // (one of the models' has the characters that are switched one by one)
     const std::string modFolder = host::UserDir + "/mods";
     auto findPacks = [&]() {
         const auto find = [](const char* folder, const char* kind) {
@@ -1728,6 +1729,7 @@ int main(int argc, char** argv)
         texturePacks = find("textures", ".nsmbhd");
         elementPacks = find("elements", ".nsmbhd");
         modelPacks = find("models", ".nsmbmodels");
+        people = std::any_of(modelPacks.begin(), modelPacks.end(), [](const std::string& p) { return render::HasPeople(host::UserDir + "/models/" + p + ".nsmbmodels"); });
         scenePacks = find("scenes", ".nsmbscenes");
         characters = find("characters", ".nsmbcharacter");
         gameMods = mods::Find(modFolder);
@@ -1957,6 +1959,7 @@ int main(int argc, char** argv)
             to.texturePacks = texturePacks;
             to.elementPacks = elementPacks;
             to.modelPacks = modelPacks;
+            to.people = people;
             to.scenePacks = scenePacks;
             to.characters = characters;
             to.mods = gameMods;
@@ -3541,7 +3544,13 @@ int main(int argc, char** argv)
         std::string file = opt.models, name = opt.models;
         // (what goes with the coins, blocks and HUD is in the same pack: they need it with the DS's enemies as well)
         const bool enemies = !file.empty() || want != "off", objects = playGL->Textures().HasElements();
-        if (file.empty() && (enemies || objects))
+        static_assert(std::size(ui::kPeople) == render::PersonCount);
+        uint32_t shown = 0;
+        std::string used = enemies ? "enemies" : "";
+        if (objects) used += used.empty() ? "objects" : ", objects";
+        for (int i = 0; i < render::PersonCount; i++)
+            if (setting(ui::kPeople[i].key, "1") == "1") shown |= 1u << i, used += (used.empty() ? "" : ", ") + std::string(ui::kPeople[i].name);
+        if (file.empty() && (enemies || objects || (shown && people)))
         {
             for (const std::string& p : modelPacks)
                 if (want == "auto" || want == "off" || want == p) { name = p; file = host::UserDir + "/models/" + p + ".nsmbmodels"; break; }
@@ -3551,9 +3560,9 @@ int main(int argc, char** argv)
         const double t = Now();
         playGL->OtherModels().Close();
         if (file.empty() || file == "off" || !playGL->High3DActive()) fprintf(stderr, "models: the game's own\n");
-        else if (!playGL->OtherModels().Open(file, enemies, objects, why)) fprintf(stderr, "models: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+        else if (!playGL->OtherModels().Open(file, enemies, objects, shown, why)) fprintf(stderr, "models: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
         else fprintf(stderr, "models: \"%s\" (%s; %d models, opened in %.0f ms)\n", name.c_str(),
-                     !objects ? "enemies" : !enemies ? "objects" : "enemies and objects", playGL->OtherModels().Count(), (Now() - t) * 1000.0);
+                     used.c_str(), playGL->OtherModels().Count(), (Now() - t) * 1000.0);
         game::SetValue(PC_MODELS, playGL->ModelsForTheGame());
         lookChanged = true;
     };
@@ -3569,7 +3578,7 @@ int main(int argc, char** argv)
         const bool had = playGL->Character().IsOpen();
         playGL->Character().Close();
         if (file.empty() || !playGL->High3DActive()) { if (had) fprintf(stderr, "character: the game's own\n"); }
-        else if (!playGL->Character().Open(file, true, true, why)) fprintf(stderr, "character: error: \"%s\" is not used: %s\n", playerName(who).c_str(), why.c_str());
+        else if (!playGL->Character().Open(file, true, true, 0, why)) fprintf(stderr, "character: error: \"%s\" is not used: %s\n", playerName(who).c_str(), why.c_str());
         else fprintf(stderr, "character: \"%s\" (opened in %.0f ms)\n", who < 2 ? file.c_str() : playerName(who).c_str(), (Now() - t) * 1000.0);
         const bool plays = playGL->Character().IsOpen();
         const character::Parts parts = plays ? character::Read(file) : character::Parts();
@@ -3664,7 +3673,7 @@ int main(int argc, char** argv)
             ui::UseElements(menuElements());
             if (playGL && had != playGL->Textures().HasElements()) applyModels();
         }
-        else if (key == "display.models") applyModels();
+        else if (key == "display.models" || std::any_of(std::begin(ui::kPeople), std::end(ui::kPeople), [&](const ui::Person& p) { return key == p.key; })) applyModels();
         else if (key == "game.player")          // (what plays is changed below, as for the choice beside the files)
         {
             const std::string name = setting("game.player");
@@ -3687,6 +3696,7 @@ int main(int argc, char** argv)
     uiModel.texturePacks = texturePacks;
     uiModel.elementPacks = elementPacks;
     uiModel.modelPacks = modelPacks;
+    uiModel.people = people;
     uiModel.scenePacks = scenePacks;
     uiModel.characters = characters;
     uiModel.mod = modName;
@@ -4019,6 +4029,7 @@ int main(int argc, char** argv)
                     uiModel.texturePacks = texturePacks;
                     uiModel.elementPacks = elementPacks;
                     uiModel.modelPacks = modelPacks;
+                    uiModel.people = people;
                     uiModel.scenePacks = scenePacks;
                     uiModel.characters = characters;
                     applyTextures();
@@ -4299,6 +4310,9 @@ int main(int argc, char** argv)
             }
             const float scale = ownProgram ? std::max(0.25f, std::max(two.h[0], two.h[1]) / 192.0f)
                                            : std::max(0.25f, std::min(dw / (focus || both ? 256.0f : playGL->TopWidth()), dh / (both ? 384.0f : 192.0f)));
+            // As many lines as the player wants, or those of the window; then it is made as large as the window.
+            const int lines = atoi(setting("display.resolution").c_str());
+            const float drawnScale = lines > 0 && dh > 0 ? std::max(0.25f, scale * (float)std::clamp(lines, 192, 4320) / dh) : scale;
             if (!gpuQueries[0]) glGenQueries(4, gpuQueries);
             const int qi = gpuQueryNext;
             gpuQueryNext = (gpuQueryNext + 1) % 4;
@@ -4378,14 +4392,15 @@ int main(int argc, char** argv)
                     nsmb::GiveFace(pieces);
                 playGL->SetHud(on, std::move(pieces));
             }
-            playGL->Draw(scale, alpha);
+            playGL->Draw(drawnScale, alpha);
             glEndQuery(GL_TIME_ELAPSED);
             gpuQueryUsed[qi] = true;
             tDrawn = Now();
             perfPaired3D += playGL->Paired3D();
             perfUnpaired3D += playGL->Unpaired3D();
             // Each screen's place (from the top); a screen not shown is far outside.
-            const int sw[2] = {playGL->Width(0), playGL->Width(1)}, h = playGL->Height();
+            const auto wide = [&](int sc) { return std::max(1, (int)std::lround((sc == playGL->WideScreen() ? playGL->TopWidth() : 256.0f) * scale)); };
+            const int sw[2] = {wide(0), wide(1)}, h = std::max(1, (int)std::lround(192.0f * scale));
             const int w = ownProgram ? two.w[1] : sw[1];   // (the bottom screen's: for the mouse)
             int sx[2], sy[2];
             bool shown[2] = {both || focus == 0, both || focus == 1};
@@ -4393,14 +4408,14 @@ int main(int argc, char** argv)
             sx[1] = (dw - sw[1]) / 2;
             sy[0] = sy[1] = (dh - h) / 2;
             if (both) sy[0] = dh / 2 - h, sy[1] = dh / 2;
-            int tw[2] = {sw[0], sw[1]}, th[2] = {h, h};      // (as large as they are drawn, but a mod's smaller one)
+            int tw[2] = {sw[0], sw[1]}, th[2] = {h, h};
             if (ownProgram && both)
                 for (int sc = 0; sc < 2; sc++) sx[sc] = two.x[sc], sy[sc] = two.y[sc], tw[sc] = two.w[sc], th[sc] = two.h[sc];
             for (int sc = 0; sc < 2; sc++)
                 if (!shown[sc]) sx[sc] = sy[sc] = -1000000;
             shownFbo = playGL->ScreenFbo(focus);
-            shownW = sw[focus];
-            shownH = h;
+            shownW = playGL->Width(focus);
+            shownH = playGL->Height();
             uiModel.prompt = shown[0] && !ownProgram ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
             uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4 || playGL->Shown()->message == PC_MESSAGE_GATHERING);
             uiModel.lost = playGL->HasHudSheet() && playGL->Shown() && playGL->Shown()->message == PC_MESSAGE_INTERRUPTED;
@@ -4422,9 +4437,10 @@ int main(int argc, char** argv)
                             botWide ? playGL->Shift() : 0.0f};
             {
                 // The layout in the log once it holds for half a second (not every step of a resize).
-                char line[160];
-                snprintf(line, sizeof line, "the %s screen, %dx%d in %dx%d (%.2f:1)", ownProgram ? "top and the bottom (a mod's), at most" : both ? "top and the bottom (minigames), each" : focus ? "bottom (a menu of the game's)" : "top",
+                char line[200];
+                int n = snprintf(line, sizeof line, "the %s screen, %dx%d in %dx%d (%.2f:1)", ownProgram ? "top and the bottom (a mod's), at most" : both ? "top and the bottom (minigames), each" : focus ? "bottom (a menu of the game's)" : "top",
                          sw[focus], h, dw, dh, sw[focus] / (double)std::max(1, h));
+                if (shownH != h) snprintf(line + n, sizeof line - n, ", drawn at %dx%d", shownW, shownH);
                 if (layoutPending != line)
                 {
                     layoutPending = line;
@@ -4461,15 +4477,18 @@ int main(int argc, char** argv)
                 {
                     if (!shown[sc]) continue;
                     const int yb = dh - (sy[sc] + th[sc]);   // (GL counts from the bottom)
-                    glBindFramebuffer(GL_READ_FRAMEBUFFER, playGL->ScreenFbo(sc));
-                    glBlitFramebuffer(0, 0, sw[sc], h, sx[sc], yb, sx[sc] + tw[sc], yb + th[sc], GL_COLOR_BUFFER_BIT, tw[sc] == sw[sc] ? GL_NEAREST : GL_LINEAR);
+                    int fw = 0, fh = 0;
+                    const unsigned from = playGL->ScreenFbo(sc, th[sc], fw, fh);
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
+                    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+                    glBlitFramebuffer(0, 0, fw, fh, sx[sc], yb, sx[sc] + tw[sc], yb + th[sc], GL_COLOR_BUFFER_BIT, tw[sc] == fw && th[sc] == fh ? GL_NEAREST : GL_LINEAR);
                     // The bars beside a 4:3 picture whose edge is one color on each line: that color
                     // carried on (the white around the Nintendo logo), not black.
                     if (both) continue;
                     if (sx[sc] > 0 && playGL->FillBar(sc, 0))
-                        glBlitFramebuffer(0, 0, 1, h, 0, yb, sx[sc], yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                        glBlitFramebuffer(0, 0, 1, fh, 0, yb, sx[sc], yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                     if (sx[sc] + sw[sc] < dw && playGL->FillBar(sc, 1))
-                        glBlitFramebuffer(sw[sc] - 1, 0, sw[sc], h, sx[sc] + sw[sc], yb, dw, yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                        glBlitFramebuffer(fw - 1, 0, fw, fh, sx[sc] + sw[sc], yb, dw, yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                 }
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
                 if (overlay && shown[0])

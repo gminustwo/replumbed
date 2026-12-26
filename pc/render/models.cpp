@@ -18,13 +18,14 @@ namespace render
 {
 namespace
 {
-const uint32_t kVersion = 2;                    // (1 had no colors at its corners)
+const uint32_t kVersion = 3;                    // (2 had no Persons, 1 no colors at its corners)
 const int kMaxBones = 128;
 const float kJump = 48.0f / 128.0f;             // (as in scene3d.cpp)
-enum { FlagCut = 1 };
+enum { FlagCut = 1, FlagEyes = 4 };             // (eyes: its looks are those, not the variant's)
 enum { FlagLit = 0x100, FlagShines = 0x200, FlagAround = 0x400, FlagStar = 0x800 };       // (the shader's)
-const uint32_t kInPipe = 0x80000000;            // PC_LOOK_PIPE (decomp/include/PC/View.hpp)
-const uint32_t kStarVariant = 3;                // of a character: invincible (PC_playerLook)
+const uint32_t kInPipe = 0x80000000, kHead = 0x40000000;        // PC_LOOK_PIPE, PC_LOOK_HEAD (decomp/include/PC/View.hpp)
+const uint32_t kStarVariant = 3;                // of a player: invincible (PC_playerLook)
+const uint32_t kPerson = 8;                     // what the first Person's models are used for (a pack's bindings)
 const int kUnit = 10;                           // the first texture unit; those before it are GL3D's
 
 const char* kVertex = R"(#version 330 core
@@ -193,7 +194,21 @@ float Length(const float* m, int column)
 uint64_t KeyOf(bool own, uint32_t key) { return (uint64_t)own << 32 | key; }
 }
 
-bool Models::Open(const std::string& path, bool enemies, bool objects, std::string& why)
+bool HasPeople(const std::string& path)
+{
+#ifdef _WIN32
+    std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+#else
+    std::ifstream in(path, std::ios::binary);
+#endif
+    char start[12] = {};
+    in.read(start, sizeof start);
+    uint32_t version;
+    memcpy(&version, start + 8, 4);
+    return in && !memcmp(start, "NSMBMODL", 8) && version == kVersion;
+}
+
+bool Models::Open(const std::string& path, bool enemies, bool objects, uint32_t people, std::string& why)
 {
     Close();
     std::vector<uint8_t> data;
@@ -212,7 +227,7 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
     const uint8_t* magic = in.Skip(8);
     if (!magic || memcmp(magic, "NSMBMODL", 8)) { why = "it is not a model pack"; return false; }
     const uint32_t version = in.Get<uint32_t>();
-    if (version != kVersion && version != 1) { why = "it was made for another version of this program; make it again"; return false; }
+    if (version < 1 || version > kVersion) { why = "it was made for another version of this program; make it again"; return false; }
     const uint32_t textures = in.Get<uint32_t>(), models = in.Get<uint32_t>(), bindings = in.Get<uint32_t>();
 
     Program = Compile(why);
@@ -325,8 +340,10 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
         const bool own = use == 1;          // (0 an enemy, 1 one that the DS has flat pictures of, 2 an object)
         if (use == 3 && model < Textures.size()) { FaceTexture = Textures[model]; continue; }      // (a character's head)
         if (use == 4 && model < Textures.size()) { FlagTexture = Textures[model]; continue; }
-        if (model >= List.size() || use > 3) { in.good = false; break; }
-        if (!(use == 2 ? objects : enemies)) continue;
+        const uint32_t person = use - kPerson;
+        if (model >= List.size() || (use > 3 && person >= PersonCount)) { in.good = false; break; }
+        if (!(person < PersonCount ? people >> person & 1 : use == 2 ? objects : enemies)) continue;
+        if (person == Mario || person == Luigi) List[model].player = true;
         Bindings[KeyOf(own, key)] = (int)model;
         if (own && key < PC_MODEL_COUNT && !List[model].motions.empty()) Pictures |= 1u << key;
     }
@@ -406,11 +423,12 @@ void Models::Close()
 void Models::Place(const Model& m, const Frame3D& f, const melonDS::SentModel& s, Thing& t) const
 {
     float base[12], joints[64][12];
-    bool there[64] = {};
+    bool there[64] = {}, hidden[64] = {};
     FromDS(s.Base, base);
     for (uint32_t i = 0; i < s.JointCount; i++)
     {
         const melonDS::SentJoint& j = f.Joints[s.FirstJoint + i];
+        if (const uint32_t node = j.Node & ~melonDS::SentJoint::Hidden; node != j.Node && node < m.joints.size()) hidden[node] = true;
         if (j.Node >= m.joints.size()) continue;
         float at[12];
         FromDS(j.Matrix, at);
@@ -426,6 +444,7 @@ void Models::Place(const Model& m, const Frame3D& f, const melonDS::SentModel& s
         float* out = &t.bones[i * 12];
         const float* parent = b.parent >= 0 ? &t.bones[(size_t)b.parent * 12] : nullptr;
         const bool moves = b.joint >= 0 && there[b.joint];
+        if (b.follows >= 0 && b.joint >= 0 && hidden[b.joint]) continue;        // (as small as nothing)
         if (b.follows >= 0 || (!moves && b.before != -2 && parent))
         {
             memcpy(out, b.follows >= 0 ? &t.bones[(size_t)b.follows * 12] : parent, 48);
@@ -515,7 +534,8 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         t.part = s.Part;
         t.key = s.Key;
         t.own = s.Own;
-        t.variant = s.Variant & kInPipe ? s.Variant & 3u : std::min(s.Variant, 3u);
+        t.variant = s.Variant & (kInPipe | kHead) ? s.Variant & 3u : std::min(s.Variant, 3u);
+        t.eyes = s.Variant & kHead ? s.Variant >> 2 & 3u : 0;
         t.mask = ~0u;
         t.attributes = s.Own ? 0x3E1F0000 : f.Sent[s.First].Attr;
         t.wBuffer = s.WBuffer;
@@ -526,7 +546,7 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         for (int i = 0; i < 6; i++) t.viewport[i] = (float)s.Viewport[i];
         if (s.Own) Move(m, s, t, clocks);
         else Place(m, f, s, t);
-        if (s.Variant & kInPipe) InPipe(s, t);
+        if (FaceTexture && s.Variant & kInPipe) InPipe(s, t);          // (the others are as wide as the DS's)
         float at[3], root[4] = {};
         Apply(t.bones.data(), m.bones[0].pivot, at);
         for (int c = 0; c < 4; c++) root[c] = t.projection[c] * at[0] + t.projection[4 + c] * at[1] + t.projection[8 + c] * at[2] + t.projection[12 + c];
@@ -589,6 +609,11 @@ void Models::At(float alpha)
         {
             const float *a = &q.bones[i * 12], *b = &t.bones[i * 12];
             float mid[12], place[3];
+            if (Length(a, 0) < 1e-6f || Length(b, 0) < 1e-6f)           // (it was or is hidden)
+            {
+                Bones.insert(Bones.end(), b, b + 12);
+                continue;
+            }
             for (int k = 0; k < 12; k++) mid[k] = a[k] + (b[k] - a[k]) * alpha;
             Apply(mid, m.bones[i].pivot, place);
             // (halfway of a turn a matrix is smaller than at both ends)
@@ -646,7 +671,7 @@ void Models::Draw(bool fog)
         const bool both = q && std::memcmp(q->seen, t.seen, 3 * sizeof(float)) == 0;
         for (int i = 0; i < 4; i++) seen[i] = both ? q->seen[i] + (t.seen[i] - q->seen[i]) * Alpha : t.seen[i];
         glUniform4fv(USeen, 1, seen);
-        const bool star = FaceTexture && t.variant == kStarVariant;
+        const bool star = (FaceTexture || m.player) && t.variant == kStarVariant;
         if (star)
         {
             float colors[32][3];
@@ -660,9 +685,10 @@ void Models::Draw(bool fog)
                 if (i < 32 && !(t.mask >> i & 1)) continue;
                 const Range& r = m.ranges[i];
                 const Material& k = m.materials[r.material];
-                if (k.looks[t.variant] == -2) continue;                 // (it isn't seen in this one)
+                const int look = k.looks[k.flags & FlagEyes ? t.eyes : t.variant];
+                if (look == -2) continue;                               // (it isn't seen in this one)
                 uint32_t flags = k.flags | (star ? FlagStar : 0);
-                const int own = k.looks[t.variant] >= 0 ? k.looks[t.variant] : k.texture;
+                const int own = look >= 0 ? look : k.texture;
                 const int pictures[4] = {own, k.light, k.shine, k.around};
                 for (int p = 0; p < 4; p++)
                 {

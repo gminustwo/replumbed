@@ -19,14 +19,15 @@ import deluxe  # noqa: E402
 import dolphin  # noqa: E402
 import nsbmd  # noqa: E402
 import wii  # noqa: E402
+from characters import PEOPLE  # noqa: E402
 from enemies import MODELS, PICTURES  # noqa: E402
 from objects import OBJECTS  # noqa: E402
 
-VERSION = 2
+VERSION, WITH_PEOPLE = 2, 3                             # (one with models of IS_PERSON is the later one)
 FORMATS = {'RGBA8': 0, 'BC1': 1, 'BC2': 2, 'BC3': 3, 'BC4': 4, 'BC5': 5, 'BC5S': 6, 'BC7': 7}
 MAX_BONES = 128
-CUT, ENV_IS_LIGHT = 1, 2
-IS_ENEMY, IS_PICTURE, IS_OBJECT = 0, 1, 2      # what a model is used for (Models::Open)
+CUT, EYES = 1, 4
+IS_ENEMY, IS_PICTURE, IS_OBJECT, IS_PERSON = 0, 1, 2, 8       # what a model is used for (Models::Open); from IS_PERSON on: PEOPLE's
 
 
 def simple(name):
@@ -56,17 +57,22 @@ class Pack:
         slots = [m.textures.get(k) for k in (('_a0', '_x0', '_x1') if '_x0' in m.textures else ('_a0', '_a1', '_a2', '_a3'))]
         if options.get('bright'):
             slots = [m.textures['_a0'], 'lm_01e', 'lm_02e']
-        slots += [None] * (4 - len(slots))
+        slots = [None if s == 'star_env' else s for s in slots] + [None] * (4 - len(slots))      # (that one is for a Starman's)
         lit = bool(slots[1]) and not slots[1].startswith('f_ind')
         tint = m.params.get('tev_color0', (1, 1, 1, 1)) if m.name.startswith('mat_killer_mag') else (*options.get('light', (1, 1, 1)), 1)
         wrap = m.wraps.get('_a0', (0, 0))
-        out = struct.pack('<4i2I4fI', find(slots[0]), *(find(s) if lit else -1 for s in slots[1:4]), *wrap, *tint, CUT if options.get('cut') or m.options.get('see_through') else 0)
+        eyes = options.get('eyes', {}).get(slots[0])
+        flags = (CUT if options.get('cut') or m.options.get('see_through') else 0) | (EYES if eyes else 0)
+        out = struct.pack('<4i2I4fI', find(slots[0]), *(find(s) if lit else -1 for s in slots[1:4]), *wrap, *tint, flags)
+        if eyes:
+            return out + struct.pack('<4i', *(find(e) for e in eyes))
         others = [find(looks.get(v, {}).get(slots[0], slots[0])) if only is None or v in only else -2 for v in range(4)]
         return out + struct.pack('<4i', *others)
 
     def finish(self, path):
         with open(path + '.new', 'wb') as f:
-            f.write(b'NSMBMODL' + struct.pack('<4I', VERSION, len(self.texture_data), len(self.models), len(self.bindings)))
+            version = WITH_PEOPLE if any(use >= IS_PERSON for use, _, _ in self.bindings) else VERSION
+            f.write(b'NSMBMODL' + struct.pack('<4I', version, len(self.texture_data), len(self.models), len(self.bindings)))
             for t in self.texture_data:
                 f.write(t)
             for m in self.models:
@@ -197,7 +203,7 @@ def arms(ds, model, pairs, shapes, options):
     turns, angles = {}, []
     for i, b in enumerate(model.bones):
         j = pairs.get(i, -1)
-        if j >= 0 and simple(b.name).startswith(('arm', 'hand', 'lhand', 'rhand', 'lefthand', 'righthand')) and b.parent not in turns:
+        if j >= 0 and simple(b.name).startswith(('arm', 'hand', 'lhand', 'rhand', 'lefthand', 'righthand', *options.get('limbs', ()))) and b.parent not in turns:
             to = limb(ds.position, ds.joint, j, [q.parent for q in ds.joints], ds.joints[j].rest[:3, 3])
             way = limb(position, owners, i, [q.parent for q in model.bones], b.world[:3, 3])
             if to is not None and way is not None and b.name not in options.get('still', ()):
@@ -248,6 +254,44 @@ def together(file, model, parts):
             shapes.append(s._replace(position=p, normal=s.normal @ r, joints=j, weights=w, material=s.material + len(materials)))
         materials += other.materials
     return model._replace(bones=bones, materials=materials, shapes=shapes)
+
+
+def with_head(file, body, name, bone, size):
+    """A body with this head of its file on that bone, so much larger: it has the bone's axes."""
+    at, head, first = next(i for i, b in enumerate(body.bones) if b.name == bone), file.models[name], len(body.materials)
+    m = body.bones[at].world
+    return body._replace(bones=body.bones + [bfres.Bone(head.bones[0].name, at, np.eye(4), m)], materials=body.materials + head.materials,
+                         shapes=body.shapes + [s._replace(name='head ' + s.name, position=s.position * size @ m[:3, :3].T + m[:3, 3], normal=s.normal @ m[:3, :3].T,
+                                                          joints=np.full_like(s.joints, len(body.bones)), material=s.material + first) for s in head.shapes])
+
+
+def thicker(model, sizes):
+    """The model with these bones' parts so much thicker around the bone (which goes along its x axis)."""
+    shapes = []
+    for s in model.shapes:
+        position = s.position.copy()
+        for i, b in enumerate(model.bones):
+            if b.name in sizes:
+                from_bone, along = s.position - b.world[:3, 3], b.world[:3, 0]
+                away = from_bone - np.outer(from_bone @ along, along)
+                position += away * ((s.weights * (s.joints == i)).sum(1) * (sizes[b.name] - 1))[:, None]
+        shapes.append(s._replace(position=position))
+    return model._replace(shapes=shapes)
+
+
+def shown_with(ds, model, shown):
+    """The model with joints of their own for these shapes, which go along with the others: {one of those: the DS's joint that it is seen with}."""
+    names, bones, shapes, seen = [j.name for j in ds.joints], list(model.bones), [], {}
+    for s in model.shapes:
+        if shown.get(s.name) in names:
+            used, joints = np.unique(s.joints[s.weights > 0]), np.zeros_like(s.joints)
+            for i in used:
+                joints[(s.joints == i) & (s.weights > 0)] = len(bones)
+                seen[len(bones)] = int(i), names.index(shown[s.name])
+                bones.append(model.bones[i]._replace(name='', parent=int(i)))
+            s = s._replace(joints=joints)
+        shapes.append(s)
+    return model._replace(bones=bones, shapes=shapes), seen
 
 
 def tile(game, name):
@@ -346,6 +390,10 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
     model = file.models[model_name]
     if 'parts' in options:
         model = together(file, model, options['parts'])
+    if 'thicker' in options:
+        model = thicker(model, options['thicker'])
+    if 'head' in options:
+        model = with_head(file, model, *options['head'])
     model = turned(mirrored(model) if options.get('mirrored') else model, options.get('turned', 0))
     shapes = [cube(s) if s.name == options.get('cube') else s for s in model.shapes if s.name not in options.get('hide', ())]
     materials = [pack.material(file, m, options.get('looks', {}), options) for m in model.materials]
@@ -355,10 +403,16 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
             shapes[i] = s._replace(material=len(materials) - 1)
     corners, index, ranges = mesh(shapes, file_name.startswith('wii:') or options.get('shaded'))
     report = []
+    whole = model
     for ds_name in ds_names:
+        ds_name, _, one = ds_name.partition(':')
         for ds in nsbmd.read(files[ds_name]):
-            if not len(ds.position):
+            if not len(ds.position) or one not in ('', ds.name):
                 continue
+            seen = {}
+            if 'shown' in options:
+                model, seen = shown_with(ds, whole._replace(shapes=shapes), options['shown'])
+                corners, index, ranges = mesh(model.shapes, options.get('shaded'))
             pairs, follows, exact = pairs_of(ds, model, joints_spec)
             size, shift, ratio = fit(ds, shapes, options)
             if 'scale' in options and 'middle' not in options:                      # the root at the DS's own
@@ -371,8 +425,14 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
                         a = np.zeros(4)
                         a['xyz'.index(axis)], a[3] = np.sin(np.radians(angle) / 2), np.cos(np.radians(angle) / 2)
                         turns[i] = bfres.matrix(1, a, 0)[:3, :3]
+            if 'turn' in options:
+                turns[0] = np.array(options['turn'])
+                shift = np.array(options['at'])
             bones = []
             for i, b in enumerate(model.bones):
+                if i in seen:
+                    bones.append((seen[i][0], seen[i][1], -1, seen[i][0], b.world[:3, 3], np.eye(3), np.zeros(3)))
+                    continue
                 joint, before, p = pairs.get(i, -1), -1, b.parent
                 while p >= 0 and before < 0:
                     before = pairs.get(p, -1)
@@ -391,9 +451,9 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
                 bones[0] = (*bones[0][:2], -2, bones[0][3], bones[0][4], bones[0][5], size * bones[0][4] + shift)
             rest = [np.linalg.inv(j.rest) for j in ds.joints]
             pack.bindings.append((use, ds.key, len(pack.models)))
-            pack.models.append(pack_model(ds_name, bones, rest, materials, shapes, ranges, corners, index, []))
+            pack.models.append(pack_model(one or ds_name, bones, rest, materials, shapes, ranges, corners, index, []))
             report.append('%-14s %08X  %-20s %5d faces  size %s (%.2f x %.2f)  %s' % (
-                ds_name, ds.key, model_name, len(index) // 3, ' '.join('%.3f' % x for x in np.ravel(size)), *ratio,
+                one or ds_name, ds.key, model_name, len(index) // 3, ' '.join('%.3f' % x for x in np.ravel(size)), *ratio,
                 ' '.join('%s=%s' % (ds.joints[j].name, model.bones[b].name) for b, j in pairs.items())))
             loose = [j.name for i, j in enumerate(ds.joints) if i not in pairs.values()]
             if angles:
@@ -465,16 +525,20 @@ def make_picture(pack, game, spec):
                                                         ' '.join('%d:%d' % (m[0], len(m[3])) for m in out))]
 
 
-def make(rom, romfs, target, wii_files=None, textures=None):
+def ds_models(rom):
+    """The files with models, by name: without what it ends in; those that only have a number behind their archive's."""
     files = {}
     for path, d in nsbmd.files(rom):
-        name = os.path.basename(path)
+        archive, _, name = path.replace('.narc', '').rpartition('/')
         if d[:4] == b'LZ77':
             d = nsbmd.unpack(d[4:])
-        elif d[:4] not in (b'BMD0',):
-            continue
-        if d[:4] == b'BMD0' and name.endswith('.nsbmd'):
-            files.setdefault(name[:-6], d)
+        if d[:4] == b'BMD0':
+            files.setdefault(os.path.basename(archive) + '/' + name if name.isdigit() else name.rsplit('.', 1)[0], d)
+    return files
+
+
+def make(rom, romfs, target, wii_files=None, textures=None):
+    files = ds_models(rom)
     game, pack = bfres.Game(romfs, dolphin.Pack(textures)), Pack()
     game.wii = wii.Game(wii_files, game.pictures) if wii_files else None
     pack.lights = {n: t for n, t in game.model('kuribo').textures.items() if n in ('lm_01e', 'lm_02e')}
@@ -482,6 +546,9 @@ def make(rom, romfs, target, wii_files=None, textures=None):
         print('\n'.join(make_replacement(pack, game, files, spec)))
     for spec in OBJECTS:
         print('\n'.join(make_replacement(pack, game, files, spec, IS_OBJECT)))
+    for i, person in enumerate(PEOPLE):
+        for spec in person:
+            print('\n'.join(make_replacement(pack, game, files, spec, IS_PERSON + i)))
     for spec in PICTURES:
         print('\n'.join(make_picture(pack, game, spec)))
     os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)

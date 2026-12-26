@@ -126,6 +126,9 @@ decomp/src/Game/StageFX.cpp _ZN7StageFX15updateVsTimesUpEv 0x248
 decomp/src/Game/StageFX.cpp _ZN7StageFX11initVsClearEv 0x6b
 decomp/src/Player/PlayerUpdate.cpp _ZN6Player11playJumpSFXEv 0x18
 decomp/src/Player/PlayerWallJump.cpp _ZN6Player13wallJumpStateEPv 0x23b
+decomp/src/Nitro/NnsG3dSbcDraw.cpp NNSi_G3dFuncSbc_NODE 0x142
+decomp/src/Player/PlayerModelDraw.cpp _ZN11PlayerModel6renderER7MtxFx43R4Vec3aitti 0x51c
+decomp/src/Player/PlayerCap.cpp _ZN9PlayerCap6renderEilatti 0x157
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp
