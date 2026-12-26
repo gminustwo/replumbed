@@ -3533,8 +3533,7 @@ int main(int argc, char** argv)
     if (playGL && hd::Running() && !playGL->HdActive())     // (the packs come during play: its shader is compiled now, not then)
     {
         std::string why;
-        playGL->SetHd(true, why);
-        playGL->SetHd(false, why);
+        playGL->PrepareHd(why);
     }
     // The model pack (render/models.h): user/models/NAME.nsmbmodels, likewise.
     auto applyModels = [&]() {
@@ -3607,7 +3606,7 @@ int main(int argc, char** argv)
         std::string why;
         playGL->Backgrounds().Close();
         if (file.empty() || file == "off") fprintf(stderr, "backgrounds: the game's own\n");
-        else if (!playGL->Backgrounds().Open(file, why)) fprintf(stderr, "backgrounds: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+        else if (!playGL->PrepareHd(why) || !playGL->Backgrounds().Open(file, why)) fprintf(stderr, "backgrounds: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
         else fprintf(stderr, "backgrounds: \"%s\" (%d)\n", name.c_str(), playGL->Backgrounds().Count());
         lookChanged = true;
     };

@@ -118,6 +118,7 @@ public:
     // The texture pack (hdtex.h): opened and closed through Textures(); drawn while one is open and this is on.
     HdTextures& Textures() { return Pack; }
     bool SetHd(bool on, std::string& why);
+    bool PrepareHd(std::string& why);        // compiles its shader, which Backgrounds() needs as well
     // Models to draw in place of the DS's (models.h): opened and closed through this.
     Models& OtherModels() { return Enemies; }
     // The character that plays in Mario's place (a pack of its own, in both looks).

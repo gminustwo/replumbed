@@ -483,7 +483,12 @@ class Game:
     """folder: the one with Object, Stage and WorldMap in it."""
 
     def __init__(self, folder, pictures=None):
-        self.folder, self.known, self.pictures = folder, {}, pictures       # pictures: a dolphin.Pack
+        self.folder, self.known, self.pictures, self.around = folder, {}, pictures, None        # pictures: a dolphin.Pack
+
+    def environment(self):
+        """The files that say how levels are lit."""
+        self.around = self.around or archive(open(self.folder + '/Env/Env_course.arc', 'rb').read())
+        return self.around
 
     def model(self, name):
         if name not in self.known:
