@@ -1621,8 +1621,10 @@ int main(int argc, char** argv)
     };
     ui::UseElements(menuElements());
     const std::string versionText = std::string("v") + NSMB_VERSION + NSMB_PLAYTEST;
-    auto setupStates = [&](const std::string& sha) {
+    ui::MenuText tr;
+    auto setupLanguage = [&](const std::string& sha) {
         const int language = cartridge::LanguageIndex(sha, setting("game.eu_language"));
+        tr.language = language;
         states::Setup(host::UserDir, sha, versionText, language < 0 ? "" : cartridge::kLanguages[language].code);
     };
 
@@ -1670,7 +1672,7 @@ int main(int argc, char** argv)
             fprintf(stderr, "hd: %s\n", problem.empty() ? ("the character is ready: " + name).c_str() : ("error: " + problem).c_str());
             if (problem.empty()) settings["game.player"] = name, saveSettings();
             findPacks();
-            ui::Toast(problem.empty() ? name + ": ready" : problem, problem.empty() ? 3.5 : 8.0);
+            ui::Toast(problem.empty() ? name + ": " + tr("ready") : tr(problem), problem.empty() ? 3.5 : 8.0);
             return true;
         }
         if (problem.empty())
@@ -1683,7 +1685,7 @@ int main(int argc, char** argv)
         fprintf(stderr, "hd: %s\n", problem.empty() ? "the packs are ready" : ("error: " + problem).c_str());
         saveSettings();
         findPacks();
-        ui::Toast("HD graphics: " + (problem.empty() ? "ready" : problem), problem.empty() ? 3.5 : 8.0);
+        ui::Toast(std::string(tr("HD graphics: ")) + (problem.empty() ? tr("ready") : tr(problem)), problem.empty() ? 3.5 : 8.0);
         return true;
     };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
@@ -1868,8 +1870,9 @@ int main(int argc, char** argv)
             }
         }
         auto refreshRom = [&]() {
-            m.europe = selectedSha1 == cartridge::kEurope;
-            setupStates(selectedSha1);
+            m.romSha1 = selectedSha1;
+            setupLanguage(selectedSha1);
+            m.text = tr;
         };
         refreshRom();
         auto chooseRom = [&](const std::string& path) {
@@ -1886,7 +1889,7 @@ int main(int argc, char** argv)
             settings["game.rom"] = m.romPath;
             saveSettings();
             refreshRom();
-            ui::Toast(m.europe ? "New Super Mario Bros. (Europe): ready" : "New Super Mario Bros. (USA): ready");
+            ui::Toast(selectedSha1 == cartridge::kEurope ? tr("New Super Mario Bros. (Europe): ready") : "New Super Mario Bros. (USA): ready");
         };
         auto chooseDeluxe = [&](const std::string& path) {
             fprintf(stderr, "start: Deluxe's folder chosen: %s\n", path.c_str());
@@ -1909,7 +1912,7 @@ int main(int argc, char** argv)
         // (HD graphics that are being made are begun again after it: hdDue)
         auto addCharacter = [&](const std::string& path) {
             hd::Stop();
-            if (!hd::StartCharacter(ProgramDir(), m.romPath, AbsolutePath(path), host::UserDir)) ui::Toast("It could not be made.", 6.0);
+            if (!hd::StartCharacter(ProgramDir(), m.romPath, AbsolutePath(path), host::UserDir)) ui::Toast(tr("It could not be made."), 6.0);
         };
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
@@ -1965,7 +1968,7 @@ int main(int argc, char** argv)
                 if (SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &dm) == 0)
                 {
                     m.displayHz = dm.refresh_rate > 0 ? dm.refresh_rate : 60;
-                    m.displayInfo = std::to_string(dm.w) + "x" + std::to_string(dm.h) + " at " + std::to_string(m.displayHz) + " Hz";
+                    m.displayInfo = std::to_string(dm.w) + "x" + std::to_string(dm.h) + tr(" at ") + std::to_string(m.displayHz) + " Hz";
                 }
             }
             int dw = 0, dh = 0;
@@ -2018,7 +2021,7 @@ int main(int argc, char** argv)
                 case ui::Act::SettingChanged:
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
-                    if (r.key == "game.eu_language") setupStates(selectedSha1);
+                    if (r.key == "game.eu_language") refreshRom();
                     if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
                     if (r.key == "display.elements") ui::UseElements(menuElements());
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
@@ -2153,7 +2156,7 @@ int main(int argc, char** argv)
     }
     saveWriter.Start(savePath);
     // Save states: user/states, for this ROM and this build.
-    setupStates(romSha1);
+    setupLanguage(romSha1);
     // Any button on the title screen goes to the Mario game's file select (scripted tests keep the
     // game's own menus unless --title-skip on).
     nsmb::SetTitleSkip(opt.titleSkip.empty() ? opt.script.empty() : opt.titleSkip == "on");
@@ -2268,7 +2271,7 @@ int main(int argc, char** argv)
         SDL_DisplayMode dm{};
         SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &dm);
         displayHz = dm.refresh_rate > 0 ? dm.refresh_rate : 60;
-        displayInfo = std::to_string(dm.w) + "x" + std::to_string(dm.h) + " at " + std::to_string(displayHz) + " Hz";
+        displayInfo = std::to_string(dm.w) + "x" + std::to_string(dm.h) + tr(" at ") + std::to_string(displayHz) + " Hz";
         std::string pacing;
         if (playGL && opt.fps != -1)
         {
@@ -2438,7 +2441,7 @@ int main(int argc, char** argv)
                 fprintf(stderr, "states: saved slot %d at frame %ld (%s), the game waited %.1f ms\n", a.slot, frame, scene.c_str(),
                         (Now() - t0) * 1000.0);
             else fprintf(stderr, "states: error: slot %d not saved: %s\n", a.slot, why.c_str());
-            gameMessage(why.empty() ? "Saved to slot " + std::to_string(a.slot) : why);
+            gameMessage(why.empty() ? tr("Saved to slot ") + std::to_string(a.slot) : tr(why));
             return;
         }
         std::vector<u8> modules;
@@ -2450,7 +2453,7 @@ int main(int argc, char** argv)
         if (!why.empty())
         {
             fprintf(stderr, "states: slot %d not loaded: %s\n", a.slot, why.c_str());
-            gameMessage(why);
+            gameMessage(tr(why));
             return;
         }
         if (!nsmb::LoadExtra(modules))
@@ -2468,7 +2471,7 @@ int main(int argc, char** argv)
         if (audio) SDL_ClearQueuedAudio(audio);
         fprintf(stderr, "states: loaded slot %d (saved %s) at frame %ld, %s (%u), %.1f ms\n", a.slot, when.c_str(), frame,
                 nsmb::SceneName(lastState.scene), (unsigned)lastState.scene, (Now() - t0) * 1000.0);
-        gameMessage("Loaded slot " + std::to_string(a.slot) + " (" + when + ")");
+        gameMessage(tr("Loaded slot ") + std::to_string(a.slot) + " (" + when + ")");
     };
     // Before each game frame, on the game's thread (also while the menu holds the game).
     auto serviceStates = [&]() {
@@ -2694,7 +2697,7 @@ int main(int argc, char** argv)
                 {
                     autosavesSeen = saves;
                     fprintf(stderr, "save: the game saved by itself, on the map after a level, frame %ld\n", frame + 1);
-                    gameMessage("Game saved");
+                    gameMessage(tr("Game saved"));
                 }
                 // Levels and the world map show the wide view.
                 nsmb::AfterFrame(gs);
@@ -3127,7 +3130,7 @@ int main(int argc, char** argv)
         {
             // (the others can't go back with it)
             fprintf(stderr, "states: not while there is a link to other players\n");
-            ui::Toast(save ? "Can't save a state while connected" : "Can't load a state while connected");
+            ui::Toast(tr(save ? "Can't save a state while connected" : "Can't load a state while connected"));
             return;
         }
         StateAsk a;
@@ -3147,7 +3150,7 @@ int main(int argc, char** argv)
         const int slot = (ui::Slot() - 1 + d + states::kSlots) % states::kSlots + 1;
         ui::SetSlot(slot);
         const states::Info info = states::ReadInfo(slot);
-        ui::Toast("Slot " + std::to_string(slot) + (info.used ? ": " + info.when : ": empty"));
+        ui::Toast(std::string(tr("Slot")) + " " + std::to_string(slot) + (info.used ? ": " + info.when : tr(": empty")));
     };
     auto toggleFullscreen = [&]() {
         const bool on = setting("display.fullscreen") != "1";
@@ -3405,6 +3408,8 @@ int main(int argc, char** argv)
     uiModel.displayInfo = displayInfo;
     uiModel.displayHz = displayHz;
     uiModel.romPath = opt.rom;
+    uiModel.romSha1 = romSha1;
+    uiModel.text = tr;
 
     // The game's thread (drawing between frames, in play): each game frame starts a little before the
     // clock shows it (by about the time a game frame takes, plus a margin, so it is ready in time) and

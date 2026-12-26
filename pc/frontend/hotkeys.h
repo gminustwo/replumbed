@@ -13,6 +13,7 @@
 // A shortcut is changed by a 5-second countdown: whatever is held when it ends is the new one
 // (as in msr2ds).
 #pragma once
+#include "menu_text.h"
 #include <SDL.h>
 
 #include <map>
@@ -41,7 +42,7 @@ bool BackIsModifier();
 bool SelectTapped(double now);
 
 // "Back + RB", with the names of this controller's buttons (or the most recent one's).
-std::string Label(int action, SDL_GameController* pad);
+std::string Label(int action, SDL_GameController* pad, ui::MenuText tr = {});
 // A button's name on this controller (or the most recent one's): "Back", "Share", "Minus".
 std::string ButtonName(SDL_GameControllerButton button, SDL_GameController* pad = nullptr);
 // Buttons and triggers as numbers (SDL_GameControllerButton, or 100 + a trigger's axis): the ones held on a controller now,

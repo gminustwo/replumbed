@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "link.h"
+#include "menu_text.h"
 #include "title.h"
 #include "update.h"
 
@@ -27,7 +28,8 @@ struct Model
     std::string version;            // "v0.1.0t"
     // the launcher
     std::string romPath;            // the ROM chosen ("" none)
-    bool europe = false;           // the verified A2DP copy has five languages
+    std::string romSha1;           // the verified selection, also set when starting directly
+    MenuText text;
     std::string romProblem;         // why it cannot be played ("" when it can)
     std::string userDir;
     bool updates = false;           // the program looks for newer versions of itself

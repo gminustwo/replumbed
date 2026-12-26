@@ -16,7 +16,7 @@ struct Language
     const char* name;
 };
 inline constexpr Language kLanguages[] = {
-    {"en", "English"}, {"fr", "French"}, {"de", "German"}, {"it", "Italian"}, {"es", "Spanish"}
+    {"en", "English"}, {"fr", "Français"}, {"de", "Deutsch"}, {"it", "Italiano"}, {"es", "Español"}
 };
 
 constexpr bool Supported(std::string_view sha1)
@@ -24,11 +24,17 @@ constexpr bool Supported(std::string_view sha1)
     return sha1 == kUsa || sha1 == kEurope;
 }
 
+constexpr int LanguageCount(std::string_view sha1)
+{
+    return sha1 == kEurope ? int(std::size(kLanguages)) : sha1 == kUsa ? 1 : 0;
+}
+
 // A US game always uses its original assets, even if a European language is saved in settings.ini.
 constexpr int LanguageIndex(std::string_view sha1, std::string_view code)
 {
-    if (sha1 != kEurope) return -1;
-    for (int i = 0; i < int(std::size(kLanguages)); ++i)
+    const int count = LanguageCount(sha1);
+    if (count < 2) return -1;
+    for (int i = 0; i < count; ++i)
         if (code == kLanguages[i].code) return i;
     return 0;
 }

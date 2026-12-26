@@ -7,6 +7,7 @@
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
 #include <SDL.h>
+#include "menu_text.h"
 
 #include <cstdint>
 #include <map>
@@ -32,8 +33,8 @@ bool Plays(int input);                      // one of the actions is on this but
 uint32_t BackBits();                        // what a tap of Back does
 uint32_t KeyBits(const std::set<SDL_Scancode>& held);
 
-std::string PadLabel(int action, SDL_GameController* pad);  // "LB or LT"
-std::string KeyLabel(int action);                           // "Backspace or Right Shift"
+std::string PadLabel(int action, SDL_GameController* pad, ui::MenuText tr = {});  // "LB or LT"
+std::string KeyLabel(int action, ui::MenuText tr = {});                           // "Backspace or Right Shift"
 
 // Changing one: the next button (or key) pressed is the action's. An action that had it gets this one's old one.
 void CaptureStart(int action, bool keyboard, double now);

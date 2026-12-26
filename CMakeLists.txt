@@ -142,6 +142,8 @@ add_executable(replumbed
     pc/frontend/main.cpp
     pc/frontend/platform.cpp
     pc/frontend/ui.cpp
+    pc/frontend/menu_text.cpp
+    pc/frontend/award_text.cpp
     pc/frontend/look.cpp
     pc/frontend/look_files.S
     ${PROGRAM_ICON}

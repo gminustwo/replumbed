@@ -119,8 +119,14 @@ std::string When(int64_t t)
 {
     const time_t tt = (time_t)t;
     struct tm tm = *localtime(&tt);
-    static const char* const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     char buf[64];
+    if (!euLanguage.empty() && euLanguage != "en")
+    {
+        const char* format = euLanguage == "de" ? "%d.%m.%Y, %H:%M" : "%d/%m/%Y, %H:%M";
+        strftime(buf, sizeof buf, format, &tm);
+        return buf;
+    }
+    static const char* const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     const int h = tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12;
     snprintf(buf, sizeof buf, "%s %d, %d:%02d %s", months[tm.tm_mon % 12], tm.tm_mday, h, tm.tm_min, tm.tm_hour < 12 ? "AM" : "PM");
     return buf;

@@ -20,9 +20,10 @@ sound, the graphics hardware) comes from the [melonDS](https://github.com/melonD
 | USA | `A2DE` | `a22713711b5cd58dfbafc9688dadea66c59888ce` |
 | Europe, revision 0 | `A2DP` | `b0f7886720e842ed922569e1bb5c39c0fa090331` |
 
-With the European ROM selected, open **Settings → Prelaunch → Game language** before pressing **Play**.
-Choose English (the default), French, German, Italian or Spanish. This changes the game’s text and graphics.
-The launcher stays in English. If you normally skip the launcher, start Replumbed with `--launcher` to see it again.
+**Settings → Prelaunch → Language** appears only for ROMs with more than one language, currently the European release.
+Choose English (the default), French, German, Italian or Spanish. The launcher switches immediately.
+When you press **Play**, the game and the in-game menu use the same language.
+If you normally skip the launcher, start Replumbed with `--launcher` to see it again.
 
 Switching languages keeps your progress in `user/saves/A2DP.sav`. Each language has its own save state slots under
 `user/states`, for example `A2DP-fr` for French. The US version keeps its existing saves and slots.
@@ -186,6 +187,10 @@ To check a build, run `python tools/pc/test_roms.py build/host/replumbed.exe --e
 Use `--us path/to/usa.nds` for the US release, or supply both. The script runs without a window and uses temporary
 profiles. It checks the file menu, World 1-1, save states, minigame menus and the result of Snowball Slalom. Add `--levels` to load the first
 area of each level. Only use your own local copies and keep them out of the repository.
+
+With OpenGL available, `python tools/pc/test_menus.py build/host/replumbed.exe --eu path/to/europe.nds`
+cycles through the languages and captures the launcher and in-game menu in a hidden window.
+Pass `--us path/to/usa.nds` to check that the US version ignores the European setting.
 
 With the HD maker's Python dependencies installed, `python tools/hd/test_europe.py path/to/europe.nds` checks the
 European boot images and translated text without needing Deluxe files.

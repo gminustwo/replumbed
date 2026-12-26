@@ -187,6 +187,7 @@ void ReadNav(const Model& m, double now)
 // ---------------------------------------------------------------- settings
 
 Settings* settings = nullptr;
+MenuText tr;
 std::vector<Request> requests;
 
 std::string Get(const char* key, const char* def = "")
@@ -346,29 +347,28 @@ Row PercentRow(const char* label, const char* key, int lo, int hi, int by, int d
 
 std::vector<Row> PrelaunchRows(const Model& m)
 {
-    std::vector<Row> rows = {Make(Row::Heading, "Start screen"), SwitchRow("Skip the start screen", "launcher.skip", false)};
-    if (m.updates) rows.push_back(SwitchRow("Check for updates", "update.check", true));
-    if (m.europe)
+    std::vector<Row> rows = {Make(Row::Heading, tr("Start screen")), SwitchRow(tr("Skip the start screen"), "launcher.skip", false)};
+    if (m.updates) rows.push_back(SwitchRow(tr("Check for updates"), "update.check", true));
+    if (cartridge::LanguageCount(m.romSha1) > 1)
     {
         std::vector<std::pair<std::string, std::string>> languages;
         for (const auto& language : cartridge::kLanguages) languages.emplace_back(language.code, language.name);
-        rows.push_back(Make(Row::Heading, "European ROM"));
-        rows.push_back(ChoiceRow("Game language", "game.eu_language", languages));
+        rows.push_back(ChoiceRow(tr("Language"), "game.eu_language", languages));
     }
-    rows.push_back(Make(Row::Heading, "Files"));
-    rows.push_back(Action("Open the user folder", [] { requests.push_back({Act::OpenUserFolder}); }));
+    rows.push_back(Make(Row::Heading, tr("Files")));
+    rows.push_back(Action(tr("Open the user folder"), [] { requests.push_back({Act::OpenUserFolder}); }));
     return rows;
 }
 
 std::vector<Row> GameRows(const Model& m)
 {
-    std::vector<Row> rows = {Make(Row::Heading, "Saving"), SwitchRow("Autosave", "game.autosave", true),
-                             Make(Row::Heading, "Play"), SwitchRow("Rewind", "game.rewind", true),
-                             Make(Row::Heading, "Discord"), SwitchRow("Discord status", "discord.status", true)};
+    std::vector<Row> rows = {Make(Row::Heading, tr("Saving")), SwitchRow(tr("Autosave"), "game.autosave", true),
+                             Make(Row::Heading, tr("Play")), SwitchRow(tr("Rewind"), "game.rewind", true),
+                             Make(Row::Heading, "Discord"), SwitchRow(tr("Discord status"), "discord.status", true)};
     if (m.inGame)
     {
-        rows.push_back(Make(Row::Heading, "Files"));
-        rows.push_back(Action("Open the user folder", [] { requests.push_back({Act::OpenUserFolder}); }));
+        rows.push_back(Make(Row::Heading, tr("Files")));
+        rows.push_back(Action(tr("Open the user folder"), [] { requests.push_back({Act::OpenUserFolder}); }));
     }
     return rows;
 }
@@ -378,15 +378,15 @@ std::vector<Row> StateRows(const Model& m)
     RefreshSlots();
     const int slot = SlotNow();
     const states::Info& info = slots[slot].info;
-    std::vector<Row> rows = {Make(Row::Heading, "Save states")};
-    Row s = Make(Row::Choice, "Slot", std::to_string(slot));
+    std::vector<Row> rows = {Make(Row::Heading, tr("Save states"))};
+    Row s = Make(Row::Choice, tr("Slot"), std::to_string(slot));
     s.step = [slot](int d) { SetSlot((slot - 1 + d + states::kSlots) % states::kSlots + 1); };
     s.activate = [s] { s.step(1); };
     rows.push_back(s);
-    if (m.inGame) rows.push_back(Action("Save state", [slot] { requests.push_back({Act::SaveState, slot}); }));
-    Row load = Action(m.inGame ? "Load state" : "Play from this state",
+    if (m.inGame) rows.push_back(Action(tr("Save state"), [slot] { requests.push_back({Act::SaveState, slot}); }));
+    Row load = Action(m.inGame ? tr("Load state") : tr("Play from this state"),
                       [slot, inGame = m.inGame] { requests.push_back({inGame ? Act::LoadState : Act::PlayFromState, slot}); });
-    if (info.used && !info.usable) load.problem = info.why;
+    if (info.used && !info.usable) load.problem = tr(info.why);
     load.enabled = info.usable && (m.inGame || (m.romProblem.empty() && !m.romPath.empty()));
     rows.push_back(load);
     return rows;
@@ -396,50 +396,50 @@ std::vector<Row> VideoRows(const Model& m)
 {
     // ("auto": the first pack there is)
     const auto packRow = [](const char* label, const char* key, const std::vector<std::string>& names) {
-        std::vector<std::pair<std::string, std::string>> packs = {{"auto", names[0]}, {"off", "Original"}};
+        std::vector<std::pair<std::string, std::string>> packs = {{"auto", names[0]}, {"off", tr("Original")}};
         for (size_t i = 1; i < names.size(); i++) packs.push_back({names[i], names[i]});
         return ChoiceRow(label, key, packs);
     };
-    std::vector<Row> rows = {Make(Row::Heading, "Display")};
-    rows.push_back(ChoiceRow("Aspect ratio", "display.aspect", {{"auto", "Window"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (original)"}}));
-    rows.push_back(SwitchRow("Fullscreen", "display.fullscreen", false));
-    rows.push_back(ChoiceRow("Frame rate", "display.fps",
-                             {{"", "Display (" + std::to_string(m.displayHz) + ")"}, {"60", "60"}, {"90", "90"}, {"120", "120"}, {"144", "144"},
-                              {"native", "59.8 (original)"}}));
-    rows.push_back(SwitchRow("V-Sync", "display.vsync", true));
-    if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, "Screen", m.displayInfo));
+    std::vector<Row> rows = {Make(Row::Heading, tr("Display"))};
+    rows.push_back(ChoiceRow(tr("Aspect ratio"), "display.aspect", {{"auto", tr("Window")}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", tr("4:3 (original)")}}));
+    rows.push_back(SwitchRow(tr("Fullscreen"), "display.fullscreen", false));
+    rows.push_back(ChoiceRow(tr("Frame rate"), "display.fps",
+                             {{"", tr("Display (") + std::to_string(m.displayHz) + ")"}, {"60", "60"}, {"90", "90"}, {"120", "120"}, {"144", "144"},
+                              {"native", tr("59.8 (original)")}}));
+    rows.push_back(SwitchRow(tr("V-Sync"), "display.vsync", true));
+    if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, tr("Screen"), m.displayInfo));
     if (m.texturePacks.empty() && m.elementPacks.empty() && m.modelPacks.empty() && m.scenePacks.empty()) return rows;
-    rows.push_back(Make(Row::Heading, "Graphics"));
-    rows.push_back(SwitchRow("HD graphics", "display.hd", true));
+    rows.push_back(Make(Row::Heading, tr("Graphics")));
+    rows.push_back(SwitchRow(tr("HD graphics"), "display.hd", true));
     if (!m.texturePacks.empty())
     {
-        rows.push_back(packRow("Textures", "display.textures", m.texturePacks));
-        if (Get("display.textures", "auto") != "off") rows.push_back(SwitchRow("Textures in memory", "display.textures_in_memory", false));
+        rows.push_back(packRow(tr("Textures"), "display.textures", m.texturePacks));
+        if (Get("display.textures", "auto") != "off") rows.push_back(SwitchRow(tr("Textures in memory"), "display.textures_in_memory", false));
     }
-    if (!m.elementPacks.empty()) rows.push_back(packRow("Coins, blocks and HUD", "display.elements", m.elementPacks));
-    if (!m.modelPacks.empty()) rows.push_back(packRow("Enemies", "display.models", m.modelPacks));
-    if (!m.scenePacks.empty()) rows.push_back(packRow("Backgrounds", "display.scenes", m.scenePacks));
+    if (!m.elementPacks.empty()) rows.push_back(packRow(tr("Coins, blocks and HUD"), "display.elements", m.elementPacks));
+    if (!m.modelPacks.empty()) rows.push_back(packRow(tr("Enemies"), "display.models", m.modelPacks));
+    if (!m.scenePacks.empty()) rows.push_back(packRow(tr("Backgrounds"), "display.scenes", m.scenePacks));
     return rows;
 }
 
 std::vector<Row> AudioRows(const Model&)
 {
-    return {Make(Row::Heading, "Sound"), PercentRow("Volume", "audio.volume", 0, 100, 5, 100), SwitchRow("Mute", "audio.mute", false)};
+    return {Make(Row::Heading, tr("Sound")), PercentRow(tr("Volume"), "audio.volume", 0, 100, 5, 100), SwitchRow(tr("Mute"), "audio.mute", false)};
 }
 
 std::vector<Row> QuitRows(const Model& m)
 {
-    std::vector<Row> rows = {Make(Row::Heading, "Quit")};
+    std::vector<Row> rows = {Make(Row::Heading, tr("Quit"))};
     if (!quitAsked)
     {
-        rows.push_back(Action("Quit to Start Screen", [] { quitAsked = 1; }));
-        rows.push_back(Action("Quit to Desktop", [] { quitAsked = 2; }));
-        if (m.update.state == update::State::Found) rows.push_back(Action("Update to " + m.update.version, [] { quitAsked = 3; }));
+        rows.push_back(Action(tr("Quit to Start Screen"), [] { quitAsked = 1; }));
+        rows.push_back(Action(tr("Quit to Desktop"), [] { quitAsked = 2; }));
+        if (m.update.state == update::State::Found) rows.push_back(Action(tr("Update to ") + m.update.version, [] { quitAsked = 3; }));
         return rows;
     }
-    rows.push_back(Action(quitAsked == 1 ? "Yes, quit to Start Screen" : quitAsked == 2 ? "Yes, quit to Desktop" : "Yes, quit and update",
+    rows.push_back(Action(quitAsked == 1 ? tr("Yes, quit to Start Screen") : quitAsked == 2 ? tr("Yes, quit to Desktop") : tr("Yes, quit and update"),
                           [to = quitAsked] { requests.push_back({to == 1 ? Act::QuitToStart : to == 2 ? Act::Quit : Act::Update}); }));
-    rows.push_back(Action("Cancel", [] { quitAsked = 0; }));
+    rows.push_back(Action(tr("Cancel"), [] { quitAsked = 0; }));
     return rows;
 }
 
@@ -465,13 +465,13 @@ void PlacePiece(int piece, int place)
 
 std::vector<Row> HudRows(const Model&)
 {
-    std::vector<Row> rows = {Make(Row::Heading, "HUD"), SwitchRow("Show the HUD", "hud.show", true)};
-    rows.push_back(PercentRow("Size", "hud.size", 50, 200, 10, 100));
-    rows.push_back(PercentRow("Opacity", "hud.opacity", 10, 100, 10, 100));
-    rows.push_back(SwitchRow("Within 16:9", "hud.within_16_9", false));
-    rows.push_back(Make(Row::Heading, "Places"));
-    rows.push_back(Action("Move the pieces", [] { grid.active = true; grid.carrying = false; }));
-    rows.push_back(Action("Standard places", [] {
+    std::vector<Row> rows = {Make(Row::Heading, tr("HUD")), SwitchRow(tr("Show the HUD"), "hud.show", true)};
+    rows.push_back(PercentRow(tr("Size"), "hud.size", 50, 200, 10, 100));
+    rows.push_back(PercentRow(tr("Opacity"), "hud.opacity", 10, 100, 10, 100));
+    rows.push_back(SwitchRow(tr("Within 16:9"), "hud.within_16_9", false));
+    rows.push_back(Make(Row::Heading, tr("Places")));
+    rows.push_back(Action(tr("Move the pieces"), [] { grid.active = true; grid.carrying = false; }));
+    rows.push_back(Action(tr("Standard places"), [] {
         for (int i = 0; i < PC_HUD_PIECE_COUNT; i++) PlacePiece(i, nsmb::HudDefaultPlace(i));
     }));
     return rows;
@@ -524,7 +524,7 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
     dl->AddRectFilled(va, vb, C(menu::kBackdrop), 7 * K);
     dl->AddRect(va, vb, C(grid.active ? menu::kYellow : menu::kLine), 7 * K, 0, std::max(1.0f, (grid.active ? 2.5f : 1.3f) * K));
     dl->AddRectFilled(ta, tb, C(menu::kRowValue), 7 * K);
-    const char* hidden = "Hidden";
+    const char* hidden = tr("Hidden");
     const float hiddenW = look::Measure(px, hidden).x + gap * 5;
     look::Text(dl, px, ImVec2(ta.x + gap * 2.5f, (ta.y + tb.y - px) / 2), C(menu::kDim), hidden);
 
@@ -641,7 +641,7 @@ void DrawHudGrid(ImDrawList* dl, ImVec2 a, ImVec2 b)
             dl->AddRectFilled(ca[i], cb[i], C(menu::kRow, dim), 5 * K);
             dl->AddRect(ca[i], cb[i], C(menu::kLine, dim), 5 * K, 0, std::max(1.0f, K));
         }
-        const std::string name = look::Fit(px, nsmb::HudPieceName(i), cb[i].x - ca[i].x - 8 * K);
+        const std::string name = look::Fit(px, tr(nsmb::HudPieceName(i)), cb[i].x - ca[i].x - 8 * K);
         const ImVec2 z = look::Measure(px, name.c_str());
         look::Text(dl, px, ImVec2((ca[i].x + cb[i].x - z.x) / 2, (ca[i].y + cb[i].y - z.y) / 2), C(chosen ? menu::kInk : menu::kWhite, dim), name.c_str());
     }
@@ -653,55 +653,55 @@ std::vector<Row> ControlRows(const Model& m, double now)
 {
     std::vector<Row> rows;
     SDL_GameController* pad = hintPad ? hintPad : m.pads.empty() ? nullptr : m.pads[0];
-    Row head = Make(Row::Heading, "Buttons", "Controller");
-    head.value2 = "Keyboard";
+    Row head = Make(Row::Heading, tr("Buttons"), tr("Controller"));
+    head.value2 = tr("Keyboard");
     rows.push_back(head);
     for (int a : controls::Order())
     {
-        Row r = Make(Row::Binding, controls::Name(a), controls::PadLabel(a, pad));
-        r.value2 = controls::KeyLabel(a);
+        Row r = Make(Row::Binding, tr(controls::Name(a)), controls::PadLabel(a, pad, tr));
+        r.value2 = controls::KeyLabel(a, tr);
         if (controls::CaptureAction() == a)
         {
-            char left[48];
-            snprintf(left, sizeof left, "%s  %d", controls::CapturingKey() ? "Press a key..." : "Press a button...", (int)std::ceil(controls::CaptureLeft(now)));
+            char left[80];
+            snprintf(left, sizeof left, "%s  %d", controls::CapturingKey() ? tr("Press a key...") : tr("Press a button..."), (int)std::ceil(controls::CaptureLeft(now)));
             (controls::CapturingKey() ? r.value2 : r.value) = left;
             r.waiting = true;
         }
         const bool noPad = m.pads.empty();
         r.activate = [a, noPad] {
-            if (bindingColumn == 0 && noPad) Toast("No controller is connected");
+            if (bindingColumn == 0 && noPad) Toast(tr("No controller is connected"));
             else controls::CaptureStart(a, bindingColumn == 1, Clock());
         };
         r.step = [](int d) { bindingColumn = d < 0 ? 0 : 1; };
         rows.push_back(r);
     }
-    rows.push_back(Action("Standard buttons", [] {
+    rows.push_back(Action(tr("Standard buttons"), [] {
         controls::ResetDefaults();
         if (settings) controls::Store(*settings);
         requests.push_back({Act::SettingChanged, 0, "controls"});
-        Toast("The standard buttons are back");
+        Toast(tr("The standard buttons are back"));
     }));
-    rows.push_back(Make(Row::Heading, "Menus"));
-    rows.push_back(ChoiceRow("Menu buttons", "input.menu_buttons", {{"auto", "A accepts, B goes back"}, {"original", "The DS's places"}}));
-    rows.push_back(Make(Row::Heading, "Shortcuts"));
+    rows.push_back(Make(Row::Heading, tr("Menus")));
+    rows.push_back(ChoiceRow(tr("Menu buttons"), "input.menu_buttons", {{"auto", tr("A accepts, B goes back")}, {"original", tr("The DS's places")}}));
+    rows.push_back(Make(Row::Heading, tr("Shortcuts")));
     for (int a = 0; a < hotkeys::Count; a++)
     {
-        Row r = Action(hotkeys::Name(a), [a] { hotkeys::CaptureStart(a, Clock()); }, hotkeys::Label(a, pad));
+        Row r = Action(tr(hotkeys::Name(a)), [a] { hotkeys::CaptureStart(a, Clock()); }, hotkeys::Label(a, pad, tr));
         r.enabled = !m.pads.empty();
         rows.push_back(r);
     }
-    rows.push_back(Action("Standard shortcuts", [] {
+    rows.push_back(Action(tr("Standard shortcuts"), [] {
         hotkeys::ResetDefaults();
         if (settings) hotkeys::Store(*settings);
         requests.push_back({Act::SettingChanged, 0, "hotkeys"});
-        Toast("The standard shortcuts are back");
+        Toast(tr("The standard shortcuts are back"));
     }));
-    rows.push_back(Make(Row::Heading, "Controllers"));
-    if (m.pads.empty()) rows.push_back(Make(Row::Info, "Controller", "None connected"));
+    rows.push_back(Make(Row::Heading, tr("Controllers")));
+    if (m.pads.empty()) rows.push_back(Make(Row::Info, tr("Controller"), tr("None connected")));
     for (SDL_GameController* p : m.pads)
     {
         const char* name = SDL_GameControllerName(p);
-        rows.push_back(Make(Row::Info, "Controller", name ? name : "?"));
+        rows.push_back(Make(Row::Info, tr("Controller"), name ? name : "?"));
     }
     return rows;
 }
@@ -775,37 +775,37 @@ std::vector<Row> AwardRows(const Model&)
 {
     const retro::Status st = retro::Now();
     const achievements::Sum sum = achievements::Total();
-    std::vector<Row> rows = {Make(Row::Heading, "Achievements"), SwitchRow("Achievements", "achievements.on", true)};
-    if (rows.back().on) rows.push_back(SwitchRow("Pop-ups", "achievements.popups", true));
-    rows.push_back(Make(Row::Info, "Earned", std::to_string(sum.earned) + " of " + std::to_string(sum.count)));
-    rows.push_back(Make(Row::Info, "Points", std::to_string(sum.points) + " of " + std::to_string(sum.allPoints)));
+    std::vector<Row> rows = {Make(Row::Heading, tr("Achievements")), SwitchRow(tr("Achievements"), "achievements.on", true)};
+    if (rows.back().on) rows.push_back(SwitchRow(tr("Pop-ups"), "achievements.popups", true));
+    rows.push_back(Make(Row::Info, tr("Earned"), std::to_string(sum.earned) + tr(" of ") + std::to_string(sum.count)));
+    rows.push_back(Make(Row::Info, tr("Points"), std::to_string(sum.points) + tr(" of ") + std::to_string(sum.allPoints)));
 
     if (st.state != retro::State::Unavailable) rows.push_back(Make(Row::Heading, "RetroAchievements"));
     if (st.loggedIn)
     {
-        rows.push_back(Make(Row::Info, "Account", st.user));
-        if (st.state == retro::State::Offline) rows.push_back(Make(Row::Info, "Connection", "Offline"));
-        else if (st.points) rows.push_back(Make(Row::Info, "Casual points", std::to_string(st.points)));
-        if (st.waiting) rows.push_back(Make(Row::Info, "Not sent yet", std::to_string(st.waiting)));
-        rows.push_back(Action("Log out", [] { retro::Logout(); }));
+        rows.push_back(Make(Row::Info, tr("Account"), st.user));
+        if (st.state == retro::State::Offline) rows.push_back(Make(Row::Info, tr("Connection"), tr("Offline")));
+        else if (st.points) rows.push_back(Make(Row::Info, tr("Casual points"), std::to_string(st.points)));
+        if (st.waiting) rows.push_back(Make(Row::Info, tr("Not sent yet"), std::to_string(st.waiting)));
+        rows.push_back(Action(tr("Log out"), [] { retro::Logout(); }));
     }
     else if (st.state != retro::State::Unavailable)
     {
         const bool busy = st.state == retro::State::Working;
         for (const Field f : {Field::User, Field::Password})
         {
-            Row r = Make(Row::Text, f == Field::User ? "Username" : "Password", f == Field::User ? typedUser : std::string(typedPassword.size(), '*'));
+            Row r = Make(Row::Text, f == Field::User ? tr("Username") : tr("Password"), f == Field::User ? typedUser : std::string(typedPassword.size(), '*'));
             r.waiting = typing == f;
             r.enabled = !busy;
-            r.problem = st.problem;
+            r.problem = tr(st.problem);
             r.activate = [f] { Type(f); };
             rows.push_back(r);
         }
-        Row in = Action("Log in", StartLogin, busy ? "Logging in..." : "");
+        Row in = Action(tr("Log in"), StartLogin, busy ? tr("Logging in...") : "");
         in.enabled = !busy && !typedUser.empty() && !typedPassword.empty();
-        in.problem = st.problem;
+        in.problem = tr(st.problem);
         rows.push_back(in);
-        Row phone = Action("Log in with your phone", [] { phoneCode = true; retro::PhoneStart(); });
+        Row phone = Action(tr("Log in with your phone"), [] { phoneCode = true; retro::PhoneStart(); });
         phone.enabled = !busy;
         rows.push_back(phone);
     }
@@ -819,11 +819,12 @@ std::vector<Row> AwardRows(const Model&)
     for (int i = 0; i < achievements::Count(); i++)
     {
         for (const auto& g : kGroups)
-            if (g.first == i) rows.push_back(Make(Row::Heading, g.name));
-        Row r = Make(Row::Award, achievements::Title(i), std::to_string(achievements::Get(i).points));
+            if (g.first == i) rows.push_back(Make(Row::Heading, tr(g.name)));
+        const auto award = tr.Award(i);
+        Row r = Make(Row::Award, award.title, std::to_string(achievements::Get(i).points));
         r.award = i;
         r.on = achievements::Has(i);
-        r.lines = Lines(kAwardText * K, achievements::Text(i), room);
+        r.lines = Lines(kAwardText * K, award.description, room);
         r.activate = [] {};
         rows.push_back(r);
     }
@@ -852,8 +853,8 @@ void Medal(ImDrawList* dl, ImVec2 c, float r, bool earned)
 // The characters that play in Mario's place: one or none.
 std::vector<Row> ModRows(const Model& m)
 {
-    std::vector<Row> r = {Make(Row::Heading, "Characters")};
-    if (m.characters.empty()) r.push_back(Make(Row::Info, "None yet"));
+    std::vector<Row> r = {Make(Row::Heading, tr("Characters"))};
+    if (m.characters.empty()) r.push_back(Make(Row::Info, tr("None yet")));
     for (const std::string& name : m.characters)
     {
         Row c = Make(Row::Switch, name);
@@ -933,7 +934,7 @@ void DrawTabs(ImDrawList* dl, const Model& m, ImVec2 size)
     {
         wide = -gap;
         for (int i = 0; i < TabCount; i++)
-            if (Shows(i)) wide += look::Measure(px, kTabNames[i]).x + pad_ * 2 + gap;
+            if (Shows(i)) wide += look::Measure(px, tr(kTabNames[i])).x + pad_ * 2 + gap;
         if (wide <= room || px <= 16 * K) break;
     }
     float x = (x0 + x1 - wide) / 2;
@@ -961,7 +962,7 @@ void DrawTabs(ImDrawList* dl, const Model& m, ImVec2 size)
     {
         if (!Shows(i)) continue;
         xs[i] = x;
-        ws[i] = look::Measure(px, kTabNames[i]).x + pad_ * 2;
+        ws[i] = look::Measure(px, tr(kTabNames[i])).x + pad_ * 2;
         x += ws[i] + gap;
         if (click && Over(ImVec2(xs[i], y), ImVec2(xs[i] + ws[i], y + ph))) SwitchTab(i);
     }
@@ -976,7 +977,7 @@ void DrawTabs(ImDrawList* dl, const Model& m, ImVec2 size)
         if (i != tab && Over(ImVec2(xs[i], y), ImVec2(xs[i] + ws[i], y + ph)))
             dl->AddRectFilled(ImVec2(xs[i], y), ImVec2(xs[i] + ws[i], y + ph), C(menu::kWhite, 0.18f), ph / 2);
         const bool onPlate = i == tab && std::fabs(pillX - xs[i]) < ws[i] / 2;
-        look::Text(dl, px, ImVec2(xs[i] + pad_, y + (ph - px) / 2), C(onPlate ? menu::kGreen : menu::kWhite), kTabNames[i]);
+        look::Text(dl, px, ImVec2(xs[i] + pad_, y + (ph - px) / 2), C(onPlate ? menu::kGreen : menu::kWhite), tr(kTabNames[i]));
         if (i == tab && onTabs && cursor)
             dl->AddRectFilled(ImVec2(xs[i] + pad_, y + ph + 3 * K), ImVec2(xs[i] + ws[i] - pad_, y + ph + 7 * K), C(menu::kYellow), 2 * K);
     }
@@ -1184,7 +1185,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
                 const ImVec2 sa(vx + sw * 0.5f * s + 4 * K, ry + 4 * K), sb(vx + sw * 0.5f * (s + 1) - 4 * K, b.y - 4 * K);
                 const bool chosen = r.on == (s == 1);
                 if (chosen) dl->AddRectFilled(sa, sb, C(here ? menu::kGreen : menu::kGreenDark, dim), 5 * K);
-                middle(s ? "On" : "Off", (sa.x + sb.x) / 2, sb.x - sa.x, chosen ? C(menu::kWhite, dim) : here ? C(menu::kInk, 0.55f * dim) : C(menu::kDim, dim));
+                middle(s ? tr("On") : tr("Off"), (sa.x + sb.x) / 2, sb.x - sa.x, chosen ? C(menu::kWhite, dim) : here ? C(menu::kInk, 0.55f * dim) : C(menu::kDim, dim));
             }
             break;
         case Row::Choice:
@@ -1245,7 +1246,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         const SlotView& v = slots[SlotNow()];
         float cy = Card(dl, ca, cb);
         const float cw = cb.x - ca.x - 2 * cp;
-        const std::string name = v.info.used ? v.info.when : "Empty";
+        const std::string name = v.info.used ? v.info.when : tr("Empty");
         look::Text(dl, 28 * K, ImVec2(ca.x + cp, cy), C(menu::kWhite), look::Fit(28 * K, name, cw).c_str());
         cy += 40 * K;
         if (v.tex && v.info.thumbH)
@@ -1259,7 +1260,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
             cy = ib.y + 14 * K;
         }
         if (v.info.used)
-            for (std::string s : {v.info.where, v.info.version})
+            for (std::string s : {tr(v.info.where), v.info.version})
                 if (!s.empty())
                 {
                     if (s[0] >= 'a' && s[0] <= 'z' && s != v.info.version) s[0] = (char)(s[0] - 'a' + 'A');
@@ -1530,12 +1531,12 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
     nav[Accept] = false;                    // (it is the list's)
     const bool had = cursor;
     cursor = false;
-    const bool back = DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x);
+    const bool back = DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, tr("Back"), size.x);
     cursor = had;
     if (back || nav[Back]) return leave();
 
     const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2, top = 164 * S, row = 44 * S;
-    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 84 * S), C(start::kText), kPicks[(int)browser.what].title);
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 84 * S), C(start::kText), tr(kPicks[(int)browser.what].title));
     look::Text(dl, look::Regular, 13 * S, ImVec2(x, 124 * S), C(start::kTextDim),
                look::Fit(look::Regular, 13 * S, browser.at.empty() ? std::string() : browser.at.u8string(), w).c_str());
     const int count = (int)browser.entries.size(), fit = std::max(1, (int)((size.y - 40 * S - top) / row));
@@ -1623,16 +1624,16 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     y += title * 1.25f + 10 * S;
     look::TextCentered(dl, look::Regular, sub, cx, y, C(start::kTextDim),
                        !game ? "Choose your Nintendo DS .nds file (USA or Europe)." :
-                       m.europe ? "Running from your own copy (Nintendo DS, Europe)." : "Running from your own copy (Nintendo DS, USA).");
+                       m.romSha1 == cartridge::kEurope ? tr("Running from your own copy (Nintendo DS, Europe).") : "Running from your own copy (Nintendo DS, USA).");
     y += sub + 30 * S;
-    if (DrawButton(dl, ItemPlay, game ? "Play" : "Choose the game", ImVec2(cx - bw / 2, y), ImVec2(bw, bh), Kind::Primary, game ? look::Play : look::Folder, 17 * S))
+    if (DrawButton(dl, ItemPlay, game ? tr("Play") : "Choose the game", ImVec2(cx - bw / 2, y), ImVec2(bw, bh), Kind::Primary, game ? look::Play : look::Folder, 17 * S))
     {
         if (game) requests.push_back({Act::Play});
         else return Browse(m, Pick::Rom);
     }
     y += bh + 12 * S;
     struct Way { Item item; const char* name; look::Icon icon; bool there; };
-    const Way ways[] = {{ItemFiles, "Game files", look::Folder, true}, {ItemMods, "Mods", look::Star, game}, {ItemHd, "HD graphics", look::Box, offerHd}};
+    const Way ways[] = {{ItemFiles, tr("Game files"), look::Folder, true}, {ItemMods, tr("Mods"), look::Star, game}, {ItemHd, tr("HD graphics"), look::Box, offerHd}};
     const auto wide = [&](const Way& w) { return look::Measure(look::SemiBold, 13.5f * S, w.name).x + 48 * S; };
     float x = cx + 6 * S;
     for (const Way& w : ways)
@@ -1652,16 +1653,16 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     if (m.hdProgress >= 0)
     {
         y += 30 * S + 14 * S;
-        const std::string text = "HD graphics: " + std::to_string((int)(m.hdProgress * 100)) + "%";
+        const std::string text = tr("HD graphics: ") + std::to_string((int)(m.hdProgress * 100)) + "%";
         look::TextCentered(dl, look::Regular, 13 * S, cx, y, C(start::kTextDim), text.c_str());
         Bar(dl, ImVec2(cx - bw / 2, y + 22 * S), bw, m.hdProgress);
     }
 
     const float bz = 36 * S, by = 18 * S;
     float bx = size.x - 28 * S - bz;
-    if (DrawRound(dl, ItemQuit, look::Close, ImVec2(bx, by), bz, "Quit", size.x)) requests.push_back({Act::Quit});
+    if (DrawRound(dl, ItemQuit, look::Close, ImVec2(bx, by), bz, tr("Quit"), size.x)) requests.push_back({Act::Quit});
     bx -= bz + 10 * S;
-    if (DrawRound(dl, ItemSettings, look::Gear, ImVec2(bx, by), bz, "Settings", size.x))
+    if (DrawRound(dl, ItemSettings, look::Gear, ImVec2(bx, by), bz, tr("Settings"), size.x))
     {
         screen = Screen::Settings;
         onTabs = true;
@@ -1674,7 +1675,7 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     if (DrawRound(dl, ItemDiscord, look::Discord, ImVec2(bx, by), bz, "Discord", size.x)) SDL_OpenURL(discord::kInvite);
     if (newer)
     {
-        const std::string name = "Update to " + m.update.version;
+        const std::string name = tr("Update to ") + m.update.version;
         const float uw = look::Measure(look::SemiBold, 14 * S, name.c_str()).x + 52 * S;
         if (DrawButton(dl, ItemUpdate, name.c_str(), ImVec2(bx - 14 * S - uw, by), ImVec2(uw, bz), Kind::Secondary, look::Download, 14 * S)) ShowUpdate();
     }
@@ -1697,7 +1698,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     if (nav[Up]) item = next(item, false);
     DrawBrand(dl);
     const float bz = 36 * S;
-    if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x) || nav[Back])
+    if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, tr("Back"), size.x) || nav[Back])
     {
         screen = Screen::Start;
         item = ItemFiles;
@@ -1705,7 +1706,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     }
     const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2;
     float y = 92 * S;
-    look::Text(dl, look::Bold, 26 * S, ImVec2(x, y), C(start::kText), "Your game files");
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, y), C(start::kText), tr("Your game files"));
     y += 54 * S;
     const auto card = [&](int id, look::Icon icon, const char* name, const std::string& line, bool good, const char* button) {
         const float h = 68 * S, cw = 120 * S, ch = 38 * S, iz = 24 * S, tx = x + 20 * S + iz + 16 * S;
@@ -1725,27 +1726,27 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         y += h + 10 * S;
         return DrawButton(dl, id, button, ImVec2(b.x - 20 * S - cw, a.y + (h - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S);
     };
-    const char* label = !game ? "New Super Mario Bros. (USA or Europe)" :
-                        m.europe ? "New Super Mario Bros. (Europe)" : "New Super Mario Bros. (USA)";
-    if (card(ItemRom, look::Box, label, game ? m.romPath : m.romProblem, game, game ? "Change" : "Choose"))
+    const char* label = !game ? tr("New Super Mario Bros. (USA or Europe)") :
+                        m.romSha1 == cartridge::kEurope ? tr("New Super Mario Bros. (Europe)") : "New Super Mario Bros. (USA)";
+    if (card(ItemRom, look::Box, label, game ? m.romPath : m.romProblem, game, game ? tr("Change") : tr("Choose")))
         return Browse(m, Pick::Rom);
     if (m.canMakeHd)
     {
         const bool making = m.hdProgress >= 0, made = m.hdMade && m.deluxeProblem.empty();
         const float at = y;
-        const std::string line = making ? "HD graphics: " + std::to_string((int)(m.hdProgress * 100)) + "%" : !m.deluxeProblem.empty() ? m.deluxeProblem
-                                 : !m.deluxe.empty() ? m.deluxe : made ? "HD graphics: ready." : "HD graphics: not chosen yet.";
-        const bool hit = card(ItemDeluxe, look::Box, "New Super Mario Bros. U Deluxe", line, made && !making, making ? "Stop" : m.deluxe.empty() ? "Choose" : "Change");
+        const std::string line = making ? tr("HD graphics: ") + std::to_string((int)(m.hdProgress * 100)) + "%" : !m.deluxeProblem.empty() ? tr(m.deluxeProblem)
+                                 : !m.deluxe.empty() ? m.deluxe : made ? tr("HD graphics: ready.") : tr("HD graphics: not chosen yet.");
+        const bool hit = card(ItemDeluxe, look::Box, "New Super Mario Bros. U Deluxe", line, made && !making, making ? tr("Stop") : m.deluxe.empty() ? tr("Choose") : tr("Change"));
         if (making) Bar(dl, ImVec2(x + 60 * S, at + 57 * S), w - 60 * S - 156 * S, m.hdProgress);
         if (hit && !making) return Browse(m, Pick::Deluxe);
         if (hit) requests.push_back({Act::StopHd});
-        if (card(ItemWii, look::Box, "New Super Mario Bros. Wii (optional)", m.wii.empty() ? "Not chosen yet." : m.wii, !m.wii.empty(), m.wii.empty() ? "Choose" : "Change"))
+        if (card(ItemWii, look::Box, tr("New Super Mario Bros. Wii (optional)"), m.wii.empty() ? tr("Not chosen yet.") : m.wii, !m.wii.empty(), m.wii.empty() ? tr("Choose") : tr("Change")))
             return Browse(m, Pick::Wii);
-        if (card(ItemWiiTextures, look::Box, "New Super Mario Bros. Wii: HD textures (optional)", m.wiiTextures.empty() ? "Not chosen yet." : m.wiiTextures, !m.wiiTextures.empty(),
-                 m.wiiTextures.empty() ? "Choose" : "Change"))
+        if (card(ItemWiiTextures, look::Box, tr("New Super Mario Bros. Wii: HD textures (optional)"), m.wiiTextures.empty() ? tr("Not chosen yet.") : m.wiiTextures, !m.wiiTextures.empty(),
+                 m.wiiTextures.empty() ? tr("Choose") : tr("Change")))
             return Browse(m, Pick::WiiTextures);
     }
-    if (card(ItemFolder, look::Folder, "Saves, settings and logs", m.userDir, false, "Open")) requests.push_back({Act::OpenUserFolder});
+    if (card(ItemFolder, look::Folder, tr("Saves, settings and logs"), m.userDir, false, tr("Open"))) requests.push_back({Act::OpenUserFolder});
 }
 
 // The newer version: what is new in it, and the button for it; then how far it is.
@@ -1759,7 +1760,7 @@ void DrawUpdate(ImDrawList* dl, const Model& m, ImVec2 size)
     if (nav[Down] || (item != ItemBack && item != ItemInstall) || installing) item = ItemInstall;
     DrawBrand(dl);
     const float bz = 36 * S;
-    if (!installing && (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x) || nav[Back]))
+    if (!installing && (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, tr("Back"), size.x) || nav[Back]))
     {
         if (loading) requests.push_back({Act::StopUpdate});
         screen = Screen::Start;
@@ -1784,18 +1785,18 @@ void DrawUpdate(ImDrawList* dl, const Model& m, ImVec2 size)
         y = b.y;
     }
     y += 24 * S;
-    if (!installing && DrawButton(dl, ItemInstall, loading ? "Stop" : u.state == State::Failed ? "Try again" : "Update", ImVec2(x, y), ImVec2(bw, bh),
+    if (!installing && DrawButton(dl, ItemInstall, loading ? tr("Stop") : u.state == State::Failed ? tr("Try again") : tr("Update"), ImVec2(x, y), ImVec2(bw, bh),
                                   loading ? Kind::Secondary : Kind::Primary, loading ? look::None : look::Download, 16 * S))
         requests.push_back({loading ? Act::StopUpdate : Act::Update});
     const float tx = installing ? x : x + bw + 24 * S;
     if (loading || installing)
     {
-        const std::string text = installing ? "Installing..." : std::to_string((int)(u.progress * 100)) + "%";
+        const std::string text = installing ? tr("Installing...") : std::to_string((int)(u.progress * 100)) + "%";
         look::Text(dl, look::SemiBold, 14 * S, ImVec2(tx, y + 8 * S), C(start::kText), text.c_str());
         Bar(dl, ImVec2(tx, y + 33 * S), x + w - tx, installing ? 1.0f : u.progress);
     }
     else if (u.state == State::Failed)
-        look::Text(dl, look::Regular, 15 * S, ImVec2(tx, y + 15 * S), C(start::kBad), look::Fit(look::Regular, 15 * S, u.problem, x + w - tx).c_str());
+        look::Text(dl, look::Regular, 15 * S, ImVec2(tx, y + 15 * S), C(start::kBad), look::Fit(look::Regular, 15 * S, tr(u.problem), x + w - tx).c_str());
 }
 
 // What is added to the game: so far characters that play in Mario's place.
@@ -1808,16 +1809,16 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
     if (nav[Up]) item = item <= ItemAdd ? ItemBack : item - 1;
     DrawBrand(dl);
     const float bz = 36 * S;
-    if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x) || nav[Back])
+    if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, tr("Back"), size.x) || nav[Back])
     {
         screen = Screen::Start;
         item = ItemMods;
         return;
     }
     const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2, cw = 120 * S, ch = 38 * S;
-    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 92 * S), C(start::kText), "Mods");
-    look::Text(dl, look::SemiBold, 17 * S, ImVec2(x, 155 * S), C(start::kText), "Characters");
-    if (DrawButton(dl, ItemAdd, m.makesCharacter ? "Adding..." : "Add", ImVec2(x + w - 20 * S - cw, 146 * S), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S) && !m.makesCharacter)
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 92 * S), C(start::kText), tr("Mods"));
+    look::Text(dl, look::SemiBold, 17 * S, ImVec2(x, 155 * S), C(start::kText), tr("Characters"));
+    if (DrawButton(dl, ItemAdd, m.makesCharacter ? tr("Adding...") : tr("Add"), ImVec2(x + w - 20 * S - cw, 146 * S), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S) && !m.makesCharacter)
         return Browse(m, Pick::Character);
 
     const float top = 196 * S, row = 62 * S;
@@ -1832,7 +1833,7 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
     const ImVec2 a(x, top), b(x + w, top + (float)std::clamp(count, 1, fit) * row);
     dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
     dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
-    if (!count) look::Text(dl, look::Regular, 15 * S, ImVec2(x + 20 * S, top + row / 2 - 9 * S), C(start::kTextDim), "None yet");
+    if (!count) look::Text(dl, look::Regular, 15 * S, ImVec2(x + 20 * S, top + row / 2 - 9 * S), C(start::kTextDim), tr("None yet"));
     const std::string plays = Get("game.player");
     dl->PushClipRect(a, b, true);
     for (int i = std::max(0, (int)scroll); i < std::min(count, (int)scroll + fit + 1); i++)
@@ -1843,7 +1844,7 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
         if (i > (int)scroll) dl->AddLine(ImVec2(x + 20 * S, y), ImVec2(b.x - 20 * S, y), C(start::kBorder), std::max(1.0f, S));
         look::DrawIcon(dl, on ? look::Check : look::Star, ImVec2(x + 20 * S + iz / 2, y + row / 2), iz * (on ? 0.8f : 1), C(on ? start::kGood : start::kTextDim));
         look::Text(dl, look::SemiBold, 16 * S, ImVec2(x + 36 * S + iz, y + row / 2 - 10 * S), C(start::kText), look::Fit(look::SemiBold, 16 * S, name, w - 100 * S - iz - cw).c_str());
-        if (DrawButton(dl, ItemCharacter + i, on ? "Playing" : "Play as", ImVec2(b.x - 20 * S - cw, y + (row - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S))
+        if (DrawButton(dl, ItemCharacter + i, on ? tr("Playing") : tr("Play as"), ImVec2(b.x - 20 * S - cw, y + (row - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S))
             Set("game.player", on ? "" : name, "");
     }
     dl->PopClipRect();
@@ -1897,7 +1898,7 @@ void DrawTitlePrompt(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         const float scale = (1 + kLarger * ((1 - smooth(in)) + smooth(out))) * (1 + kBreath * breath), shown = in * (1 - out);
         const float px = 62.4f * k * scale, wider = -k * scale;
         const ImVec2 at(m.pictureX, m.pictureY + 525.0f * k);
-        const char* text = "Press any button to start";
+        const char* text = tr("Press any button to start");
         if (shown > 0.0f)
         {
             const ImU32 color = IM_COL32((int)(242 + 13 * breath + 0.5f), (int)(195 + 22.5f * breath + 0.5f), 0, (int)(shown * 255 + 0.5f));
@@ -2004,8 +2005,8 @@ void DrawAwards(ImDrawList* dl, ImVec2 size, double now)
         awards.erase(awards.begin());
         return;
     }
-    const std::string title = achievements::Title(a.achievement), points = std::to_string(achievements::Get(a.achievement).points);
-    const char* head = "Achievement earned!";
+    const std::string title = tr.Award(a.achievement).title, points = std::to_string(achievements::Get(a.achievement).points);
+    const char* head = tr("Achievement earned!");
     const float h = 74 * K, small = 20 * K, px = 29 * K, left = 74 * K, pw = 50 * K, right = pw + 32 * K;
     const std::string name = look::Fit(px, title, size.x * 0.62f - left - right);
     const float w = left + right + std::max(look::Measure(px, name.c_str()).x, look::Measure(small, head).x);
@@ -2037,7 +2038,7 @@ void DrawAwards(ImDrawList* dl, ImVec2 size, double now)
 // (Where the login was is "Log out" now: the selection doesn't stay there.)
 void LoggedIn()
 {
-    Toast("Logged in to RetroAchievements");
+    Toast(tr("Logged in to RetroAchievements"));
     sel[TabAwards] = 0;
     bringIntoView = true;
 }
@@ -2061,7 +2062,7 @@ void DrawPhoneCode(ImDrawList* dl, ImVec2 size)
         const std::string t = look::Fit(px, text, w - 32 * K);
         look::Text(dl, px, ImVec2((size.x - look::Measure(px, t.c_str()).x) / 2, y), C(color), t.c_str());
     };
-    middle(27 * K, "Log in with your phone", menu::kWhite);
+    middle(27 * K, tr("Log in with your phone"), menu::kWhite);
     y += 40 * K;
     const ImVec2 ca((size.x - side) / 2, y);
     dl->AddRectFilled(ca, ImVec2(ca.x + side, ca.y + side), C(menu::kWhite), 8 * K);
@@ -2080,10 +2081,10 @@ void DrawPhoneCode(ImDrawList* dl, ImVec2 size)
             }
     }
     y += side + 12 * K;
-    if (!p.problem.empty()) middle(21 * K, p.problem, menu::kYellow), y += 34 * K;
+    if (!p.problem.empty()) middle(21 * K, tr(p.problem), menu::kYellow), y += 34 * K;
     char left[32];
     snprintf(left, sizeof left, "%d:%02d", p.secondsLeft / 60, p.secondsLeft % 60);
-    if (p.state != retro::Phone::Failed) middle(27 * K, p.state == retro::Phone::LoggingIn ? "Logging in..." : left, menu::kYellow);
+    if (p.state != retro::Phone::Failed) middle(27 * K, p.state == retro::Phone::LoggingIn ? tr("Logging in...") : left, menu::kYellow);
 }
 
 // Its buttons, before the page under it gets them.
@@ -2102,7 +2103,7 @@ void DrawCountdown(ImDrawList* dl, ImVec2 size, double now)
     if (!hotkeys::Capturing()) return;
     const double left = hotkeys::CaptureLeft(now);
     const std::string number = std::to_string((int)std::ceil(left));
-    const std::string what = std::string("Hold the buttons for ") + hotkeys::Name(hotkeys::CaptureAction());
+    const std::string what = std::string(tr("Hold the buttons for ")) + tr(hotkeys::Name(hotkeys::CaptureAction()));
     const float px = 25 * K, big = 70 * K, w = std::max(look::Measure(px, what.c_str()).x + 60 * K, 360 * K), h = 210 * K;
     const ImVec2 a((size.x - w) / 2, (size.y - h) / 2), b(a.x + w, a.y + h);
     dl->AddRectFilled(ImVec2(0, 0), size, C(0x000000, 0.55f));
@@ -2188,7 +2189,7 @@ void DrawWay(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     const float w = 560 * K, h = 218 * K, slide = (1 - shown) * 18 * K;
     const ImVec2 a((size.x - w) / 2, (size.y - h) / 2 + slide), b(a.x + w, a.y + h);
     const float y = Card(dl, a, b);
-    Middle(dl, 34 * K, size.x / 2, y + 22 * K, C(menu::kYellow), m.ask);
+    Middle(dl, 34 * K, size.x / 2, y + 22 * K, C(menu::kYellow), tr(m.ask));
     int picked = -1;
     if (nav[Left] || nav[Up]) wayChosen = 0;
     if (nav[Right] || nav[Down]) wayChosen = 1;
@@ -2198,7 +2199,7 @@ void DrawWay(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     {
         const ImVec2 ba(a.x + 30 * K + i * (bw + gap), by), bb(ba.x + bw, by + bh);
         bool over = false;
-        if (SheetButton(dl, ba, bb, 36 * K, i ? "Online" : "Local", wayChosen == i, over)) picked = wayChosen = i;
+        if (SheetButton(dl, ba, bb, 36 * K, i ? tr("Online") : tr("Local"), wayChosen == i, over)) picked = wayChosen = i;
         if (over) wayChosen = i;
     }
     if (nav[Back]) requests.push_back({Act::PlayTogether, 0, {}});
@@ -2226,12 +2227,12 @@ void DrawCode(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     const float w = 620 * K, h = 442 * K;
     const ImVec2 a((size.x - w) / 2, (size.y - h) / 2 + (1 - shown) * 18 * K), b(a.x + w, a.y + h);
     float y = Card(dl, a, b);
-    Middle(dl, 32 * K, size.x / 2, y + 16 * K, C(menu::kYellow), "Room code");
+    Middle(dl, 32 * K, size.x / 2, y + 16 * K, C(menu::kYellow), tr("Room code"));
     y += 44 * K;
     DrawCodeLetters(dl, size.x / 2, y, 54 * K, codeTyped, !codeBusy);
     y += 78 * K;
-    if (codeBusy) Middle(dl, 23 * K, size.x / 2, y + 10 * K, C(menu::kWhite), std::string("Connecting") + std::string(1 + (size_t)(now * 2.5) % 3, '.'));
-    else if (!m.online.trouble.empty()) Middle(dl, 23 * K, size.x / 2, y + 10 * K, C(menu::kYellow), look::Fit(23 * K, m.online.trouble, w - 40 * K));
+    if (codeBusy) Middle(dl, 23 * K, size.x / 2, y + 10 * K, C(menu::kWhite), std::string(tr("Connecting")) + std::string(1 + (size_t)(now * 2.5) % 3, '.'));
+    else if (!m.online.trouble.empty()) Middle(dl, 23 * K, size.x / 2, y + 10 * K, C(menu::kYellow), look::Fit(23 * K, tr(m.online.trouble), w - 40 * K));
     y += 34 * K;
 
     // The letters, eight in a row; the last row ends with Paste and Delete.
@@ -2261,7 +2262,7 @@ void DrawCode(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         const float by = y + (wide ? rows : i / kCodeAcross) * (bh + gap);
         const ImVec2 ba(bx, by), bb(bx + (wide ? 4 * bw + 3 * gap : bw), by + bh);
         bool over = false;
-        const bool click = SheetButton(dl, ba, bb, 27 * K, i == kCodePaste ? "Paste" : i == kCodeDelete ? "Delete" : std::string(1, kCodeLetters[i]), codeAt == i, over);
+        const bool click = SheetButton(dl, ba, bb, 27 * K, i == kCodePaste ? tr("Paste") : i == kCodeDelete ? tr("Delete") : std::string(1, kCodeLetters[i]), codeAt == i, over);
         if (codeBusy) continue;
         if (over || click) codeAt = i;
         if (click) pressed = i;
@@ -2295,11 +2296,11 @@ void DrawRoom(ImDrawList* dl, const Model& m)
     const float y = Card(dl, a, b);
     if (v.phase != together::OnlineView::Waiting)
     {
-        const std::string text = v.phase == together::OnlineView::Failed ? v.trouble : "Opening a room...";
+        const std::string text = v.phase == together::OnlineView::Failed ? tr(v.trouble) : tr("Opening a room...");
         Middle(dl, 25 * K, x, (a.y + b.y) / 2 + 4 * K, C(menu::kWhite), look::Fit(25 * K, text, w - 40 * K));
         return;
     }
-    Middle(dl, 28 * K, x, y + 12 * K, C(menu::kYellow), "Room code");
+    Middle(dl, 28 * K, x, y + 12 * K, C(menu::kYellow), tr("Room code"));
     DrawCodeLetters(dl, x, y + 40 * K, 60 * K, v.code, false);
 }
 
@@ -2307,12 +2308,13 @@ void DrawRoom(ImDrawList* dl, const Model& m)
 void DrawGameMessage(ImDrawList* dl, const Model& m)
 {
     if (m.message.empty() || m.pictureH <= 0) return;
-    const float k = m.pictureH / 720.0f, px = 40 * k, w = std::max(look::Measure(px, m.message.c_str()).x + 90 * k, 560 * k), h = 96 * k;
+    const auto message = tr(m.message);
+    const float k = m.pictureH / 720.0f, px = 40 * k, w = std::max(look::Measure(px, message.c_str()).x + 90 * k, 560 * k), h = 96 * k;
     const ImVec2 a(m.pictureX - w / 2, m.pictureY + (m.lost ? 312 : 78) * k), b(a.x + w, a.y + h);
     dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 255), 14 * k);
     dl->AddRectFilled(ImVec2(a.x + 5 * k, a.y + 5 * k), ImVec2(b.x - 5 * k, b.y - 5 * k), IM_COL32(16, 18, 24, 255), 10 * k);
-    if (!look::Outlined(dl, px, 0, ImVec2(m.pictureX, (a.y + b.y) / 2), IM_COL32(255, 255, 255, 255), m.message.c_str()))
-        Middle(dl, px, m.pictureX, (a.y + b.y) / 2, IM_COL32(255, 255, 255, 255), m.message);
+    if (!look::Outlined(dl, px, 0, ImVec2(m.pictureX, (a.y + b.y) / 2), IM_COL32(255, 255, 255, 255), message.c_str()))
+        Middle(dl, px, m.pictureX, (a.y + b.y) / 2, IM_COL32(255, 255, 255, 255), message);
 }
 
 void DrawTogether(ImDrawList* dl, const Model& m, ImVec2 size, double now)
@@ -2469,6 +2471,7 @@ void Frame(Model& m, int dw, int dh, double now)
 {
     if (!ready) return;
     settings = m.settings;
+    tr = m.text;
     // Inter for this window's size (made again when it changes).
     const float want = std::clamp(std::min(std::max(1, dh) / 720.0f, std::max(1, dw) / 1100.0f), 0.4f, 6.0f);
     if (std::fabs(want - fontsFor) > fontsFor * 0.01f)
@@ -2585,10 +2588,10 @@ void OpenFolder(const std::string& path)
     ShellExecuteW(nullptr, L"open", wpath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #elif defined(__APPLE__)
     const std::string cmd = "open '" + path + "' &";
-    if (system(cmd.c_str()) != 0) Toast("Could not open " + path);
+    if (system(cmd.c_str()) != 0) Toast(std::string(tr("Could not open ")) + path);
 #else
     const std::string cmd = "xdg-open '" + path + "' >/dev/null 2>&1 &";
-    if (system(cmd.c_str()) != 0) Toast("Could not open " + path);
+    if (system(cmd.c_str()) != 0) Toast(std::string(tr("Could not open ")) + path);
 #endif
 }
 }
