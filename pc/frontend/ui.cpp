@@ -36,6 +36,7 @@
 #include "droid.h"
 #include "game_host.h"
 #include "hd.h"
+#include "mods.h"
 #include "hotkeys.h"
 #include "hud.h"
 #include "look.h"
@@ -253,8 +254,14 @@ double pageSince = 0;                 // when the page came (it slides in)
 double changedAt = 0;                 // when a value last changed (its plate pops)
 bool bringIntoView = true;
 
-// The program has no Quit page before the game, and no Prelaunch page in it; the start screen has its own for the mods.
-bool Shows(int t) { return launcher ? t != TabQuit && t != TabMods : t != TabPrelaunch; }
+// The program has no Quit page before the game, and no Prelaunch page in it; the start screen has its own for the mods. A mod of the
+// game earns no achievements, and what has a program of its own doesn't have what this one's does.
+bool modded = false, ownProgram = false;
+bool Shows(int t)
+{
+    if (launcher) return t != TabQuit && t != TabMods;
+    return t != TabPrelaunch && !(modded && t == TabAwards) && !(ownProgram && (t == TabHud || t == TabMods));
+}
 
 // The save state slots: what each holds, its picture as a texture.
 struct SlotView
@@ -374,8 +381,11 @@ std::vector<Row> PrelaunchRows(const Model& m)
 
 std::vector<Row> GameRows(const Model& m)
 {
-    std::vector<Row> rows = {Make(Row::Heading, "Saving"), SwitchRow("Autosave", "game.autosave", true),
-                             Make(Row::Heading, "Play"), SwitchRow("Rewind", "game.rewind", true)};
+    std::vector<Row> rows;
+    if (!m.ownProgram) rows = {Make(Row::Heading, "Saving"), SwitchRow("Autosave", "game.autosave", true)};
+    rows.push_back(Make(Row::Heading, "Play"));
+    if (!m.mod.empty()) rows.push_back(Make(Row::Info, "Mod", m.mod));
+    rows.push_back(SwitchRow("Rewind", "game.rewind", true));
 #ifndef __ANDROID__             // (its Discord app takes no status)
     rows.push_back(Make(Row::Heading, "Discord"));
     rows.push_back(SwitchRow("Discord status", "discord.status", true));
@@ -416,7 +426,8 @@ std::vector<Row> VideoRows(const Model& m)
         return ChoiceRow(label, key, packs);
     };
     std::vector<Row> rows = {Make(Row::Heading, "Display")};
-    rows.push_back(ChoiceRow("Aspect ratio", "display.aspect", {{"auto", "Window"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (original)"}}));
+    if (m.ownProgram) rows.push_back(ChoiceRow("Screens", "display.screens", {{"auto", "One large"}, {"same", "Same size"}, {"above", "One above the other"}}));
+    else rows.push_back(ChoiceRow("Aspect ratio", "display.aspect", {{"auto", "Window"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (original)"}}));
 #ifndef __ANDROID__
     rows.push_back(SwitchRow("Fullscreen", "display.fullscreen", false));
 #endif
@@ -1325,7 +1336,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemFolder, ItemBack, ItemAdd, ItemCharacter };  // (the last: the first of them)
+enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemSave, ItemFolder, ItemBack, ItemAddMod, ItemAdd, ItemGameMod = 1000, ItemCharacter = 2000 };  // (the last two: the first of them)
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1429,7 +1440,7 @@ const bool kAddsPacks = false;
 // folder that Deluxe's or the Wii game's files or its textures are in, which is marked where it is seen.
 namespace fs = std::filesystem;
 
-enum class Pick { Rom, Deluxe, Wii, WiiTextures, Character };
+enum class Pick { Rom, Deluxe, Wii, WiiTextures, Character, Mod, Save };
 struct
 {
     const char* title;
@@ -1439,7 +1450,8 @@ struct
 } const kPicks[] = {{"New Super Mario Bros. (USA)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
                     {"New Super Mario Bros. Wii", hd::WiiFiles, Act::UseWii, ItemWii},
                     {"New Super Mario Bros. Wii: HD textures", hd::WiiTextures, Act::UseWiiTextures, ItemWiiTextures},
-                    {"Characters", nullptr, Act::AddCharacter, ItemAdd}};
+                    {"Characters", nullptr, Act::AddCharacter, ItemAdd}, {"Levels and games", nullptr, Act::AddMod, ItemAddMod},
+                    {"Save file", nullptr, Act::AddMod, ItemSave}};
 
 struct Browser
 {
@@ -1459,7 +1471,7 @@ struct Browser
     bool canMake = false;                   // (characters from other files)
 };
 Browser browser;
-std::string characterFrom;                  // the file the last one was made from
+std::string characterFrom, modFrom, saveFrom;         // the file the last one was made from
 
 std::string Lower(std::string s)
 {
@@ -1518,7 +1530,7 @@ void Enter(const fs::path& to, const fs::path& on = {})
 #endif
         if (d.is_directory(e)) add(d.path(), name);
         const std::string kind = Lower(d.path().extension().u8string());
-        if (browser.what == Pick::Rom ? kind == ".nds" : browser.what == Pick::Character && hd::IsCharacter(name) && (browser.canMake || kind == ".nsmbcharacter"))
+        if (browser.what == Pick::Rom ? kind == ".nds" : browser.what == Pick::Mod ? mods::IsMod(name) && !d.is_directory(e) : browser.what == Pick::Save ? mods::IsSave(name) && !d.is_directory(e) : browser.what == Pick::Character && hd::IsCharacter(name) && (browser.canMake || kind == ".nsmbcharacter"))
             list.push_back({name, d.path(), false, true});
     }
     // (a disc's tracks: the file that names them is enough)
@@ -1548,7 +1560,7 @@ void Browse(const Model& m, Pick what)
     screen = Screen::Browse;
     std::error_code e;
     browser.canMake = m.canMakeHd;
-    const std::string& had = what == Pick::Character ? characterFrom : what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : what == Pick::Wii ? m.wii : m.wiiTextures;
+    const std::string& had = what == Pick::Character ? characterFrom : what == Pick::Mod ? modFrom : what == Pick::Save ? saveFrom : what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : what == Pick::Wii ? m.wii : m.wiiTextures;
     std::string there = had;
     if (had.empty() && what == Pick::WiiTextures) there = hd::DolphinsTextures();
     if (there.empty() && kPicks[(int)what].files) there = hd::Nearby(m.programDir, kPicks[(int)what].files);
@@ -1625,6 +1637,8 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
     {
         requests.push_back({kPicks[(int)browser.what].use, 0, n.path.u8string()});
         if (browser.what == Pick::Character) characterFrom = n.path.u8string();
+        if (browser.what == Pick::Mod) modFrom = n.path.u8string();
+        if (browser.what == Pick::Save) saveFrom = n.path.u8string();
         leave();
     }
     else want = 0, Enter(n.path, picked == 0 && n.name == ".." ? browser.at : fs::path());
@@ -1661,7 +1675,11 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     y += hero + 30 * S;
     look::TextCentered(dl, look::Bold, title, cx, y, C(start::kText), "New Super Mario Bros.");
     y += title * 1.25f + 10 * S;
-    look::TextCentered(dl, look::Regular, sub, cx, y, C(start::kTextDim),
+    const std::string mod = Get("game.mod");
+    if (game && std::find(m.mods.begin(), m.mods.end(), mod) != m.mods.end())
+        look::TextCentered(dl, look::SemiBold, sub, cx, y, C(start::kGold), look::Fit(look::SemiBold, sub, "Mod: " + mod, size.x - 80 * S).c_str());
+    else
+        look::TextCentered(dl, look::Regular, sub, cx, y, C(start::kTextDim),
                        game ? "Running from your own copy (Nintendo DS, USA)." : "Your own copy of the game is needed (Nintendo DS, USA): its .nds file.");
     y += sub + 30 * S;
     if (DrawButton(dl, ItemPlay, game ? "Play" : "Choose the game", ImVec2(cx - bw / 2, y), ImVec2(bw, bh), Kind::Primary, game ? look::Play : look::Folder, 17 * S))
@@ -1683,7 +1701,7 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
         {
             if (w.item == ItemHd) return Browse(m, Pick::Deluxe);
             screen = w.item == ItemMods ? Screen::Mods : Screen::Files;
-            item = w.item == ItemMods ? ItemAdd : ItemRom;
+            item = w.item == ItemMods ? ItemAddMod : ItemRom;
             return;
         }
         x += wide(w) + 12 * S;
@@ -1729,7 +1747,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     // (from the button to go back at the top down the list)
     const auto next = [&](int i, bool down) {
         do i = down ? (i == ItemBack ? ItemRom : std::min(i + 1, (int)ItemFolder)) : i == ItemBack || i == ItemRom ? ItemBack : i - 1;
-        while (!m.canMakeHd && ((i == ItemDeluxe && !kAddsPacks) || i == ItemWii || i == ItemWiiTextures));
+        while ((!m.canMakeHd && ((i == ItemDeluxe && !kAddsPacks) || i == ItemWii || i == ItemWiiTextures)) || (i == ItemSave && !game));
         return i;
     };
     if (nav[Down]) item = next(item, true);
@@ -1796,6 +1814,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         if (hit && !adds) return Browse(m, Pick::Deluxe);
     }
 #endif
+    if (game && card(ItemSave, look::Box, "Save file", m.saveFile.empty() ? "None yet." : m.saveFile, !m.saveFile.empty(), "Import")) return Browse(m, Pick::Save);
     if (card(ItemFolder, look::Folder, "Saves, settings and logs", m.userDir, false, "Open")) requests.push_back({Act::OpenUserFolder});
 }
 
@@ -1849,14 +1868,24 @@ void DrawUpdate(ImDrawList* dl, const Model& m, ImVec2 size)
         look::Text(dl, look::Regular, 15 * S, ImVec2(tx, y + 15 * S), C(start::kBad), look::Fit(look::Regular, 15 * S, u.problem, x + w - tx).c_str());
 }
 
-// What is added to the game: so far characters that play in Mario's place.
+// What is added to the game: patches of it (mods.h), one of which is played at a time, and characters that play in Mario's place.
 void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
 {
-    const int count = (int)m.characters.size();
-    if (item != ItemBack && (item < ItemAdd || item >= ItemCharacter + count)) item = ItemAdd;
-    // (from the button to go back at the top to the one that adds, and down the list)
-    if (nav[Down]) item = item == ItemBack ? ItemAdd : std::min(item + 1, ItemCharacter + count - 1);
-    if (nav[Up]) item = item <= ItemAdd ? ItemBack : item - 1;
+    struct Part { const char* name; int add, first; const std::vector<std::string>& names; const char* key; const char* on; const char* off; Pick pick; };
+    const Part parts[] = {{"Levels and games", ItemAddMod, ItemGameMod, m.mods, "game.mod", "Playing", "Play", Pick::Mod},
+                          {"Characters", ItemAdd, ItemCharacter, m.characters, "game.player", "Playing", "Play as", Pick::Character}};
+    // (from the button to go back at the top down the page)
+    std::vector<int> order = {ItemBack};
+    for (const Part& p : parts)
+    {
+        order.push_back(p.add);
+        for (size_t i = 0; i < p.names.size(); i++) order.push_back(p.first + (int)i);
+    }
+    auto at = std::find(order.begin(), order.end(), item);
+    if (at == order.end()) at = order.begin() + 1;
+    if (nav[Down] && at + 1 != order.end()) ++at;
+    if (nav[Up] && at != order.begin()) --at;
+    item = *at;
     DrawBrand(dl);
     const float bz = 36 * S;
     if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, "Back", size.x) || nav[Back])
@@ -1866,42 +1895,71 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
         return;
     }
     const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2, cw = 120 * S, ch = 38 * S;
-    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 92 * S), C(start::kText), "Mods");
-    look::Text(dl, look::SemiBold, 17 * S, ImVec2(x, 155 * S), C(start::kText), "Characters");
-    if (DrawButton(dl, ItemAdd, m.makesCharacter ? "Adding..." : "Add", ImVec2(x + w - 20 * S - cw, 146 * S), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S) && !m.makesCharacter)
-        return Browse(m, Pick::Character);
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 84 * S), C(start::kText), "Mods");
 
-    const float top = 196 * S, row = 62 * S;
-    const int fit = std::max(1, (int)((size.y - 32 * S - top) / row));
-    const float most = (float)std::max(0, count - fit), wheel = ImGui::GetIO().MouseWheel;
+    const float top = 132 * S, below = size.y - 24 * S, head = 54 * S, row = 62 * S, gap = 22 * S;
+    const auto high = [&](const Part& p) { return head + (float)std::max<size_t>(1, p.names.size()) * row + gap; };
+    const float all = high(parts[0]) + high(parts[1]) - gap + 6 * S, most = std::max(0.0f, all - (below - top)), wheel = ImGui::GetIO().MouseWheel;
     static float scroll = 0, want = 0;
-    if (wheel != 0 || drag != 0) want -= wheel + drag / row;
-    else if (cursor && item >= ItemCharacter) want = std::clamp(want, (float)std::max(0, item - ItemCharacter - fit + 1), (float)(item - ItemCharacter));
+    if (wheel != 0 || drag != 0) want -= wheel * row + drag;
+    else if (cursor && item != ItemBack)
+    {
+        // (where the cursor is stays in sight)
+        float y = 0;
+        for (const Part& p : parts)
+        {
+            if (item == p.add) want = std::clamp(want, y + head + row - (below - top), y);
+            if (item >= p.first && item < p.first + (int)p.names.size())
+                want = std::clamp(want, y + head + (float)(item - p.first + 1) * row + 6 * S - (below - top), y + head + (float)(item - p.first) * row - 6 * S);
+            y += high(p);
+        }
+    }
     want = std::clamp(want, 0.0f, most);
     scroll += (want - scroll) * Ease();
-    if (std::fabs(want - scroll) < 0.01f) scroll = want;
-    const ImVec2 a(x, top), b(x + w, top + (float)std::clamp(count, 1, fit) * row);
-    dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
-    dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
-    if (!count) look::Text(dl, look::Regular, 15 * S, ImVec2(x + 20 * S, top + row / 2 - 9 * S), C(start::kTextDim), "None yet");
-    const std::string plays = Get("game.player");
-    dl->PushClipRect(a, b, true);
-    for (int i = std::max(0, (int)scroll); i < std::min(count, (int)scroll + fit + 1); i++)
+    if (std::fabs(want - scroll) < 0.5f) scroll = want;
+
+    dl->PushClipRect(ImVec2(x - 8 * S, top), ImVec2(x + w + 8 * S, below), true);
+    // (what is scrolled away is not pressed)
+    const auto button = [&](int id, const char* name, ImVec2 p) {
+        const bool seen = p.y + ch / 2 > top && p.y + ch / 2 < below;
+        return seen && DrawButton(dl, id, name, p, ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S);
+    };
+    float y = top - scroll;
+    for (const Part& p : parts)
     {
-        const std::string& name = m.characters[i];
-        const float y = top + ((float)i - scroll) * row, iz = 24 * S;
-        const bool on = plays == name;
-        if (i > (int)scroll) dl->AddLine(ImVec2(x + 20 * S, y), ImVec2(b.x - 20 * S, y), C(start::kBorder), std::max(1.0f, S));
-        look::DrawIcon(dl, on ? look::Check : look::Star, ImVec2(x + 20 * S + iz / 2, y + row / 2), iz * (on ? 0.8f : 1), C(on ? start::kGood : start::kTextDim));
-        look::Text(dl, look::SemiBold, 16 * S, ImVec2(x + 36 * S + iz, y + row / 2 - 10 * S), C(start::kText), look::Fit(look::SemiBold, 16 * S, name, w - 100 * S - iz - cw).c_str());
-        if (DrawButton(dl, ItemCharacter + i, on ? "Playing" : "Play as", ImVec2(b.x - 20 * S - cw, y + (row - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S))
-            Set("game.player", on ? "" : name, "");
+        const bool adds = p.pick == Pick::Character && m.makesCharacter;
+        look::Text(dl, look::SemiBold, 17 * S, ImVec2(x, y + 15 * S), C(start::kText), p.name);
+        const bool add = button(p.add, adds ? "Adding..." : "Add", ImVec2(x + w - 20 * S - cw, y + 6 * S));
+        y += head;
+        const int count = (int)p.names.size();
+        const ImVec2 a(x, y), b(x + w, y + (float)std::max(1, count) * row);
+        dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
+        dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
+        if (!count) look::Text(dl, look::Regular, 15 * S, ImVec2(x + 20 * S, y + row / 2 - 9 * S), C(start::kTextDim), "None yet");
+        const std::string plays = Get(p.key);
+        for (int i = 0; i < count; i++, y += row)
+        {
+            if (y + row < top || y > below) continue;
+            const std::string& name = p.names[(size_t)i];
+            const float iz = 24 * S;
+            const bool on = plays == name;
+            if (i) dl->AddLine(ImVec2(x + 20 * S, y), ImVec2(b.x - 20 * S, y), C(start::kBorder), std::max(1.0f, S));
+            look::DrawIcon(dl, on ? look::Check : look::Star, ImVec2(x + 20 * S + iz / 2, y + row / 2), iz * (on ? 0.8f : 1), C(on ? start::kGood : start::kTextDim));
+            look::Text(dl, look::SemiBold, 16 * S, ImVec2(x + 36 * S + iz, y + row / 2 - 10 * S), C(start::kText), look::Fit(look::SemiBold, 16 * S, name, w - 100 * S - iz - cw).c_str());
+            if (button(p.first + i, on ? p.on : p.off, ImVec2(b.x - 20 * S - cw, y + (row - ch) / 2))) Set(p.key, on ? "" : name, "");
+        }
+        y = b.y + gap;
+        if (add && !adds)
+        {
+            dl->PopClipRect();
+            return Browse(m, p.pick);
+        }
     }
     dl->PopClipRect();
     if (most > 0)
     {
-        const float h = b.y - a.y - 16 * S, t = std::max(24 * S, h * fit / count), y = a.y + 8 * S + (h - t) * (scroll / most);
-        dl->AddRectFilled(ImVec2(b.x + 7 * S, y), ImVec2(b.x + 11 * S, y + t), C(start::kBorder), 2 * S);
+        const float h = below - top - 8 * S, t = std::max(24 * S, h * (below - top) / all), from = top + 4 * S + (h - t) * (scroll / most);
+        dl->AddRectFilled(ImVec2(x + w + 12 * S, from), ImVec2(x + w + 16 * S, from + t), C(start::kBorder), 2 * S);
     }
 }
 
@@ -2527,6 +2585,7 @@ void Frame(Model& m, int dw, int dh, double now)
 {
     if (!ready) return;
     settings = m.settings;
+    modded = !m.mod.empty(), ownProgram = m.ownProgram;
     // Inter for this window's size (made again when it changes).
     // (on a phone's small screen all of it is a little larger)
     const float larger = touch::Here() ? 1.25f : 1.0f;
@@ -2617,6 +2676,8 @@ bool WantsMouse() { return open || Asks(); }
 
 // (tests) Before the game: the start screen's three, then the settings'.
 int PageCount() { return launcher ? 3 + TabCount - 2 : TabCount - 1; }
+
+bool AddsMods() { return open && launcher && screen == Screen::Mods; }
 
 void ShowPage(int page)
 {

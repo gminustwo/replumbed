@@ -54,8 +54,8 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 - **Smooth.** Drawn by the GPU at the window's size, with pictures between the game's 59.83 a second, up to the display's refresh rate.
 - **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe, which the program makes itself. L3 switches at once
   between them and the game's own graphics.
-- **[Mods](#mods):** characters to play as, from a 3D model. Luigi can play the main game too: left and right on a file choose who
-  plays it.
+- **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, and characters to play as,
+  from a 3D model. Luigi can play the main game too: left and right on a file choose who plays it.
 - **[Mario vs. Luigi and Vs. Battle](#playing-together)** with other PCs, in the same network or online.
 - **All the minigames** for one player. They show both of the DS's screens, one above the other; the lower one is touched with the
   mouse, or with a pointer that the sticks or the d-pad move.
@@ -129,8 +129,32 @@ them from the player's own files.
 
 ## Mods
 
-The start screen's "Mods" page, and the one in the settings over the game, have the characters that can play in Mario's place. "Add"
-makes one from a file, or the file is dropped on the start screen; the arrows beside the game's files then go through Mario, Luigi and
+Both kinds are on the start screen's "Mods" page. "Add" asks for the file, or it is dropped on the start screen. No mod is part of this
+repository: get them from who made them.
+
+### Levels and games
+
+Mods of the DS game come as a patch for its ROM, as [GameBanana](https://gamebanana.com/games/6531) and
+[Newer Super Mario Bros. DS](https://newerteam.com/ds/) have them. Add the download as it is (`.zip`, `.7z`, `.rar`) or the patch in it: xdelta
+(`.xdelta`, `.vcdiff`), `.bps`, `.ups`, `.ips`, `.ppf`, and the NSMB Editor's `.nmp`. Nothing has to be patched first, and your ROM stays as it is.
+"Play" chooses the mod that starts with the game, one at a time; the same button again goes back to the game itself. Every mod has a save file
+and save states of its own.
+
+- **A mod that changes levels, graphics or music** plays like the game itself: wide, with the HUD, characters and HD graphics.
+- **A mod with a program of its own** (Newer Super Mario Bros. DS and most of the large ones) can't use this port's, so its own runs on melonDS's
+  emulated processor, with both of the DS's screens. "Screens" on the settings' Video page places them; the lower one is touched with the mouse, or
+  with the right stick and a press on it. Save states, rewinding, high frame rates and texture packs work; the wide view, the HUD, characters
+  and saving by itself don't.
+- The patch has to be one for the USA version of the game; "The patch is for another version of the game" means that it isn't.
+- Achievements are off in a mod. Online, everyone needs the same one, of the first kind.
+- `.7z` and `.rar` are unpacked with the system's own tool, which Windows 11, macOS and SteamOS have. Elsewhere, and on Android, unpack them first.
+
+"Save file" on the "Game files" page imports a save file (`.sav`, `.srm`, `.dsv`) from an emulator, a DS or the web, for the game or the chosen mod.
+The one that was there stays beside it in `user/saves`.
+
+### Characters
+
+They play in Mario's place, and the settings over the game list them too. The arrows beside the game's files then go through Mario, Luigi and
 those there are. A character does all that Mario does and is as tall and as fast as he is; its face is in the HUD and beside the file,
 its flag goes up on the castles and at the levels' middle, and a level ends with "NAME Clear" in its color. Two kinds of files work:
 
@@ -211,7 +235,7 @@ problem per issue. What to have at hand:
   It lists your PC, your settings, where you were in the game, the frame rate, and what the game was doing in a
   freeze or a crash. Your home folder is shown as `%USERPROFILE%` or `~`.
 - **Your setup**: the controller (and whether Steam starts Replumbed), your display and aspect
-  ratio, HD graphics, a texture pack or a character if you use one, your PC's CPU and graphics card, or
+  ratio, HD graphics, a texture pack, a mod (and where it is from) or a character if you use one, your PC's CPU and graphics card, or
   the phone's model.
 - **A screenshot or a short video** for anything you can see.
 
@@ -251,7 +275,7 @@ To work on the game's code, see [`decomp/`](decomp): its README has the tools th
   ([NSMB-Code-Reference](https://github.com/MammaMiaTeam/NSMB-Code-Reference)).
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT) and [Inter](https://github.com/rsms/inter) (OFL 1.1) draw the start screen and the
   settings; [SDL](https://libsdl.org) (Zlib) has the window, sound and controllers; [zstd](https://github.com/facebook/zstd) (BSD) reads
-  the packs; [bcdec](https://github.com/iOrange/bcdec) (MIT) unpacks their pictures for graphics chips that can't.
+  the packs; [XZ Embedded](https://github.com/tukaani-project/xz-embedded) (0BSD) what is packed in a mod's patch; [bcdec](https://github.com/iOrange/bcdec) (MIT) unpacks their pictures for graphics chips that can't.
 - [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) talks to RetroAchievements, and
   [QR Code generator](https://github.com/nayuki/QR-Code-generator) (MIT) makes the phone's code.
 - Online play uses [libdatachannel](https://github.com/paullouisageneau/libdatachannel) and

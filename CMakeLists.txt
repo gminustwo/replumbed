@@ -4,7 +4,7 @@ project(replumbed LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.2")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "a")
+set(NSMB_PLAYTEST "b")
 
 if(MINGW)
     enable_language(RC)
@@ -120,6 +120,9 @@ add_library(rcheevos STATIC
     pc/third_party/rcheevos/src/util/rc_util.c)
 target_include_directories(rcheevos PUBLIC pc/third_party/rcheevos/include)
 add_library(qrcodegen STATIC pc/third_party/qrcodegen/qrcodegen.c)
+# XZ Embedded (0BSD, pc/third_party/xz): what xdelta packs its patches with.
+add_library(xzembedded STATIC pc/third_party/xz/xz_crc32.c pc/third_party/xz/xz_dec_lzma2.c pc/third_party/xz/xz_dec_stream.c)
+target_include_directories(xzembedded PUBLIC pc/third_party/xz)
 target_include_directories(qrcodegen PUBLIC pc/third_party/qrcodegen)
 
 # The game itself: decomp/src and pc/game, compiled for this computer by tools/pc/build.py. It goes into the program as it is.
@@ -177,6 +180,8 @@ target_sources(replumbed PRIVATE
     pc/frontend/platform.cpp
     pc/frontend/place.cpp
     pc/frontend/droid.cpp
+    pc/frontend/mods.cpp
+    pc/frontend/patch.cpp
     pc/frontend/touch.cpp
     pc/frontend/ui.cpp
     pc/frontend/look.cpp
@@ -238,7 +243,7 @@ elseif(ANDROID)
 else()
     set(SYSTEM_LIBRARIES ${CMAKE_DL_LIBS})
 endif()
-target_link_libraries(replumbed PRIVATE game-program-object core imgui rcheevos qrcodegen SDL2::SDL2 ZLIB::ZLIB ${ZSTD_LIBRARY} Threads::Threads ${SYSTEM_LIBRARIES})
+target_link_libraries(replumbed PRIVATE game-program-object core imgui rcheevos qrcodegen xzembedded SDL2::SDL2 ZLIB::ZLIB ${ZSTD_LIBRARY} Threads::Threads ${SYSTEM_LIBRARIES})
 # Online play: WebRTC's libraries (tools/pc/build_netdeps.sh). Without them only the local network is there.
 set(NSMB_NETDEPS "${NSMB_ROOT}/build/netdeps-win" CACHE PATH "What tools/pc/build_netdeps.sh has built")
 if(EXISTS "${NSMB_NETDEPS}/lib/libdatachannel.a")

@@ -204,9 +204,9 @@ std::string Problem(const std::map<std::string, std::string>& keys)
 }
 }
 
-void Setup(const std::string& userDir, const std::string& rom, const std::string& programVersion)
+void Setup(const std::string& where, const std::string& rom, const std::string& programVersion)
 {
-    folder = userDir + "/states";
+    folder = where;
     romSha1 = rom;
     program = programVersion;
     char buf[128];
