@@ -58,6 +58,7 @@ extern "C" {
 #include "host.h"
 #include "log.h"
 #include "game_host.h"
+#include "rom_info.h"
 #include "in_memory.h"
 #include "state.h"
 #include "extra.h"
@@ -1620,26 +1621,31 @@ int main(int argc, char** argv)
     };
     ui::UseElements(menuElements());
     const std::string versionText = std::string("v") + NSMB_VERSION + NSMB_PLAYTEST;
-    const std::string kUsaSha1 = "a22713711b5cd58dfbafc9688dadea66c59888ce";
-    // Save states (user/states): the launcher shows them too (it takes only the USA ROM; the game's
-    // own ROM is set again once it is read).
-    states::Setup(host::UserDir, kUsaSha1, versionText);
+    auto setupStates = [&](const std::string& sha) {
+        const int language = cartridge::LanguageIndex(sha, setting("game.eu_language"));
+        states::Setup(host::UserDir, sha, versionText, language < 0 ? "" : cartridge::kLanguages[language].code);
+    };
 
     // ---- the launcher
     // When the program is started on its own: the ROM, save states, the settings, and Play. Not for tests or --play, nor when
     // it is set to be skipped (launcher.skip) and there is a ROM.
+    std::string selectedSha1;
     auto romProblem = [&](const std::string& path) -> std::string {
         if (path.empty()) return "No ROM chosen yet.";
         std::vector<u8> data;
         if (!ReadFile(path, data) || data.size() < 0x200) return "The ROM could not be read.";
         const std::string sha = Sha1Hex(data.data(), data.size());
-        if (sha == kUsaSha1) return {};
+        if (cartridge::Supported(sha))
+        {
+            selectedSha1 = sha;
+            return {};
+        }
         char t[13] = {}, c[5] = {};
         memcpy(t, data.data(), 12);
         memcpy(c, data.data() + 12, 4);
         for (char& ch : t) if (ch && (ch < 32 || ch > 126)) ch = '?';
         for (char& ch : c) if (ch && (ch < 32 || ch > 126)) ch = '?';
-        return std::string("This is not New Super Mario Bros. (USA): it is ") + t + " (" + c + "), SHA-1 " + sha + ".";
+        return std::string("Expected New Super Mario Bros. (USA or Europe), got ") + t + " (" + c + "), SHA-1 " + sha + ".";
     };
     // The HD graphics from Deluxe (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
     // have the old ones open until they have their place.
@@ -1828,7 +1834,7 @@ int main(int argc, char** argv)
                 {
                     const std::string path = AbsolutePath(dir + "/" + fd.cFileName);
                     if (fd.nFileSizeLow < (8u << 20) && fd.nFileSizeHigh == 0) continue;
-                    if (romProblem(path).empty() && m.romProblem.size())
+                    if (!m.romProblem.empty() && romProblem(path).empty())
                     {
                         m.romPath = path;
                         m.romProblem.clear();
@@ -1843,7 +1849,7 @@ int main(int argc, char** argv)
                         const std::string n = de->d_name;
                         if (n.size() < 5 || n.substr(n.size() - 4) != ".nds") continue;
                         const std::string path = AbsolutePath(dir + "/" + n);
-                        if (romProblem(path).empty() && m.romProblem.size())
+                        if (!m.romProblem.empty() && romProblem(path).empty())
                         {
                             m.romPath = path;
                             m.romProblem.clear();
@@ -1861,6 +1867,11 @@ int main(int argc, char** argv)
                 }
             }
         }
+        auto refreshRom = [&]() {
+            m.europe = selectedSha1 == cartridge::kEurope;
+            setupStates(selectedSha1);
+        };
+        refreshRom();
         auto chooseRom = [&](const std::string& path) {
             if (path.empty()) return;
             const std::string why = romProblem(path);
@@ -1874,7 +1885,8 @@ int main(int argc, char** argv)
             m.romProblem.clear();
             settings["game.rom"] = m.romPath;
             saveSettings();
-            ui::Toast("New Super Mario Bros. (USA): ready");
+            refreshRom();
+            ui::Toast(m.europe ? "New Super Mario Bros. (Europe): ready" : "New Super Mario Bros. (USA): ready");
         };
         auto chooseDeluxe = [&](const std::string& path) {
             fprintf(stderr, "start: Deluxe's folder chosen: %s\n", path.c_str());
@@ -2006,6 +2018,7 @@ int main(int argc, char** argv)
                 case ui::Act::SettingChanged:
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
+                    if (r.key == "game.eu_language") setupStates(selectedSha1);
                     if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
                     if (r.key == "display.elements") ui::UseElements(menuElements());
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
@@ -2078,6 +2091,16 @@ int main(int argc, char** argv)
         log_finish("no ROM");
         return 1;
     }
+    const std::string romSha1 = Sha1Hex(rom.data(), rom.size());
+    // Direct launches skip the picker. Never apply the fixed A2DP layout to a different revision.
+    if (!memcmp(rom.data() + 12, "A2DP", 4) && romSha1 != cartridge::kEurope)
+    {
+        const char* message = "Unsupported European ROM. Use an unmodified A2DP revision 0 copy.";
+        fprintf(stderr, "game: error: %s SHA-1 %s\n", message, romSha1.c_str());
+        log_finish("unsupported European ROM");
+        if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", message, nullptr);
+        return 1;
+    }
     if (romFromCommandLine && !testRun && setting("game.rom") != AbsolutePath(opt.rom))
     {
         // Remembered, so later starts (a Steam shortcut) need no arguments.
@@ -2088,14 +2111,16 @@ int main(int argc, char** argv)
     char title[13] = {}, code[5] = {};
     memcpy(title, rom.data(), 12);
     memcpy(code, rom.data() + 12, 4);
-    const std::string romSha1 = Sha1Hex(rom.data(), rom.size());
     fprintf(stderr, "game: %s (%s), revision %u, %zu MB, sha1 %s%s\n", title, code, rom[0x1E], rom.size() >> 20,
-            romSha1.c_str(), romSha1 == "a22713711b5cd58dfbafc9688dadea66c59888ce" ? " (New Super Mario Bros., USA, as expected)" : "");
+            romSha1.c_str(), romSha1 == cartridge::kUsa ? " (New Super Mario Bros., USA, as expected)" : "");
 
     // ---- the game
     {
         std::string why;
-        if (!game::Load("", rom.data(), rom.size(), why))
+        const int language = cartridge::LanguageIndex(romSha1, setting("game.eu_language"));
+        if (language >= 0)
+            fprintf(stderr, "game: European ROM (A2DP), language %s\n", cartridge::kLanguages[language].code);
+        if (!game::Load("", rom, why, language))
         {
             fprintf(stderr, "game: error: %s\n", why.c_str());
             log_finish("the game could not be loaded");
@@ -2128,7 +2153,7 @@ int main(int argc, char** argv)
     }
     saveWriter.Start(savePath);
     // Save states: user/states, for this ROM and this build.
-    states::Setup(host::UserDir, romSha1, versionText);
+    setupStates(romSha1);
     // Any button on the title screen goes to the Mario game's file select (scripted tests keep the
     // game's own menus unless --title-skip on).
     nsmb::SetTitleSkip(opt.titleSkip.empty() ? opt.script.empty() : opt.titleSkip == "on");

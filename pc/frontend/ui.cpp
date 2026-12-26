@@ -6,6 +6,7 @@
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "ui.h"
+#include "rom_info.h"
 
 #include <algorithm>
 #include <chrono>
@@ -347,6 +348,13 @@ std::vector<Row> PrelaunchRows(const Model& m)
 {
     std::vector<Row> rows = {Make(Row::Heading, "Start screen"), SwitchRow("Skip the start screen", "launcher.skip", false)};
     if (m.updates) rows.push_back(SwitchRow("Check for updates", "update.check", true));
+    if (m.europe)
+    {
+        std::vector<std::pair<std::string, std::string>> languages;
+        for (const auto& language : cartridge::kLanguages) languages.emplace_back(language.code, language.name);
+        rows.push_back(Make(Row::Heading, "European ROM"));
+        rows.push_back(ChoiceRow("Game language", "game.eu_language", languages));
+    }
     rows.push_back(Make(Row::Heading, "Files"));
     rows.push_back(Action("Open the user folder", [] { requests.push_back({Act::OpenUserFolder}); }));
     return rows;
@@ -1392,7 +1400,7 @@ struct
     hd::Finder files;                       // what is in the folder that is looked for
     Act use;
     Item item;                              // on the page with the files
-} const kPicks[] = {{"New Super Mario Bros. (USA)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
+} const kPicks[] = {{"New Super Mario Bros. (USA or Europe)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
                     {"New Super Mario Bros. Wii", hd::WiiFiles, Act::UseWii, ItemWii},
                     {"New Super Mario Bros. Wii: HD textures", hd::WiiTextures, Act::UseWiiTextures, ItemWiiTextures},
                     {"Characters", nullptr, Act::AddCharacter, ItemAdd}};
@@ -1614,7 +1622,8 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     look::TextCentered(dl, look::Bold, title, cx, y, C(start::kText), "New Super Mario Bros.");
     y += title * 1.25f + 10 * S;
     look::TextCentered(dl, look::Regular, sub, cx, y, C(start::kTextDim),
-                       game ? "Running from your own copy (Nintendo DS, USA)." : "Your own copy of the game is needed (Nintendo DS, USA): its .nds file.");
+                       !game ? "Choose your Nintendo DS .nds file (USA or Europe)." :
+                       m.europe ? "Running from your own copy (Nintendo DS, Europe)." : "Running from your own copy (Nintendo DS, USA).");
     y += sub + 30 * S;
     if (DrawButton(dl, ItemPlay, game ? "Play" : "Choose the game", ImVec2(cx - bw / 2, y), ImVec2(bw, bh), Kind::Primary, game ? look::Play : look::Folder, 17 * S))
     {
@@ -1716,7 +1725,9 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         y += h + 10 * S;
         return DrawButton(dl, id, button, ImVec2(b.x - 20 * S - cw, a.y + (h - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S);
     };
-    if (card(ItemRom, look::Box, "New Super Mario Bros. (USA)", game ? m.romPath : m.romProblem, game, game ? "Change" : "Choose"))
+    const char* label = !game ? "New Super Mario Bros. (USA or Europe)" :
+                        m.europe ? "New Super Mario Bros. (Europe)" : "New Super Mario Bros. (USA)";
+    if (card(ItemRom, look::Box, label, game ? m.romPath : m.romProblem, game, game ? "Change" : "Choose"))
         return Browse(m, Pick::Rom);
     if (m.canMakeHd)
     {

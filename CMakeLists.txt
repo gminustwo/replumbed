@@ -115,7 +115,7 @@ else()
 endif()
 
 # Runs the game without a window (for work on pc/host and pc/game).
-add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/frontend/platform.cpp)
+add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/host/europe.cpp pc/frontend/platform.cpp)
 target_include_directories(boot-test PRIVATE pc/melonDS/src pc/frontend pc/host)
 target_link_libraries(boot-test PRIVATE core ZLIB::ZLIB Threads::Threads)
 target_link_options(boot-test PRIVATE -static-libgcc -static-libstdc++)
@@ -163,6 +163,7 @@ add_executable(replumbed
     pc/achievements/phone.cpp
     pc/achievements/http.cpp
     pc/host/game_host.cpp
+    pc/host/europe.cpp
     pc/runtime/crash.cpp
     pc/runtime/in_memory.cpp
     pc/runtime/log.c

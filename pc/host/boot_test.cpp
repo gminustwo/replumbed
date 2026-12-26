@@ -89,7 +89,7 @@ int main(int argc, char** argv)
     }
     // "original": the ROM's own program, in melonDS's interpreter, to compare with.
     const bool original = strcmp(argv[1], "original") == 0;
-    if (!original && !game::Load(argv[1], rom.data(), rom.size(), why)) { fprintf(stderr, "%s\n", why.c_str()); return 1; }
+    if (!original && !game::Load(argv[1], rom, why)) { fprintf(stderr, "%s\n", why.c_str()); return 1; }
     NDSArgs args;
     args.JIT = std::nullopt;
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);

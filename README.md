@@ -12,9 +12,20 @@ The game's code is in [`decomp/`](decomp) as C++, written from the original func
 All of the game runs from it: nothing is recompiled from the ROM's machine code. The rest of the console (the second processor,
 sound, the graphics hardware) comes from the [melonDS](https://github.com/melonDS-emu/melonDS) core.
 
-**Replumbed does not include any copyrighted assets.** You need your own copy of the game: a `.nds` file of the USA version
-(`A2DE`, SHA-1 `a22713711b5cd58dfbafc9688dadea66c59888ce`). Pictures, sounds and levels are read from it. Other versions of the
-game don't work.
+**Replumbed does not include any copyrighted assets.** It reads graphics, sounds and levels from your own Nintendo DS
+`.nds` file. The launcher recognizes these two releases.
+
+| Release | Game code | SHA-1 |
+| --- | --- | --- |
+| USA | `A2DE` | `a22713711b5cd58dfbafc9688dadea66c59888ce` |
+| Europe, revision 0 | `A2DP` | `b0f7886720e842ed922569e1bb5c39c0fa090331` |
+
+With the European ROM selected, open **Settings → Prelaunch → Game language** before pressing **Play**.
+Choose English (the default), French, German, Italian or Spanish. This changes the game’s text and graphics.
+The launcher stays in English. If you normally skip the launcher, start Replumbed with `--launcher` to see it again.
+
+Switching languages keeps your progress in `user/saves/A2DP.sav`. Each language has its own save state slots under
+`user/states`, for example `A2DP-fr` for French. The US version keeps its existing saves and slots.
 
 > Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi.
 
@@ -167,6 +178,11 @@ The HD maker is a program of its own, in the folder `hd` beside the exe (without
 (`game.elf`) is the Windows build's, so save states go from one system to the other.
 
 `replumbed --help` lists the options, among them those for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).
+
+To check a build, run `python tools/pc/test_roms.py build/host/replumbed.exe --eu path/to/europe.nds`.
+Use `--us path/to/usa.nds` for the US release, or supply both. The script runs without a window and uses temporary
+profiles. It checks the file menu, World 1-1, save states and the minigame menus. Add `--levels` to load the first
+area of each level. Only use your own local copies and keep them out of the repository.
 
 ## Reporting a problem
 

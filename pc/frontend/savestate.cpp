@@ -39,7 +39,7 @@ namespace
 const char kMagic[8] = {'N', 'S', 'M', 'B', 'S', 'T', 'A', 'T'};
 const uint32_t kFormat = 1;
 
-std::string folder, romSha1, program, identity;
+std::string folder, romSha1, program, identity, euLanguage;
 std::atomic<uint32_t> generation{0};
 
 // The background writer: compresses a snapshot and writes it, one file at a time.
@@ -140,6 +140,7 @@ void WriterLoop()
         const auto t0 = std::chrono::steady_clock::now();
         std::string header = "program=" + program + "\nrom=" + romSha1 + "\nidentity=" + identity + "\nsaved=" +
                              std::to_string(job.savedAt) + "\nwhere=" + job.extra.where + "\nplaces=kept\n";
+        if (!euLanguage.empty()) header += "eu_language=" + euLanguage + "\n";
         std::vector<uint8_t> out(kMagic, kMagic + 8);
         Put32(out, kFormat);
         Put32(out, (uint32_t)header.size());
@@ -196,6 +197,7 @@ std::string Problem(const std::map<std::string, std::string>& keys)
 {
     auto get = [&](const char* k) { auto it = keys.find(k); return it == keys.end() ? std::string() : it->second; };
     if (get("rom") != romSha1) return "It was saved with another copy of the game.";
+    if (get("eu_language") != euLanguage) return "This state was saved in a different game language.";
     if (get("identity") != identity) return "It was saved by another version of the program (" + get("program") + ").";
     // (up to v0.0.1m the title's memory has pointers to where that version had its changed functions)
     if (get("places") != "kept" && get("program") != program && get("where").rfind("the title screen", 0) == 0)
@@ -204,20 +206,33 @@ std::string Problem(const std::map<std::string, std::string>& keys)
 }
 }
 
-void Setup(const std::string& userDir, const std::string& rom, const std::string& programVersion)
+void Setup(const std::string& userDir, const std::string& rom, const std::string& programVersion,
+           const std::string& language)
 {
+    // EU archives are rebuilt at launch. Their addresses can vary by language, so a saved
+    // stack from another language cannot safely be restored. Keep US slots where they are.
+    const auto makeDirectory = [](const std::string& path) {
+#ifdef _WIN32
+        CreateDirectoryA(path.c_str(), nullptr);
+#else
+        mkdir(path.c_str(), 0755);
+#endif
+    };
     folder = userDir + "/states";
+    makeDirectory(folder);
+    if (!language.empty())
+    {
+        folder += "/A2DP-" + language;
+        makeDirectory(folder);
+    }
     romSha1 = rom;
+    euLanguage = language;
     program = programVersion;
     char buf[128];
     snprintf(buf, sizeof buf, "game %08X, melonDS state %d.%d, 3D %u/%u", game::Program(), SAVESTATE_MAJOR, SAVESTATE_MINOR,
              (unsigned)melonDS::GPU3D::MaxPolygons, (unsigned)melonDS::GPU3D::MaxVertices);
     identity = buf;
-#ifdef _WIN32
-    CreateDirectoryA(folder.c_str(), nullptr);
-#else
-    mkdir(folder.c_str(), 0755);
-#endif
+    generation++;  // A change of ROM or language also invalidates the launcher's thumbnails.
     if (!writer.joinable()) writer = std::thread(WriterLoop);
 }
 

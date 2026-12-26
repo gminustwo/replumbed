@@ -1,9 +1,11 @@
 #include "game_host.h"
+#include "europe.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <exception>
 #include <unordered_map>
 
 #ifdef _WIN32
@@ -138,6 +140,7 @@ constexpr u32 kHardware = 0x04000000, kHardwareEnd = 0x0A000000;
 constexpr u32 kArena = 0x021901E0;              // the game's own memory starts here; below it the program's variables
 constexpr u32 kStacks = 0x0C000000, kStackSize = 0x40000, kStackCount = 32, kScratch = 0x80000;
 constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize = 0x2000;      // the variables of pc/game (tools/pc/build.py: WATCH_SIZE)
+constexpr u32 kStackRegion = kStackSize * kStackCount + kScratch + kWatchSize + europe::kArchiveSpace;
 constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
 constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
 
@@ -651,7 +654,7 @@ bool Reserve(std::string& why)
         && Map(kMain + kMainSize, 0x3E0000, section, 0) && Take(kDtcm, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Map(kShared, 0x10000, section, kMainSize - 0x10000)
         && Take(kHardware, kHardwareEnd - kHardware, MEM_RESERVE, PAGE_NOACCESS)
-        && Take(kStacks, kStackSize * kStackCount + kScratch + kWatchSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+        && Take(kStacks, kStackRegion, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Take(kCode, kCodeSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Take(kBios, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!ok)
@@ -664,7 +667,7 @@ bool Reserve(std::string& why)
     const int file = memfd_create("nsmb-main", MFD_CLOEXEC);
     const bool ok = file >= 0 && ftruncate(file, kMainSize) == 0 && Map(kItcm, 0x10000, -1, 0) && Map(kMain, kMainSize, file, 0)
         && Map(kMain + kMainSize, 0x3E0000, file, 0) && Map(kDtcm, 0x10000, -1, 0) && Map(kShared, 0x10000, file, kMainSize - 0x10000)
-        && Map(kHardware, kHardwareEnd - kHardware, -1, 0, PROT_NONE) && Map(kStacks, kStackSize * kStackCount + kScratch + kWatchSize, -1, 0)
+        && Map(kHardware, kHardwareEnd - kHardware, -1, 0, PROT_NONE) && Map(kStacks, kStackRegion, -1, 0)
         && Map(kCode, kCodeSize, -1, 0) && Map(kBios, 0x10000, -1, 0);
     if (!ok)
     {
@@ -682,8 +685,11 @@ bool Reserve(std::string& why)
     return reserved = true;
 }
 
-bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& why)
+bool Load(const std::string& path, std::vector<u8>& cartridge, std::string& why, int euLanguage)
+try
 {
+    const u8* rom = cartridge.data();
+    const size_t romSize = cartridge.size();
     std::vector<u8> file;
     if (!Reserve(why)) return false;
     if (!ReadProgram(path, file) || file.size() < 52 || memcmp(file.data(), "\x7F" "ELF", 4)) { why = "the game's program is missing"; return false; }
@@ -743,7 +749,9 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
     // The pictures and tables that are only in the ROM.
     for (u32 at = assets - kMain; Get32(&image[at + 8]) != 0; at += 16)
     {
-        const u32 kind = Get32(&image[at]), place = Get32(&image[at + 4]), size = Get32(&image[at + 8]), to = Get32(&image[at + 12]);
+        u32 kind = Get32(&image[at]), place = Get32(&image[at + 4]);
+        const u32 size = Get32(&image[at + 8]), to = Get32(&image[at + 12]);
+        if (euLanguage >= 0 && !europe::Relocate(kind, place)) continue;
         std::vector<u8> overlay;
         const std::vector<u8>* from = nullptr;
         u32 base = 0;
@@ -766,6 +774,12 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
         memcpy(&image[to - kMain], from->data() + (place - base), size);
     }
 
+    if (euLanguage >= 0)
+    {
+        const auto archives = std::find_if(blocks.begin(), blocks.end(), [](const Block& b) { return b.ram == europe::kArchiveBase; });
+        if (blocks.front().ram != kMain || archives == blocks.end()) { why = "missing European ARM9 data"; return false; }
+        europe::Prepare(cartridge, euLanguage, blocks.front().data, archives->data, {image, kMain, kWatch + kWatchSize});
+    }
     void* const functions[] = { (void*)Read8, (void*)Read16, (void*)Read32, (void*)Write8, (void*)Write16, (void*)Write32, (void*)Copy,
                                 (void*)Fill, (void*)Send, (void*)Halt, (void*)Wait, (void*)ResetModule, (void*)OverlayInfo, (void*)WantReset,
                                 (void*)StopGame, (void*)LogText, (void*)Event, (void*)nsmb_leave };
@@ -773,6 +787,11 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
     hostTable = table;
     programSum = nsmb_game_fits ? nsmb_game_fits : crc32(0, file.data(), (uInt)file.size());
     return true;
+}
+catch (const std::exception& error)
+{
+    why = error.what();
+    return false;
 }
 
 bool Loaded() { return shared != nullptr; }

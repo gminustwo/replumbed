@@ -14,7 +14,8 @@ namespace game
 // Takes the addresses the game needs. To be called first thing in main(), before anything else gets them.
 bool Reserve(std::string& why);
 // The program (an ELF file, or the one inside the exe when path is empty) and the ROM its pictures and tables come from.
-bool Load(const std::string& path, const uint8_t* rom, size_t romSize, std::string& why);
+// Pass a language index only for a verified European ROM. Its in-memory file table is adapted for the PC program.
+bool Load(const std::string& path, std::vector<uint8_t>& rom, std::string& why, int euLanguage = -1);
 bool Loaded();
 
 // The console's main memory becomes the game's, and its ARM9 the game. Before NDS::Reset and SetupDirectBoot.
