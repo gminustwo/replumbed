@@ -8,8 +8,13 @@ set(NSMB_PLAYTEST "")
 
 if(MINGW)
     enable_language(RC)
-elseif(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64"))
-    message(FATAL_ERROR "Windows (MSYS2's UCRT64 gcc) or Linux, on an x86-64 processor.")
+elseif(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64") AND
+       NOT (CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64") AND
+       NOT (CMAKE_SYSTEM_NAME STREQUAL "Android" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64"))
+    message(FATAL_ERROR "Windows (MSYS2's UCRT64 gcc) or Linux on an x86-64 processor, macOS or Android on an arm64 one.")
+endif()
+if(APPLE OR ANDROID)
+    set(NSMB_ARM64 ON)
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
@@ -109,16 +114,20 @@ else()
     set(GAME_PROGRAM ${CMAKE_CURRENT_BINARY_DIR}/game.elf)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_custom_target(game-program ALL
-        COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py -o ${GAME_PROGRAM}
+        COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py $<$<BOOL:${NSMB_ARM64}>:--arm64> -o ${GAME_PROGRAM}
         BYPRODUCTS ${GAME_PROGRAM} ${GAME_PROGRAM}.fits
-        WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL)
+        WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL COMMAND_EXPAND_LISTS)
 endif()
 
 # Runs the game without a window (for work on pc/host and pc/game).
 add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/frontend/platform.cpp)
 target_include_directories(boot-test PRIVATE pc/melonDS/src pc/frontend pc/host)
 target_link_libraries(boot-test PRIVATE core ZLIB::ZLIB Threads::Threads)
-target_link_options(boot-test PRIVATE -static-libgcc -static-libstdc++)
+if(NOT NSMB_ARM64)
+    target_link_options(boot-test PRIVATE -static-libgcc -static-libstdc++)
+elseif(ANDROID)
+    target_link_libraries(boot-test PRIVATE android)
+endif()
 
 # The game's program as an object file. (ccache doesn't notice when the program inside it changes, so not with that.)
 add_library(game-program-object OBJECT pc/host/game_program.S)

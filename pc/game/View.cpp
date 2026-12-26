@@ -2,6 +2,39 @@
 
 // What the wide screen needs to work out.
 
+#ifdef PC_ARM64
+static double root(double x)
+{
+    double y = x > 1 ? x : 1;
+    for (double next = (y + x / y) / 2; next < y; next = (y + x / y) / 2)
+        y = next;
+    return y;
+}
+
+// (angles of a quarter turn at most)
+static double sine(double x)
+{
+    double sum = x, part = x;
+    for (s32 i = 2; i < 24; i += 2) {
+        part *= -x * x / (i * (i + 1));
+        sum += part;
+    }
+    return sum;
+}
+
+static inline double cosine(double x) { return sine(3.14159265358979323846 / 2 - x); }
+
+static double angleOf(double y, double x)       // (x is not negative)
+{
+    double t = y / (x + root(x * x + y * y));       // the tangent of its half
+    t /= 1 + root(1 + t * t);
+    t /= 1 + root(1 + t * t);
+    double sum = 0;
+    for (s32 i = 25; i > 0; i -= 2)
+        sum = 1.0 / i - t * t * sum;
+    return sum * t * 8;
+}
+#else
 static inline double sine(double x) { asm("fsin" : "+t"(x)); return x; }
 static inline double cosine(double x) { asm("fcos" : "+t"(x)); return x; }
 static inline double root(double x) { asm("fsqrt" : "+t"(x)); return x; }
@@ -12,6 +45,7 @@ static inline double angleOf(double y, double x)
     asm("fpatan" : "=t"(result) : "0"(x), "u"(y) : "st(1)");
     return result;
 }
+#endif
 
 // How much further than on the DS the world map's camera sees to each side, at the farthest ground that is on the screen: its
 // upper edge.

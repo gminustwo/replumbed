@@ -1,7 +1,8 @@
 // The game as the console's ARM9: the decompiled code, compiled for the PC (tools/pc/build.py), in the place of melonDS's
 // interpreter. It runs on its own stacks inside the console's thread and gives the turn back when its time is over.
 //
-// The DS's memory is at the DS's own addresses in this process, so that the game's pointers are the console's.
+// The DS's memory is at the DS's own addresses in this process, so that the game's pointers are the console's. (On arm64 it can't be: there
+// it is at Base, a multiple of 4 GB, and the game's code adds that to every address. See tools/pc/arm64.py.)
 #pragma once
 #include <cstdint>
 #include <string>
@@ -32,7 +33,14 @@ uint32_t Symbol(const std::string& name);
 std::string Name(uint32_t address);
 // What the game's stack looks like: the functions whose return addresses are on it.
 std::string Stack(uint64_t sp, int count);
-template <class T> T& At(uint32_t address) { return *(T*)(uintptr_t)address; }
+#ifdef __aarch64__
+extern uint64_t Base;
+#else
+constexpr uint64_t Base = 0;
+#endif
+template <class T> T& At(uint32_t address) { return *(T*)(uintptr_t)(Base + address); }
+// The game's code: a program counter's address there, or 0.
+inline uint32_t CodeAt(uint64_t pc) { return pc - Base >= 0x10000000 && pc - Base < 0x10800000 ? (uint32_t)(pc - Base) : 0; }
 template <class T> T& Var(const char* name) { return At<T>(Symbol(name)); }
 
 // A value for the game's PC code (decomp/include/PC/Values.hpp). It is kept when the game starts again.
