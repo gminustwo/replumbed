@@ -5,6 +5,7 @@
 # texts into <prefix>/licenses for the packages. Licenses: libdatachannel and libjuice MPL-2.0 (the packages point at
 # these sources), usrsctp BSD-3-Clause, plog MIT, Mbed TLS Apache-2.0. (The same build as the other gminustwo ports'.)
 #   tools/pc/build_netdeps.sh <prefix>     Windows: an MSYS2 UCRT64 shell (gcc, cmake, ninja); Linux; macOS (arm64)
+#   ANDROID_NDK=<the NDK> tools/pc/build_netdeps.sh <prefix>     for Android (arm64), from any of them
 # The program's build looks in build/netdeps-win, or where -DNSMB_NETDEPS=<prefix> says (CMakeLists.txt); without them it has no
 # online play, only the local network's.
 # The sources are fetched once into build/netdeps-src. Skipped when <prefix>/lib/libdatachannel.a exists.
@@ -39,10 +40,13 @@ fetch https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-$MBED/mbedtl
 if [ -f "$P/lib/libdatachannel.a" ]; then echo "netdeps: built ($P)"; exit 0; fi
 
 CM=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
-case "$(uname -s)" in
+if [ -n "${ANDROID_NDK:-}" ]; then
+    CM+=(-DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static
+         -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH)
+else case "$(uname -s)" in
 MINGW*|MSYS*) CM+=(-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++) ;;  # (the port's own compiler)
 Darwin) CM+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOS_MIN:-13.0}) ;;
-esac
+esac; fi
 unpack() {  # (no bzip2 on some build machines: Python's bz2 then)
     mkdir -p "$2"
     if [[ "$1" == *.bz2 ]] && ! command -v bzip2 >/dev/null; then
@@ -54,7 +58,7 @@ B=$P/netdeps-build
 rm -rf "$B" && mkdir -p "$B" "$P/lib" "$P/include" "$P/licenses"
 # the build folder out of the libraries' file names (libjuice logs with __FILE__: a builder's home folder would ship)
 MAP="-ffile-prefix-map=$B=netdeps"
-case "$(uname -s)" in MINGW*|MSYS*) MAP="$MAP -ffile-prefix-map=$(cygpath -m "$B")=netdeps" ;; esac
+case "$(uname -s)" in MINGW*|MSYS*) MAP="-ffile-prefix-map=$(cygpath -m "$B")=netdeps" ;; esac
 CM+=(-DCMAKE_C_FLAGS="$MAP" -DCMAKE_CXX_FLAGS="$MAP")
 
 # Mbed TLS: static, no programs or tests; DTLS-SRTP on (libdatachannel's DTLS transport sets its profiles even without

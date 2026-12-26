@@ -136,8 +136,9 @@ public:
                     address.sun_family = AF_UNIX;
                     if (path.size() >= sizeof address.sun_path) continue;
                     memcpy(address.sun_path, path.c_str(), path.size() + 1);
-                    const int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+                    const int s = socket(AF_UNIX, SOCK_STREAM, 0);
                     if (s < 0) return false;
+                    fcntl(s, F_SETFD, FD_CLOEXEC);
                     if (connect(s, (sockaddr*)&address, sizeof address) == 0)
                     {
                         fd = s;
@@ -160,7 +161,7 @@ public:
             DWORD n = 0;
             if (!WriteFile(pipe, all.data() + done, (DWORD)(all.size() - done), &n, nullptr)) n = 0;
 #else
-            const ssize_t n = send(fd, all.data() + done, all.size() - done, MSG_NOSIGNAL);
+            const ssize_t n = send(fd, all.data() + done, all.size() - done, 0);        // (SIGPIPE is ignored: main)
 #endif
             if (n <= 0) return Shut(), false;
             done += (size_t)n;

@@ -2,14 +2,19 @@ cmake_minimum_required(VERSION 3.16)
 project(replumbed LANGUAGES C CXX ASM)
 
 # The version shown in the log and, later, the launcher and the updater.
-set(NSMB_VERSION "0.0.1")
+set(NSMB_VERSION "0.0.2")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "")
+set(NSMB_PLAYTEST "a")
 
 if(MINGW)
     enable_language(RC)
-elseif(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64"))
-    message(FATAL_ERROR "Windows (MSYS2's UCRT64 gcc) or Linux, on an x86-64 processor.")
+elseif(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64") AND
+       NOT (CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64") AND
+       NOT (CMAKE_SYSTEM_NAME STREQUAL "Android" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64"))
+    message(FATAL_ERROR "Windows (MSYS2's UCRT64 gcc) or Linux on an x86-64 processor, macOS or Android on an arm64 one.")
+endif()
+if(APPLE OR ANDROID)
+    set(NSMB_ARM64 ON)
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
@@ -35,12 +40,21 @@ add_subdirectory(pc/melonDS EXCLUDE_FROM_ALL)
 set(NSMB_SDL2_SOURCE "" CACHE PATH "SDL2's source folder")
 set(NSMB_ZSTD_SOURCE "" CACHE PATH "zstd's source folder")
 if(NSMB_SDL2_SOURCE)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    if(ANDROID)                                             # (its Java part loads it as a library of its own)
+        set(SDL_SHARED ON CACHE BOOL "" FORCE)
+        set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    else()
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    endif()
     set(SDL_TEST OFF CACHE BOOL "" FORCE)
     add_subdirectory(${NSMB_SDL2_SOURCE} ${CMAKE_CURRENT_BINARY_DIR}/sdl2 EXCLUDE_FROM_ALL)
     if(NOT TARGET SDL2::SDL2)
-        add_library(SDL2::SDL2 ALIAS SDL2-static)
+        if(ANDROID)
+            add_library(SDL2::SDL2 ALIAS SDL2)
+        else()
+            add_library(SDL2::SDL2 ALIAS SDL2-static)
+        endif()
     endif()
 else()
     find_package(SDL2 REQUIRED)
@@ -69,6 +83,13 @@ if(GIT_FOUND)
     if(NOT NSMB_BUILD_COMMIT)
         set(NSMB_BUILD_COMMIT "unknown")
     endif()
+    # (a build after a commit says the new one)
+    execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --git-path logs/HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                    OUTPUT_VARIABLE NSMB_GIT_LOG OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    get_filename_component(NSMB_GIT_LOG "${NSMB_GIT_LOG}" ABSOLUTE BASE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    if(EXISTS "${NSMB_GIT_LOG}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NSMB_GIT_LOG}")
+    endif()
 endif()
 string(TIMESTAMP NSMB_BUILD_DATE "%Y-%m-%d" UTC)
 configure_file(pc/runtime/build_info.h.in ${CMAKE_CURRENT_BINARY_DIR}/build_info.h @ONLY)
@@ -83,6 +104,9 @@ add_library(imgui STATIC
     pc/third_party/imgui/backends/imgui_impl_opengl3.cpp)
 target_include_directories(imgui PUBLIC pc/third_party/imgui)
 target_link_libraries(imgui PUBLIC SDL2::SDL2)
+if(ANDROID)
+    target_link_libraries(imgui PUBLIC GLESv3)
+endif()
 
 # rcheevos (MIT, pc/third_party/rcheevos): what is said to RetroAchievements' site and what it answers. QR codes (MIT).
 add_library(rcheevos STATIC
@@ -109,16 +133,20 @@ else()
     set(GAME_PROGRAM ${CMAKE_CURRENT_BINARY_DIR}/game.elf)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_custom_target(game-program ALL
-        COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py -o ${GAME_PROGRAM}
+        COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py $<$<BOOL:${NSMB_ARM64}>:--arm64> -o ${GAME_PROGRAM}
         BYPRODUCTS ${GAME_PROGRAM} ${GAME_PROGRAM}.fits
-        WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL)
+        WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL COMMAND_EXPAND_LISTS)
 endif()
 
 # Runs the game without a window (for work on pc/host and pc/game).
 add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/frontend/platform.cpp)
 target_include_directories(boot-test PRIVATE pc/melonDS/src pc/frontend pc/host)
 target_link_libraries(boot-test PRIVATE core ZLIB::ZLIB Threads::Threads)
-target_link_options(boot-test PRIVATE -static-libgcc -static-libstdc++)
+if(NOT NSMB_ARM64)
+    target_link_options(boot-test PRIVATE -static-libgcc -static-libstdc++)
+elseif(ANDROID)
+    target_link_libraries(boot-test PRIVATE android)
+endif()
 
 # The game's program as an object file. (ccache doesn't notice when the program inside it changes, so not with that.)
 add_library(game-program-object OBJECT pc/host/game_program.S)
@@ -137,10 +165,19 @@ if(WIN32)
     set(PROGRAM_ICON pc/icon/icon.rc)
 endif()
 
-# The whole program.
-add_executable(replumbed
+# The whole program. (On Android a library, libmain.so, that android/ makes an app of.)
+if(ANDROID)
+    add_library(replumbed SHARED)
+    set_target_properties(replumbed PROPERTIES OUTPUT_NAME main)
+else()
+    add_executable(replumbed)
+endif()
+target_sources(replumbed PRIVATE
     pc/frontend/main.cpp
     pc/frontend/platform.cpp
+    pc/frontend/place.cpp
+    pc/frontend/droid.cpp
+    pc/frontend/touch.cpp
     pc/frontend/ui.cpp
     pc/frontend/look.cpp
     pc/frontend/look_files.S
@@ -176,6 +213,7 @@ add_executable(replumbed
     pc/screen/hud.cpp
     pc/render/capture.cpp
     pc/render/gl_renderer.cpp
+    pc/render/gles.cpp
     pc/render/gl3d.cpp
     pc/render/scene3d.cpp
     pc/render/overlay.cpp
@@ -186,6 +224,7 @@ add_executable(replumbed
     pc/melonDS/src/frontend/glad/glad.c)
 target_include_directories(replumbed PRIVATE pc/melonDS/src pc/frontend pc/net pc/achievements pc/host pc/runtime pc/render pc/screen pc/icon
                            ${NSMB_ROOT}/decomp/include ${CMAKE_CURRENT_BINARY_DIR})
+set_source_files_properties(pc/render/gles.cpp PROPERTIES INCLUDE_DIRECTORIES "${NSMB_ROOT}/pc/third_party/bcdec")
 # melonDS's GL code includes its GL loader through this (PlatformOGL.h).
 target_compile_definitions(replumbed PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/glad.h\"")
 if(TARGET SDL2::SDL2main)
@@ -194,6 +233,8 @@ endif()
 if(WIN32)       # (shell32: opening the user folder; winhttp, ws2_32, iphlpapi: RetroAchievements)
     set(SYSTEM_LIBRARIES OpenGL::GL shell32 winhttp ws2_32 iphlpapi)
     set(NET_SYSTEM_LIBRARIES ws2_32 iphlpapi bcrypt crypt32)
+elseif(ANDROID)
+    set(SYSTEM_LIBRARIES android log)
 else()
     set(SYSTEM_LIBRARIES ${CMAKE_DL_LIBS})
 endif()
@@ -213,4 +254,6 @@ else()
 endif()
 # A window program: no console opens with it (the log is user/logs; from a console, main() sends what it prints there).
 set_target_properties(replumbed PROPERTIES WIN32_EXECUTABLE TRUE)
-target_link_options(replumbed PRIVATE -static-libgcc -static-libstdc++)
+if(NOT NSMB_ARM64)
+    target_link_options(replumbed PRIVATE -static-libgcc -static-libstdc++)
+endif()

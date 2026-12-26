@@ -8,12 +8,11 @@ namespace render
 {
 inline const char* const kSceneryVertex = R"(#version 330 core
 layout(location = 0) in vec3 position;
-layout(location = 1) in vec3 normal;
+layout(location = 1) in vec4 normalAndJoint;     // (the joint / 127)
 layout(location = 2) in vec4 aColor;
 layout(location = 3) in vec2 uv0;
 layout(location = 4) in vec2 uv1;
 layout(location = 5) in vec2 uv2;
-layout(location = 6) in float joint;
 uniform mat4 view;              // from the scene to the picture
 uniform vec4 place[24];         // the shape's joints, rows
 uniform vec3 eye;
@@ -24,7 +23,8 @@ out float vFar;
 void main()
 {
     vec4 p = vec4(position, 1.0);
-    int j = int(joint + 0.5) * 3;
+    vec3 normal = normalAndJoint.xyz;
+    int j = int(normalAndJoint.w * 127.0 + 0.5) * 3;
     p = vec4(dot(place[j], p), dot(place[j + 1], p), dot(place[j + 2], p), 1.0);
     vNormal = vec3(dot(place[j].xyz, normal), dot(place[j + 1].xyz, normal), dot(place[j + 2].xyz, normal));
     vColor = aColor;
@@ -56,7 +56,7 @@ uniform vec2 fogReach;          // where it starts, 1 / how long it is
 #define P3(at) texture(picture[3], at)
 #define P4(at) texture(picture[4], at)
 #define P5(at) texture(picture[5], at)
-#define uv(k, n) moved(vUv##k, n)
+#define uv(k, n) moved(k == 0 ? vUv0 : k == 1 ? vUv1 : vUv2, n)
 #define ind0 0
 #define ind1 1
 #define bend(by, which, on) bent(by, which, textureSize(picture[on], 0))

@@ -2,6 +2,7 @@
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hd.h"
+#include "place.h"
 
 #include <algorithm>
 #include <atomic>
@@ -21,7 +22,9 @@
 #else
 #include <csignal>
 #include <fcntl.h>
+#ifdef __linux__
 #include <sys/prctl.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -46,6 +49,12 @@ fs::path Maker(const std::string& programDir)
 {
 #ifdef _WIN32
     return fs::u8path(programDir) / "hd" / "nsmb-hd.exe";
+#elif defined(__ANDROID__)
+    return {};                                          // (packs and characters are made on a PC or a Mac)
+#elif defined(__APPLE__)
+    std::error_code e;
+    const fs::path own = fs::u8path(place::Program()).parent_path().parent_path() / "Resources" / "hd" / "nsmb-hd";
+    return fs::exists(own, e) ? own : fs::u8path(programDir) / "hd" / "nsmb-hd";
 #else
     // (in an AppImage the program is not in the AppImage's own folder)
     std::error_code e;
@@ -72,7 +81,7 @@ std::vector<fs::path> Logos(const std::string& userDir)
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", RRF_RT_REG_SZ, nullptr, path, &size) == ERROR_SUCCESS) steam.push_back(path);
 #else
     if (const char* home = getenv("HOME"))
-        for (const char* place : {".local/share/Steam", ".steam/steam"}) steam.push_back(fs::path(home) / place);
+        for (const char* place : {".local/share/Steam", ".steam/steam", "Library/Application Support/Steam"}) steam.push_back(fs::path(home) / place);
 #endif
     for (const fs::path& s : steam)
         for (const auto& user : fs::directory_iterator(s / "userdata", e))
@@ -214,7 +223,8 @@ std::string DolphinsTextures()
 #else
     if (const char* data = getenv("XDG_DATA_HOME")) own.push_back(fs::path(data) / "dolphin-emu");
     if (const char* home = getenv("HOME"))
-        for (const char* place : {".local/share/dolphin-emu", ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu", ".dolphin-emu"}) own.push_back(fs::path(home) / place);
+        for (const char* place : {".local/share/dolphin-emu", ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu", ".dolphin-emu",
+                                  "Library/Application Support/Dolphin"}) own.push_back(fs::path(home) / place);
 #endif
     std::error_code e;
     for (const fs::path& at : own)
@@ -348,7 +358,8 @@ static bool Run(const std::vector<fs::path>& args)
     for (std::string& t : text) argv.push_back(t.data());
     argv.push_back(nullptr);
     int ends[2];
-    if (pipe2(ends, O_CLOEXEC) != 0) return false;
+    if (pipe(ends) != 0) return false;
+    for (int end : ends) fcntl(end, F_SETFD, FD_CLOEXEC);
     process = fork();
     if (process < 0)
     {
@@ -360,7 +371,9 @@ static bool Run(const std::vector<fs::path>& args)
     {
         // A group of its own, which ends with this program (the maker sees to the rest of it).
         setpgid(0, 0);
+#ifdef __linux__
         prctl(PR_SET_PDEATHSIG, SIGTERM);
+#endif
         const int none = open("/dev/null", O_RDONLY);
         dup2(none, 0);
         dup2(ends[1], 1);

@@ -97,7 +97,7 @@ void MI_CpuFill8(void* to, u8 value, u32 size)
 {
     u32 address = (u32)to;
     if (!PC_isHardware(address)) {
-        asm volatile("rep stosb" : "+D"(to), "+c"(size) : "a"(value) : "memory");
+        PC_fillBytes(to, value, size);
         return;
     }
     if (size != 0 && (address & 1)) {
@@ -125,7 +125,7 @@ void MI_CpuFill8(void* to, u8 value, u32 size)
 void MI_CpuCopy8(const void* from, void* to, u32 size)
 {
     if (!isHardware(from, to)) {
-        asm volatile("rep movsb" : "+D"(to), "+S"(from), "+c"(size) : : "memory");
+        PC_copyBytes(to, from, size);
         return;
     }
     u32 source = (u32)from;

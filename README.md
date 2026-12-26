@@ -6,7 +6,7 @@
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/rengar)
 
 A PC port of **New Super Mario Bros.** (Nintendo DS), built on a decompilation of the game: one wide screen, up to 4K and 144
-frames a second, with a controller.
+frames a second, with a controller. It runs on Windows, Linux, macOS and Android.
 
 The game's code is in [`decomp/`](decomp) as C++, written from the original function by function, and is compiled for the PC.
 All of the game runs from it: nothing is recompiled from the ROM's machine code. The rest of the console (the second processor,
@@ -16,7 +16,8 @@ sound, the graphics hardware) comes from the [melonDS](https://github.com/melonD
 (`A2DE`, SHA-1 `a22713711b5cd58dfbafc9688dadea66c59888ce`). Pictures, sounds and levels are read from it. Other versions of the
 game don't work.
 
-> Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi.
+> Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi. The versions for
+> macOS and Android are new.
 
 Chat and news are on the [Discord server](https://discord.gg/Rhee3R4sZH) (also "Discord" at the start screen's upper right). Bugs and ideas
 go to GitHub: see [Reporting a problem](#reporting-a-problem).
@@ -27,14 +28,21 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
   a folder of its own and start `replumbed.exe`.
 - **Linux** (x86-64) and the **Steam Deck**: `replumbed.AppImage` from the same page, made executable. (The file with the version in its name
   is the same one, for the updater of 0.0.1.)
+- **macOS** (13 or later, Apple silicon): extract `replumbed-<version>-macos-arm64.zip` and put `Replumbed.app` where you keep your programs.
+  It isn't notarized by Apple, so macOS stops the first start: allow it with "Open Anyway" in System Settings > Privacy & Security.
+- **Android** (10 or later, 64 bits, OpenGL ES 3.1): open `replumbed-<version>-android-arm64.apk` on the phone or tablet. Android asks whether the
+  browser or the Files app may install apps, and Play Protect may ask about an app that it doesn't know. "Choose the game" asks for your ROM and
+  copies it into the app.
 - Or with [RecompLauncher](https://recomplauncher.com), which installs and updates it by itself and keeps what it writes in its own folder.
 - The start screen asks for your ROM once. One in the program's folder is found by itself.
 - **Updates come in the program.** It looks for a newer version when it starts, and "Update" at the start screen's upper right shows what is
   new, installs it and starts again. In the game it is on the settings' Quit page. The saves, settings, ROM and shortcuts stay as they are.
-  "Check for updates" on the settings' Prelaunch page turns the search off; it asks GitHub for the list of releases and sends nothing else.
-- **It is portable.** Saves, save states, settings, achievements, packs and logs are in the folder `user` beside the program (or beside the
+  On Android the system asks before it installs one. "Check for updates" on the settings' Prelaunch page turns the search off; it asks GitHub for the list of releases and sends nothing else.
+- **On Windows and Linux it is portable.** Saves, save states, settings, achievements, packs and logs are in the folder `user` beside the program (or beside the
   AppImage), and nothing is written anywhere else. Move or copy the whole folder, and everything comes along, a ROM in it too. It has to be a
   folder that you can write to, so not `Program Files`.
+- On macOS they are in `~/Library/Application Support/Replumbed`, on Android in the app's own folder, which "Open the user folder" and the Files app
+  show. **Android deletes that folder with the app**: copy what you want to keep first.
 
 ## What it does
 
@@ -55,7 +63,7 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 - **8 save states, rewinding** (hold L2, up to about five minutes) and saving by itself after every level completed.
 - **A HUD** arranged as New Super Mario Bros. U Deluxe's, whose parts can be moved, sized, faded and hidden one by one.
 - **Discord status.** With the Discord app open on the same computer, your profile shows that you play, where ("World 1-1") and for how
-  long. Only that app is told; "Discord status" on the settings' Gameplay page turns it off.
+  long. Only that app is told; "Discord status" on the settings' Gameplay page turns it off. (Not on Android.)
 - **Settings over the game** (F1, Esc, or Back + Start), with a controller, the keyboard or the mouse; every button can be changed.
 
 ## Controls
@@ -76,6 +84,10 @@ however short it is, and a quarter of a trigger's way is enough. The settings' C
 | Fullscreen | F11 | |
 | A mark in the log | F8 | |
 
+On a touchscreen (Android) the DS's buttons are on the screen, and the gear between Select and Start opens the settings. In a level the d-pad
+goes where the thumb is put down, and the stored item is dropped with a tap on it. They go away while a controller is used. Their size, and
+whether they are there, are on the settings' Controls page.
+
 ## Playing together
 
 Mario vs. Luigi, for two, and the minigames' Vs. Battle, for two to four, ask first: Local or Online. Everyone needs their own copy of
@@ -87,6 +99,7 @@ the program and of the ROM.
   the controller, or paste it. Rooms are private: nobody finds one without its code. The rooms are kept by a small service, which only
   brings the players together: after that the programs talk to each other through a relay, encrypted from end to end, so that nobody
   learns another player's address.
+- For now PCs (Windows, Linux) play with PCs, not with Macs or Android.
 - The programs exchange only the buttons, and both play the same game from them. The delay between a press and its effect fits the
   connection. If a player leaves or the connection is lost, the game says so and goes back to the title.
 - While players are connected, there are no save states and no rewinding; the settings can be opened, but the game goes on.
@@ -108,6 +121,8 @@ them from the player's own files.
 - The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that you gave the
   program's shortcut in Steam) is used instead, if it is that logo.
 - What none of them has a counterpart for stays the DS's, and so do Mario, Luigi, Peach, Bowser and Bowser Jr.
+- On Android the packs aren't made but added: "Game files" there takes the ones that Replumbed has made on a PC or a Mac, from its folders
+  `textures`, `elements`, `models` and `scenes`.
 - Texture packs of your own go into `user/textures`; the settings' Video page chooses one.
 
 [docs/graphics.md](docs/graphics.md) says what the packs hold, and how to make them, or a texture pack with an AI upscaler, by hand.
@@ -130,6 +145,7 @@ its flag goes up on the castles and at the levels' middle, and a level ends with
   Fire Flower, with that game's sounds in place of Mario's voice.
 
 A finished character is one file, `user/characters/NAME.nsmbcharacter`; those of others can be added the same way.
+On Android only finished ones can be added.
 `python tools/characters/make_character.py ROM FILE OUT` does the same without the program. No character is part of this repository.
 
 ## Achievements
@@ -167,6 +183,10 @@ The HD maker is a program of its own, in the folder `hd` beside the exe (without
 **Linux** (x86-64): `tools/package/appimage.sh` builds an AppImage with all of it; its first lines say what it needs. The game's code
 (`game.elf`) is the Windows build's, so save states go from one system to the other.
 
+**macOS and Android** (arm64) run the game's code as it is compiled for that processor: `python tools/pc/build.py --arm64 -o build/pc-arm64/game.elf`
+(clang and lld, on any of the systems). `tools/package/macos.sh` makes the app from it on a Mac, `tools/package/android.sh` the APK, with
+the Android SDK; the first lines of both say what they need. Save states fit only the kind of processor that they were saved on.
+
 `replumbed --help` lists the options, among them those for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).
 
 ## Reporting a problem
@@ -185,11 +205,14 @@ problem per issue. What to have at hand:
   pick the right one by its date and time, and drag it into the issue. It's in:
   - Windows: `user\logs` next to `replumbed.exe`
   - Steam Deck / Linux: `user/logs` next to the AppImage
+  - macOS: `~/Library/Application Support/Replumbed/logs`
+  - Android: `logs` in the app's folder: "Open the user folder" on the settings' Gameplay page while playing, or "Game files" > "Open" on the start screen
 
   It lists your PC, your settings, where you were in the game, the frame rate, and what the game was doing in a
   freeze or a crash. Your home folder is shown as `%USERPROFILE%` or `~`.
 - **Your setup**: the controller (and whether Steam starts Replumbed), your display and aspect
-  ratio, HD graphics, a texture pack or a character if you use one, your PC's CPU and graphics card.
+  ratio, HD graphics, a texture pack or a character if you use one, your PC's CPU and graphics card, or
+  the phone's model.
 - **A screenshot or a short video** for anything you can see.
 
 Please don't attach the ROM, files of the other games, or packs made from them: they can't be shared here.
@@ -228,7 +251,7 @@ To work on the game's code, see [`decomp/`](decomp): its README has the tools th
   ([NSMB-Code-Reference](https://github.com/MammaMiaTeam/NSMB-Code-Reference)).
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT) and [Inter](https://github.com/rsms/inter) (OFL 1.1) draw the start screen and the
   settings; [SDL](https://libsdl.org) (Zlib) has the window, sound and controllers; [zstd](https://github.com/facebook/zstd) (BSD) reads
-  the packs.
+  the packs; [bcdec](https://github.com/iOrange/bcdec) (MIT) unpacks their pictures for graphics chips that can't.
 - [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) talks to RetroAchievements, and
   [QR Code generator](https://github.com/nayuki/QR-Code-generator) (MIT) makes the phone's code.
 - Online play uses [libdatachannel](https://github.com/paullouisageneau/libdatachannel) and

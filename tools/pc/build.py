@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Compiles the game for the PC: build.py [-o build/pc/game.elf]
+"""Compiles the game for the PC: build.py [--arm64] [-o build/pc/game.elf]
 
 The result is x86-64 code with 32-bit pointers ("x32"), linked for fixed addresses: the variables and tables into the first
 part of the DS's main memory, where the game's own were, the code outside of the DS's memory. pc/host loads it and is the
-console around it. The pictures and tables that decomp/config/assets.txt names stay out of it: the host fills them in from the ROM.
+console around it. (With --arm64 it is code for macOS and Android: tools/pc/arm64.py.) The pictures and tables that decomp/config/assets.txt names stay out of it: the host fills them in from the ROM.
 
 Every volatile access of the game becomes a call of PC_read... or PC_write... (decomp/include/PC/Port.hpp): most of them are the
 hardware's registers, the others are variables that a loop waits for. Shifts and divisions get the ARM's results where the
@@ -26,16 +26,19 @@ import subprocess
 import sys
 import zlib
 
+import arm64
+
+ARM64 = '--arm64' in sys.argv
 TOOLS = os.environ.get('NSMB_CLANG_BIN', 'C:/msys64/ucrt64/bin')
 CLANG = os.path.join(TOOLS, 'clang.exe' if os.name == 'nt' else 'clang')
 LLD = os.path.join(TOOLS, 'ld.lld.exe' if os.name == 'nt' else 'ld.lld')
-OUT = 'build/pc'
-LAYOUT = 'decomp/config/pc_layout.txt'
+OUT = 'build/pc-arm64' if ARM64 else 'build/pc'
+LAYOUT = 'decomp/config/pc_layout_arm64.txt' if ARM64 else 'decomp/config/pc_layout.txt'
 FLAGS = '''--target=x86_64-unknown-linux-gnux32 -DNSMB_PC -march=x86-64-v2 -mno-red-zone -O2 -std=gnu++98 -ffreestanding
     -fno-builtin -fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections
     -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new
     -fno-threadsafe-statics -fno-use-cxa-atexit -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables
-    -fno-vectorize -fno-slp-vectorize -w -Idecomp/include'''.split()
+    -fno-vectorize -fno-slp-vectorize -w -Idecomp/include'''.split() + ['-DPC_ARM64'] * ARM64
 # pc/game has these.
 REPLACED = {'decomp/src/Nitro/' + n + '.cpp' for n in ('Init', 'OsCache', 'OsException', 'OsProtection', 'OsReset', 'OsSystem', 'Svc',
                                                 'MiCpuCopy', 'FsOverlay')} | {'decomp/src/Runtime/Console.cpp', 'decomp/src/Runtime/Division.cpp'}
@@ -162,46 +165,69 @@ def compile_one(path, headers):
     if os.path.exists(out) and os.path.exists(out + '.key') and open(out + '.key').read() == key:
         return out, False
     if path.endswith('.S'):
-        run([CLANG, FLAGS[0], '-c', path, '-o', out])
+        run([CLANG, '--target=aarch64-linux-gnu' if ARM64 else FLAGS[0], '-c', path, '-o', out])
     else:
         ir = out[:-2] + '.ll'
         run([CLANG, *FLAGS, '-Ipc/game', '-S', '-emit-llvm', path, '-o', ir])
         text = open(ir, encoding='utf-8').read()
         if os.path.basename(path) != 'Hardware.cpp':
             text = replace_arithmetic(replace_volatile(text, path))
-        open(ir, 'w', encoding='utf-8', newline='\n').write(text)
-        run([CLANG, FLAGS[0], '-march=x86-64-v2', '-mno-red-zone', '-O2', '-fno-pic', '-ffunction-sections', '-fdata-sections',
-             '-w', '-c', '-x', 'ir', ir, '-o', out])
+        if ARM64:
+            # (the compiler's 32-bit mode; its assembly then becomes an ordinary object file, which the linker knows)
+            open(ir, 'w', encoding='utf-8', newline='\n').write(arm64.convert(text, path))
+            assembly = out[:-2] + '.s'
+            run([CLANG, '--target=aarch64-linux-gnu_ilp32', '-O2', '-fno-pic', '-ffunction-sections', '-fdata-sections', '-w', '-S', '-x', 'ir', ir,
+                 '-o', assembly])
+            arm64.check(open(assembly, encoding='utf-8').read(), path)
+            run([CLANG, '--target=aarch64-linux-gnu', '-w', '-c', assembly, '-o', out])
+        else:
+            open(ir, 'w', encoding='utf-8', newline='\n').write(text)
+            run([CLANG, FLAGS[0], '-march=x86-64-v2', '-mno-red-zone', '-O2', '-fno-pic', '-ffunction-sections', '-fdata-sections',
+                 '-w', '-c', '-x', 'ir', ir, '-o', out])
     open(out + '.key', 'w').write(key)
     return out, True
 
 # ---------------------------------------------------------------- what is in the objects
 
 
+class Elf:
+    """An object file or the program, of 32 or 64 bits."""
+
+    def __init__(self, path):
+        d = self.data = open(path, 'rb').read()
+        self.wide = d[4] == 2
+        at, = struct.unpack_from('<Q', d, 40) if self.wide else struct.unpack_from('<I', d, 32)
+        size, count, names = struct.unpack_from('<HHH', d, 58 if self.wide else 46)
+        # (name, kind, address, offset, size, link)
+        self.sections = [struct.unpack_from('<II8xQQQI' if self.wide else '<II4xIIII', d, at + i * size) for i in range(count)]
+        self.names = [self.text(self.sections[names][3] + s[0]) for s in self.sections]
+
+    def text(self, at):
+        return self.data[at:self.data.index(b'\0', at)].decode()
+
+    def symbols(self):
+        """Name, value, size, kind, section."""
+        for s in self.sections:
+            if s[1] != 2:
+                continue
+            strings = self.sections[s[5]][3]
+            for at in range(s[3], s[3] + s[4], 24 if self.wide else 16):
+                if self.wide:
+                    name, info, _, section, value, length = struct.unpack_from('<IBBHQQ', self.data, at)
+                else:
+                    name, value, length, info, _, section = struct.unpack_from('<IIIBBH', self.data, at)
+                yield self.text(strings + name), value, length, info & 15, section
+
+
 def symbols_of(path):
-    data = open(path, 'rb').read()
-    shoff, = struct.unpack_from('<I', data, 32)
-    size, count, _ = struct.unpack_from('<HHH', data, 46)
-    heads = [struct.unpack_from('<10I', data, shoff + i * size) for i in range(count)]
-    for h in heads:
-        if h[1] != 2:
-            continue
-        strings = heads[h[6]][4]
-        for at in range(h[4], h[4] + h[5], 16):
-            name, value, length, info, _, section = struct.unpack_from('<IIIBBH', data, at)
-            if name and section and section < 0xFF00:
-                yield data[strings + name:data.index(b'\0', strings + name)].decode()
+    for name, _, _, _, section in Elf(path).symbols():
+        if name and section and section < 0xFF00 and not name.startswith('$'):
+            yield name
 
 
 def sections_of(path):
     """The names of its sections of code, in their order."""
-    data = open(path, 'rb').read()
-    shoff, = struct.unpack_from('<I', data, 32)
-    size, count, names = struct.unpack_from('<HHH', data, 46)
-    heads = [struct.unpack_from('<10I', data, shoff + i * size) for i in range(count)]
-    strings = heads[names][4]
-    every = [data[strings + h[0]:data.index(b'\0', strings + h[0])].decode() for h in heads]
-    return [n for n in every if n == '.text' or n.startswith('.text.')]
+    return [n for n in Elf(path).names if n == '.text' or n.startswith('.text.')]
 
 
 def read_layout():
@@ -225,28 +251,18 @@ def read_layout():
 def places_of(path, moved):
     """A sum of where everything in the program is and how large; for the functions that have changed (name -> room), where they
     were and how large. Without what is behind everything else, and without what is in no save state."""
-    data = open(path, 'rb').read()
-    shoff, = struct.unpack_from('<I', data, 32)
-    size, count, _ = struct.unpack_from('<HHH', data, 46)
-    heads = [struct.unpack_from('<10I', data, shoff + i * size) for i in range(count)]
-    names = heads[struct.unpack_from('<H', data, 50)[0]][4]
-    behind = {i for i, h in enumerate(heads) if data[names + h[0]:].startswith(b'.text.moved\0')}
+    elf = Elf(path)
+    behind = {i for i, n in enumerate(elf.names) if n == '.text.moved'}
     out = []
-    for h in heads:
-        if h[1] == 2:
-            strings = heads[h[6]][4]
-            for at in range(h[4], h[4] + h[5], 16):
-                name, value, length, info, _, section = struct.unpack_from('<IIIBBH', data, at)
-                name = data[strings + name:data.index(b'\0', strings + name)].decode()
-                if name in ('PC_rodata', 'PC_rodataEnd'):
-                    continue
-                if section and info & 15 == 1 and WATCH_START <= value < CODE_START and value + length > WATCH_START + WATCH_SIZE:
-                    sys.exit(f'{name} is past the end of the room for the variables of pc/game (WATCH_SIZE, and kWatchSize in pc/host)')
-                if name.startswith('PC_was') and name[6:] in moved:
-                    out.append(f'{value:x} {moved[name[6:]]:x} {name[6:]}')
-                elif section and info & 15 in (0, 1, 2) and name not in moved and section not in behind \
-                        and not WATCH_START <= value < CODE_START:
-                    out.append(f'{value:x} {length:x} {name}')
+    for name, value, length, kind, section in elf.symbols():
+        if name in ('PC_rodata', 'PC_rodataEnd') or name.startswith('$'):
+            continue
+        if section and kind == 1 and WATCH_START <= value < CODE_START and value + length > WATCH_START + WATCH_SIZE:
+            sys.exit(f'{name} is past the end of the room for the variables of pc/game (WATCH_SIZE, and kWatchSize in pc/host)')
+        if name.startswith('PC_was') and name[6:] in moved:
+            out.append(f'{value:x} {moved[name[6:]]:x} {name[6:]}')
+        elif section and kind in (0, 1, 2) and name not in moved and section not in behind and not WATCH_START <= value < CODE_START:
+            out.append(f'{value:x} {length:x} {name}')
     return hashlib.sha1('\n'.join(sorted(out)).encode()).hexdigest()
 
 
@@ -261,11 +277,12 @@ def main():
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
     os.makedirs(f'{OUT}/obj', exist_ok=True)
     headers = b''.join(open(p, 'rb').read() for p in sorted(glob.glob('decomp/include/**/*.hpp', recursive=True) + glob.glob('pc/game/*.hpp')))
-    headers += open(__file__, 'rb').read()
+    headers += open(__file__, 'rb').read() + (open(arm64.__file__, 'rb').read() if ARM64 else b'')
     headers = hashlib.sha1(headers).digest()
     units = [p.replace('\\', '/') for p in sorted(glob.glob('decomp/src/**/*.cpp', recursive=True))]
     units = [p for p in units if p not in REPLACED]
-    ours = [p.replace('\\', '/') for p in sorted(glob.glob('pc/game/*.cpp') + glob.glob('pc/game/*.S'))]
+    # (in this order: it is that of the variables, and so of the save states)
+    ours = sorted([p.replace('\\', '/') for p in glob.glob('pc/game/*.cpp')] + ['pc/game/ContextArm64.S' if ARM64 else 'pc/game/Context.S'])
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get('NSMB_JOBS', '16'))) as pool:
         done = list(pool.map(lambda p: compile_one(p, headers), units + ours))
     objects = {p: o for p, (o, _) in zip(units + ours, done)}
@@ -299,7 +316,7 @@ def main():
         listing += [f'    .long {kind}, 0x{place}, {size}, {name}']
     listing += ['    .long 0, 0, 0, 0', '    .section .note.GNU-stack,"",@progbits']
     open(f'{OUT}/assets.S', 'w', newline='\n').write('\n'.join(asset_lines + listing) + '\n')
-    run([CLANG, FLAGS[0], '-c', f'{OUT}/assets.S', '-o', f'{OUT}/obj/assets.o'])
+    run([CLANG, '--target=aarch64-linux-gnu' if ARM64 else FLAGS[0], '-c', f'{OUT}/assets.S', '-o', f'{OUT}/obj/assets.o'])
 
     script = ['ENTRY(PC_start)', 'SECTIONS {', f'. = {DATA_START:#x};']
     files = {m: [objects[p] for _, p in modules.get(m, [])] for m in range(count)}
@@ -321,8 +338,9 @@ def main():
                 if name in moved[f]:
                     # (its name stays the old place, from where it goes on to the new one: the game keeps pointers to functions in
                     # its memory, and those in a save state have to fit the next programs too)
-                    out.append(f'. = ALIGN(16); PC_was{name} = .; {name} = .; BYTE(0xE9); LONG(PC_now{name} - PC_was{name} - 5); '
-                               f'. += {moved[f][name] - 5:#x};')
+                    jump, length = (f'LONG(0x14000000 | (((PC_now{name} - PC_was{name}) >> 2) & 0x3FFFFFF));', 4) if ARM64 else \
+                        (f'BYTE(0xE9); LONG(PC_now{name} - PC_was{name} - 5);', 5)
+                    out.append(f'. = ALIGN(16); PC_was{name} = .; {name} = .; {jump} . += {moved[f][name] - length:#x};')
                 else:
                     out.append(f'"{f}"({section})')
         return out
@@ -354,7 +372,7 @@ def main():
     script += ['/DISCARD/ : { *(.comment) *(.note.GNU-stack) *(.llvm_addrsig) *(.eh_frame) }', '}']
     open(f'{OUT}/game.ld', 'w', newline='\n').write('\n'.join(script) + '\n')
     open(f'{OUT}/objects.rsp', 'w', newline='\n').write('\n'.join(f'"{f}"' for f in every) + '\n')
-    run([LLD, '-m', 'elf32_x86_64', '-static', '--no-undefined', '-T', f'{OUT}/game.ld', f'@{OUT}/objects.rsp', '-o', target + '.new',
+    run([LLD, '-m', 'aarch64linux' if ARM64 else 'elf32_x86_64', '-static', '--no-undefined', '-T', f'{OUT}/game.ld', f'@{OUT}/objects.rsp', '-o', target + '.new',
          f'-Map={OUT}/game.map'])
     if os.path.exists(target) and open(target, 'rb').read() == open(target + '.new', 'rb').read():
         os.remove(target + '.new')              # so that what is built from it stays as it is

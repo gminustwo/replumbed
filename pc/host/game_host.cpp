@@ -12,10 +12,19 @@
 #else
 #include <cerrno>
 #include <csignal>
+#include <fcntl.h>
 #include <sys/mman.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <libkern/OSCacheControl.h>
+#include <sys/ucontext.h>
+#else
 #include <sys/syscall.h>
 #include <ucontext.h>
-#include <unistd.h>
+#endif
+#ifdef __ANDROID__
+#include <android/sharedmem.h>
+#endif
 #endif
 
 #include <zlib.h>
@@ -24,12 +33,67 @@
 
 using namespace melonDS;
 
+#ifdef __x86_64__
 #define SYSV __attribute__((sysv_abi))
+#else
+#include "arm64_access.h"
+#define SYSV
+#endif
 
 // ---------------------------------------------------------------- the switch between the console's side and the game's
 // The console's side keeps on its stack what a function has to keep, and in Windows the bounds of the stack that it knows.
 // PC_call and PC_giveBack of pc/game/Context.S are the other half: the game comes back to nsmb_leave.
-#ifdef _WIN32
+#ifdef __aarch64__
+#ifdef __APPLE__
+#define SYMBOL "_"
+#else
+#define SYMBOL ""
+#endif
+// (where to keep the console's stack, where the game's is, where the DS's memory begins: x28 while the game runs)
+asm(R"(
+    .text
+    .balign 4
+    .globl )" SYMBOL R"(nsmb_enter
+)" SYMBOL R"(nsmb_enter:
+    sub sp, sp, #160
+    stp x29, x30, [sp]
+    stp x19, x20, [sp, #16]
+    stp x21, x22, [sp, #32]
+    stp x23, x24, [sp, #48]
+    stp x25, x26, [sp, #64]
+    stp x27, x28, [sp, #80]
+    stp d8, d9, [sp, #96]
+    stp d10, d11, [sp, #112]
+    stp d12, d13, [sp, #128]
+    stp d14, d15, [sp, #144]
+    mov x9, sp
+    str x9, [x0]
+    mov x28, x2
+    ldr x9, [x1]
+    add x9, x28, x9
+    mov sp, x9
+    ldp x19, x20, [sp, #16]
+    ldp x21, x22, [sp, #32]
+    ldr x23, [sp, #48]
+    ldp x29, x30, [sp], #64
+    ret
+
+    .globl )" SYMBOL R"(nsmb_leave
+)" SYMBOL R"(nsmb_leave:
+    ldp x29, x30, [sp]
+    ldp x19, x20, [sp, #16]
+    ldp x21, x22, [sp, #32]
+    ldp x23, x24, [sp, #48]
+    ldp x25, x26, [sp, #64]
+    ldp x27, x28, [sp, #80]
+    ldp d8, d9, [sp, #96]
+    ldp d10, d11, [sp, #112]
+    ldp d12, d13, [sp, #128]
+    ldp d14, d15, [sp, #144]
+    add sp, sp, #160
+    ret
+)");
+#elif defined(_WIN32)
 asm(R"(
     .text
     .globl nsmb_enter
@@ -141,6 +205,8 @@ constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize
 constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
 constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
 
+template <class T> T* Ptr(u64 address) { return (T*)(uintptr_t)(game::Base + address); }
+
 struct Shared                   // PCShared of decomp/include/PC/Port.hpp
 {
     u32 irq, spin, frame, turnOver;
@@ -225,9 +291,11 @@ void RunGame(ARMv5* cpu)
         own.ss_sp = signalStack.data();
         own.ss_size = signalStack.size();
         sigaltstack(&own, nullptr);
+#ifdef __x86_64__
         // The game's code keeps the stack's bounds where Windows has them, at gs. Nothing else uses that here.
         static thread_local u64 bounds[4];
         syscall(SYS_arch_prctl, 0x1001 /* ARCH_SET_GS */, bounds);
+#endif
     }
 #endif
     while (started && nds.ARM9Timestamp < nds.ARM9Target)
@@ -235,7 +303,11 @@ void RunGame(ARMv5* cpu)
         counters.switches++;
         shared->irq = cpu->IRQ != 0;
         shared->turnOver = 0;
+#ifdef __aarch64__
+        nsmb_enter(consoleStack, gameStack, game::Base, 0);
+#else
         nsmb_enter(consoleStack, gameStack, kStacks, kStacks + kStackSize * kStackCount);
+#endif
         if (Blocked()) break;
     }
 #ifdef _WIN32
@@ -278,15 +350,15 @@ SYSV u32 Copy(u32 from, u32 to, u32 size, u32 unit)
         u32 value;
         if (unit == 4)
         {
-            value = in ? console->ARM9Read32(from + i) : *(u32*)(uintptr_t)(from + i);
+            value = in ? console->ARM9Read32(from + i) : *Ptr<u32>(from + i);
             if (out) console->ARM9Write32(to + i, value);
-            else *(u32*)(uintptr_t)(to + i) = value;
+            else *Ptr<u32>(to + i) = value;
         }
         else
         {
-            value = in ? console->ARM9Read16(from + i) : *(u16*)(uintptr_t)(from + i);
+            value = in ? console->ARM9Read16(from + i) : *Ptr<u16>(from + i);
             if (out) console->ARM9Write16(to + i, value);
-            else *(u16*)(uintptr_t)(to + i) = value;
+            else *Ptr<u16>(to + i) = value;
         }
         i += unit;
         if (Blocked()) break;
@@ -316,9 +388,9 @@ SYSV u32 Send(u32 from, u32 to, u32 size)
     u32 i = 0;
     while (i < size)
     {
-        const u32 value = *(u32*)(uintptr_t)(from + i);
+        const u32 value = *Ptr<u32>(from + i);
         i += 4;
-        if (!IsHardware(to)) *(u32*)(uintptr_t)to = value;
+        if (!IsHardware(to)) *Ptr<u32>(to) = value;
         else
         {
             console->ARM9Write32(to, value);
@@ -339,15 +411,15 @@ SYSV void Wait(u32 cycles) { Spend(cycles); }
 SYSV void ResetModule(u32 id)
 {
     const Module& m = modules[id];
-    if (m.dataEnd > m.dataStart) memcpy((void*)(uintptr_t)m.dataStart, &image[m.dataStart - kMain], m.dataEnd - m.dataStart);
-    if (m.bssEnd > m.bssStart) memset((void*)(uintptr_t)m.bssStart, 0, m.bssEnd - m.bssStart);
+    if (m.dataEnd > m.dataStart) memcpy(Ptr<void>(m.dataStart), &image[m.dataStart - kMain], m.dataEnd - m.dataStart);
+    if (m.bssEnd > m.bssStart) memset(Ptr<void>(m.bssStart), 0, m.bssEnd - m.bssStart);
 }
 
-SYSV u32 OverlayInfo(u32 id, void* info)
+SYSV u32 OverlayInfo(u32 id, u32 info)
 {
     if (id >= overlays.size()) return 0;
     const Overlay& o = overlays[id];
-    u32* out = (u32*)info;                      // FSOverlayInfo, but for its target
+    u32* out = Ptr<u32>(info);                  // FSOverlayInfo, but for its target
     memcpy(out, &o, 32);
     out[9] = o.romOffset;
     out[10] = o.romSize;
@@ -368,15 +440,16 @@ SYSV void WantReset(u32 parameter)
     End();
 }
 
-SYSV void StopGame(const char* why)
+SYSV void StopGame(u32 text)
 {
+    const char* const why = Ptr<const char>(text);
     stopped = why;
     fprintf(stderr, "game: stopped: %s\n%s", why, game::Stack(*callStack, 24).c_str());
     fflush(stderr);
     End();
 }
 
-SYSV void LogText(const char* text) { fprintf(stderr, "game: says: %s\n", text); }
+SYSV void LogText(u32 text) { fprintf(stderr, "game: says: %s\n", Ptr<const char>(text)); }
 SYSV u32 Event(u32 event, u32 a, u32 b, u32 c)
 {
     return eventHandler ? eventHandler(event, a, b, c) : 0;
@@ -384,7 +457,8 @@ SYSV u32 Event(u32 event, u32 a, u32 b, u32 c)
 
 // ---------------------------------------------------------------- plain accesses to the hardware
 // The volatile accesses and the SDK's copies come through the functions above. What else writes video memory or palettes
-// faults here: the page gets what the hardware has, the instruction runs, and what it changed goes to the hardware.
+// faults here: the page gets what the hardware has, the instruction runs, and what it changed goes to the hardware. (On arm64 the
+// instruction's work is done here: Emulated.)
 
 struct Page
 {
@@ -397,15 +471,51 @@ std::map<u32, u64> faultPlaces;
 
 bool IsVideo(u32 address) { return address >= 0x05000000 && address < 0x08000000; }
 
+#ifdef __aarch64__
+bool Emulated(arm64::Registers& r, bool write)
+{
+    const u64 pc = r.pc - game::Base;
+    if (!console || pc < kCode || pc >= kCode + kCodeSize) return false;
+    u32 code;
+    memcpy(&code, (const void*)r.pc, 4);
+    u64 at = 0;
+    arm64::Registers look = r;
+    const bool known = arm64::Access(look, code, [&](u64 a, u8*, unsigned) { at = at ? at : a; }, [&](u64 a, const u8*, unsigned) { at = at ? at : a; });
+    if (!known || at - game::Base >= 0x100000000ull || !IsVideo((u32)at))
+    {
+        fprintf(stderr, "game: %s of address %08llX at %s (%08X)\n%s", write ? "write" : "read", (unsigned long long)(at - game::Base),
+                game::Name((u32)pc).c_str(), code, game::Stack(r.sp, 24).c_str());
+        fflush(stderr);
+        return false;
+    }
+    counters.faults++;
+    faultPlaces[(u32)pc]++;
+    // By halves, as the hardware takes them, and only what is another value: the same as Stepped does.
+    return arm64::Access(r, code,
+        [](u64 a, u8* to, unsigned size) {
+            for (unsigned i = 0; i < size; i++) to[i] = (u8)(console->ARM9Read16((u32)(a + i) & ~1u) >> ((a + i) & 1) * 8);
+        },
+        [](u64 a, const u8* from, unsigned size) {
+            for (unsigned i = 0; i < size;)
+            {
+                const u32 half = (u32)(a + i) & ~1u;
+                const u16 before = console->ARM9Read16(half);
+                u16 now = before;
+                for (; i < size && ((u32)(a + i) & ~1u) == half; i++) ((u8*)&now)[(a + i) & 1] = from[i];
+                if (now != before) console->ARM9Write16(half, now);
+            }
+        });
+}
+#else
 // A page of video memory with what the hardware has in it, or nothing that can be read or written.
 void OpenPage(u32 address)
 {
 #ifdef _WIN32
-    VirtualAlloc((void*)(uintptr_t)address, 4096, MEM_COMMIT, PAGE_READWRITE);
+    VirtualAlloc(Ptr<void>(address), 4096, MEM_COMMIT, PAGE_READWRITE);
     DWORD old;
-    VirtualProtect((void*)(uintptr_t)address, 4096, PAGE_READWRITE, &old);
+    VirtualProtect(Ptr<void>(address), 4096, PAGE_READWRITE, &old);
 #else
-    mprotect((void*)(uintptr_t)address, 4096, PROT_READ | PROT_WRITE);
+    mprotect(Ptr<void>(address), 4096, PROT_READ | PROT_WRITE);
 #endif
 }
 
@@ -413,9 +523,9 @@ void ClosePage(u32 address)
 {
 #ifdef _WIN32
     DWORD old;
-    VirtualProtect((void*)(uintptr_t)address, 4096, PAGE_NOACCESS, &old);
+    VirtualProtect(Ptr<void>(address), 4096, PAGE_NOACCESS, &old);
 #else
-    mprotect((void*)(uintptr_t)address, 4096, PROT_NONE);
+    mprotect(Ptr<void>(address), 4096, PROT_NONE);
 #endif
 }
 
@@ -426,7 +536,7 @@ bool Stepped()
     for (int i = 0; i < pageCount; i++)
     {
         Page& p = pages[i];
-        const u16* now = (const u16*)(uintptr_t)p.address;
+        const u16* now = Ptr<const u16>(p.address);
         const u16* before = (const u16*)p.before;
         for (u32 n = 0; n < 2048; n++)
             if (now[n] != before[n]) console->ARM9Write16(p.address + n * 2, now[n]);
@@ -452,11 +562,12 @@ bool Faulted(u64 pc, u64 sp, u64 address, bool write)
     Page& p = pages[pageCount++];
     p.address = (u32)address & ~4095u;
     OpenPage(p.address);
-    u32* words = (u32*)(uintptr_t)p.address;
+    u32* words = Ptr<u32>(p.address);
     for (u32 n = 0; n < 1024; n++) words[n] = console->ARM9Read32(p.address + n * 4);
     memcpy(p.before, words, 4096);
     return true;
 }
+#endif
 
 #ifdef _WIN32
 // What ends the program. In the game's turn Windows does not find the program's own handler through the game's stack.
@@ -484,6 +595,60 @@ LONG WINAPI OnException(EXCEPTION_POINTERS* info)
         || !Faulted(context.Rip, context.Rsp, record.ExceptionInformation[1], record.ExceptionInformation[0] != 0)) return Fatal(info);
     context.EFlags |= 0x100;
     return EXCEPTION_CONTINUE_EXECUTION;
+}
+#elif defined(__aarch64__)
+void OnSignal(int signal, siginfo_t* info, void* context)
+{
+    if (signal == SIGSEGV || signal == SIGBUS)
+    {
+        arm64::Registers r{};
+        auto* const m = &((ucontext_t*)context)->uc_mcontext;
+#ifdef __APPLE__
+        auto& s = (*m)->__ss;
+        memcpy(r.x, s.__x, sizeof s.__x);
+        r.x[29] = s.__fp;
+        r.x[30] = s.__lr;
+        r.sp = s.__sp;
+        r.pc = s.__pc;
+        memcpy(r.v, (*m)->__ns.__v, sizeof r.v);
+        const bool write = (*m)->__es.__esr & 0x40;
+#else
+        memcpy(r.x, m->regs, sizeof r.x);
+        r.sp = m->sp;
+        r.pc = m->pc;
+        fpsimd_context* vectors = nullptr;
+        bool write = false;
+        for (u8* at = (u8*)m->__reserved; at < (u8*)m->__reserved + sizeof m->__reserved;)
+        {
+            _aarch64_ctx* const head = (_aarch64_ctx*)at;
+            if (!head->magic || !head->size) break;
+            if (head->magic == FPSIMD_MAGIC) vectors = (fpsimd_context*)at;
+            if (head->magic == ESR_MAGIC) write = ((esr_context*)at)->esr & 0x40;
+            at += head->size;
+        }
+        if (vectors) memcpy(r.v, vectors->vregs, sizeof r.v);
+#endif
+        if (Emulated(r, write))
+        {
+#ifdef __APPLE__
+            memcpy(s.__x, r.x, sizeof s.__x);
+            s.__fp = r.x[29];
+            s.__lr = r.x[30];
+            s.__sp = r.sp;
+            s.__pc = r.pc;
+            if (r.vChanged) memcpy((*m)->__ns.__v, r.v, sizeof r.v);
+#else
+            memcpy(m->regs, r.x, sizeof r.x);
+            m->sp = r.sp;
+            m->pc = r.pc;
+            if (r.vChanged && vectors) memcpy(vectors->vregs, r.v, sizeof r.v);
+#endif
+            return;
+        }
+    }
+    const game::Signal what{ signal, info, context };
+    if (fatal) fatal((void*)&what);
+    std::signal(signal, SIG_DFL);           // (it comes again, and ends the program)
 }
 #else
 void OnSignal(int signal, siginfo_t* info, void* context)
@@ -608,20 +773,76 @@ bool ReadProgram(const std::string& path, std::vector<u8>& out)
 #ifdef _WIN32
 bool Map(u32 address, u32 size, HANDLE section, u32 offset)
 {
-    return MapViewOfFileEx(section, FILE_MAP_ALL_ACCESS, 0, offset, size, (void*)(uintptr_t)address) == (void*)(uintptr_t)address;
+    return MapViewOfFileEx(section, FILE_MAP_ALL_ACCESS, 0, offset, size, Ptr<void>(address)) == Ptr<void>(address);
 }
 
 bool Take(u32 address, u32 size, DWORD type, DWORD protection)
 {
-    return VirtualAlloc((void*)(uintptr_t)address, size, type, protection) == (void*)(uintptr_t)address;
+    return VirtualAlloc(Ptr<void>(address), size, type, protection) == Ptr<void>(address);
+}
+#elif defined(__aarch64__)
+// (inside of the 4 GB that Reserve has taken)
+bool Map(u32 address, u32 size, int file, u32 offset, int protection = PROT_READ | PROT_WRITE)
+{
+    void* const at = Ptr<void>(address);
+    return mmap(at, size, protection, MAP_FIXED | (file < 0 ? MAP_PRIVATE | MAP_ANON | MAP_NORESERVE : MAP_SHARED), file, offset) == at;
+}
+
+// Memory that can be at more than one address.
+int SharedMemory(u32 size)
+{
+#ifdef __ANDROID__
+    return ASharedMemory_create("nsmb-main", size);
+#elif defined(__APPLE__)
+    char name[32];
+    snprintf(name, sizeof name, "/replumbed-%d", (int)getpid());
+    const int file = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+    if (file < 0) return -1;
+    shm_unlink(name);
+#else
+    const int file = (int)syscall(SYS_memfd_create, "nsmb-main", 1u);
+#endif
+#ifndef __ANDROID__
+    return ftruncate(file, size) == 0 ? file : -1;
+#endif
+}
+
+// 4 GB at a multiple of 4 GB. The first place is one that the system leaves alone, so that it is the same in every run: a save state has
+// addresses of this computer's in it.
+#ifdef __APPLE__
+constexpr u64 kPlaces[] = { 0x2D000000000, 0x2E000000000, 0x31000000000, 0x35000000000 };
+#else
+constexpr u64 kPlaces[] = { 0x2D00000000, 0x2E00000000, 0x3100000000, 0x3500000000, 0x1D00000000, 0x4100000000 };
+#endif
+
+bool TakePlace()
+{
+    for (const u64 place : kPlaces)
+    {
+        void* const got = mmap((void*)place, 1ull << 32, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+        if (got == (void*)place) { game::Base = place; return true; }
+        if (got != MAP_FAILED) munmap(got, 1ull << 32);
+    }
+    // Anywhere, then.
+    void* const got = mmap(nullptr, 2ull << 32, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+    if (got == MAP_FAILED) return false;
+    game::Base = ((u64)got + 0xFFFFFFFF) & ~0xFFFFFFFFull;
+    return true;
 }
 #else
+int SharedMemory(u32 size)
+{
+    const int file = memfd_create("nsmb-main", MFD_CLOEXEC);
+    return file >= 0 && ftruncate(file, size) == 0 ? file : -1;
+}
+bool TakePlace() { return true; }
+
 bool Map(u32 address, u32 size, int file, u32 offset, int protection = PROT_READ | PROT_WRITE)
 {
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0x100000
 #endif
-    void* const at = (void*)(uintptr_t)address;
+    void* const at = Ptr<void>(address);
     void* const got = mmap(at, size, protection, MAP_FIXED_NOREPLACE | (file < 0 ? MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE : MAP_SHARED), file, offset);
     if (got != at && got != MAP_FAILED) munmap(got, size), errno = EEXIST;      // (kernels before 4.17 take it as a wish)
     return got == at;
@@ -632,16 +853,25 @@ void ProtectCode(bool write)
 {
 #ifdef _WIN32
     DWORD old;
-    VirtualProtect((void*)(uintptr_t)kCode, kCodeSize, write ? PAGE_READWRITE : PAGE_EXECUTE_READ, &old);
-    if (!write) FlushInstructionCache(GetCurrentProcess(), (void*)(uintptr_t)kCode, kCodeSize);
+    VirtualProtect(Ptr<void>(kCode), kCodeSize, write ? PAGE_READWRITE : PAGE_EXECUTE_READ, &old);
+    if (!write) FlushInstructionCache(GetCurrentProcess(), Ptr<void>(kCode), kCodeSize);
 #else
-    mprotect((void*)(uintptr_t)kCode, kCodeSize, PROT_READ | (write ? PROT_WRITE : PROT_EXEC));
+    mprotect(Ptr<void>(kCode), kCodeSize, PROT_READ | (write ? PROT_WRITE : PROT_EXEC));
+#ifdef __APPLE__
+    if (!write) sys_icache_invalidate(Ptr<void>(kCode), kCodeSize);
+#elif defined(__aarch64__)
+    if (!write) __builtin___clear_cache(Ptr<char>(kCode), Ptr<char>(kCode + kCodeSize));
+#endif
 #endif
 }
 }
 
 namespace game
 {
+#ifdef __aarch64__
+u64 Base = 0;
+#endif
+
 bool Reserve(std::string& why)
 {
     if (reserved) return true;
@@ -661,8 +891,8 @@ bool Reserve(std::string& why)
     }
     AddVectoredExceptionHandler(1, OnException);
 #else
-    const int file = memfd_create("nsmb-main", MFD_CLOEXEC);
-    const bool ok = file >= 0 && ftruncate(file, kMainSize) == 0 && Map(kItcm, 0x10000, -1, 0) && Map(kMain, kMainSize, file, 0)
+    const int file = SharedMemory(kMainSize);
+    const bool ok = file >= 0 && TakePlace() && Map(kItcm, 0x10000, -1, 0) && Map(kMain, kMainSize, file, 0)
         && Map(kMain + kMainSize, 0x3E0000, file, 0) && Map(kDtcm, 0x10000, -1, 0) && Map(kShared, 0x10000, file, kMainSize - 0x10000)
         && Map(kHardware, kHardwareEnd - kHardware, -1, 0, PROT_NONE) && Map(kStacks, kStackSize * kStackCount + kScratch + kWatchSize, -1, 0)
         && Map(kCode, kCodeSize, -1, 0) && Map(kBios, 0x10000, -1, 0);
@@ -677,7 +907,11 @@ bool Reserve(std::string& why)
     action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
     sigemptyset(&action.sa_mask);
     sigaction(SIGSEGV, &action, nullptr);
+#ifdef __aarch64__
+    sigaction(SIGBUS, &action, nullptr);
+#else
     sigaction(SIGTRAP, &action, nullptr);
+#endif
 #endif
     return reserved = true;
 }
@@ -690,19 +924,27 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
     std::vector<Block> blocks;
     if (!ReadRom(rom, romSize, blocks, why)) return false;
 
+    // (an ELF file of 32 or 64 bits; no number in it is longer than 32)
     const u8* d = file.data();
+    const bool wide = d[4] == 2;
+#ifdef __aarch64__
+    if (d[18] != 183) { why = "the game's program is for another processor"; return false; }
+#else
+    if (d[18] != 62) { why = "the game's program is for another processor"; return false; }
+#endif
     entry = Get32(d + 24);
-    const u32 heads = Get32(d + 28), sections = Get32(d + 32);
-    const u16 headCount = d[44] | d[45] << 8, sectionCount = d[48] | d[49] << 8;
+    const u32 heads = Get32(d + (wide ? 32 : 28)), sections = Get32(d + (wide ? 40 : 32));
+    const u8* const counts = d + (wide ? 56 : 44);
+    const u16 headCount = counts[0] | counts[1] << 8, sectionCount = counts[4] | counts[5] << 8;
     image.assign(kArena - kMain, 0);
     ProtectCode(true);
     for (u32 i = 0; i < headCount; i++)
     {
-        const u8* h = d + heads + i * 32;
-        const u32 type = Get32(h), offset = Get32(h + 4), address = Get32(h + 8), bytes = Get32(h + 16);
+        const u8* h = d + heads + i * (wide ? 56 : 32);
+        const u32 type = Get32(h), offset = Get32(h + (wide ? 8 : 4)), address = Get32(h + (wide ? 16 : 8)), bytes = Get32(h + (wide ? 32 : 16));
         if (type != 1 || bytes == 0) continue;
         if (address >= kMain && address + bytes <= kArena) memcpy(&image[address - kMain], d + offset, bytes);
-        else if (address >= kCode && address + bytes <= kCode + kCodeSize) memcpy((void*)(uintptr_t)address, d + offset, bytes);
+        else if (address >= kCode && address + bytes <= kCode + kCodeSize) memcpy(Ptr<void>(address), d + offset, bytes);
         else { why = "the game's program has a part at an unknown address"; return false; }
     }
     ProtectCode(false);
@@ -711,16 +953,17 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
     symbolAddress.clear();
     for (u32 i = 0; i < sectionCount; i++)
     {
-        const u8* h = d + sections + i * 40;
+        const u32 length = wide ? 64 : 40, place = wide ? 24 : 16, one = wide ? 24 : 16;
+        const u8* h = d + sections + i * length;
         if (Get32(h + 4) != 2) continue;
-        const u32 strings = Get32(d + sections + Get32(h + 24) * 40 + 16);
-        const u32 start = Get32(h + 16), bytes = Get32(h + 20);
-        for (u32 at = start; at + 16 <= start + bytes; at += 16)
+        const u32 strings = Get32(d + sections + Get32(h + (wide ? 40 : 24)) * length + place);
+        const u32 start = Get32(h + place), bytes = Get32(h + (wide ? 32 : 20));
+        for (u32 at = start; at + one <= start + bytes; at += one)
         {
-            const u32 name = Get32(d + at), value = Get32(d + at + 4), size = Get32(d + at + 8);
+            const u32 name = Get32(d + at), value = Get32(d + at + (wide ? 8 : 4)), size = Get32(d + at + (wide ? 16 : 8));
             if (!name || !value) continue;
             const char* text = (const char*)d + strings + name;
-            if (!strncmp(text, "PC_was", 6)) continue;
+            if (!strncmp(text, "PC_was", 6) || text[0] == '$') continue;
             if (!strncmp(text, "PC_now", 6)) text += 6;     // (a changed function: its name is the place it had)
             else
             symbolAddress.emplace(text, value);
@@ -729,12 +972,12 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
     }
     std::sort(symbols.begin(), symbols.end(), [](const SymbolEntry& a, const SymbolEntry& b) { return a.address < b.address; });
 
-    shared = (Shared*)(uintptr_t)Symbol("PC_shared");
-    modules = (const Module*)(uintptr_t)Symbol("PC_modules");
+    shared = Ptr<Shared>(Symbol("PC_shared"));
+    modules = Ptr<const Module>(Symbol("PC_modules"));
     const u32 countAt = Symbol("PC_moduleCount"), assets = Symbol("PC_assets"), table = Symbol("PC_hostTable");
-    gameStack = (u64*)(uintptr_t)Symbol("PC_gameStack");
-    consoleStack = (u64*)(uintptr_t)Symbol("PC_hostStack");
-    callStack = (u64*)(uintptr_t)Symbol("PC_callStack");
+    gameStack = Ptr<u64>(Symbol("PC_gameStack"));
+    consoleStack = Ptr<u64>(Symbol("PC_hostStack"));
+    callStack = Ptr<u64>(Symbol("PC_callStack"));
     if (!shared || !modules || !countAt || !assets || !table || !gameStack || !consoleStack || !callStack) { why = "the game's program is not complete"; return false; }
     moduleCount = Get32(&image[countAt - kMain]);
     constants = Symbol("PC_rodata");
@@ -780,16 +1023,16 @@ bool Loaded() { return shared != nullptr; }
 void Attach(NDS& nds)
 {
     console = &nds;
-    nds.MainRAM = (u8*)(uintptr_t)kMain;
+    nds.MainRAM = Ptr<u8>(kMain);
     nds.ARM9.NativeRun = RunGame;
 }
 
 void Start(u32 parameter)
 {
-    memcpy((void*)(uintptr_t)kMain, image.data(), image.size());
+    memcpy(Ptr<void>(kMain), image.data(), image.size());
     memcpy(shared->values, values, sizeof values);
-    memset((void*)(uintptr_t)kItcm, 0, 0x10000);
-    memset((void*)(uintptr_t)kDtcm, 0, 0x10000);
+    memset(Ptr<void>(kItcm), 0, 0x10000);
+    memset(Ptr<void>(kDtcm), 0, 0x10000);
     for (u32 i = 0; i < 0x1000; i += 4) At<u32>(kBios + i) = console->ARM9Read32(kBios + i);
     At<u32>(0x027FFC20) = parameter;
     // (pc/game's variables stay, but not what the last run had on the screen)
@@ -798,11 +1041,17 @@ void Start(u32 parameter)
     resetWanted = false;
     stopped.clear();
     // The first switch goes to the program's entry as if it had been called there.
-    u64* sp = (u64*)(uintptr_t)(kStacks + kStackSize - 64);
+    u64* sp = Ptr<u64>(kStacks + kStackSize - 64);
+#ifdef __aarch64__
+    sp -= 8;                                    // (what PC_giveBack keeps: x29 and x30 first)
+    memset(sp, 0, 64);
+    sp[1] = Base + entry;
+#else
     *--sp = 0;                                  // where it would return to
     *--sp = entry;
     for (int i = 0; i < 6; i++) *--sp = 0;
-    *gameStack = (u64)sp;
+#endif
+    *gameStack = (u64)sp - Base;
     started = true;
 }
 
@@ -833,15 +1082,25 @@ std::string Name(u32 address)
 std::string Stack(u64 sp, int count)
 {
     std::string out;
+    if (sp - Base < 0x100000000ull) sp -= Base;
     if (sp < kStacks || sp >= kStacks + kStackSize * kStackCount) return out;
     const u64 end = (sp - kStacks) / kStackSize * kStackSize + kStacks + kStackSize;
     for (u64 at = sp & ~7ull; at < end && count > 0; at += 8)
     {
-        const u64 value = *(u64*)at;
+#ifdef __aarch64__
+        const u64 value = *Ptr<u64>(at) - Base;
+#else
+        const u64 value = *Ptr<u64>(at);
+#endif
         if (value < kCode + 8 || value >= kCode + kCodeSize) continue;
-        const u8* p = (const u8*)value;
+        const u8* p = Ptr<const u8>(value);
+#ifdef __aarch64__
+        const u32 code = Get32(p - 4);
+        const bool call = value % 4 == 0 && ((code & 0xFC000000) == 0x94000000 || (code & 0xFFFFFC1F) == 0xD63F0000);
+#else
         const bool call = p[-5] == 0xE8 || (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) || (p[-3] == 0xFF && (p[-2] & 0xF8) == 0x50)
             || (p[-6] == 0xFF && (p[-5] & 0x38) == 0x10) || (p[-7] == 0xFF && (p[-6] & 0x38) == 0x10);
+#endif
         if (!call) continue;
         out += "game:   " + Name((u32)value) + "\n";
         count--;
@@ -886,6 +1145,10 @@ u32 Program()
 {
     // (asked for before Load too, for the launcher's list of states)
     if (!programSum) programSum = nsmb_game_fits ? nsmb_game_fits : crc32(0, nsmb_game_elf, (uInt)(nsmb_game_elf_end - nsmb_game_elf));
+#ifdef __aarch64__
+    // (a state has addresses of this computer's in it: it fits only when the DS's memory is where it was)
+    if (Base != kPlaces[0]) return programSum ^ (u32)(Base >> 32);
+#endif
     return programSum;
 }
 
@@ -901,7 +1164,7 @@ void SaveState(std::vector<u8>& out)
     for (const auto& part : kKept)
         for (u32 at = part.start; at < part.start + part.size; at += kPage)
         {
-            const u8* page = (const u8*)(uintptr_t)at;
+            const u8* page = Ptr<const u8>(at);
             if (!memcmp(page, nothing, kPage)) continue;
             out.insert(out.end(), (const u8*)&at, (const u8*)&at + 4);
             out.insert(out.end(), page, page + kPage);
@@ -926,15 +1189,15 @@ bool CheckState(const u8* data, size_t size)
 
 void LoadState(const u8* data, size_t size)
 {
-    for (const auto& part : kKept) memset((void*)(uintptr_t)part.start, 0, part.size);
-    for (size_t at = 8; at < size; at += 4 + kPage) memcpy((void*)(uintptr_t)Get32(data + at), data + at + 4, kPage);
+    for (const auto& part : kKept) memset(Ptr<void>(part.start), 0, part.size);
+    for (size_t at = 8; at < size; at += 4 + kPage) memcpy(Ptr<void>(Get32(data + at)), data + at + 4, kPage);
     // The program's own things in the game's memory are those of now, and so are its constants: another version's have the places
     // that its changed functions had.
     u32 other = 0;
     for (u32 at = constants; at < constantsEnd; at++) other += At<u8>(at) != image[at - kMain];
     if (other) fprintf(stderr, "states: %u bytes of the program's constants were another version's\n", other);
-    memcpy((void*)(uintptr_t)constants, &image[constants - kMain], constantsEnd - constants);
-    memcpy((void*)(uintptr_t)hostTable, &image[hostTable - kMain], 18 * 8);
+    memcpy(Ptr<void>(constants), &image[constants - kMain], constantsEnd - constants);
+    memcpy(Ptr<void>(hostTable), &image[hostTable - kMain], 18 * 8);
     for (int i = 0; i < 60; i++)
         if (given[i]) shared->values[i] = values[i];
     started = true;

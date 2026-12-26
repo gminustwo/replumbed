@@ -883,6 +883,7 @@ std::vector<HudPiece> LayoutMatch(const HudSettings& s, const HudState& now, flo
         if (edge[place] == 0) edge[place] = top ? kTop + 110 : strip ? kStripMargin : kItemMargin;
         const int column = place % 3;
         l.ox = inset + (column == 0 ? kItemMargin * unit : column == 2 ? across - (kItemMargin + w) * unit : (across - w * unit) / 2);
+        if (!top) l.ox += column == 0 ? std::max(0.0f, s.left - inset) : column == 2 ? -std::max(0.0f, s.right - inset) : 0.0f;
         l.oy = ((top ? edge[place] : high - edge[place] - h) + (top ? -1.0f : 1.0f) * away * 2 * (edge[place] + h + 8)) * unit;
         if (strip) l.DrawMatchStrip();
         else l.DrawItem();
@@ -977,6 +978,7 @@ std::vector<HudPiece> LayoutLevel(const HudSettings& s, const HudState& now, flo
             }
             const float w = l.Width(i), h = l.Height(i), side = strip || item ? kItemMargin : column == 0 ? kLeft : kRight;
             l.ox = inset + (column == 0 ? side * unit : column == 2 ? across - (side + w) * unit : (across - w * unit) / 2);
+            if (!top) l.ox += column == 0 ? std::max(0.0f, s.left - inset) : column == 2 ? -std::max(0.0f, s.right - inset) : 0.0f;
             // (all of a stack leaves together: by the way of the one furthest in, and more)
             l.oy = ((top ? edge : high - edge - h) + (top ? -1.0f : 1.0f) * away * (edge + h + 8)) * unit;
             l.Draw(i);

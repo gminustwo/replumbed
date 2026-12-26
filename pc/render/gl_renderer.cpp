@@ -8,6 +8,7 @@
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "gl_renderer.h"
+#include "gles.h"
 #include "PC/Link.hpp"
 #include "PC/Values.hpp"
 
@@ -26,7 +27,7 @@ namespace render
 {
 namespace
 {
-// Per-line registers in the shader's buffer (uLines), 32 words a line.
+// Per-line registers in the shader's buffer (uLines), 32 words a line: engine A's 192 lines, then engine B's.
 enum
 {
     L_DispCnt = 0, L_BGCnt01 = 1, L_BGCnt23 = 2, L_BGPos0 = 3, L_XRef0 = 7, L_YRef0 = 8, L_XRef1 = 9, L_YRef1 = 10,
@@ -77,10 +78,10 @@ uniform uint uPiece;             // (its number: the HUD's list has it beside ea
 uniform vec2 uOpacity;            // of its sprites, its BGs
 uniform vec2 uTopScale;
 uniform float uTopWide;
-uniform usamplerBuffer uTopLines;
+uniform int uTopLines;            // (where they are in uLines)
 out vec4 oColor;
 
-uint L(int line, int i) { return texelFetch(uLines, line * 32 + i).r; }
+uint L(int line, int i) { return texelFetch(uLines, (uEngine * 192 + line) * 32 + i).r; }
 uint bg8(uint a) { return texelFetch(uBG, int(a & uBGMask)).r; }
 uint bg16(uint a) { return bg8(a) | (bg8(a + 1u) << 8); }
 uint obj8(uint a) { return texelFetch(uOBJ, int(a & uOBJMask)).r; }
@@ -467,7 +468,7 @@ vec4 piece()
     // The top screen here: its windows (a level's opening and closing) hide the piece as they do the game's own sprites.
     vec2 at = vec2(gl_FragCoord.x, 192.0 * uTopScale.y - gl_FragCoord.y);
     int line = clamp(int(at.y / uTopScale.y), 0, 191), x = clamp(int(at.x / uTopScale.x), 0, uTopWide > 256.0 ? 254 : 255);
-    #define T(i) texelFetch(uTopLines, line * 32 + (i)).r
+    #define T(i) texelFetch(uLines, uTopLines + line * 32 + (i)).r
     uint dispCnt = T(0);
     if ((dispCnt & 0xE000u) != 0u && (windowMask(dispCnt, T(17), T(18), T(15), T(16), x) & 0x10u) == 0u) return vec4(0.0);
     // (four places in the pixel: a piece is not drawn at a whole scale)
@@ -785,7 +786,7 @@ vec4 hdPiece()
 {
     vec2 at = vec2(gl_FragCoord.x, 192.0 * uTopScale.y - gl_FragCoord.y);
     int tline = clamp(int(at.y / uTopScale.y), 0, 191), tx = clamp(int(at.x / uTopScale.x), 0, uTopWide > 256.0 ? 254 : 255);
-    #define T(i) texelFetch(uTopLines, tline * 32 + (i)).r
+    #define T(i) texelFetch(uLines, uTopLines + tline * 32 + (i)).r
     uint topCnt = T(0);
     if ((topCnt & 0xE000u) != 0u && (windowMask(topCnt, T(17), T(18), T(15), T(16), tx) & 0x10u) == 0u) return vec4(0.0);
     vec2 p = uPieceFrom.xy + (at - uPieceTo.xy) / uPieceTo.zw * uPieceFrom.zw;
@@ -928,7 +929,7 @@ in vec2 vAt;
 void main()
 {
     int line = clamp(int(192.0 - gl_FragCoord.y / uTopScale.y), 0, 191), x = clamp(int(gl_FragCoord.x / uTopScale.x), 0, uTopWide > 256.0 ? 254 : 255);
-    #define T(i) texelFetch(uTopLines, line * 32 + (i)).r
+    #define T(i) texelFetch(uLines, uTopLines + line * 32 + (i)).r
     uint dispCnt = T(0);
     if ((dispCnt & 0xE000u) != 0u && (windowMask(dispCnt, T(17), T(18), T(15), T(16), x) & 0x10u) == 0u) discard;
     vec2 size = texelFetch(uItems, vItem).zw * uTopScale;
@@ -1062,12 +1063,14 @@ GLRenderer::~GLRenderer()
     glDeleteTextures(1, &HudItemsTex);
     for (Engine& e : E)
     {
-        unsigned bufs[] = {e.bgVram, e.objVram, e.pal, e.oam, e.lines, e.scroll, e.sprList, e.sprPos, e.hudList};
-        unsigned texs[] = {e.bgVramTex, e.objVramTex, e.palTex, e.oamTex, e.linesTex, e.scrollTex, e.sprListTex, e.sprPosTex, e.hudListTex};
-        glDeleteBuffers(9, bufs);
-        glDeleteTextures(9, texs);
+        unsigned bufs[] = {e.bgVram, e.objVram, e.pal, e.oam, e.scroll, e.sprList, e.sprPos, e.hudList};
+        unsigned texs[] = {e.bgVramTex, e.objVramTex, e.palTex, e.oamTex, e.scrollTex, e.sprListTex, e.sprPosTex, e.hudListTex};
+        glDeleteBuffers(8, bufs);
+        glDeleteTextures(8, texs);
         glDeleteFramebuffers(1, &e.fbo);
     }
+    glDeleteBuffers(1, &LinesBuf);
+    glDeleteTextures(1, &LinesTex);
     glDeleteBuffers(1, &LevelBuf);
     glDeleteTextures(1, &LevelTex);
     glDeleteTextures(2, ScreenTex);
@@ -1095,13 +1098,13 @@ bool GLRenderer::Init(std::string& why)
         MakeTBO(e.objVram, e.objVramTex, GL_R8UI, e.objVramMask + 1);
         MakeTBO(e.pal, e.palTex, GL_R16UI, kPalSize * 2);
         MakeTBO(e.oam, e.oamTex, GL_R16UI, 1024);
-        MakeTBO(e.lines, e.linesTex, GL_R32UI, 192 * L_Words * 4);
         MakeTBO(e.scroll, e.scrollTex, GL_R32F, 192 * 12 * 4);
         MakeTBO(e.sprList, e.sprListTex, GL_R16UI, 192 * kListStride * 2);
         MakeTBO(e.sprPos, e.sprPosTex, GL_R32F, 128 * 2 * 4);
         MakeTBO(e.hudList, e.hudListTex, GL_R16UI, 192 * kListStride * 2);
         glGenFramebuffers(1, &e.fbo);
     }
+    MakeTBO(LinesBuf, LinesTex, GL_R32UI, sizeof Lines);
     MakeTBO(LevelBuf, LevelTex, GL_R16UI, 1024);
     glGenTextures(2, ScreenTex);
     glGenTextures(2, SoftTex);
@@ -1121,10 +1124,9 @@ bool GLRenderer::Init(std::string& why)
     // 3D layer is melonDS's software picture.
     Hi3D = GL3D::New();
     if (!Hi3D) fprintf(stderr, "gpu: error: the 3D renderer did not start: the 3D layer stays 256x192\n");
-    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &MaxUnits);
     GLint maxTbo = 0;
     glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &maxTbo);
-    if (maxTbo < 512 * 1024)
+    if (maxTbo < 512 * 1024 && !gles::Active())
     {
         why = "the graphics driver's texture buffers are too small (" + std::to_string(maxTbo) + " texels)";
         return false;
@@ -1161,11 +1163,11 @@ void GLRenderer::UploadEngine(int n, const Frame& f)
     Fill(e.pal, pal.data(), pal.size() * 2);
     Fill(e.oam, s.oam, 1024);
 
-    std::vector<uint32_t> lines(192 * L_Words, 0);
+    static_assert(sizeof Lines == 2 * 192 * L_Words * 4);
     for (int y = 0; y < 192; y++)
     {
         const LineState& l = s.lines[y];
-        uint32_t* w = &lines[y * L_Words];
+        uint32_t* w = &Lines[n][y * L_Words];
         w[L_DispCnt] = l.dispCnt;
         w[L_BGCnt01] = l.bgCnt[0] | ((uint32_t)l.bgCnt[1] << 16);
         w[L_BGCnt23] = l.bgCnt[2] | ((uint32_t)l.bgCnt[3] << 16);
@@ -1190,7 +1192,6 @@ void GLRenderer::UploadEngine(int n, const Frame& f)
         w[L_VCount] = l.vcount | ((uint32_t)l.x3d << 16);
         w[L_Enabled] = l.enabled;
     }
-    Fill(e.lines, lines.data(), lines.size() * 4);
 }
 
 namespace
@@ -1495,6 +1496,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
         EdgeUniform[s][1] = right;
     }
     for (int n = 0; n < 2; n++) UploadEngine(n, cur);
+    Fill(LinesBuf, Lines, sizeof Lines);
     UploadLevel(cur);
     Pack.Prepare(cur);
     glBindTexture(GL_TEXTURE_2D, Tex3D);
@@ -1576,7 +1578,7 @@ void GLRenderer::Draw(float scale, float alpha)
         }
         else Hi3D->Render(now, now, HdActive() ? &Pack : nullptr);
     }
-    BehindTex = HdActive() && Behind.Any() && !E[0].fallback && MaxUnits > kBehindUnit ? Behind.Draw(ew[0], h, alpha) : 0;
+    BehindTex = HdActive() && Behind.Any() && !E[0].fallback ? Behind.Draw(ew[0], h, alpha) : 0;
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
@@ -1666,8 +1668,9 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
             glBindTexture(GL_TEXTURE_2D, p.face == HudPiece::OwnFlag ? Player.Flag() : p.face ? Player.Face() : Pack.HudSheet());
             glUniform1i(at("uSheet"), 1);
             glActiveTexture(GL_TEXTURE0 + 11);
-            glBindTexture(GL_TEXTURE_BUFFER, E[top].linesTex);
-            glUniform1i(at("uTopLines"), 11);
+            glBindTexture(GL_TEXTURE_BUFFER, LinesTex);
+            glUniform1i(at("uLines"), 11);
+            glUniform1i(at("uTopLines"), top * 192 * L_Words);
             glUniform2f(at("uTopScale"), sx, sy);
             glUniform1f(at("uTopWide"), wide[top]);
             glUniform2f(at("uTarget"), (float)w, (float)h);
@@ -1688,8 +1691,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         glUniform2f(glGetUniformLocation(Drawing, "uTopScale"), sx, sy);
         glUniform1f(glGetUniformLocation(Drawing, "uTopWide"), wide[top]);
         if (HdActive()) glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(sy * p.h / p.sh));
-        glActiveTexture(GL_TEXTURE0 + 11);
-        glBindTexture(GL_TEXTURE_BUFFER, E[top].linesTex);
+        glUniform1i(glGetUniformLocation(Drawing, "uTopLines"), top * 192 * L_Words);
         const int x0 = (int)std::floor(p.x * sx), x1 = (int)std::ceil((p.x + p.w) * sx);
         const int y0 = (int)std::floor(h - (p.y + p.h) * sy), y1 = (int)std::ceil(h - p.y * sy);
         glEnable(GL_SCISSOR_TEST);
@@ -1710,13 +1712,13 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
     const struct { const char* name; GLenum target; unsigned tex; } binds[] = {
         {"uBG", GL_TEXTURE_BUFFER, e.bgVramTex}, {"uOBJ", GL_TEXTURE_BUFFER, e.objVramTex},
         {"uPal", GL_TEXTURE_BUFFER, e.palTex}, {"uOAM", GL_TEXTURE_BUFFER, e.oamTex},
-        {"uLines", GL_TEXTURE_BUFFER, e.linesTex}, {"uList", GL_TEXTURE_BUFFER, hud ? e.hudListTex : e.sprListTex},
+        {"uLines", GL_TEXTURE_BUFFER, LinesTex}, {"uList", GL_TEXTURE_BUFFER, hud ? e.hudListTex : e.sprListTex},
         {"uScroll", GL_TEXTURE_BUFFER, e.scrollTex}, {"uSprPos", GL_TEXTURE_BUFFER, e.sprPosTex},
         {"u3D", GL_TEXTURE_2D, Tex3D}, {"u3DHi", GL_TEXTURE_2D, hi3d ? Hi3D->OutputTexture() : 0u},
-        {"uLevel", GL_TEXTURE_BUFFER, LevelTex}, {"uTopLines", GL_TEXTURE_BUFFER, e.linesTex},
+        {"uLevel", GL_TEXTURE_BUFFER, LevelTex},
         {"uHdMap", GL_TEXTURE_BUFFER, hd ? Pack.MapTexture(n) : 0u}, {"uHdSpr", GL_TEXTURE_BUFFER, hd ? Pack.SpriteTexture(n) : 0u},
         {"uHdXf", GL_TEXTURE_BUFFER, hd ? Pack.Transforms() : 0u}, {"uHdTiles", GL_TEXTURE_2D_ARRAY, hd ? Pack.Tiles() : 0u}};
-    for (int i = 0; i < (hd ? 16 : 12); i++)
+    for (int i = 0; i < (hd ? kBehindUnit : 11); i++)
     {
         glActiveTexture(GL_TEXTURE0 + i);
         glBindTexture(binds[i].target, binds[i].tex);
@@ -1729,12 +1731,9 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
         glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(scaleY));
         const bool behind = n == 0 && BehindTex;
         glUniform1i(glGetUniformLocation(Drawing, "uHasBehind"), behind ? 1 : 0);
-        if (MaxUnits > kBehindUnit)
-        {
-            glActiveTexture(GL_TEXTURE0 + kBehindUnit);
-            glBindTexture(GL_TEXTURE_2D, behind ? BehindTex : 0);
-            glUniform1i(glGetUniformLocation(Drawing, "uBehind"), kBehindUnit);
-        }
+        glActiveTexture(GL_TEXTURE0 + kBehindUnit);
+        glBindTexture(GL_TEXTURE_2D, behind ? BehindTex : 0);
+        glUniform1i(glGetUniformLocation(Drawing, "uBehind"), kBehindUnit);
     }
     glUniform1i(glGetUniformLocation(Drawing, "uEngine"), n);
     glUniform2f(glGetUniformLocation(Drawing, "uScale"), scaleX, scaleY);

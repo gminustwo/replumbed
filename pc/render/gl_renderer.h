@@ -137,8 +137,8 @@ public:
 private:
     struct Engine
     {
-        unsigned bgVram = 0, objVram = 0, pal = 0, oam = 0, lines = 0, scroll = 0, sprList = 0, sprPos = 0, hudList = 0;
-        unsigned bgVramTex = 0, objVramTex = 0, palTex = 0, oamTex = 0, linesTex = 0, scrollTex = 0, sprListTex = 0, sprPosTex = 0, hudListTex = 0;
+        unsigned bgVram = 0, objVram = 0, pal = 0, oam = 0, scroll = 0, sprList = 0, sprPos = 0, hudList = 0;
+        unsigned bgVramTex = 0, objVramTex = 0, palTex = 0, oamTex = 0, scrollTex = 0, sprListTex = 0, sprPosTex = 0, hudListTex = 0;
         unsigned fbo = 0;
         unsigned bgVramMask = 0, objVramMask = 0;
         int screen = 0;
@@ -157,8 +157,9 @@ private:
     Models Enemies, Player;
     std::vector<char> HiddenByOthers;       // (which of the frame's polygons are not to be drawn)
     Scenery Behind;
-    int MaxUnits = 0;                       // (OpenGL 3.3 promises 16: BindEngine's)
-    static const int kBehindUnit = 16;
+    static const int kBehindUnit = 15;      // (the last one that every OpenGL has)
+    unsigned LinesBuf = 0, LinesTex = 0;    // both engines' registers, line by line
+    uint32_t Lines[2][192 * 32] = {};
     unsigned BehindTex = 0;                 // (of the frame that is drawn; 0: none)
     unsigned HdProgram = 0, Drawing = 0;    // (Drawing: the one BindEngine bound)
     unsigned Program = 0, Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};

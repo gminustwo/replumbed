@@ -42,5 +42,33 @@ inline void PCH_send(u32 from, u32 to, u32 size)
         done += PCH_sendSome(from + done, to, size - done);
 }
 
+// Plain memory, not the hardware's.
+inline void PC_copyBytes(void* to, const void* from, u32 size)
+{
+#ifdef PC_ARM64
+    u8* t = (u8*)to;
+    const u8* f = (const u8*)from;
+    for (; size >= 8 && t - f >= 8u; size -= 8, t += 8, f += 8)
+        *(u64*)t = *(const u64*)f;
+    for (; size > 0; size--)
+        *t++ = *f++;
+#else
+    asm volatile("rep movsb" : "+D"(to), "+S"(from), "+c"(size) : : "memory");
+#endif
+}
+
+inline void PC_fillBytes(void* to, u8 value, u32 size)
+{
+#ifdef PC_ARM64
+    u8* t = (u8*)to;
+    for (u64 eight = value * 0x0101010101010101ull; size >= 8; size -= 8, t += 8)
+        *(u64*)t = eight;
+    for (; size > 0; size--)
+        *t++ = value;
+#else
+    asm volatile("rep stosb" : "+D"(to), "+c"(size) : "a"(value) : "memory");
+#endif
+}
+
 // Outside of the DS's memory, for what is made in one go and then copied to video memory.
 extern "C" u8 PC_scratch[0x80000];

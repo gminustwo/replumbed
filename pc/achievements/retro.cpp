@@ -535,12 +535,16 @@ void Start(const std::string& userDir, const std::string& version, bool test)
     testHost = host ? host : "";
     if (test && testHost.empty()) return;
     folder = std::filesystem::u8path(userDir);
-#ifdef _WIN32
-    const char* const system = "Windows";
+#if defined(_WIN32)
+    const char* const system = "Windows; x86-64";
+#elif defined(__APPLE__)
+    const char* const system = "macOS; arm64";
+#elif defined(__ANDROID__)
+    const char* const system = "Android; arm64";
 #else
-    const char* const system = "Linux";
+    const char* const system = "Linux; x86-64";
 #endif
-    userAgent = "Replumbed/" + version + " (" + system + "; x86-64; +https://github.com/gminustwo/replumbed) rcheevos/" RCHEEVOS_VERSION_STRING;
+    userAgent = "Replumbed/" + version + " (" + system + "; +https://github.com/gminustwo/replumbed) rcheevos/" RCHEEVOS_VERSION_STRING;
     Shared& s = S();
     {
         std::lock_guard<std::mutex> l(s.lock);
