@@ -1,5 +1,6 @@
 """Files of New Super Mario Bros. Wii: archives (U8), models and pictures (BRRES), tilesets. What it reads comes out as bfres.py's does, so that either
 game's models go through the same steps."""
+import os
 import struct
 
 import numpy as np
@@ -125,6 +126,8 @@ def picture(d, w, h, form, palette=None):
         return np.stack([v * (17 if form == 0 else 1)] * 4, -1).astype(np.uint8)
     if form == 2:
         return np.stack([(v & 15) * 17] * 3 + [(v >> 4) * 17], -1).astype(np.uint8)
+    if form in (8, 9, 10) and palette is None:
+        return np.zeros(v.shape + (4,), np.uint8)
     if form in (8, 9, 10):
         return palette[np.minimum(v.astype(np.int64) & 0x3FFF, len(palette) - 1)]
     return {3: ia8, 4: rgb565, 5: rgb5a3}[form](v)
@@ -341,9 +344,6 @@ def between(curve, t):
 def head(d, at):
     """Of a motion: (where its list is, frames, whether it goes round)."""
     i = lambda o: struct.unpack_from('>i', d, o)[0]
-    for o in range(at + 0x14, at + 0x24, 4):                    # (it has more or fewer places before, by its version)
-        if i(o) and not i(o) >> 28 and o >= at + 0x1C:
-            break
     version, kind = i(at + 8), d[at:at + 4]
     o = at + 0x18 + 4 * (version >= {b'CHR0': 5, b'CLR0': 4, b'SRT0': 5}[kind]) + 4
     return at + i(at + 0x10), struct.unpack_from('>H', d, o)[0], i(o + (8 if kind == b'SRT0' else 4))
@@ -439,13 +439,38 @@ def bones_moving(d, at):
     return frames, bool(loops), out
 
 
+class Moves:
+    """A motion of a model's bones, as bfres.Motion: frames, loops, pose."""
+
+    def __init__(self, d, at):
+        self.frames, self.loops, self.bones = bones_moving(d, at)
+
+    def pose(self, model, t):
+        """Where the model's bones are at a time."""
+        world = []
+        for b in model.bones:
+            local, v = b.local, self.bones.get(b.name)
+            if v:
+                v = [between(x, t) if isinstance(x, tuple) else x for x in v]
+                size = np.linalg.norm(local[:3, :3], axis=0)
+                if any(x is not None for x in v[3:6]):
+                    m = bfres.matrix((1, 1, 1), bfres.euler(*np.radians([x or 0.0 for x in v[3:6]])), (0, 0, 0))
+                else:
+                    m = local.copy()
+                    m[:3, :3] /= np.maximum(size, 1e-9)
+                m[:3, :3] *= [s if x is None else x for x, s in zip(v[:3], size)]
+                m[:3, 3] = [s if x is None else x for x, s in zip(v[6:9], local[:3, 3])]
+                local = m
+            world.append(world[b.parent] @ local if b.parent >= 0 else local)
+        return world
+
+
 class File:
-    """An archive's models and textures."""
-    motions = {}
+    """An archive's models, textures and motions."""
 
     def __init__(self, d, pictures=None, scene=False):
         """scene: a background's, whose pictures may be larger and are kept small in memory (bc7.py)."""
-        self.models, self.textures, self.files, self.sizes, self.source, self.orders = {}, {}, archive(d), {}, {}, {}
+        self.models, self.textures, self.motions, self.files, self.sizes, self.source, self.orders = {}, {}, {}, archive(d), {}, {}, {}
         most, keep = (SCENE_LARGE, bc7.texture) if scene else (dolphin.LARGE, as_texture)
         for name, d in self.files.items():
             if d[:4] != b'bres':
@@ -457,6 +482,7 @@ class File:
                     for name, at in group(d, where):
                         reader = Reader(d, at, wraps)
                         self.models[name], self.source[name], self.orders[name] = reader.model(name), d, reader.order
+            self.motions.update({n: Moves(d, at) for n, at in (group(d, sorts['AnmChr(NW4R)']) if 'AnmChr(NW4R)' in sorts else [])})
             colors = {}
             for name, at in group(d, sorts['Palettes(NW4R)']) if 'Palettes(NW4R)' in sorts else []:
                 form, n = struct.unpack_from('>IH', d, at + 0x18)
@@ -474,7 +500,7 @@ class File:
                     if not (w & w - 1 or h & h - 1):
                         self.textures[name] = keep(name, dolphin.resized(own, w * (1 << k.bit_length() - 1), h * (1 << k.bit_length() - 1)))
                         continue
-                a = enlarged(picture(data, w, h, form, colors.get(name)), wraps.get(name, (2, 2)))
+                a = enlarged(picture(data, w, h, form, colors.get(name, next(iter(colors.values()), None))), wraps.get(name, (2, 2)))
                 self.textures[name] = keep(name, a if not (w & w - 1 or h & h - 1) else resized(a, 256, 128))
         self.textures.update({n: as_texture(n, np.full((1, 1, 4), 255.0)) for n in ('lm_01e', 'lm_02e')})       # (Deluxe's take their places)
 
@@ -490,6 +516,15 @@ class Game:
         self.around = self.around or archive(open(self.folder + '/Env/Env_course.arc', 'rb').read())
         return self.around
 
+    def font(self, which):
+        """One of the game's fonts, by a part of its name; they are in the folder of the game's region and language."""
+        import glob
+        if which not in self.known:
+            found = sorted(glob.glob('%s/*/*/Font/*%s*.brfnt' % (glob.escape(self.folder), which)), key=lambda p: (os.path.basename(os.path.dirname(os.path.dirname(p)))[:3] != 'Eng', p))
+            with open(found[0], 'rb') as f:
+                self.known[which] = Font(f.read())
+        return self.known[which]
+
     def model(self, name):
         if name not in self.known:
             with open('%s/%s.arc' % (self.folder, name), 'rb') as f:
@@ -500,3 +535,88 @@ class Game:
         """A tileset's picture: 256 blocks, 32 in a row, of 32 pixels; the outer 4 of each repeat the block's edges."""
         files = archive(open('%s/Stage/Texture/%s.arc' % (self.folder, name), 'rb').read())
         return picture(unlz(next(d for n, d in files.items() if n.endswith('_tex.bin.LZ'))), 1024, 256, 5)
+
+
+class Font:
+    """A .brfnt's characters, as deluxe.Font has them."""
+
+    def __init__(self, d):
+        self.map, self.widths, self.sheets, p = {}, {}, [], struct.unpack_from('>H', d, 12)[0]         # widths: glyph -> (empty on the left, its own, to the next)
+        for _ in range(struct.unpack_from('>H', d, 14)[0]):
+            kind, size = d[p:p + 4], struct.unpack_from('>I', d, p + 4)[0]
+            if kind == b'TGLP':
+                self.w, self.h = d[p + 8], d[p + 9]
+                each, count, form, self.across, self.down, w, h, at = struct.unpack_from('>IHHHHHHI', d, p + 12)
+                self.sheets = [picture(d[at + each * k:], w, h, form) for k in range(count)]
+                self.mask = form in (0, 1)              # (one channel: the outline's part, then the letter's)
+            elif kind == b'CWDH':
+                a, b = struct.unpack_from('>HH', d, p + 8)
+                self.widths.update({a + i: struct.unpack_from('>bBB', d, p + 16 + 3 * i) for i in range(b - a + 1)})
+            elif kind == b'CMAP':
+                a, b, how = struct.unpack_from('>HHH', d, p + 8)
+                q = p + 20
+                if how == 0:
+                    first, = struct.unpack_from('>H', d, q)
+                    self.map.update({c: first + c - a for c in range(a, b + 1)})
+                elif how == 1:
+                    self.map.update({a + i: n for i, n in enumerate(struct.unpack_from('>%dH' % (b - a + 1), d, q)) if n != 0xFFFF})
+                else:
+                    for i in range(struct.unpack_from('>H', d, q)[0]):
+                        c, g = struct.unpack_from('>HH', d, q + 2 + 4 * i)
+                        self.map[c] = g
+            p += size
+
+    def place(self, c):
+        n, each = self.map[ord(c)], self.across * self.down
+        x, y = n % each % self.across * (self.w + 1), n % each // self.across * (self.h + 1)
+        return self.sheets[n // each][y + 1:y + 1 + self.h, x + 1:x + 1 + self.w].astype(np.float32) / 255
+
+    def raw(self, c):
+        """How much of each pixel a character covers, 0 to 1."""
+        return self.place(c)[..., 3]
+
+    def cell(self, c, whole=False):
+        """A character with all of the room it has in the font: light and how much it shows, 0 to 1."""
+        g = self.place(c)
+        if self.mask:
+            return g[..., 3] if whole else (np.clip((g[..., 3] - .55) / .4, 0, 1), np.clip(g[..., 3] / .45, 0, 1))
+        return g[..., :3].max(-1), g[..., 3]
+
+    def glyph(self, c):
+        """A character: what is seen of it, light 0 to 1, and how much it shows, 0 to 1."""
+        g = self.place(c)
+        light, show = g[..., :3], g[..., 3]
+        if self.mask:
+            light, show = np.repeat(np.clip((show - .55) / .4, 0, 1)[..., None], 3, -1), np.clip(show / .45, 0, 1)
+        ys, xs = np.nonzero(show > .02)
+        return light[ys.min():ys.max() + 1, xs.min():xs.max() + 1], show[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+# Which of the Wii's files have what one of Deluxe's has, and textures by other names: {Deluxe's: the Wii's}.
+FILES = {'MarioMdl': ('Mario',), 'LuigiMdl': ('Luigi',), 'koopa_model': ('koopa',), 'hanachan': ('hanachan_head', 'hanachan_body'),
+         'hanachan_big': ('hanachan_big_head', 'hanachan_big_body'), 'cobKinokoRed': ('../WorldMap/cobKinokoRed',)}
+PICTURES = {'cobKinokoRed': {'KinokoRed_alb': 'texKinokoRed'}}
+
+
+class Alone:
+    """This game in the place of Deluxe (bfres.Game), by that one's names."""
+
+    def __init__(self, folder, pictures=None):
+        self.wii, self.known = Game(folder, pictures), {}
+
+    def model(self, name):
+        if name.startswith('wii:'):
+            return self.wii.model(name[4:])
+        if name not in self.known:
+            files = [self.wii.model('Object/' + n) for n in FILES.get(name, (name,))]
+            file = files[0]
+            for other in files[1:]:
+                for sort in ('models', 'textures', 'motions'):
+                    getattr(file, sort).update(getattr(other, sort))
+            for new, old in PICTURES.get(name, {}).items():
+                file.textures[new] = file.textures[old]
+                for m in file.models.values():
+                    for x in m.materials:
+                        x.textures.update({k: new for k, v in x.textures.items() if v == old})
+            self.known[name] = file
+        return self.known[name]

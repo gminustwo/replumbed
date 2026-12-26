@@ -28,7 +28,7 @@ class Layer:
 
 def motion(file, kind, model):
     """A file's motion for this model, as wii.py reads it."""
-    read = {'AnmTexSrt(NW4R)': wii.places_moving, 'AnmClr(NW4R)': wii.colors_moving, 'AnmChr(NW4R)': wii.bones_moving}[kind]
+    read = {'AnmTexSrt(NW4R)': wii.places_moving, 'AnmClr(NW4R)': wii.colors_moving, 'AnmChr(NW4R)': wii.Moves}[kind]
     for d in file.files.values():
         if d[:4] == b'bres':
             for name, at in dict(wii.group(d, struct.unpack_from('>H', d, 12)[0] + 8)).items():
@@ -56,26 +56,6 @@ def smooth(curve):
     if (~keep).any() or len(times) > 2:
         slopes = np.gradient(values, times) if len(np.unique(times)) == len(times) else slopes * 0
     return times[keep], values[keep], slopes[keep]
-
-
-def bone_at(model, moves, t):
-    """Where the model's bones are at a time of its motion."""
-    world = []
-    for b in model.bones:
-        local, v = b.local, moves.get(b.name)
-        if v:
-            v = [wii.between(x, t) if isinstance(x, tuple) else x for x in v]
-            size = np.linalg.norm(local[:3, :3], axis=0)
-            m = local.copy()
-            if any(x is not None for x in v[3:6]):
-                m = bfres.matrix((1, 1, 1), bfres.euler(*np.radians([x or 0.0 for x in v[3:6]])), (0, 0, 0))
-            else:
-                m[:3, :3] /= np.maximum(size, 1e-9)
-            m[:3, :3] *= [s if x is None else x for x, s in zip(v[:3], size)]
-            m[:3, 3] = [s if x is None else x for x, s in zip(v[6:9], local[:3, 3])]
-            local = m
-        world.append(world[b.parent] @ local if b.parent >= 0 else local)
-    return world
 
 
 def build(game, layers, o, lights):
@@ -157,7 +137,7 @@ def build(game, layers, o, lights):
                 return np.stack([p[:, 0] * k, MIDDLE + p[:, 1] * k, DISTANCE - deep], 1)
             moving = {}
             if bones:
-                moves = {n: [smooth(c) if x == 6 else c for x, c in enumerate(v)] for n, v in bones[2].items()}
+                bones.bones = {n: [smooth(c) if x == 6 else c for x, c in enumerate(v)] for n, v in bones.bones.items()}
                 back = [np.linalg.pinv(b.world) for b in model.bones]
                 units = np.diag([size, size, DEEP, 1.0])
                 units[1, 3], units[2, 3] = MIDDLE, DISTANCE - far
@@ -165,13 +145,13 @@ def build(game, layers, o, lights):
 
                 def at_(t):
                     if t not in known:
-                        known[t] = [units @ w @ b @ np.linalg.inv(units) for w, b in zip(bone_at(model, moves, t), back)]
+                        known[t] = [units @ w @ b @ np.linalg.inv(units) for w, b in zip(bones.pose(model, t), back)]
                     return known[t]
                 for b in range(len(model.bones)):
-                    m = scenes.samples(lambda t: at_(t)[b][:3], bones[0], 129)
+                    m = scenes.samples(lambda t: at_(t)[b][:3], bones.frames, 129)
                     if np.abs(m - np.eye(4)[:3]).max() > 1e-3:
                         moving[b] = len(joints), m[:, 0, 3] / size
-                        joints.append((bones[0], m.astype(np.float32)))
+                        joints.append((bones.frames, m.astype(np.float32)))
             for s in model.shapes:
                 b = int(s.joints[0, 0])
                 joint, shift = moving.get(b, (-1, np.zeros(1)))

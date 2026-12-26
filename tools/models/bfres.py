@@ -293,6 +293,8 @@ class File:
 
 def pose(model, motion, frame):
     """Where a model's joints are at a frame of a motion."""
+    if hasattr(motion, 'pose'):                                     # (wii.Moves)
+        return motion.pose(model, frame)
     world = []
     for b in model.bones:
         local = b.local

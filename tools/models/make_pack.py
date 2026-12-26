@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the model pack of the PC build (pc/render/models.h) out of the player's own games:
 make_pack.py NSMB.nds ROMFS_OF_NSMBU_DELUXE OUT.nsmbmodels [FILES_OF_NSMB_WII [PACK]]
-ROMFS_OF_NSMBU_DELUXE: the folder of that game's extracted files, with Model and Pack in it.
+ROMFS_OF_NSMBU_DELUXE: the folder of that game's extracted files, with Model and Pack in it. '' makes a pack of New Super Mario Bros. Wii's alone.
 FILES_OF_NSMB_WII: that game's, with Object, Stage and WorldMap in it. Without it the models from there (wii: before the file's name) stay the DS's.
 PACK: a folder with textures for that game in Dolphin (dolphin.py). (FILES_OF_NSMB_WII can be '')"""
 import concurrent.futures
@@ -14,11 +14,14 @@ import numpy as np
 from PIL import Image
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'elements')]
+import bc7  # noqa: E402
 import bfres  # noqa: E402
 import deluxe  # noqa: E402
 import dolphin  # noqa: E402
 import nsbmd  # noqa: E402
 import wii  # noqa: E402
+import wii_light  # noqa: E402
+import wii_names  # noqa: E402
 from characters import PEOPLE  # noqa: E402
 from enemies import MODELS, PICTURES  # noqa: E402
 from objects import OBJECTS  # noqa: E402
@@ -35,13 +38,18 @@ def simple(name):
 
 
 class Pack:
-    def __init__(self):
+    def __init__(self, small=False):
         self.textures, self.texture_data, self.models, self.bindings = {}, [], [], []
         self.lights = {}
+        self.small, self.done = small, {}               # small: large pictures that aren't packed yet are (bc7.py)
 
     def texture(self, file, texture):
         """Its number; the same picture is only in it once."""
         t = texture
+        if self.small and t.format == 'RGBA8' and min(t.width, t.height) >= 64:
+            if id(t) not in self.done:
+                self.done[id(t)] = t, bc7.texture(t.name, np.frombuffer(t.mips[0], np.uint8).reshape(t.height, t.width, 4))
+            t = self.done[id(t)][1]
         data = struct.pack('<4I4B', FORMATS[t.format], t.width, t.height, len(t.mips), *t.channels)
         data += b''.join(struct.pack('<I', len(m)) + m for m in t.mips)
         if data not in self.textures:
@@ -307,7 +315,9 @@ def tile(game, name):
 
 
 def texture(name, a):
-    """A square picture as a texture."""
+    """A square picture as a texture. (One that isn't: wii.as_texture.)"""
+    if a.shape[0] != a.shape[1]:
+        return wii.as_texture(name, a)
     a, size, mips = a.astype(np.float32), len(a), []
     while True:
         mips.append(np.clip(a + .5, 0, 255).astype(np.uint8).tobytes())
@@ -336,8 +346,14 @@ def capped(a, cap, dots):
 
 def stamped(game, letter):
     """A letter of Mario's font as the Wii game's cannon has its numbers: gold, lit from below."""
-    font = deluxe.Font(bfres.sarc(bfres.yaz0(open(game.folder + '/Font/BmpFont_US.szs', 'rb').read()))['redpro_MarioFontSolid_86.bffnt'])
-    show = Image.fromarray(np.round(font.glyph(letter)[1] * 255).astype(np.uint8))
+    if isinstance(game, wii.Alone):
+        light, show = game.wii.font('marioFont').glyph(letter)
+        show = np.clip((light.max(-1) * show - .3) / .4, 0, 1)          # (without its outline)
+        ys, xs = np.nonzero(show > .02)
+        show = show[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    else:
+        show = deluxe.Font(bfres.sarc(bfres.yaz0(open(game.folder + '/Font/BmpFont_US.szs', 'rb').read()))['redpro_MarioFontSolid_86.bffnt']).glyph(letter)[1]
+    show = Image.fromarray(np.round(show * 255).astype(np.uint8))
     size = round(show.width * 224 / show.height), 224
     a = np.zeros((256, 256), np.float32)
     a[14:238, 128 - size[0] // 2:128 - size[0] // 2 + size[0]] = np.asarray(show.resize(size, Image.BICUBIC), np.float32) / 255
@@ -539,18 +555,21 @@ def ds_models(rom):
 
 def make(rom, romfs, target, wii_files=None, textures=None):
     files = ds_models(rom)
-    game, pack = bfres.Game(romfs, dolphin.Pack(textures)), Pack()
-    game.wii = wii.Game(wii_files, game.pictures) if wii_files else None
-    pack.lights = {n: t for n, t in game.model('kuribo').textures.items() if n in ('lm_01e', 'lm_02e')}
-    for spec in MODELS:
-        print('\n'.join(make_replacement(pack, game, files, spec)))
-    for spec in OBJECTS:
-        print('\n'.join(make_replacement(pack, game, files, spec, IS_OBJECT)))
-    for i, person in enumerate(PEOPLE):
-        for spec in person:
-            print('\n'.join(make_replacement(pack, game, files, spec, IS_PERSON + i)))
-    for spec in PICTURES:
-        print('\n'.join(make_picture(pack, game, spec)))
+    pictures, pack = dolphin.Pack(textures), Pack(small=not romfs)
+    if romfs:
+        game = bfres.Game(romfs, pictures)
+        game.wii = wii.Game(wii_files, pictures) if wii_files else None
+        pack.lights = {n: t for n, t in game.model('kuribo').textures.items() if n in ('lm_01e', 'lm_02e')}
+    else:
+        game = wii.Alone(wii_files, pictures)
+        pack.lights = {n: wii.as_texture(n, a) for n, a in wii_light.pictures(game.wii.environment(), 'MainScene', ('lm_01e', 'lm_02e')).items()}
+    for spec, make_one, *use in [*((s, make_replacement, IS_ENEMY) for s in MODELS), *((s, make_replacement, IS_OBJECT) for s in OBJECTS),
+                                 *((s, make_replacement, IS_PERSON + i) for i, person in enumerate(PEOPLE) for s in person), *((s, make_picture) for s in PICTURES)]:
+        if not romfs:
+            spec = wii_names.changed(spec, make_one is make_picture)
+            if spec is None:
+                continue
+        print('\n'.join(make_one(pack, game, files, spec, *use) if use else make_one(pack, game, spec)))
     os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
     pack.finish(target)
     print('%s: %d models, %d textures, %.1f MB' % (target, len(pack.models), len(pack.texture_data), os.path.getsize(target) / 1e6))
