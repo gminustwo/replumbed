@@ -8,7 +8,7 @@
 # that are open in only one of the two. sizes: how much larger a bone's part is made. still: arms that stay as they are. up: moved up so many DS pixels. looks: textures by
 # the variant that the game tells (PC_modelVariant). A file with wii: before it is one of New Super Mario Bros. Wii's, if the player has that. spikes: faces longer than so many DS pixels don't count for how large it is:
 # some DS models have long thin ones that are never seen. instead: another of its textures for one. swapped: a new one, with red and blue exchanged.
-# Bowser and Bowser Jr. stay the DS's: the player wants them so.
+# (Mario, Luigi, Peach, Bowser and Bowser Jr.: characters.py)
 MODELS = [
     (['kuribo'], 'kuribo', 'kuribo', '', {}),
     (['nokonoko'], 'nokonokoA', 'nokonokoA', 'armL=arm_l armR=arm_r legL=leg_l legR=leg_r', {'scale': 0.89, 'looks': {1: {'nokonoko.1': 'nokonoko.2'}}}),

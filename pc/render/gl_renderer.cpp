@@ -1068,6 +1068,8 @@ GLRenderer::~GLRenderer()
         glDeleteBuffers(8, bufs);
         glDeleteTextures(8, texs);
         glDeleteFramebuffers(1, &e.fbo);
+        for (Half& to : Halves[&e - E])
+            if (to.fbo) glDeleteFramebuffers(1, &to.fbo), glDeleteTextures(1, &to.tex);
     }
     glDeleteBuffers(1, &LinesBuf);
     glDeleteTextures(1, &LinesTex);
@@ -1756,6 +1758,34 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
     glUniform1i(glGetUniformLocation(Drawing, "uHi3D"), hi3d ? 1 : 0);
     glUniform2f(glGetUniformLocation(Drawing, "u3DScale"), hi3d ? Hi3D->Width() / 256.0f : 1.0f,
                 hi3d ? Hi3D->Height() / 192.0f : 1.0f);
+}
+
+unsigned GLRenderer::ScreenFbo(int screen, int high, int& w, int& h)
+{
+    unsigned from = ScreenFbo(screen);
+    w = Width(screen), h = Height();
+    for (Half& to : Halves[screen])
+    {
+        if (h < high * 2 || w < 2) break;
+        const int hw = w / 2, hh = h / 2;
+        if (!to.fbo) glGenTextures(1, &to.tex), glGenFramebuffers(1, &to.fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, to.fbo);
+        if (to.w != hw || to.h != hh)
+        {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, to.tex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, hw, hh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, to.tex, 0);
+            to.w = hw, to.h = hh;
+        }
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
+        glBlitFramebuffer(0, 0, w, h, 0, 0, hw, hh, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        from = to.fbo, w = hw, h = hh;
+    }
+    return from;
 }
 
 float GLRenderer::HudAway(float alpha) const

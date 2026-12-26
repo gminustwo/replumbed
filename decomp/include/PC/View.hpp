@@ -39,8 +39,13 @@ extern u32 PC_modelVariant;             // which of its colors the next one that
 #define PC_LOOK_PIPE 0x80000000
 enum PCPipeSide { PC_PIPE_BELOW = 1, PC_PIPE_RIGHT, PC_PIPE_ABOVE, PC_PIPE_LEFT };
 u32 PC_playerLook(const NNSG3dResMdl* model);
+// Of a head also PC_LOOK_HEAD, and from bit 2 on its eyes: open, half open, closed, those of a shout.
+#define PC_LOOK_HEAD 0x40000000
+class PlayerModel;
+u32 PC_headLook(const PlayerModel& model, u32 look);
 void PC_beginModel(const NNSG3dRenderObj* object);
 void PC_sendJoint(u32 node);
+#define PC_HIDDEN_JOINT 0x80            // with its number: what hangs on it isn't drawn
 void PC_endModel();
 // And it may have models for what the DS has flat pictures of. time: how much of the motion is over, up to FX32(1).
 bool PC_hasModel(u32 model);            // PCModel

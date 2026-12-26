@@ -51,7 +51,7 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
   world's overview (Select), where the d-pad and A, or the mouse, go to another world.
 - **Wide.** The view is as wide as the window, up to 21:9, in levels, on the world map, in the menus, on the title screen and in the
   intro. The camera keeps the player near its middle and stops where the level ends.
-- **Smooth.** Drawn by the GPU at the window's size, with pictures between the game's 59.83 a second, up to the display's refresh rate.
+- **Smooth.** Drawn by the GPU at the window's size, or at a resolution of your choice (480p to 4K), with pictures between the game's 59.83 a second, up to the display's refresh rate.
 - **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe, which the program makes itself. L3 switches at once
   between them and the game's own graphics.
 - **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, and characters to play as,
@@ -120,7 +120,9 @@ them from the player's own files.
   (`Load/Textures/SMN...`). The one in Dolphin's own folder is found by itself. What it has larger than Deluxe is taken from it.
 - The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that you gave the
   program's shortcut in Steam) is used instead, if it is that logo.
-- What none of them has a counterpart for stays the DS's, and so do Mario, Luigi, Peach, Bowser and Bowser Jr.
+- Mario, Luigi, Peach, Bowser and Bowser Jr. are Deluxe's too, each with a switch of its own under "HD characters" on the settings'
+  Video page.
+- What none of them has a counterpart for stays the DS's, such as Dry Bowser and the blue shell.
 - On Android the packs aren't made but added: "Game files" there takes the ones that Replumbed has made on a PC or a Mac, from its folders
   `textures`, `elements`, `models` and `scenes`.
 - Texture packs of your own go into `user/textures`; the settings' Video page chooses one.

@@ -20,6 +20,11 @@ namespace ui
 using Settings = std::map<std::string, std::string>;   // settings.ini: "section.key" -> value
 
 // What the menu shows; the program fills it in before each pass.
+// The model pack's characters, each with its setting ("0": the game's own). In the order of render::Person.
+struct Person { const char *name, *key; };
+constexpr Person kPeople[] = {{"Mario", "display.hd_mario"}, {"Luigi", "display.hd_luigi"}, {"Peach", "display.hd_peach"},
+                              {"Bowser", "display.hd_bowser"}, {"Bowser Jr.", "display.hd_bowser_jr"}};
+
 struct Model
 {
     Settings* settings = nullptr;
@@ -48,6 +53,7 @@ struct Model
     std::vector<std::string> texturePacks;   // in user/textures, by name
     std::vector<std::string> elementPacks;   // in user/elements
     std::vector<std::string> modelPacks;     // in user/models, by name
+    bool people = false;                    // one of those has kPeople
     std::vector<std::string> scenePacks;     // in user/scenes, by name
     std::vector<std::string> characters;     // in user/characters, by name
     bool makesCharacter = false;             // another one is being made
