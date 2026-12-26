@@ -25,7 +25,8 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 
 - **Windows** (x64): extract `replumbed-<version>-windows-x64.zip` from the [releases](https://github.com/gminustwo/replumbed/releases) into
   a folder of its own and start `replumbed.exe`.
-- **Linux** (x86-64) and the **Steam Deck**: `replumbed-<version>-linux-x86_64.AppImage` from the same page, made executable.
+- **Linux** (x86-64) and the **Steam Deck**: `replumbed.AppImage` from the same page, made executable. (The file with the version in its name
+  is the same one, for the updater of 0.0.1.)
 - Or with [RecompLauncher](https://recomplauncher.com), which installs and updates it by itself and keeps what it writes in its own folder.
 - The start screen asks for your ROM once. One in the program's folder is found by itself.
 - **Updates come in the program.** It looks for a newer version when it starts, and "Update" at the start screen's upper right shows what is

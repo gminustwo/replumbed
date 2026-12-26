@@ -40,7 +40,7 @@ const char* const kEnd = "-windows-x64.zip";
 const char* const kProgram = "replumbed.exe";       // (its name in the zip: here it may have another)
 const char* const kWork = "replumbed-update";       // the folder that a new version is loaded into
 #else
-const char* const kEnd = "-linux-x86_64.AppImage";
+const char* const kEnd = "replumbed.AppImage";      // (0.0.1 looks for "-linux-x86_64.AppImage": releases have the same file under both)
 const char* const kWork = ".replumbed-update";      // the AppImage's name with this: the new one while it is loaded
 #endif
 const char* const kOld = ".replumbed-old";          // what an update has replaced, until the next start
@@ -209,7 +209,7 @@ void Look()
         {
             const std::string &name = a["name"].text, &url = a["browser_download_url"].text, &digest = a["digest"].text;
             const size_t end = strlen(kEnd);
-            if (name.size() <= end || name.compare(name.size() - end, end, kEnd) || url.empty()) continue;
+            if (name.size() < end || name.compare(name.size() - end, end, kEnd) || url.empty()) continue;
             best = n;
             release = {url, digest.compare(0, 7, "sha256:") ? "" : digest.substr(7), (uint64_t)std::max(0.0, a["size"].number)};
             view.version = tag.substr(tag[0] == 'v');
