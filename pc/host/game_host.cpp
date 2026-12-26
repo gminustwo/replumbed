@@ -468,8 +468,18 @@ struct Page
 Page pages[4];
 int pageCount = 0;
 std::map<u32, u64> faultPlaces;
+bool lenient = false;
 
 bool IsVideo(u32 address) { return address >= 0x05000000 && address < 0x08000000; }
+
+// (SetLenient) in the log, the first few times.
+void SayNothingThere(u32 pc, u32 address, bool write)
+{
+    static int said = 0;
+    if (++said > 8) return;
+    fprintf(stderr, "game: warning: %s of address %08X at %s: nothing is there (a mod's file is not right)%s\n", write ? "write" : "read", address,
+            game::Name(pc).c_str(), said == 8 ? "; not logged again" : "");
+}
 
 #ifdef __aarch64__
 bool Emulated(arm64::Registers& r, bool write)
@@ -481,6 +491,11 @@ bool Emulated(arm64::Registers& r, bool write)
     u64 at = 0;
     arm64::Registers look = r;
     const bool known = arm64::Access(look, code, [&](u64 a, u8*, unsigned) { at = at ? at : a; }, [&](u64 a, const u8*, unsigned) { at = at ? at : a; });
+    if (known && lenient && at - game::Base < 0x100000000ull && !IsVideo((u32)at))
+    {
+        SayNothingThere((u32)pc, (u32)(at - game::Base), write);
+        return arm64::Access(r, code, [](u64, u8* to, unsigned size) { memset(to, 0, size); }, [](u64, const u8*, unsigned) {});
+    }
     if (!known || at - game::Base >= 0x100000000ull || !IsVideo((u32)at))
     {
         fprintf(stderr, "game: %s of address %08llX at %s (%08X)\n%s", write ? "write" : "read", (unsigned long long)(at - game::Base),
@@ -546,16 +561,47 @@ bool Stepped()
     return true;
 }
 
-// An access that faulted. true: the instruction at pc can run, alone (Stepped follows).
-bool Faulted(u64 pc, u64 sp, u64 address, bool write)
+// Empty memory at an address that has none (what is written there stays, which no game looks for). Not in the first 64 KB: no program
+// can have memory there.
+bool OpenNothing(u32 address)
 {
-    if (!console || pc < kCode || pc >= kCode + kCodeSize) return false;
+    const u32 block = address & ~0xFFFFu;
+    if (block == 0) return false;
+#ifdef _WIN32
+    if (VirtualAlloc(Ptr<void>(block), 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) return true;
+    // (the hardware's place is taken already, but not used)
+    MEMORY_BASIC_INFORMATION is{};
+    if (!IsHardware(address) || !VirtualQuery(Ptr<void>(address), &is, sizeof is) || is.State != MEM_RESERVE) return false;
+    return VirtualAlloc(Ptr<void>(address & ~4095u), 4096, MEM_COMMIT, PAGE_READWRITE) != nullptr;
+#else
+    if (IsHardware(address)) return mprotect(Ptr<void>(address & ~4095u), 4096, PROT_READ | PROT_WRITE) == 0;
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+    void* const at = mmap(Ptr<void>(block), 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    if (at == MAP_FAILED) return false;
+    if (at == Ptr<void>(block)) return true;
+    munmap(at, 0x10000);
+    return false;
+#endif
+}
+
+// An access that faulted.
+enum class Fault { Ends, Alone, Again };        // Alone: the instruction at pc can run, but only that one (Stepped follows)
+Fault Faulted(u64 pc, u64 sp, u64 address, bool write)
+{
+    if (!console || pc < kCode || pc >= kCode + kCodeSize) return Fault::Ends;
+    if (lenient && address < 0x100000000ull && !IsVideo((u32)address) && OpenNothing((u32)address))
+    {
+        SayNothingThere((u32)pc, (u32)address, write);
+        return Fault::Again;
+    }
     if (address >= 0x100000000ull || !IsVideo((u32)address) || pageCount == 4)
     {
         fprintf(stderr, "game: %s of address %08llX at %s\n%s", write ? "write" : "read",
                 (unsigned long long)address, game::Name((u32)pc).c_str(), game::Stack(sp, 24).c_str());
         fflush(stderr);
-        return false;
+        return Fault::Ends;
     }
     counters.faults++;
     faultPlaces[(u32)pc]++;
@@ -565,7 +611,7 @@ bool Faulted(u64 pc, u64 sp, u64 address, bool write)
     u32* words = Ptr<u32>(p.address);
     for (u32 n = 0; n < 1024; n++) words[n] = console->ARM9Read32(p.address + n * 4);
     memcpy(p.before, words, 4096);
-    return true;
+    return Fault::Alone;
 }
 #endif
 
@@ -591,9 +637,10 @@ LONG WINAPI OnException(EXCEPTION_POINTERS* info)
         context.EFlags &= ~0x100u;
         return EXCEPTION_CONTINUE_EXECUTION;
     }
-    if (record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.NumberParameters < 2
-        || !Faulted(context.Rip, context.Rsp, record.ExceptionInformation[1], record.ExceptionInformation[0] != 0)) return Fatal(info);
-    context.EFlags |= 0x100;
+    if (record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.NumberParameters < 2) return Fatal(info);
+    const Fault fault = Faulted(context.Rip, context.Rsp, record.ExceptionInformation[1], record.ExceptionInformation[0] != 0);
+    if (fault == Fault::Ends) return Fatal(info);
+    if (fault == Fault::Alone) context.EFlags |= 0x100;
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 #elif defined(__aarch64__)
@@ -659,11 +706,12 @@ void OnSignal(int signal, siginfo_t* info, void* context)
         r[REG_EFL] &= ~0x100ll;
         return;
     }
-    if (signal == SIGSEGV && Faulted(r[REG_RIP], r[REG_RSP], (u64)info->si_addr, r[REG_ERR] & 2))
-    {
-        r[REG_EFL] |= 0x100;
-        return;
-    }
+    if (signal == SIGSEGV)
+        if (const Fault fault = Faulted(r[REG_RIP], r[REG_RSP], (u64)info->si_addr, r[REG_ERR] & 2); fault != Fault::Ends)
+        {
+            if (fault == Fault::Alone) r[REG_EFL] |= 0x100;
+            return;
+        }
     const game::Signal what{ signal, info, context };
     if (fatal) fatal((void*)&what);
     std::signal(signal, SIG_DFL);           // (it comes again, and ends the program)
@@ -681,7 +729,8 @@ std::vector<u8> Unpack(const u8* data, size_t size)
     std::vector<u8> out(data, data + size);
     if (size < 8) return out;
     const u32 bounds = Get32(data + size - 8), growth = Get32(data + size - 4);
-    if (growth == 0) return out;
+    // (a mod's ROM can have anything there: what does not fit is left as it is)
+    if (growth == 0 || growth > 0x400000 || (bounds >> 24) > size || (bounds & 0xFFFFFF) > size) return out;
     out.resize(size + growth);
     size_t from = size - (bounds >> 24), to = size + growth, stop = size - (bounds & 0xFFFFFF);
     while (from > stop)
@@ -691,12 +740,19 @@ std::vector<u8> Unpack(const u8* data, size_t size)
         {
             if (!(bits & 0x80))
             {
+                if (to == 0) return out;
                 out[--to] = data[--from];
                 continue;
             }
+            if (from < stop + 2) return out;
             const u32 high = data[--from], low = data[--from];
             const size_t distance = ((high << 8 | low) & 0xFFF) + 3;
-            for (u32 n = (high >> 4) + 3; n > 0; n--) { to--; out[to] = out[to + distance]; }
+            for (u32 n = (high >> 4) + 3; n > 0; n--)
+            {
+                if (to == 0 || to - 1 + distance >= out.size()) return out;
+                to--;
+                out[to] = out[to + distance];
+            }
         }
     }
     return out;
@@ -704,20 +760,24 @@ std::vector<u8> Unpack(const u8* data, size_t size)
 
 struct Block { u32 ram; std::vector<u8> data; };
 
-bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::string& why)
+// like: the ROM that this one was made from (some tools leave out the mark behind the program that tells where its parameters are).
+bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::vector<Overlay>& overlays, std::string& why, const u8* like = nullptr)
 {
     // blocks: the main program, what it copies to the CPU's fast memories and elsewhere, then the overlays.
     if (size < 0x200) { why = "the ROM is too short"; return false; }
     const u32 arm9 = Get32(rom + 0x20), ram = Get32(rom + 0x28), length = Get32(rom + 0x2C);
     const u32 fat = Get32(rom + 0x48), table = Get32(rom + 0x50), tableSize = Get32(rom + 0x54);
     if ((u64)arm9 + length + 12 > size || (u64)table + tableSize > size) { why = "the ROM is not complete"; return false; }
-    const u32 params = Get32(rom + arm9 + length + 4);
-    if (Get32(rom + arm9 + length) != 0xDEC00621 || params + 0x24 > length) { why = "the ROM has no module parameters"; return false; }
+    u32 params = Get32(rom + arm9 + length + 4);
+    const bool marked = Get32(rom + arm9 + length) == 0xDEC00621;
+    if (!marked && like) params = Get32(like + Get32(like + 0x20) + Get32(like + 0x2C) + 4);
+    if ((!marked && !like) || (u64)params + 0x24 > length) { why = "the ROM has no module parameters"; return false; }
     const u32 list = Get32(rom + arm9 + params), listEnd = Get32(rom + arm9 + params + 4), dataAt = Get32(rom + arm9 + params + 8);
     const u32 packedEnd = Get32(rom + arm9 + params + 20);
     Block main{ ram, {} };
     if (packedEnd)
     {
+        if (packedEnd < ram || packedEnd - ram > length) { why = "the ROM's program is not complete"; return false; }
         main.data = Unpack(rom + arm9, packedEnd - ram);
         main.data.insert(main.data.end(), rom + arm9 + (packedEnd - ram), rom + arm9 + length);
     }
@@ -725,7 +785,7 @@ bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::string
     blocks.push_back(std::move(main));
     const std::vector<u8> program = blocks[0].data;
     u32 at = dataAt - ram;
-    for (u32 p = list - ram; p < listEnd - ram && p + 12 <= program.size(); p += 12)
+    for (u32 p = list - ram; p < listEnd - ram && (u64)p + 12 <= program.size(); p += 12)
     {
         const u32 to = Get32(&program[p]), bytes = Get32(&program[p + 4]);
         if ((u64)at + bytes > program.size()) { why = "the ROM's program is not complete"; return false; }
@@ -737,6 +797,7 @@ bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::string
     {
         Overlay o{};
         memcpy(&o, rom + table + i * 32, 32);
+        if ((u64)fat + (u64)o.file * 8 + 8 > size) { why = "an overlay of the ROM is not complete"; return false; }
         const u32 start = Get32(rom + fat + o.file * 8), end = Get32(rom + fat + o.file * 8 + 4);
         if (end > size || start > end) { why = "an overlay of the ROM is not complete"; return false; }
         o.romOffset = start;
@@ -916,13 +977,13 @@ bool Reserve(std::string& why)
     return reserved = true;
 }
 
-bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& why)
+bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& why, const u8* like)
 {
     std::vector<u8> file;
     if (!Reserve(why)) return false;
     if (!ReadProgram(path, file) || file.size() < 52 || memcmp(file.data(), "\x7F" "ELF", 4)) { why = "the game's program is missing"; return false; }
     std::vector<Block> blocks;
-    if (!ReadRom(rom, romSize, blocks, why)) return false;
+    if (!ReadRom(rom, romSize, blocks, overlays, why, like)) return false;
 
     // (an ELF file of 32 or 64 bits; no number in it is longer than 32)
     const u8* d = file.data();
@@ -994,7 +1055,7 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
         {
             if (kind - 3 >= overlays.size()) { why = "the ROM has too few overlays"; return false; }
             const Overlay& o = overlays[kind - 3];
-            overlay = o.flags & 1 << 24 ? Unpack(rom + o.romOffset, o.flags & 0xFFFFFF)
+            overlay = o.flags & 1 << 24 ? Unpack(rom + o.romOffset, std::min(o.flags & 0xFFFFFF, o.romSize))
                                         : std::vector<u8>(rom + o.romOffset, rom + o.romOffset + o.romSize);
             from = &overlay;
             base = o.ram;
@@ -1019,6 +1080,61 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
 }
 
 bool Loaded() { return shared != nullptr; }
+bool Plays() { return console != nullptr; }
+void SetLenient(bool on) { lenient = on; }
+
+bool SameProgram(const u8* rom, size_t romSize, const u8* other, size_t otherSize, std::string& difference)
+{
+    std::vector<Block> a, b;
+    std::vector<Overlay> aOver, bOver;
+    if (!ReadRom(rom, romSize, a, aOver, difference) || !ReadRom(other, otherSize, b, bOver, difference, rom)) return false;
+    // What Load takes from the ROM may be other pictures: they don't count.
+    struct Range { u32 kind, start, end; };
+    std::vector<Range> tables;
+    for (u32 at = Symbol("PC_assets") - kMain; Get32(&image[at + 8]) != 0; at += 16)
+        tables.push_back({ Get32(&image[at]) >= 3 ? Get32(&image[at]) - 2 : 0, Get32(&image[at + 4]), Get32(&image[at + 4]) + Get32(&image[at + 8]) });
+    // (where the packed part of the main program ends: a tool that unpacks it writes 0 there)
+    const u32 arm9 = Get32(rom + 0x20), packed = Get32(rom + 0x28) + Get32(rom + arm9 + Get32(rom + 0x2C) + 4) + 20;
+    tables.push_back({ 0, packed, packed + 4 });
+    int places = 0;
+    const auto compare = [&](u32 kind, u32 ram, const std::vector<u8>& x, const std::vector<u8>& y, const std::string& name) {
+        bool last = false;
+        for (size_t i = 0; i < std::max(x.size(), y.size()); i++)
+        {
+            const bool differs = i >= x.size() || i >= y.size() || x[i] != y[i];
+            if (differs && !last)
+            {
+                const u32 at = ram + (u32)i;
+                if (std::any_of(tables.begin(), tables.end(), [&](const Range& r) { return r.kind == kind && at >= r.start && at < r.end; })) continue;
+                char text[80];
+                snprintf(text, sizeof text, "%s at 0x%08X", name.c_str(), at);
+                if (!places++) difference = text;
+            }
+            last = differs;
+        }
+    };
+    if (a.size() != b.size() || aOver.size() != bOver.size()) { difference = "more or fewer parts"; return false; }
+    for (size_t i = 0; i < a.size(); i++)
+    {
+        if (a[i].ram != b[i].ram) { difference = "a part at another address"; return false; }
+        compare(0, a[i].ram, a[i].data, b[i].data, "the main program");
+    }
+    const auto data = [](const u8* from, const Overlay& o) {
+        return o.flags & 1 << 24 ? Unpack(from + o.romOffset, std::min(o.flags & 0xFFFFFF, o.romSize)) : std::vector<u8>(from + o.romOffset, from + o.romOffset + o.romSize);
+    };
+    for (size_t i = 0; i < aOver.size(); i++)
+    {
+        const Overlay &x = aOver[i], &y = bOver[i];
+        if (x.ram != y.ram || x.size != y.size || x.bss != y.bss || x.initStart != y.initStart || x.initEnd != y.initEnd)
+        {
+            difference = "overlay " + std::to_string(i) + "'s place";
+            return false;
+        }
+        compare((u32)i + 1, x.ram, data(rom, x), data(other, y), "overlay " + std::to_string(i));
+    }
+    if (places > 1) difference += " and " + std::to_string(places - 1) + " more places";
+    return places == 0;
+}
 
 void Attach(NDS& nds)
 {
@@ -1157,6 +1273,7 @@ constexpr struct { u32 start, size; } kKept[] = { { kItcm, 0x10000 }, { kDtcm, 0
 
 void SaveState(std::vector<u8>& out)
 {
+    if (!Plays()) return;
     static const u8 nothing[kPage] = {};
     const size_t countAt = out.size();
     u32 count = 0;
@@ -1176,6 +1293,7 @@ void SaveState(std::vector<u8>& out)
 
 bool CheckState(const u8* data, size_t size)
 {
+    if (!Plays()) return size == 0;
     if (size < 8 || Get32(data) != 1 || size != 8 + (u64)Get32(data + 4) * (4 + kPage)) return false;
     for (size_t at = 8; at < size; at += 4 + kPage)
     {
@@ -1189,6 +1307,7 @@ bool CheckState(const u8* data, size_t size)
 
 void LoadState(const u8* data, size_t size)
 {
+    if (!Plays()) return;
     for (const auto& part : kKept) memset(Ptr<void>(part.start), 0, part.size);
     for (size_t at = 8; at < size; at += 4 + kPage) memcpy(Ptr<void>(Get32(data + at)), data + at + 4, kPage);
     // The program's own things in the game's memory are those of now, and so are its constants: another version's have the places

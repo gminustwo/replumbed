@@ -7,6 +7,7 @@
 #include "PC/Values.hpp"
 #include "game_host.h"
 
+#include <cstring>
 #include <iterator>
 
 namespace nsmb
@@ -18,15 +19,37 @@ const uint32_t kObjectId = 0xC;         // Base::id
 
 // The minigames for one player, from 0x154 on; the ones before them are menus.
 const uint16_t kFirstMenu = 0x148, kFirstMinigame = 0x154, kFirstVersus = 0x166;
+const uint8_t* ownRam = nullptr;        // a mod's (SetOwnProgram)
+bool ownUsa = false;
+
+template <class T> T OwnAt(uint32_t address) { T v; memcpy(&v, ownRam + (address & 0x3FFFFF), sizeof v); return v; }
+
+// (decomp/config/symbols.txt)
+GameState ReadOwn()
+{
+    GameState s;
+    s.bothScreens = true;
+    s.scene = (uint16_t)Scene::Invalid;
+    if (!ownUsa) return s;
+    s.scene = OwnAt<uint16_t>(0x0203BD34);                  // Scene::currentSceneID
+    const Scene scene = (Scene)s.scene;
+    s.paused = scene == Scene::Stage && (OwnAt<uint8_t>(0x020CA850) & 0x80) != 0;       // Stage::actorFreezeFlag
+    s.menu = s.paused || (scene != Scene::Stage && scene != Scene::Ending);
+    return s;
+}
+
 const char* const kMinigames[kFirstVersus - kFirstMinigame] = {
     "Memory Match", "Wanted!", "Bob-omb Squad", "Lakitu Launch", "Sort or 'Splode", "Mario's Slides", "Bounce and Trounce",
     "Snowball Slalom", "Coincentration", "Picture Poker", "Puzzle Panel", "Pair-a-Gone", "Trampoline Time", "Which Wiggler?",
     "Hide and Boo Seek", "Balloon Racing", "Whack-a-Monty", "Danger, Bob-omb! Danger!"};
 }
 
+void SetOwnProgram(const uint8_t* ram, bool usa) { ownRam = ram, ownUsa = usa; }
+
 GameState ReadState()
 {
     GameState s;
+    if (ownRam) return ReadOwn();
     if (!game::Loaded()) return s;
     static const uint32_t currentScene = game::Symbol("_ZN5Scene14currentSceneIDE");
     static const uint32_t actorFreezeFlag = game::Symbol("_ZN5Stage15actorFreezeFlagE");
@@ -113,6 +136,7 @@ const char* SceneName(uint16_t scene)
 
 Place PlaceNow(const GameState& state)
 {
+    if (ownRam) return {};
     if (state.scene >= kFirstVersus && state.scene < (uint16_t)Scene::Invalid) return {"Vs. Battle", ""};
     if (state.scene >= (uint16_t)Scene::MinigameMenu && state.scene < (uint16_t)Scene::Invalid)
         return {"Minigames", state.scene >= kFirstMinigame ? SceneName(state.scene) : ""};

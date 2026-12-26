@@ -21,7 +21,7 @@ struct GameState
     uint16_t scene = 0;
     bool bottomMenu = false;   // a menu the game draws on the bottom screen is up (title, VS, save, mini-games, the world map's options)
     bool stopped = false;               // the other player is gone: only the message is left, on the upper screen
-    bool bothScreens = false;  // the minigames, which need both: shown as one tall picture
+    bool bothScreens = false;  // the minigames, which need both: shown as one tall picture; and a mod with a program of its own
     bool touchBack = false;    // of those a menu that is left only by touching its arrow
     bool hudLate = false;     // in a level, the next frame has only a part of the HUD
     bool paused = false;       // in a level, the pause menu is open (on the top screen)
@@ -33,6 +33,10 @@ struct GameState
     int8_t titleMenu = -1;
     uint8_t titleMenuPhase = 0;
 };
+
+// A mod with a program of its own is what runs: where the DS's memory is. usa: it was made from the USA version, whose variables are
+// where they were.
+void SetOwnProgram(const uint8_t* ram, bool usa);
 
 // Read the game's state (on the game's thread, after a frame).
 GameState ReadState();

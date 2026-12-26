@@ -51,6 +51,10 @@ struct Model
     std::vector<std::string> scenePacks;     // in user/scenes, by name
     std::vector<std::string> characters;     // in user/characters, by name
     bool makesCharacter = false;             // another one is being made
+    std::vector<std::string> mods;           // of the game itself (mods.h), in user/mods, by name
+    std::string saveFile;                    // of the game, or of the mod that is chosen ("": none yet)
+    std::string mod;                         // the one that is played ("": none)
+    bool ownProgram = false;                 // ... which has a program of its own
     // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
     bool twoPictures = false;       // the minigames': the one below is the other half
@@ -73,6 +77,7 @@ enum class Act
     UseRom, UseDeluxe, UseWii, UseWiiTextures,  // key: the file, the folder
     PickFiles,        // (Android) with its own file picker; slot: 1 for more than one
     AddCharacter,     // key: the file it is made from
+    AddMod,           // key: the patch, or an archive with it; or a save file
     StopHd,
     Update, StopUpdate,             // to the newer version (in the game: back to the start screen for it)
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
@@ -116,6 +121,7 @@ bool WantsMouse();
 // (tests) Shows this page: before the game the start screen's two first, then the settings' in their order.
 void ShowPage(int page);
 int PageCount();
+bool AddsMods();        // the start screen's page of the mods is up
 void ShowUpdate();      // the start screen's page of the newer version
 
 void OpenFolder(const std::string& path);

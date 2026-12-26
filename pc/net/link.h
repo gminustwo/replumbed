@@ -28,6 +28,8 @@ struct Setup
     int lagMs = 0, jitterMs = 0, lossPercent = 0;       // tests: of what this side sends
 };
 void Begin(const Setup& setup);
+// Only those who play the same mod find each other: what it adds to Setup::program.
+void SetMod(uint32_t mod);
 void Finish();                          // at the program's end
 
 void SetWay(Way way);

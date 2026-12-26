@@ -84,8 +84,8 @@ body:
     id: setup
     attributes:
       label: Your setup
-      description: Your controller (and whether you start Replumbed through Steam), your display and the aspect ratio you play at, the frame rate, a texture pack or a character if you use one, your PC's CPU and graphics card, or the phone's model.
-      placeholder: "DualSense over Bluetooth, started from Steam; 3440x1440, 21:9, 120 fps; no texture pack; Ryzen 7 5800X, RTX 3070"
+      description: Your controller (and whether you start Replumbed through Steam), your display and the aspect ratio you play at, the frame rate, a texture pack, a mod (its name and where it is from) or a character if you use one, your PC's CPU and graphics card, or the phone's model.
+      placeholder: "DualSense over Bluetooth, started from Steam; 3440x1440, 21:9, 120 fps; no texture pack or mod; Ryzen 7 5800X, RTX 3070"
 
   - type: textarea
     id: media

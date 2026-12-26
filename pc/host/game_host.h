@@ -15,8 +15,17 @@ namespace game
 // Takes the addresses the game needs. To be called first thing in main(), before anything else gets them.
 bool Reserve(std::string& why);
 // The program (an ELF file, or the one inside the exe when path is empty) and the ROM its pictures and tables come from.
-bool Load(const std::string& path, const uint8_t* rom, size_t romSize, std::string& why);
+bool Load(const std::string& path, const uint8_t* rom, size_t romSize, std::string& why, const uint8_t* like = nullptr);
 bool Loaded();
+// Whether it is what the console plays (Attach). If not, the ROM is a mod with a program of its own, which runs on the emulated CPU:
+// this one's memory is there, but stays empty.
+bool Plays();
+// For a mod's files: what they have the game read or write where the DS has no memory gives 0 and changes nothing, as it does there,
+// in place of ending the program.
+void SetLenient(bool on);
+// Whether another ROM (a mod's) has the program that the game was compiled from, so that it can be played with Load of that ROM; if not,
+// what differs. After Load of the first one.
+bool SameProgram(const uint8_t* rom, size_t romSize, const uint8_t* other, size_t otherSize, std::string& difference);
 
 // The console's main memory becomes the game's, and its ARM9 the game. Before NDS::Reset and SetupDirectBoot.
 void Attach(melonDS::NDS& nds);
