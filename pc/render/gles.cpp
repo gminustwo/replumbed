@@ -1,4 +1,4 @@
-// OpenGL ES 3.2 for the renderer (gles.h): functions of glad's that are put in the place of those that ES lacks or has otherwise.
+// OpenGL ES 3.2, or 3.1, for the renderer (gles.h): functions of glad's that are put in the place of those that ES lacks or has otherwise.
 //
 // - Shaders: ES's version and precisions; the places of what a fragment shader writes.
 // - Buffer textures are plain ones, kWidth texels wide: many phones allow 65536 texels in a buffer texture, a DS has 512 KB of pictures.
@@ -50,11 +50,15 @@ PFNGLBEGINQUERYPROC beginQuery;
 PFNGLENDQUERYPROC endQuery;
 void (APIENTRY *clearDepthf)(GLfloat);
 void (APIENTRY *depthRangef)(GLfloat, GLfloat);
+PFNGLBINDFRAMEBUFFERPROC bindFramebuffer;
+PFNGLDRAWBUFFERSPROC drawBuffers;
+PFNGLCOLORMASKPROC colorMask;
 bool timer = false;
+bool older = false;                 // ES 3.1
 
 // ---------------------------------------------------------------- shaders
 
-const char* const kHeader = R"(#version 320 es
+const char* const kHeader = R"(
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -89,7 +93,7 @@ std::string Translate(std::string s, bool fragment)
         Replace(s, "\nout vec4 oColor;", "\nlayout(location = 0) out vec4 oColor;");
         Replace(s, "\nout vec4 oAttr;", "\nlayout(location = 1) out vec4 oAttr;");
     }
-    return kHeader + std::string(buffers.empty() ? "" : kFetch) + s;
+    return (older ? "#version 310 es" : "#version 320 es") + std::string(kHeader) + std::string(buffers.empty() ? "" : kFetch) + s;
 }
 
 void APIENTRY ShaderSource(GLuint shader, GLsizei count, const GLchar* const* text, const GLint* length)
@@ -324,6 +328,74 @@ void APIENTRY CompressedTexImage2D(GLenum target, GLint level, GLenum inside, GL
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 }
 
+// ---------------------------------------------------------------- ES 3.1
+
+// It has one color mask for all the pictures of a framebuffer. The 3D's has two, the colors and what the edges and the fog need, and
+// a picture that nothing is written to can be left out of the ones that are drawn to.
+GLboolean masks[2][4] = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+GLuint drawn = 0;                   // the framebuffer
+std::set<GLuint> pairs;             // those with two pictures
+
+void Mask()
+{
+    const auto any = [](const GLboolean* m) { return m[0] || m[1] || m[2] || m[3]; };
+    const GLboolean* m = masks[0];
+    if (pairs.count(drawn))
+    {
+        const bool first = any(masks[0]);
+        bool second = any(masks[1]);
+        if (!first) m = masks[1];
+        else if (second && !masks[1][0] && !masks[1][1])
+        {
+            // (the fog's flag alone, behind something see-through: not possible together with the colors)
+            second = false;
+            static bool told = false;
+            if (!told) fprintf(stderr, "gpu: warning: OpenGL ES 3.1: fog behind something see-through is not exact\n");
+            told = true;
+        }
+        const GLenum to[2] = {first ? GLenum(GL_COLOR_ATTACHMENT0) : GLenum(GL_NONE), second ? GLenum(GL_COLOR_ATTACHMENT1) : GLenum(GL_NONE)};
+        drawBuffers(2, to);
+    }
+    colorMask(m[0], m[1], m[2], m[3]);
+}
+
+void APIENTRY ColorMaski(GLuint i, GLboolean r, GLboolean g, GLboolean b, GLboolean a)
+{
+    if (i > 1) return;
+    const GLboolean m[4] = {r, g, b, a};
+    memcpy(masks[i], m, sizeof m);
+    Mask();
+}
+
+void APIENTRY ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a)
+{
+    const GLboolean m[4] = {r, g, b, a};
+    memcpy(masks[0], m, sizeof m);
+    memcpy(masks[1], m, sizeof m);
+    Mask();
+}
+
+void APIENTRY BindFramebuffer(GLenum target, GLuint framebuffer)
+{
+    bindFramebuffer(target, framebuffer);
+    if (target == GL_READ_FRAMEBUFFER) return;
+    drawn = framebuffer;
+    Mask();
+}
+
+void APIENTRY DrawBuffers(GLsizei count, const GLenum* which)
+{
+    if (count == 2) pairs.insert(drawn);
+    else pairs.erase(drawn);
+    drawBuffers(count, which);
+    if (count == 2) Mask();
+}
+
+void APIENTRY FramebufferTexture(GLenum target, GLenum attachment, GLuint texture, GLint level)
+{
+    glFramebufferTexture2D(target, attachment, GL_TEXTURE_2D, texture, level);
+}
+
 // ---------------------------------------------------------------- the rest
 
 void* APIENTRY MapBuffer(GLenum target, GLenum access)
@@ -355,7 +427,8 @@ bool Load(void* (*find)(const char* name))
     GLint major = 0, minor = 0, count = 0;
     glGetIntegerv(GL_MAJOR_VERSION, &major);
     glGetIntegerv(GL_MINOR_VERSION, &minor);
-    if (major * 10 + minor < 32) return false;
+    if (major * 10 + minor < 31) return false;
+    older = major * 10 + minor < 32 || getenv("NSMB_GLES_OLDER");           // (tests: as if it was 3.1)
     std::set<std::string> has;
     glGetIntegerv(GL_NUM_EXTENSIONS, &count);
     for (GLint i = 0; i < count; i++) has.insert((const char*)glGetStringi(GL_EXTENSIONS, (GLuint)i));
@@ -391,6 +464,14 @@ bool Load(void* (*find)(const char* name))
     glad_glClearDepth = ClearDepth;
     glad_glDepthRange = DepthRange;
     glad_glBindFragDataLocation = BindFragDataLocation;
+    if (older)
+    {
+        bindFramebuffer = glad_glBindFramebuffer, glad_glBindFramebuffer = BindFramebuffer;
+        drawBuffers = glad_glDrawBuffers, glad_glDrawBuffers = DrawBuffers;
+        colorMask = glad_glColorMask, glad_glColorMask = ColorMask;
+        glad_glColorMaski = ColorMaski;
+        glad_glFramebufferTexture = FramebufferTexture;
+    }
 
     if (!getenv("NSMB_GLES_UNPACK"))            // (tests: as if the GPU had none)
     {
@@ -398,7 +479,7 @@ bool Load(void* (*find)(const char* name))
         if (has.count("GL_EXT_texture_compression_rgtc")) readable.insert({0x8DBB, 0x8DBD, 0x8DBE});
         if (has.count("GL_EXT_texture_compression_bptc")) readable.insert(0x8E8C);
     }
-    fprintf(stderr, "gpu: OpenGL ES %d.%d; the packs' compressed pictures: %s; the GPU's time: %s\n", major, minor,
+    fprintf(stderr, "gpu: OpenGL ES %d.%d%s; the packs' compressed pictures: %s; the GPU's time: %s\n", major, minor, older && minor >= 2 ? " (used as 3.1)" : "",
             readable.size() == 7 ? "read by the GPU" : readable.empty() ? "unpacked first" : "some unpacked first", timer ? "measured" : "not known");
     active = true;
     return true;

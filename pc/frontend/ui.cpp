@@ -33,6 +33,7 @@
 #include "achievements.h"
 #include "controls.h"
 #include "discord.h"
+#include "droid.h"
 #include "game_host.h"
 #include "hd.h"
 #include "hotkeys.h"
@@ -40,6 +41,7 @@
 #include "look.h"
 #include "retro.h"
 #include "savestate.h"
+#include "touch.h"
 
 namespace ui
 {
@@ -64,6 +66,22 @@ ImU32 C(int rgb, float a = 1.0f) { return look::Faded(look::Color(rgb), a * show
 // How far a quick ease goes in this picture (about 90% of the way in a tenth of a second).
 float Ease() { return 1.0f - std::exp(-ImGui::GetIO().DeltaTime * 24.0f); }
 bool Over(ImVec2 a, ImVec2 b) { return ImGui::IsMouseHoveringRect(a, b, false); }
+
+// What a finger has dragged since the last picture, and how fast that goes on once it is let go.
+float dragCame = 0.0f, drag = 0.0f, dragSpeed = 0.0f;
+bool dragHeld = false;
+void TakeDrag()
+{
+    const float dt = std::clamp(ImGui::GetIO().DeltaTime, 0.001f, 0.1f);
+    drag = dragCame, dragCame = 0;
+    if (dragHeld) dragSpeed += (drag / dt - dragSpeed) * std::min(1.0f, dt * 25.0f);
+    else
+    {
+        drag += dragSpeed * dt;
+        dragSpeed *= std::exp(-dt * 4.0f);
+        if (std::fabs(dragSpeed) < 20.0f) dragSpeed = 0;
+    }
+}
 
 // The screens: the start screen's own and the settings (in the game only these).
 enum class Screen { Start, Files, Mods, Browse, Update, Settings } screen = Screen::Start;
@@ -357,8 +375,11 @@ std::vector<Row> PrelaunchRows(const Model& m)
 std::vector<Row> GameRows(const Model& m)
 {
     std::vector<Row> rows = {Make(Row::Heading, "Saving"), SwitchRow("Autosave", "game.autosave", true),
-                             Make(Row::Heading, "Play"), SwitchRow("Rewind", "game.rewind", true),
-                             Make(Row::Heading, "Discord"), SwitchRow("Discord status", "discord.status", true)};
+                             Make(Row::Heading, "Play"), SwitchRow("Rewind", "game.rewind", true)};
+#ifndef __ANDROID__             // (its Discord app takes no status)
+    rows.push_back(Make(Row::Heading, "Discord"));
+    rows.push_back(SwitchRow("Discord status", "discord.status", true));
+#endif
     if (m.inGame)
     {
         rows.push_back(Make(Row::Heading, "Files"));
@@ -396,7 +417,9 @@ std::vector<Row> VideoRows(const Model& m)
     };
     std::vector<Row> rows = {Make(Row::Heading, "Display")};
     rows.push_back(ChoiceRow("Aspect ratio", "display.aspect", {{"auto", "Window"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", "4:3 (original)"}}));
+#ifndef __ANDROID__
     rows.push_back(SwitchRow("Fullscreen", "display.fullscreen", false));
+#endif
     rows.push_back(ChoiceRow("Frame rate", "display.fps",
                              {{"", "Display (" + std::to_string(m.displayHz) + ")"}, {"60", "60"}, {"90", "90"}, {"120", "120"}, {"144", "144"},
                               {"native", "59.8 (original)"}}));
@@ -423,15 +446,20 @@ std::vector<Row> AudioRows(const Model&)
 
 std::vector<Row> QuitRows(const Model& m)
 {
+#ifdef __ANDROID__
+    const char* const kQuit = "Quit", *const kQuitYes = "Yes, quit";
+#else
+    const char* const kQuit = "Quit to Desktop", *const kQuitYes = "Yes, quit to Desktop";
+#endif
     std::vector<Row> rows = {Make(Row::Heading, "Quit")};
     if (!quitAsked)
     {
         rows.push_back(Action("Quit to Start Screen", [] { quitAsked = 1; }));
-        rows.push_back(Action("Quit to Desktop", [] { quitAsked = 2; }));
+        rows.push_back(Action(kQuit, [] { quitAsked = 2; }));
         if (m.update.state == update::State::Found) rows.push_back(Action("Update to " + m.update.version, [] { quitAsked = 3; }));
         return rows;
     }
-    rows.push_back(Action(quitAsked == 1 ? "Yes, quit to Start Screen" : quitAsked == 2 ? "Yes, quit to Desktop" : "Yes, quit and update",
+    rows.push_back(Action(quitAsked == 1 ? "Yes, quit to Start Screen" : quitAsked == 2 ? kQuitYes : "Yes, quit and update",
                           [to = quitAsked] { requests.push_back({to == 1 ? Act::QuitToStart : to == 2 ? Act::Quit : Act::Update}); }));
     rows.push_back(Action("Cancel", [] { quitAsked = 0; }));
     return rows;
@@ -647,6 +675,12 @@ std::vector<Row> ControlRows(const Model& m, double now)
 {
     std::vector<Row> rows;
     SDL_GameController* pad = hintPad ? hintPad : m.pads.empty() ? nullptr : m.pads[0];
+    if (touch::Here())
+    {
+        rows.push_back(Make(Row::Heading, "Touchscreen"));
+        rows.push_back(SwitchRow("Touch controls", "touch.on", true));
+        rows.push_back(ChoiceRow("Their size", "touch.size", {{"100", "Normal"}, {"115", "Large"}, {"130", "Very large"}, {"85", "Small"}}));
+    }
     Row head = Make(Row::Heading, "Buttons", "Controller");
     head.value2 = "Keyboard";
     rows.push_back(head);
@@ -920,7 +954,8 @@ void DrawTabs(ImDrawList* dl, const Model& m, ImVec2 size)
     const std::string left = usingPad ? hotkeys::ButtonName(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, pad) : "Q";
     const std::string right = usingPad ? hotkeys::ButtonName(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, pad) : "E";
     const float capH = 24 * K, capGap = 16 * K, pad_ = 15 * K, gap = 2 * K, ph = 32 * K;
-    const float leftW = look::Cap(dl, ImVec2(), capH, left.c_str(), false), rightW = look::Cap(dl, ImVec2(), capH, right.c_str(), false);
+    const bool fingers = touch::Here() && !usingPad;       // (the tabs themselves are touched)
+    const float leftW = fingers ? 0 : look::Cap(dl, ImVec2(), capH, left.c_str(), false), rightW = fingers ? 0 : look::Cap(dl, ImVec2(), capH, right.c_str(), false);
     const float room = x1 - x0 - leftW - rightW - capGap * 2 - 24 * K;
     float px = 27 * K, wide = 0;
     for (;; px -= K)                    // (all of them on the bar: smaller words if need be)
@@ -933,18 +968,17 @@ void DrawTabs(ImDrawList* dl, const Model& m, ImVec2 size)
     float x = (x0 + x1 - wide) / 2;
     const float y = (bar - ph) / 2, capY = (bar - capH) / 2;
     const ImVec2 capA(x - capGap - leftW, capY), capB(x + wide + capGap, capY);
-    look::Cap(dl, capA, capH, left.c_str());
-    look::Cap(dl, capB, capH, right.c_str());
+    if (!fingers) look::Cap(dl, capA, capH, left.c_str()), look::Cap(dl, capB, capH, right.c_str());
     const bool click = ImGui::GetIO().MouseClicked[0] && !Capturing();
     if (click && Over(capA, ImVec2(capA.x + leftW, capY + capH))) StepTab(-1);
     if (click && Over(capB, ImVec2(capB.x + rightW, capY + capH))) StepTab(1);
 
-    // For the mouse only: a cross at the bar's end.
-    if (!usingPad && cursorShown && !cursor)
+    // For the mouse and a finger only: a cross at the bar's end.
+    if (fingers || (!usingPad && cursorShown && !cursor))
     {
-        const float r = 13 * K;
+        const float r = 13 * K, reach = fingers ? 23 * K : r;
         const ImVec2 c(x1 - 27 * K, bar / 2);
-        const bool over = Over(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r));
+        const bool over = Over(ImVec2(c.x - reach, c.y - reach), ImVec2(c.x + reach, c.y + reach));
         if (over) dl->AddCircleFilled(c, r, C(menu::kWhite, 0.25f), 32);
         look::DrawIcon(dl, look::Close, c, 17 * K, C(menu::kWhite));
         if (over && click) nav[Back] = true, grid.active = grid.carrying = false;
@@ -1064,7 +1098,9 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     }
     bringIntoView = false;
     if (io.MouseWheel != 0 && Over(ImVec2(px0, py0), ImVec2(px0 + gutter + w, py1))) want -= io.MouseWheel * (h + gap) * 2;
+    if (drag != 0) want -= drag;
     want = std::clamp(want, 0.0f, std::max(0.0f, total - page));
+    if (drag != 0) scroll = want;
     scroll += (want - scroll) * (slide > 0.9f ? 1.0f : Ease());
     if (std::fabs(want - scroll) < 0.5f) scroll = want;
 
@@ -1383,6 +1419,12 @@ void DrawBrand(ImDrawList* dl)
 
 // ---------------------------------------------------------------- choosing a file or a folder
 
+#ifdef __ANDROID__
+const bool kAddsPacks = true;
+#else
+const bool kAddsPacks = false;
+#endif
+
 // Folder by folder, so that it works with a controller and over a game's full screen: for the DS's game (its .nds file), a character or the
 // folder that Deluxe's or the Wii game's files or its textures are in, which is marked where it is seen.
 namespace fs = std::filesystem;
@@ -1496,6 +1538,10 @@ void Enter(const fs::path& to, const fs::path& on = {})
 
 void Browse(const Model& m, Pick what)
 {
+#ifdef __ANDROID__
+    requests.push_back({Act::PickFiles, what == Pick::Rom ? 0 : 1, {}});
+    return;
+#endif
     browser.what = what;
     browser.from = screen;
     browser.since = Clock();
@@ -1541,7 +1587,7 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
     const float most = (float)std::max(0, count - fit);
     const float wheel = ImGui::GetIO().MouseWheel;
     static float want = 0;
-    if (wheel != 0) want = std::clamp(want - wheel * 3, 0.0f, most);
+    if (wheel != 0 || drag != 0) want = std::clamp(want - wheel * 3 - drag / row, 0.0f, most);
     else if (cursor || browser.scroll == 0) want = std::clamp(want, (float)std::max(0, chosen - fit + 1), (float)chosen);
     want = std::clamp(want, 0.0f, most);
     browser.scroll += (want - browser.scroll) * (std::fabs(want - browser.scroll) > (float)fit ? 1.0f : Ease());
@@ -1683,7 +1729,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     // (from the button to go back at the top down the list)
     const auto next = [&](int i, bool down) {
         do i = down ? (i == ItemBack ? ItemRom : std::min(i + 1, (int)ItemFolder)) : i == ItemBack || i == ItemRom ? ItemBack : i - 1;
-        while (!m.canMakeHd && (i == ItemDeluxe || i == ItemWii || i == ItemWiiTextures));
+        while (!m.canMakeHd && ((i == ItemDeluxe && !kAddsPacks) || i == ItemWii || i == ItemWiiTextures));
         return i;
     };
     if (nav[Down]) item = next(item, true);
@@ -1736,6 +1782,17 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
                  m.wiiTextures.empty() ? "Choose" : "Change"))
             return Browse(m, Pick::WiiTextures);
     }
+#ifdef __ANDROID__
+    {
+        // (the packs that Replumbed has made on a PC or a Mac)
+        const bool adds = m.hdProgress >= 0;
+        const float at = y;
+        const std::string line = adds ? "Adding: " + std::to_string((int)(m.hdProgress * 100)) + "%" : m.hdMade ? "Ready." : "None yet.";
+        const bool hit = card(ItemDeluxe, look::Box, "HD graphics (packs)", line, m.hdMade && !adds, "Add");
+        if (adds) Bar(dl, ImVec2(x + 60 * S, at + 57 * S), w - 60 * S - 156 * S, m.hdProgress);
+        if (hit && !adds) return Browse(m, Pick::Deluxe);
+    }
+#endif
     if (card(ItemFolder, look::Folder, "Saves, settings and logs", m.userDir, false, "Open")) requests.push_back({Act::OpenUserFolder});
 }
 
@@ -1815,7 +1872,7 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
     const int fit = std::max(1, (int)((size.y - 32 * S - top) / row));
     const float most = (float)std::max(0, count - fit), wheel = ImGui::GetIO().MouseWheel;
     static float scroll = 0, want = 0;
-    if (wheel != 0) want -= wheel;
+    if (wheel != 0 || drag != 0) want -= wheel + drag / row;
     else if (cursor && item >= ItemCharacter) want = std::clamp(want, (float)std::max(0, item - ItemCharacter - fit + 1), (float)(item - ItemCharacter));
     want = std::clamp(want, 0.0f, most);
     scroll += (want - scroll) * Ease();
@@ -2409,6 +2466,13 @@ bool Event(const SDL_Event& e)
     }
 }
 
+void Drag(float y, bool held)
+{
+    if (held && !dragHeld) dragSpeed = 0;
+    dragCame += y;
+    dragHeld = held;
+}
+
 void Open(bool asLauncher)
 {
     open = true;
@@ -2461,7 +2525,9 @@ void Frame(Model& m, int dw, int dh, double now)
     if (!ready) return;
     settings = m.settings;
     // Inter for this window's size (made again when it changes).
-    const float want = std::clamp(std::min(std::max(1, dh) / 720.0f, std::max(1, dw) / 1100.0f), 0.4f, 6.0f);
+    // (on a phone's small screen all of it is a little larger)
+    const float larger = touch::Here() ? 1.25f : 1.0f;
+    const float want = std::clamp(std::min(std::max(1, dh) * larger / 720.0f, std::max(1, dw) / 1100.0f), 0.4f, 6.0f);
     if (std::fabs(want - fontsFor) > fontsFor * 0.01f)
     {
         look::BuildFonts(want);
@@ -2488,8 +2554,10 @@ void Frame(Model& m, int dw, int dh, double now)
     ImGui::NewFrame();
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 size = io.DisplaySize;
-    S = std::min(size.y / 720.0f, size.x / 1100.0f);
-    K = std::min(size.y / 720.0f, size.x / 1280.0f);
+    S = std::min(size.y * larger / 720.0f, size.x / 1100.0f);
+    K = std::min(size.y * larger / 720.0f, size.x / 1280.0f);
+    TakeDrag();
+    if (typing == Field::None && SDL_HasScreenKeyboardSupport() && SDL_IsTextInputActive()) SDL_StopTextInput();
     // The pointer hides after 10 seconds without moving.
     if (cursorShown && now - lastMouse > 10.0)
     {
@@ -2519,6 +2587,7 @@ void Frame(Model& m, int dw, int dh, double now)
         if (io.MouseReleased[0]) itemClicked = false;
     }
     else if (Asks()) ReadNav(m, now);
+    if (!open) touch::Draw(dl);
     DrawTitlePrompt(dl, m, size, now);
     DrawTogether(dl, m, size, now);
     DrawPhoneCode(dl, size);
@@ -2575,6 +2644,8 @@ void OpenFolder(const std::string& path)
     std::wstring wpath((size_t)std::max(0, n - 1), L'\0');
     if (n > 1) MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), n);
     ShellExecuteW(nullptr, L"open", wpath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#elif defined(__ANDROID__)
+    if (!droid::OpenFolder()) Toast("The phone's file manager can't show it");
 #elif defined(__APPLE__)
     const std::string cmd = "open '" + path + "' &";
     if (system(cmd.c_str()) != 0) Toast("Could not open " + path);

@@ -40,12 +40,21 @@ add_subdirectory(pc/melonDS EXCLUDE_FROM_ALL)
 set(NSMB_SDL2_SOURCE "" CACHE PATH "SDL2's source folder")
 set(NSMB_ZSTD_SOURCE "" CACHE PATH "zstd's source folder")
 if(NSMB_SDL2_SOURCE)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    if(ANDROID)                                             # (its Java part loads it as a library of its own)
+        set(SDL_SHARED ON CACHE BOOL "" FORCE)
+        set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    else()
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    endif()
     set(SDL_TEST OFF CACHE BOOL "" FORCE)
     add_subdirectory(${NSMB_SDL2_SOURCE} ${CMAKE_CURRENT_BINARY_DIR}/sdl2 EXCLUDE_FROM_ALL)
     if(NOT TARGET SDL2::SDL2)
-        add_library(SDL2::SDL2 ALIAS SDL2-static)
+        if(ANDROID)
+            add_library(SDL2::SDL2 ALIAS SDL2)
+        else()
+            add_library(SDL2::SDL2 ALIAS SDL2-static)
+        endif()
     endif()
 else()
     find_package(SDL2 REQUIRED)
@@ -88,6 +97,9 @@ add_library(imgui STATIC
     pc/third_party/imgui/backends/imgui_impl_opengl3.cpp)
 target_include_directories(imgui PUBLIC pc/third_party/imgui)
 target_link_libraries(imgui PUBLIC SDL2::SDL2)
+if(ANDROID)
+    target_link_libraries(imgui PUBLIC GLESv3)
+endif()
 
 # rcheevos (MIT, pc/third_party/rcheevos): what is said to RetroAchievements' site and what it answers. QR codes (MIT).
 add_library(rcheevos STATIC
@@ -146,11 +158,19 @@ if(WIN32)
     set(PROGRAM_ICON pc/icon/icon.rc)
 endif()
 
-# The whole program.
-add_executable(replumbed
+# The whole program. (On Android a library, libmain.so, that android/ makes an app of.)
+if(ANDROID)
+    add_library(replumbed SHARED)
+    set_target_properties(replumbed PROPERTIES OUTPUT_NAME main)
+else()
+    add_executable(replumbed)
+endif()
+target_sources(replumbed PRIVATE
     pc/frontend/main.cpp
     pc/frontend/platform.cpp
     pc/frontend/place.cpp
+    pc/frontend/droid.cpp
+    pc/frontend/touch.cpp
     pc/frontend/ui.cpp
     pc/frontend/look.cpp
     pc/frontend/look_files.S
@@ -206,6 +226,8 @@ endif()
 if(WIN32)       # (shell32: opening the user folder; winhttp, ws2_32, iphlpapi: RetroAchievements)
     set(SYSTEM_LIBRARIES OpenGL::GL shell32 winhttp ws2_32 iphlpapi)
     set(NET_SYSTEM_LIBRARIES ws2_32 iphlpapi bcrypt crypt32)
+elseif(ANDROID)
+    set(SYSTEM_LIBRARIES android log)
 else()
     set(SYSTEM_LIBRARIES ${CMAKE_DL_LIBS})
 endif()

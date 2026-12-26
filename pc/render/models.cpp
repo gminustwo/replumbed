@@ -297,7 +297,10 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, std::stri
         index.resize(index.size() + n[5]);
         memcpy(index.data() + m.firstIndex, x, (size_t)n[5] * 4);
         for (uint32_t k = m.firstIndex; k < index.size(); k++)
+        {
             if (index[k] >= n[4]) in.good = false;
+            index[k] += m.firstVertex;          // (OpenGL ES 3.1 can't add it when it draws)
+        }
         for (uint32_t k = 0; k < n[4]; k += std::max(1u, n[4] / 200))
         {
             const Corner& c = corners[m.firstVertex + k];
@@ -673,8 +676,7 @@ void Models::Draw(bool fog)
                 }
                 glUniform1ui(UFlags, flags);
                 glUniform4fv(UTint, 1, k.tint);
-                glDrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)r.count, GL_UNSIGNED_INT, (void*)(uintptr_t)((m.firstIndex + r.first) * 4ull),
-                                         (GLint)m.firstVertex);
+                glDrawElements(GL_TRIANGLES, (GLsizei)r.count, GL_UNSIGNED_INT, (void*)(uintptr_t)((m.firstIndex + r.first) * 4ull));
             }
         };
         if (alpha >= 1.0f)

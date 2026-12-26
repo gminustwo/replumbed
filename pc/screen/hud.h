@@ -23,6 +23,7 @@ struct HudSettings
     int place[PC_HUD_PIECE_COUNT];          // PCHudPiece -> HudPlace
     float scale = 1.0f, opacity = 1.0f;
     bool within169 = false;                 // on a wider screen, no further out than on a 16:9 one
+    float left = 0.0f, right = 0.0f;        // the bottom's corners are further in by this (DS pixels): the touch controls are there
     HudSettings();
 };
 

@@ -63,6 +63,7 @@ extern "C" {
 #include "host.h"
 #include "log.h"
 #include "game_host.h"
+#include "droid.h"
 #include "gles.h"
 #include "in_memory.h"
 #include "place.h"
@@ -85,6 +86,7 @@ extern "C" {
 #include "retro.h"
 #include "rewind.h"
 #include "savestate.h"
+#include "touch.h"
 #include "ui.h"
 #include "update.h"
 #include "title.h"
@@ -168,6 +170,11 @@ struct Options
 #else
     bool gles = false;          // --gles: OpenGL ES 3.2 as on Android (tests)
 #endif
+#ifdef __ANDROID__
+    bool fingers = true;        // there is a touchscreen (touch.h)
+#else
+    bool fingers = false;       // --fingers: as on Android (tests)
+#endif
     bool glTest = false;        // draw every frame with the GPU renderer too and compare it with melonDS's
     bool glHi3D = false;        // in --gl-test, the GPU's 3D layer (not comparable pixel for pixel)
     bool noGameThread = false;  // drawing between frames: the game on the main thread too
@@ -232,7 +239,7 @@ struct Options
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
     // --ui-script "P:key Down,P:pad a,P:shot name,..." (tests): keys and a made-up controller's buttons before the window's pass P
-    // (down for 3 passes; "hold a": to the end or "release a"), the mouse ("move X:Y", "click X:Y" in thousandths of the window, "wheel N"), the window's picture after
+    // (down for 3 passes; "hold a": to the end or "release a"), the mouse ("move X:Y", "click X:Y" in thousandths of the window, "wheel N"), fingers ("finger N:X:Y" down or moved, "lift N": --fingers), the window's picture after
     // the pass (DIR/name.png of --ui-shots), or "quit".
     struct UiStep { long pass; std::string verb, arg; };
     std::vector<UiStep> uiScript;
@@ -415,6 +422,7 @@ void Usage()
         "  --input SCRIPT     hold keys from given frames on: \"120:A,130:-,400:START+RIGHT\" (tests)\n"
         "  --gl-test          also draw every frame with the GPU renderer (a hidden window) and,\n"
         "                     at --gl-scale 1, compare it with melonDS's picture pixel for pixel\n"
+        "  --fingers          (tests) the touch controls, as on Android\n"
         "  --gles             (tests) the GPU renderer with OpenGL ES 3.2, as on Android\n"
         "  --gl-scale N       the GPU renderer's scale in --gl-test (default 1)\n"
         "  --fps N|native     the picture's frame rate: N frames a second, drawn between the game's\n"
@@ -888,6 +896,8 @@ void LogPc()
             fprintf(stderr, "pc: RAM: %llu MB total, %llu MB free\n", (unsigned long long)(mem.ullTotalPhys >> 20),
                     (unsigned long long)(mem.ullAvailPhys >> 20));
     }
+#elif defined(__ANDROID__)
+    fprintf(stderr, "pc: %s\n", droid::Device().c_str());
 #elif defined(__APPLE__)
     char name[128] = "";
     size_t size = sizeof name;
@@ -1115,6 +1125,19 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
     return 0;
 }
 
+#ifdef __ANDROID__
+// The file moved into this folder, in place of one of its name; where it is then.
+std::string Placed(const std::string& file, const std::string& folder)
+{
+    std::error_code e;
+    std::filesystem::create_directories(folder, e);
+    const std::filesystem::path to = std::filesystem::path(folder) / std::filesystem::path(file).filename();
+    std::filesystem::rename(file, to, e);
+    if (e) fprintf(stderr, "start: error: %s could not be moved: %s\n", to.filename().c_str(), e.message().c_str());
+    return to.string();
+}
+#endif
+
 // From the game back to the start screen: the program starts again with it. The first one stays, without a window, until the last
 // one ends: whatever started it (Steam) sees the game running.
 // update: it loads and installs the newer version first. (After that the program's file is the new one.)
@@ -1161,6 +1184,9 @@ int StartAgain(char** argv, bool update)
             if (f > 2 && f != own) fcntl(f, F_SETFD, FD_CLOEXEC);
         closedir(d);
     }
+#ifdef __ANDROID__
+    droid::StartAgain(std::vector<std::string>(args.begin() + 1, args.end() - 1));
+#endif
     log_give_back();
     if (const char* image = getenv("APPIMAGE")) execv(image, args.data());
     if (const std::string own = place::Program(); !own.empty()) execv(own.c_str(), args.data());
@@ -1230,6 +1256,7 @@ int main(int argc, char** argv)
         else if (a == "--test-crash") opt.testCrash = true;
         else if (a == "--gl-test") opt.glTest = true;
         else if (a == "--gles") opt.gles = true;
+        else if (a == "--fingers") opt.fingers = true;
         else if (a == "--shot-between") opt.shotBetween = true;
         else if (a == "--ds-hud") opt.dsHud = true;
         else if (a == "--textures") opt.textures = next();
@@ -1463,6 +1490,7 @@ int main(int argc, char** argv)
     std::atomic<int> soundVolume{100};     // audio.volume, percent
     bool vsyncWanted = true;               // display.vsync
     // (again after the launcher, whose settings the game starts with)
+    auto applyTouch = [&]() { touch::Set(setting("touch.on", "1") == "1", std::clamp(atoi(setting("touch.size", "100").c_str()), 50, 200) / 100.0f); };
     auto applySettings = [&]() {
         if (!fullscreenGiven) opt.fullscreen = setting("display.fullscreen") == "1";
         // The screen's shape: the setting, or the window's; tests keep the DS's own unless told.
@@ -1481,6 +1509,7 @@ int main(int argc, char** argv)
         vsyncWanted = setting("display.vsync", "1") != "0";
         soundMuted = setting("audio.mute") == "1";
         soundVolume = std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100);
+        applyTouch();
     };
     applySettings();
     hotkeys::Load(settings);
@@ -1510,7 +1539,9 @@ int main(int argc, char** argv)
     });
     achievements::SetOn(setting("achievements.on", "1") == "1");
     retro::Start(host::UserDir, NSMB_VERSION, testRun);
+#ifndef __ANDROID__
     discord::Start("v" NSMB_VERSION NSMB_PLAYTEST, testRun, setting("discord.status", "1") == "1");
+#endif
     // (RecompLauncher updates what it starts; a test looks for a newer version only when it brings its own list of them)
     const bool updates = !getenv("RECOMPLAUNCHER") && (!testRun || getenv("NSMB_UPDATE_LIST"));
     if (updates) update::Start(ProgramDir(), NSMB_VERSION);
@@ -1534,6 +1565,10 @@ int main(int argc, char** argv)
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     // Controllers' buttons by position (SDL's A is the bottom one on every controller, Nintendo's too).
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
+    touch::Start(opt.fingers && !opt.headless);
+#ifdef __ANDROID__
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
     if (SDL_Init(sdlFlags) != 0)
     {
         fprintf(stderr, "start: error: SDL did not start: %s\n", SDL_GetError());
@@ -1596,6 +1631,9 @@ int main(int argc, char** argv)
         Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_OPENGL;
         if (opt.hidden) flags |= SDL_WINDOW_HIDDEN;
         if (opt.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+#ifdef __ANDROID__
+        flags |= SDL_WINDOW_FULLSCREEN;             // (without the system's bars)
+#endif
         const std::string windowTitle = std::string("Replumbed v") + NSMB_VERSION + NSMB_PLAYTEST;
         AskForGl(opt.gles);
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -1607,6 +1645,11 @@ int main(int argc, char** argv)
         // own picture through SDL's renderer.
         std::string glWhy;
         playContext = SDL_GL_CreateContext(window);
+        if (!playContext && opt.gles)
+        {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+            playContext = SDL_GL_CreateContext(window);
+        }
         if (playContext && LoadGl(opt.gles))
         {
             playGL = std::make_unique<render::GLRenderer>();
@@ -1624,7 +1667,7 @@ int main(int argc, char** argv)
                 }
             }
         }
-        else glWhy = std::string("no OpenGL 3.3 context: ") + SDL_GetError();
+        else glWhy = std::string(opt.gles ? "no OpenGL ES 3.1 context: " : "no OpenGL 3.3 context: ") + SDL_GetError();
         if (playGL)
         {
             const bool wanted = opt.textureDump.empty() && !opt.hidden;      // (macOS: a hidden window waits for as long as the display sleeps)
@@ -1646,6 +1689,13 @@ int main(int argc, char** argv)
         }
         else
         {
+#ifdef __ANDROID__
+            // (the start screen needs it too)
+            fprintf(stderr, "display: error: the GPU renderer did not start (%s)\n", glWhy.c_str());
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", "This device does not have OpenGL ES 3.1.", window);
+            log_finish("no OpenGL ES 3.1");
+            return 1;
+#endif
             fprintf(stderr, "display: error: the GPU renderer did not start (%s): melonDS's picture is shown instead\n",
                     glWhy.c_str());
             if (playContext) { SDL_GL_DeleteContext(playContext); playContext = nullptr; }
@@ -1770,6 +1820,21 @@ int main(int argc, char** argv)
             snprintf(e.text.text, sizeof e.text.text, "%s", st.arg.c_str());
             if (down) SDL_PushEvent(&e);
         }
+        else if (st.verb == "finger" || st.verb == "lift")
+        {
+            // (NUMBER:X:Y, down or moved to there; "lift NUMBER")
+            static std::map<int, std::pair<int, int>> down;
+            int id = 0, x = 0, y = 0;
+            sscanf(st.arg.c_str(), "%d:%d:%d", &id, &x, &y);
+            SDL_Event e{};
+            e.type = st.verb == "lift" ? SDL_FINGERUP : down.count(id) ? SDL_FINGERMOTION : SDL_FINGERDOWN;
+            if (st.verb == "lift") x = down[id].first, y = down[id].second, down.erase(id);
+            else down[id] = {x, y};
+            e.tfinger.windowID = SDL_GetWindowID(window);
+            e.tfinger.fingerId = id;
+            e.tfinger.x = (float)x / 1000.0f, e.tfinger.y = (float)y / 1000.0f;
+            SDL_PushEvent(&e);
+        }
         else if (st.verb == "move" || st.verb == "click" || st.verb == "wheel")
         {
             // (X:Y in thousandths of the window; the wheel's lines)
@@ -1828,7 +1893,7 @@ int main(int argc, char** argv)
         {
             if (st.pass != uiPass || st.verb == "shot" || st.verb == "quit") continue;
             uiScriptInput(st, st.verb != "release");
-            if (st.verb != "hold" && st.verb != "release") uiHeld.push_back({uiPass + 3, st});
+            if (st.verb != "hold" && st.verb != "release" && st.verb != "finger" && st.verb != "lift") uiHeld.push_back({uiPass + 3, st});
         }
     };
     auto uiScriptAfter = [&](int dw, int dh) {
@@ -1964,6 +2029,31 @@ int main(int argc, char** argv)
             hd::Stop();
             if (!hd::StartCharacter(ProgramDir(), m.romPath, AbsolutePath(path), host::UserDir)) ui::Toast("It could not be made.", 6.0);
         };
+#ifdef __ANDROID__
+        // A pack or a character that Replumbed has made on a PC or a Mac: it goes where its kind belongs.
+        auto addPack = [&](const std::string& from) {
+            const std::filesystem::path file = from;
+            const std::string kind = file.extension().string(), name = file.stem().string();
+            char magic[8] = {};
+            if (FILE* f = fopen(from.c_str(), "rb")) { if (fread(magic, 1, 8, f) != 8) magic[0] = 0; fclose(f); }
+            const char* const to = kind == ".nsmbhd" && !memcmp(magic, "NSMBHD01", 8) ? "textures" : kind == ".nsmbhd" ? "elements" : kind == ".nsmbmodels" ? "models"
+                                   : kind == ".nsmbscenes" ? "scenes" : kind == ".nsmbcharacter" ? "characters" : nullptr;
+            fprintf(stderr, "start: a file chosen: %s (%s)\n", file.filename().c_str(), to ? to : "not a pack");
+            if (!to)
+            {
+                remove(from.c_str());
+                ui::Toast(file.filename().string() + (hd::IsCharacter(from) ? ": add it on a PC or a Mac, then its .nsmbcharacter here" : " is not a pack"), 6.0);
+                return;
+            }
+            ui::UseElements("");
+            Placed(from, host::UserDir + "/" + to);
+            if (kind == ".nsmbcharacter") settings["game.player"] = name, saveSettings();
+            findPacks();
+            packsOf(m);
+            ui::UseElements(menuElements());
+            ui::Toast(name + ": ready", 3.5);
+        };
+#endif
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
@@ -1977,8 +2067,13 @@ int main(int argc, char** argv)
         while ((!play || makesCharacter()) && !quitLauncher && update::Now().state != update::State::Installed)
         {
             SDL_Event e;
+            {
+                int w = 0, h = 0;
+                SDL_GetWindowSize(window, &w, &h);
+                touch::Show(touch::Place::Menu, w, h);
+            }
             uiScriptBefore();
-            while (SDL_PollEvent(&e))
+            while (touch::Poll(&e))
             {
                 ui::Event(e);
                 switch (e.type)
@@ -1997,6 +2092,7 @@ int main(int argc, char** argv)
                 }
                 case SDL_CONTROLLERDEVICEADDED: padAdded(e.cdevice.which); break;
                 case SDL_CONTROLLERDEVICEREMOVED: padRemoved(e.cdevice.which); break;
+#ifndef __ANDROID__
                 case SDL_KEYDOWN:
                     if (!e.key.repeat && (e.key.keysym.scancode == SDL_SCANCODE_F11 ||
                                           (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT))))
@@ -2008,6 +2104,7 @@ int main(int argc, char** argv)
                         setFullscreen(on);
                     }
                     break;
+#endif
                 default: break;
                 }
             }
@@ -2033,6 +2130,25 @@ int main(int argc, char** argv)
             m.makesCharacter = makesCharacter();
             m.hdProgress = hd::Running() && !m.makesCharacter ? hd::Progress() : -1.0f;
             m.deluxeProblem = hdProblem;
+#ifdef __ANDROID__
+            m.hdProgress = droid::PickProgress();
+            for (const droid::Picked& p : droid::TakePicked())
+            {
+                if (!p.problem.empty()) ui::Toast(p.problem, 6.0);
+                else if (std::filesystem::path(p.path).extension() == ".nds")
+                {
+                    // (one that is not the game does not stay)
+                    if (const std::string why = romProblem(p.path); !why.empty())
+                    {
+                        fprintf(stderr, "start: the ROM chosen: %s\n", why.c_str());
+                        ui::Toast(why, 6.0);
+                        remove(p.path.c_str());
+                    }
+                    else chooseRom(Placed(p.path, host::UserDir));
+                }
+                else addPack(p.path);
+            }
+#endif
             m.update = update::Now();
             if (updateAsked && m.update.state != update::State::None && !m.makesCharacter)
             {
@@ -2051,6 +2167,9 @@ int main(int argc, char** argv)
                     play = true;
                     break;
                 case ui::Act::UseRom: chooseRom(r.key); break;
+#ifdef __ANDROID__
+                case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
+#endif
                 case ui::Act::UseDeluxe: chooseDeluxe(r.key); break;
                 case ui::Act::UseWii: chooseWii("game.wii", m.wii, r.key); break;
                 case ui::Act::UseWiiTextures: chooseWii("game.wii_textures", m.wiiTextures, r.key); break;
@@ -2285,6 +2404,7 @@ int main(int argc, char** argv)
     Uint32 slowestEventType = 0;
     struct PadState { bool menu = false; u32 held = 0; };
     std::map<SDL_GameController*, PadState> padStates;
+    PadState fingerState;
     std::string layoutPending;         // the layout now, logged once it holds for half a second
     double layoutSince = 0;
     // Pacing: when the display's refresh rate is a multiple of 60 Hz, each DS frame is shown for
@@ -3431,6 +3551,7 @@ int main(int argc, char** argv)
         else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
+        else if (key.compare(0, 6, "touch.") == 0) applyTouch();
         else if (key == "input.menu_buttons" && !menuButtonsGiven) opt.menuButtons = setting("input.menu_buttons", "auto");
     };
     std::string playing = playerName(host::playerChosen);
@@ -3545,9 +3666,16 @@ int main(int argc, char** argv)
             eventCount = 0;
             eventPollTime = slowestEventTime = 0;
             slowestEventType = 0;
+            if (touch::Here())
+            {
+                int w = 0, h = 0;
+                SDL_GetWindowSize(window, &w, &h);
+                using touch::Place;
+                touch::Show(ui::IsOpen() || ui::Asks() ? Place::Menu : playGL && playGL->Both() ? Place::Minigames : gameMenu.load() ? Place::Other : Place::Level, w, h);
+            }
             uiScriptBefore();
             double polled = Now();
-            while (SDL_PollEvent(&e))
+            while (touch::Poll(&e))
             {
                 const double got = Now();
                 eventPollTime += got - polled;
@@ -3617,6 +3745,7 @@ int main(int argc, char** argv)
                     if (SDL_GameController* gone = padRemoved(e.cdevice.which)) padStates.erase(gone);
                     break;
                 case SDL_DROPFILE: SDL_free(e.drop.file); break;
+                case SDL_APP_WILLENTERBACKGROUND: setMenu(true, "the program is in the background"); break;
                 case SDL_MOUSEBUTTONDOWN:
                 case SDL_MOUSEMOTION:
                 case SDL_MOUSEBUTTONUP:
@@ -3704,6 +3833,7 @@ int main(int argc, char** argv)
                     if (shiftDown()) switchLook("Shift + F1");
                     else setMenu(!ui::IsOpen(), "F1");
                 }
+                if (touch::TakeMenu()) setMenu(!ui::IsOpen(), "a finger");
                 for (int a : hotkeys::Tick(pads, ui::IsOpen(), Now()))
                     switch (a)
                     {
@@ -3872,6 +4002,19 @@ int main(int argc, char** argv)
                     stickY += SDL_GameControllerGetAxis(p, (SDL_GameControllerAxis)(axis + 1)) / 32767.0f;
                 }
             }
+            if (touch::Here())
+            {
+                // (as for the controllers' buttons: one that is held when a menu ends or begins counts as up until it is let go)
+                const u32 now = touch::Bits();
+                const bool menu = gameMenu.load();
+                if (menu != fingerState.menu)
+                {
+                    fingerState.held = now & ~((1u << KeyRight) | (1u << KeyLeft) | (1u << KeyUp) | (1u << KeyDown));
+                    fingerState.menu = menu;
+                }
+                fingerState.held &= now;
+                k |= now & ~fingerState.held;
+            }
             hotkeys::PictureDone();
             if (hotkeys::SelectTapped(Now())) k |= controls::BackBits();
             rewindHeld = !ui::IsOpen() && (hotkeys::Holding(hotkeys::Rewind) || (in.held.count(SDL_SCANCODE_R) && !controls::KeyBits({SDL_SCANCODE_R})));
@@ -4034,6 +4177,14 @@ int main(int argc, char** argv)
                 const bool card = playGL->HudFrame() && nsmb::OnStartCard(*playGL->Shown());
                 const bool on = card ? playGL->HasHudSheet() : hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
+                // The touch controls are in the bottom's corners: what is there goes beside them.
+                const float dot = (float)screenLayout.h / 192.0f;
+                if (touch::Here())
+                {
+                    const float width = playGL->TopWidth(), left = dot > 0 ? touch::Left() / dot : 0, right = dot > 0 ? touch::Right() / dot : 0;
+                    const bool room = width - left - right > 110.0f;
+                    hudSettings.left = room ? left : 0, hudSettings.right = room ? right : 0;
+                }
                 const bool face = playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
                 const bool map = on && nsmb::OnMapFrame(*playGL->Shown()), files = on && nsmb::OnFilesFrame(*playGL->Shown());
                 if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
@@ -4049,6 +4200,18 @@ int main(int argc, char** argv)
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
                     pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
                     game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, playGL->TopWidth()));
+                }
+                if (map)
+                    for (render::HudPiece& p : pieces)
+                        if (p.y > 96.0f) p.x += p.x < playGL->TopWidth() / 2 ? hudSettings.left : -hudSettings.right;
+                if (touch::Here())
+                {
+                    // (the stored item's circle is one of them)
+                    touch::Item(0, 0, 0);
+                    for (const render::HudPiece& p : pieces)
+                        if (map || p.piece == PC_HUD_ITEM)
+                            if (p.kind == render::HudPiece::Box && p.w == p.h && p.radius == p.w / 2)
+                                touch::Item(screenLayout.topX + (p.x + p.w / 2) * dot, screenLayout.topY + (p.y + p.h / 2) * dot, p.w / 2 * dot);
                 }
                 if (!map && !files && !card)
                     for (render::HudPiece& p : pieces) p.sprites *= hudSettings.opacity, p.ground *= hudSettings.opacity;

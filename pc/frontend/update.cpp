@@ -27,8 +27,11 @@
 #include <spawn.h>
 #include <sys/wait.h>
 extern char** environ;
+#elif defined(__ANDROID__)
+#include <SDL.h>
 #endif
 
+#include "droid.h"
 #include "http.h"
 #include "json.h"
 #include "place.h"
@@ -44,6 +47,9 @@ const char* const kList = "https://api.github.com/repos/gminustwo/replumbed/rele
 const char* const kEnd = "-windows-x64.zip";
 const char* const kProgram = "replumbed.exe";       // (its name in the zip: here it may have another)
 const char* const kWork = "replumbed-update";       // the folder that a new version is loaded into
+#elif defined(__ANDROID__)
+const char* const kEnd = "-android-arm64.apk";
+const char* const kWork = "replumbed.apk";          // in the app's own memory: the new one while it is loaded
 #elif defined(__APPLE__)
 const char* const kEnd = "-macos-arm64.zip";
 const char* const kWork = ".replumbed-update";      // beside the app: the folder that a new version is loaded into
@@ -105,6 +111,10 @@ fs::path Own()
     // (macOS runs an app that was never moved out of where it was downloaded to from another place, which can't be written to)
     const std::string app = place::App();
     return app.find("/AppTranslocation/") == std::string::npos ? fs::u8path(app) : fs::path();
+#elif defined(__ANDROID__)
+    // (here the file that the new one is loaded into: Android puts it in the app's place)
+    const char* folder = SDL_AndroidGetInternalStoragePath();
+    return folder ? fs::path(folder) / kWork : fs::path();
 #else
     const char* image = getenv("APPIMAGE");
     return image && *image && fs::exists(image, e) ? fs::path(image) : fs::path();
@@ -429,6 +439,8 @@ void Fetch(Release release)
     const fs::path own = Own(), work = own.parent_path() / kWork, loaded = work / "new.zip";
     fs::remove_all(work, e);
     fs::create_directories(work, e);
+#elif defined(__ANDROID__)
+    const fs::path loaded = Own();
 #else
     const fs::path own = Own();
     fs::path loaded = own;
@@ -443,6 +455,8 @@ void Fetch(Release release)
         else if (!Swap(work / "new", s.program)) problem = "The program's files could not be replaced.";
 #elif defined(__APPLE__)
         Swap(loaded, work / "new", own, problem);
+#elif defined(__ANDROID__)
+        problem = droid::Install(loaded.string(), [&] { return s.stop.load(); });
 #else
         fs::permissions(loaded, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec, e);
         if (!e) fs::rename(loaded, own, e);
@@ -482,6 +496,8 @@ void Start(const std::string& programDir, const std::string& version)
     s.agent = "Replumbed/" + version + " (Windows; x86-64; +https://github.com/gminustwo/replumbed)";
 #elif defined(__APPLE__)
     s.agent = "Replumbed/" + version + " (macOS; arm64; +https://github.com/gminustwo/replumbed)";
+#elif defined(__ANDROID__)
+    s.agent = "Replumbed/" + version + " (Android; arm64; +https://github.com/gminustwo/replumbed)";
 #else
     s.agent = "Replumbed/" + version + " (Linux; x86-64; +https://github.com/gminustwo/replumbed)";
 #endif
@@ -498,6 +514,8 @@ void Start(const std::string& programDir, const std::string& version)
 #elif defined(__APPLE__)
     fs::remove_all(own.parent_path() / kWork, e);
     fs::remove_all(own += kOld, e);
+#elif defined(__ANDROID__)
+    fs::remove(own, e);
 #else
     fs::remove(own += kWork, e);
 #endif

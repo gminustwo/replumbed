@@ -71,6 +71,7 @@ enum class Act
     EnterCode,        // key: the room's
     LeaveCode,
     UseRom, UseDeluxe, UseWii, UseWiiTextures,  // key: the file, the folder
+    PickFiles,        // (Android) with its own file picker; slot: 1 for more than one
     AddCharacter,     // key: the file it is made from
     StopHd,
     Update, StopUpdate,             // to the newer version (in the game: back to the start screen for it)
@@ -90,6 +91,8 @@ bool Ready();
 // The elements pack the settings' lettering comes from ("": none).
 void UseElements(const std::string& pack);
 
+// A finger drags what is on the screen, if that is longer than it, by this many pixels; held: it is still down.
+void Drag(float y, bool held);
 // Each SDL event (main thread): true when it was the menu's (the game does not get it).
 bool Event(const SDL_Event& e);
 void Open(bool launcher);

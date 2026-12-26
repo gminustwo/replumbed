@@ -69,6 +69,28 @@ Reply Ask(const std::string& url, const std::string* data, const std::string& co
 }
 }
 }
+#elif defined(__ANDROID__)
+#include "droid.h"
+
+namespace http
+{
+namespace
+{
+constexpr size_t kMost = 16 << 20;
+
+// data: what is sent, or null (GET).
+Reply Ask(const std::string& url, const std::string* data, const std::string& contentType, const std::string& userAgent, const Taker& take)
+{
+    Reply r;
+    r.status = droid::Http(url, data, contentType, userAgent, [&](int status, const char* part, size_t size) {
+        if (take && status == 200) return take(part, size);
+        r.body.append(part, size);
+        return r.body.size() <= kMost;
+    });
+    return r;
+}
+}
+}
 #else
 #include <dlfcn.h>
 #include <mutex>
