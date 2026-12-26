@@ -7,6 +7,7 @@
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "clock.h"
 #include "ui.h"
+#include "gles.h"
 
 #include <algorithm>
 #include <chrono>
@@ -2340,7 +2341,7 @@ bool Init(SDL_Window* w, SDL_GLContext context)
     io.ConfigFlags &= ~(ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad);
     // (the pointer is this file's: hidden after 10 seconds without moving)
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-    if (!ImGui_ImplSDL2_InitForOpenGL(window, context) || !ImGui_ImplOpenGL3_Init("#version 330 core"))
+    if (!ImGui_ImplSDL2_InitForOpenGL(window, context) || !ImGui_ImplOpenGL3_Init(gles::Active() ? "#version 300 es" : "#version 330 core"))
     {
         fprintf(stderr, "menu: error: Dear ImGui did not start: no menu\n");
         ImGui::DestroyContext();

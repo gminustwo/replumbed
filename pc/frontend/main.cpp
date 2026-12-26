@@ -63,6 +63,7 @@ extern "C" {
 #include "host.h"
 #include "log.h"
 #include "game_host.h"
+#include "gles.h"
 #include "in_memory.h"
 #include "place.h"
 #include "state.h"
@@ -162,6 +163,11 @@ struct Options
     std::string userDir;
     bool scaleGiven = false;
     bool testCrash = false;     // crash on purpose (a test of the crash report)
+#ifdef __ANDROID__
+    bool gles = true;           // OpenGL ES (render/gles.h)
+#else
+    bool gles = false;          // --gles: OpenGL ES 3.2 as on Android (tests)
+#endif
     bool glTest = false;        // draw every frame with the GPU renderer too and compare it with melonDS's
     bool glHi3D = false;        // in --gl-test, the GPU's 3D layer (not comparable pixel for pixel)
     bool noGameThread = false;  // drawing between frames: the game on the main thread too
@@ -409,6 +415,7 @@ void Usage()
         "  --input SCRIPT     hold keys from given frames on: \"120:A,130:-,400:START+RIGHT\" (tests)\n"
         "  --gl-test          also draw every frame with the GPU renderer (a hidden window) and,\n"
         "                     at --gl-scale 1, compare it with melonDS's picture pixel for pixel\n"
+        "  --gles             (tests) the GPU renderer with OpenGL ES 3.2, as on Android\n"
         "  --gl-scale N       the GPU renderer's scale in --gl-test (default 1)\n"
         "  --fps N|native     the picture's frame rate: N frames a second, drawn between the game's\n"
         "                     frames (default: the display's refresh rate); native: the game's own\n"
@@ -1161,6 +1168,19 @@ int StartAgain(char** argv, bool update)
 #endif
 }
 
+namespace
+{
+// The OpenGL that the GPU renderer needs: 3.3 (macOS has it only without what came before), or ES 3.2.
+void AskForGl(bool es)
+{
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, es ? 2 : 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, es ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
+}
+
+bool LoadGl(bool es) { return es ? gles::Load(SDL_GL_GetProcAddress) : gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress) != 0; }
+}
+
 int main(int argc, char** argv)
 {
     // First of all: the DS's own addresses, before anything else gets them.
@@ -1209,6 +1229,7 @@ int main(int argc, char** argv)
         else if (a == "--scale") { opt.scale = std::max(1, atoi(next().c_str())); opt.scaleGiven = true; }
         else if (a == "--test-crash") opt.testCrash = true;
         else if (a == "--gl-test") opt.glTest = true;
+        else if (a == "--gles") opt.gles = true;
         else if (a == "--shot-between") opt.shotBetween = true;
         else if (a == "--ds-hud") opt.dsHud = true;
         else if (a == "--textures") opt.textures = next();
@@ -1576,9 +1597,7 @@ int main(int argc, char** argv)
         if (opt.hidden) flags |= SDL_WINDOW_HIDDEN;
         if (opt.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
         const std::string windowTitle = std::string("Replumbed v") + NSMB_VERSION + NSMB_PLAYTEST;
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+        AskForGl(opt.gles);
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
         int windowW = (int)std::lround((AspectWidth(opt.aspect) > 0 ? AspectWidth(opt.aspect) : 192.0f * 16.0f / 9.0f) * opt.scale), windowH = 192 * opt.scale;
         if (!opt.size.empty()) sscanf(opt.size.c_str(), "%dx%d", &windowW, &windowH);
@@ -1588,7 +1607,7 @@ int main(int argc, char** argv)
         // own picture through SDL's renderer.
         std::string glWhy;
         playContext = SDL_GL_CreateContext(window);
-        if (playContext && gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress))
+        if (playContext && LoadGl(opt.gles))
         {
             playGL = std::make_unique<render::GLRenderer>();
             if (!playGL->Init(glWhy)) playGL.reset();
@@ -2219,14 +2238,12 @@ int main(int argc, char** argv)
             log_finish("no video");
             return 1;
         }
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+        AskForGl(opt.gles);
         glWindow = SDL_CreateWindow("Replumbed gl test", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 64, 64,
                                     SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         glContext = glWindow ? SDL_GL_CreateContext(glWindow) : nullptr;
         std::string why;
-        if (!glContext || !gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress))
+        if (!glContext || !LoadGl(opt.gles))
             why = std::string("no OpenGL 3.3 context: ") + SDL_GetError();
         else
         {

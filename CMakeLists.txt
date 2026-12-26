@@ -186,6 +186,7 @@ add_executable(replumbed
     pc/screen/hud.cpp
     pc/render/capture.cpp
     pc/render/gl_renderer.cpp
+    pc/render/gles.cpp
     pc/render/gl3d.cpp
     pc/render/scene3d.cpp
     pc/render/overlay.cpp
@@ -196,6 +197,7 @@ add_executable(replumbed
     pc/melonDS/src/frontend/glad/glad.c)
 target_include_directories(replumbed PRIVATE pc/melonDS/src pc/frontend pc/net pc/achievements pc/host pc/runtime pc/render pc/screen pc/icon
                            ${NSMB_ROOT}/decomp/include ${CMAKE_CURRENT_BINARY_DIR})
+set_source_files_properties(pc/render/gles.cpp PROPERTIES INCLUDE_DIRECTORIES "${NSMB_ROOT}/pc/third_party/bcdec")
 # melonDS's GL code includes its GL loader through this (PlatformOGL.h).
 target_compile_definitions(replumbed PRIVATE "MELONDS_GL_HEADER=\"frontend/glad/glad.h\"")
 if(TARGET SDL2::SDL2main)

@@ -56,7 +56,7 @@ uniform vec2 fogReach;          // where it starts, 1 / how long it is
 #define P3(at) texture(picture[3], at)
 #define P4(at) texture(picture[4], at)
 #define P5(at) texture(picture[5], at)
-#define uv(k, n) moved(vUv##k, n)
+#define uv(k, n) moved(k == 0 ? vUv0 : k == 1 ? vUv1 : vUv2, n)
 #define ind0 0
 #define ind1 1
 #define bend(by, which, on) bent(by, which, textureSize(picture[on], 0))

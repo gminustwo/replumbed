@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 
 #include "frontend/glad/glad.h"
 #include "scenery_shaders.h"
@@ -107,6 +108,11 @@ bool Scenery::Open(const std::string& path, std::string& why)
         l.fog = (int)std::min(in.Get<uint32_t>(), 2u);
         const uint32_t n = in.Some(1);
         if (const uint8_t* p = in.Skip((n + 3) & ~3u)) l.code.assign((const char*)p, n);
+        // (packs have whole numbers among the others, which OpenGL ES doesn't take)
+        static const std::regex times(R"((\* )(\d+)(?![\w.]))"), before(R"(([( ])(\d+)( \*))"), alone(R"((= )(\d+)(;))");
+        l.code = std::regex_replace(l.code, times, "$1$2.0");
+        l.code = std::regex_replace(l.code, before, "$1$2.0$3");
+        l.code = std::regex_replace(l.code, alone, "$1$2.0$3");
         Looks.push_back(std::move(l));
     }
     for (uint32_t i = 0; i < places && in.good; i++)

@@ -8,6 +8,7 @@
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "gl_renderer.h"
+#include "gles.h"
 #include "PC/Link.hpp"
 #include "PC/Values.hpp"
 
@@ -1125,7 +1126,7 @@ bool GLRenderer::Init(std::string& why)
     if (!Hi3D) fprintf(stderr, "gpu: error: the 3D renderer did not start: the 3D layer stays 256x192\n");
     GLint maxTbo = 0;
     glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &maxTbo);
-    if (maxTbo < 512 * 1024)
+    if (maxTbo < 512 * 1024 && !gles::Active())
     {
         why = "the graphics driver's texture buffers are too small (" + std::to_string(maxTbo) + " texels)";
         return false;
