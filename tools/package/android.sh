@@ -12,6 +12,13 @@ for name in ANDROID_HOME JAVA_HOME NSMB_SDL2_SOURCE NSMB_ZSTD_SOURCE NSMB_NETDEP
 export NSMB_GAME="$(whole "$1")" NSMB_SDL2="$(whole "$NSMB_SDL2_SOURCE")" NSMB_ZSTD="$(whole "$NSMB_ZSTD_SOURCE")"
 export NSMB_NETDEPS="$(whole "$NSMB_NETDEPS")"
 [ -n "$NSMB_ANDROID_KEYSTORE" ] || echo "android: NSMB_ANDROID_KEYSTORE is not set: signed with this computer's debug key, which is not for a release"
+# The licenses, in the APK's assets.
+export NSMB_DOC="$(whole build)/android-doc"
+rm -rf build/android-doc && mkdir -p build/android-doc/doc
+cp LICENSE build/android-doc/doc/LICENSE-GPL-3.0.txt
+for f in "$NSMB_NETDEPS"/licenses/*; do cp "$f" "build/android-doc/doc/online-$(basename "$f")"; done
+cp "$NSMB_ZSTD/LICENSE" build/android-doc/doc/zstd-LICENSE.txt
+cp "$NSMB_SDL2/LICENSE.txt" build/android-doc/doc/SDL2-LICENSE.txt
 rm -f android/app/build/outputs/apk/release/*.apk
 (cd android && bash ./gradlew --console=plain -q -Pnsmb.jobs="${JOBS:-8}" assembleRelease)
 apk="$(ls android/app/build/outputs/apk/release/replumbed-*-android-arm64.apk)"

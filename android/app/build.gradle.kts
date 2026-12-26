@@ -60,6 +60,7 @@ android {
     sourceSets {
         named("main") {
             java.srcDirs("src/main/java", "$sdl/android-project/app/src/main/java")
+            System.getenv("NSMB_DOC")?.let { assets.srcDir(it) }        // (the licenses: tools/package/android.sh)
         }
     }
 

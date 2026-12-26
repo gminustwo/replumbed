@@ -2,9 +2,9 @@ cmake_minimum_required(VERSION 3.16)
 project(replumbed LANGUAGES C CXX ASM)
 
 # The version shown in the log and, later, the launcher and the updater.
-set(NSMB_VERSION "0.0.1")
+set(NSMB_VERSION "0.0.2")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "")
+set(NSMB_PLAYTEST "a")
 
 if(MINGW)
     enable_language(RC)
@@ -82,6 +82,13 @@ if(GIT_FOUND)
                     OUTPUT_VARIABLE NSMB_BUILD_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     if(NOT NSMB_BUILD_COMMIT)
         set(NSMB_BUILD_COMMIT "unknown")
+    endif()
+    # (a build after a commit says the new one)
+    execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --git-path logs/HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                    OUTPUT_VARIABLE NSMB_GIT_LOG OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    get_filename_component(NSMB_GIT_LOG "${NSMB_GIT_LOG}" ABSOLUTE BASE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    if(EXISTS "${NSMB_GIT_LOG}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NSMB_GIT_LOG}")
     endif()
 endif()
 string(TIMESTAMP NSMB_BUILD_DATE "%Y-%m-%d" UTC)
