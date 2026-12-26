@@ -19,8 +19,8 @@ void Start(bool here);                          // before SDL_Init: whether ther
 bool Here();
 void Set(bool on, float size);                  // the settings' (size: 1 as it is)
 
-// What the program is showing: its own menu, the minigames (whose screen is all touch: only the menu's button), a level, other.
-enum class Place { Menu, Minigames, Level, Other };
+// What the program is showing: its own menu, the minigames (whose screen is all touch: only the menu's button), a level, the world map, other.
+enum class Place { Menu, Minigames, Level, Map, Other };
 void Show(Place place, int w, int h);           // each picture, before its events; w, h: the window's pixels
 // The stored item's circle on the screen, which is a control as well (r 0: not there).
 void Item(float x, float y, float r);

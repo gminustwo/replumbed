@@ -2036,8 +2036,9 @@ int main(int argc, char** argv)
             const std::string kind = file.extension().string(), name = file.stem().string();
             char magic[8] = {};
             if (FILE* f = fopen(from.c_str(), "rb")) { if (fread(magic, 1, 8, f) != 8) magic[0] = 0; fclose(f); }
-            const char* const to = kind == ".nsmbhd" && !memcmp(magic, "NSMBHD01", 8) ? "textures" : kind == ".nsmbhd" ? "elements" : kind == ".nsmbmodels" ? "models"
-                                   : kind == ".nsmbscenes" ? "scenes" : kind == ".nsmbcharacter" ? "characters" : nullptr;
+            const auto is = [&](const char* ending, const char* start) { return kind == ending && !memcmp(magic, start, 8); };
+            const char* const to = is(".nsmbhd", "NSMBHD01") ? "textures" : is(".nsmbhd", "NSMBHD02") || is(".nsmbhd", "NSMBHD03") ? "elements"
+                                   : is(".nsmbmodels", "NSMBMODL") ? "models" : is(".nsmbscenes", "NSMBSCEN") ? "scenes" : is(".nsmbcharacter", "NSMBMODL") ? "characters" : nullptr;
             fprintf(stderr, "start: a file chosen: %s (%s)\n", file.filename().c_str(), to ? to : "not a pack");
             if (!to)
             {
@@ -2405,6 +2406,7 @@ int main(int argc, char** argv)
     struct PadState { bool menu = false; u32 held = 0; };
     std::map<SDL_GameController*, PadState> padStates;
     PadState fingerState;
+    bool fingerMap = false;             // (the last picture was the world map)
     std::string layoutPending;         // the layout now, logged once it holds for half a second
     double layoutSince = 0;
     // Pacing: when the display's refresh rate is a multiple of 60 Hz, each DS frame is shown for
@@ -3671,7 +3673,7 @@ int main(int argc, char** argv)
                 int w = 0, h = 0;
                 SDL_GetWindowSize(window, &w, &h);
                 using touch::Place;
-                touch::Show(ui::IsOpen() || ui::Asks() ? Place::Menu : playGL && playGL->Both() ? Place::Minigames : gameMenu.load() ? Place::Other : Place::Level, w, h);
+                touch::Show(ui::IsOpen() || ui::Asks() ? Place::Menu : playGL && playGL->Both() ? Place::Minigames : fingerMap ? Place::Map : gameMenu.load() ? Place::Other : Place::Level, w, h);
             }
             uiScriptBefore();
             double polled = Now();
@@ -4187,6 +4189,7 @@ int main(int argc, char** argv)
                 }
                 const bool face = playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
                 const bool map = on && nsmb::OnMapFrame(*playGL->Shown()), files = on && nsmb::OnFilesFrame(*playGL->Shown());
+                fingerMap = map;
                 if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
                 else if (card && on) pieces = nsmb::LayoutStartCard(*playGL->Shown());
                 else if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet());
@@ -4459,6 +4462,12 @@ int main(int argc, char** argv)
                     snprintf(betweenInfo + n, sizeof betweenInfo - n, "; the game %.1f ms ahead of the picture, %ld pictures waited for it",
                              gameLead.load() * 1000.0, perfHeld);
                 perfHeld = 0;
+            }
+            if (playGL)
+            {
+                // (each kind once)
+                static std::set<GLenum> told;
+                if (const GLenum e = glGetError(); e != GL_NO_ERROR && told.insert(e).second) fprintf(stderr, "gpu: warning: OpenGL error %u\n", (unsigned)e);
             }
             fprintf(stderr, "perf: %.1f FPS (the game %.1f), worst picture %.1f ms (%s); the console %.2f ms a game frame (worst %.1f), "
                     "sound and display (with the wait for V-Sync) %.2f ms a picture%s%s; RAM %zu MB; the game's turns %.0f, "

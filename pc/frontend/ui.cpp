@@ -1787,8 +1787,11 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         // (the packs that Replumbed has made on a PC or a Mac)
         const bool adds = m.hdProgress >= 0;
         const float at = y;
-        const std::string line = adds ? "Adding: " + std::to_string((int)(m.hdProgress * 100)) + "%" : m.hdMade ? "Ready." : "None yet.";
-        const bool hit = card(ItemDeluxe, look::Box, "HD graphics (packs)", line, m.hdMade && !adds, "Add");
+        std::string there;
+        for (const auto& [name, packs] : {std::pair{"Textures", &m.texturePacks}, {"Blocks and HUD", &m.elementPacks}, {"Enemies", &m.modelPacks}, {"Backgrounds", &m.scenePacks}})
+            if (!packs->empty()) there += (there.empty() ? "" : ", ") + std::string(name);
+        const std::string line = adds ? "Adding: " + std::to_string((int)(m.hdProgress * 100)) + "%" : there.empty() ? "None yet." : there;
+        const bool hit = card(ItemDeluxe, look::Box, "HD graphics (packs)", line, !there.empty() && !adds, "Add");
         if (adds) Bar(dl, ImVec2(x + 60 * S, at + 57 * S), w - 60 * S - 156 * S, m.hdProgress);
         if (hit && !adds) return Browse(m, Pick::Deluxe);
     }

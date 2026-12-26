@@ -44,6 +44,7 @@ PFNGLBINDTEXTUREPROC bindTexture;
 PFNGLTEXIMAGE2DPROC texImage2D;
 PFNGLTEXSUBIMAGE2DPROC texSubImage2D;
 PFNGLTEXPARAMETERFPROC texParameterf;
+PFNGLTEXPARAMETERIVPROC texParameteriv;
 PFNGLCOMPRESSEDTEXIMAGE2DPROC compressedTexImage2D;
 PFNGLREADPIXELSPROC readPixels;
 PFNGLBEGINQUERYPROC beginQuery;
@@ -54,6 +55,7 @@ PFNGLBINDFRAMEBUFFERPROC bindFramebuffer;
 PFNGLDRAWBUFFERSPROC drawBuffers;
 PFNGLCOLORMASKPROC colorMask;
 bool timer = false;
+bool anisotropic = false;
 bool older = false;                 // ES 3.1
 
 // ---------------------------------------------------------------- shaders
@@ -268,7 +270,13 @@ void APIENTRY TexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsize
 
 void APIENTRY TexParameterf(GLenum target, GLenum name, GLfloat value)
 {
-    if (name != GL_TEXTURE_LOD_BIAS) texParameterf(target, name, value);
+    if (name != GL_TEXTURE_LOD_BIAS && (name != 0x84FE || anisotropic)) texParameterf(target, name, value);
+}
+
+void APIENTRY TexParameteriv(GLenum target, GLenum name, const GLint* values)
+{
+    if (name != GL_TEXTURE_SWIZZLE_RGBA) return texParameteriv(target, name, values);
+    for (int i = 0; i < 4; i++) glTexParameteri(target, GL_TEXTURE_SWIZZLE_R + i, values[i]);
 }
 
 void APIENTRY ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, void* to)
@@ -451,6 +459,8 @@ bool Load(void* (*find)(const char* name))
     texImage2D = glad_glTexImage2D, glad_glTexImage2D = TexImage2D;
     texSubImage2D = glad_glTexSubImage2D, glad_glTexSubImage2D = TexSubImage2D;
     texParameterf = glad_glTexParameterf, glad_glTexParameterf = TexParameterf;
+    texParameteriv = glad_glTexParameteriv, glad_glTexParameteriv = TexParameteriv;
+    anisotropic = has.count("GL_EXT_texture_filter_anisotropic") != 0;
     compressedTexImage2D = glad_glCompressedTexImage2D, glad_glCompressedTexImage2D = CompressedTexImage2D;
     readPixels = glad_glReadPixels, glad_glReadPixels = ReadPixels;
     beginQuery = glad_glBeginQuery, glad_glBeginQuery = BeginQuery;
