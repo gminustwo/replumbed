@@ -1,5 +1,7 @@
 #!/bin/bash
-# Builds the Linux package on a Linux system (here: WSL Ubuntu 24.04): build/dist/replumbed-<version>-linux-x86_64.AppImage.
+# Builds the Linux package on a Linux system (here: WSL Ubuntu 24.04): build/dist/replumbed.AppImage, the name that RecompLauncher starts
+# and that is the same in every release, and a copy named replumbed-<version>-linux-x86_64.AppImage: the updater of 0.0.1 finds only that.
+# A release gets both.
 #   tools/package/appimage.sh GAME_ELF [build folder]
 # GAME_ELF: the game's code for x86-64, which tools/pc/build.py makes for the Windows build (build/host/game.elf); it is the
 # same for both systems, so save states fit both. Needs cmake, ninja, g++ and Python 3 with venv, and
@@ -59,10 +61,12 @@ EOF
 if grep -rlaF -e "$HOME" -e "$root" "$app" || grep -laE '/mnt/[a-z]/|[/\\]Users[/\\]' "$app/usr/bin/replumbed"; then echo "folders of this PC are in these files" >&2; exit 1; fi
 
 mkdir -p "$root/build/dist"
-out="$root/build/dist/replumbed-$version-linux-x86_64.AppImage"
-rm -f "$out"
+out="$root/build/dist/replumbed.AppImage"
+old="$root/build/dist/replumbed-$version-linux-x86_64.AppImage"
+rm -f "$out" "$old"
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$APPIMAGETOOL" --no-appstream --runtime-file "$APPIMAGE_RUNTIME" --mksquashfs-opt=-no-xattrs "$app" "$build/out.AppImage" > "$build/appimage.txt" 2>&1 \
     || { tail -20 "$build/appimage.txt"; exit 1; }
 mv "$build/out.AppImage" "$out"
+cp "$out" "$old"
 echo "needs glibc $(objdump -T "$app/usr/bin/replumbed" | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)"
-ls -la "$out"
+ls -la "$out" "$old"
