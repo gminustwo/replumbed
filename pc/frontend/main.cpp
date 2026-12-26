@@ -27,6 +27,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #ifdef _WIN32
@@ -1715,7 +1716,7 @@ int main(int argc, char** argv)
     // The packs by name: the textures in user/textures, the elements (coins, blocks, items, the HUD) in user/elements, the models
     // in user/models, the backgrounds in user/scenes. Those to play as in user/characters.
     std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, characters, gameMods;
-    bool people = false;            // (one of the models' has the characters that are switched one by one)
+    std::vector<std::string> peoplePacks;       // (the models' that have the characters which are chosen one by one)
     const std::string modFolder = host::UserDir + "/mods";
     auto findPacks = [&]() {
         const auto find = [](const char* folder, const char* kind) {
@@ -1724,26 +1725,45 @@ int main(int argc, char** argv)
             for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/" + folder), none))
                 if (e.path().extension() == kind) names.push_back(e.path().stem().u8string());
             std::sort(names.begin(), names.end());
+            // (the first is the one in use until another is chosen)
+            std::stable_partition(names.begin(), names.end(), [](const std::string& n) { return n != hd::kWiiName; });
             return names;
         };
         texturePacks = find("textures", ".nsmbhd");
         elementPacks = find("elements", ".nsmbhd");
         modelPacks = find("models", ".nsmbmodels");
-        people = std::any_of(modelPacks.begin(), modelPacks.end(), [](const std::string& p) { return render::HasPeople(host::UserDir + "/models/" + p + ".nsmbmodels"); });
+        peoplePacks.clear();
+        std::copy_if(modelPacks.begin(), modelPacks.end(), std::back_inserter(peoplePacks), [](const std::string& p) { return render::HasPeople(host::UserDir + "/models/" + p + ".nsmbmodels"); });
         scenePacks = find("scenes", ".nsmbscenes");
         characters = find("characters", ".nsmbcharacter");
         gameMods = mods::Find(modFolder);
         host::characterCount = (int)characters.size();
     };
     findPacks();
+    // The pack that a part is from: its setting is a name, "auto" (none was chosen: the first there is) or "off" (""); a character's "1" or "0".
+    auto chosenPack = [&](const char* key, const std::vector<std::string>& packs) -> std::string {
+        const std::string want = setting(key, "auto");
+        if (want == "off" || want == "0") return {};
+        if (want == "auto" || want == "1") return packs.empty() ? "" : packs[0];
+        if (std::find(packs.begin(), packs.end(), want) != packs.end()) return want;
+        fprintf(stderr, "graphics: error: there is no pack \"%s\" for %s\n", want.c_str(), key);
+        return {};
+    };
     // (the menu's lettering is in it, whether its elements are shown or not)
     auto menuElements = [&]() -> std::string {
         if (!opt.elements.empty() && opt.elements != "off") return opt.elements;
-        const std::string want = setting("display.elements", "auto");
-        for (const std::string& p : elementPacks)
-            if (want == "auto" || want == "off" || want == p) return host::UserDir + "/elements/" + p + ".nsmbhd";
-        return {};
+        const std::string pack = chosenPack("display.hud", elementPacks);
+        return elementPacks.empty() ? "" : host::UserDir + "/elements/" + (pack.empty() ? elementPacks[0] : pack) + ".nsmbhd";
     };
+    // (until 0.0.2 one setting was for the ground and the HUD as well)
+    if (!settings.count("display.parts"))
+    {
+        if (settings.count("display.elements"))
+            for (const char* key : {"display.ground", "display.hud"}) settings[key] = settings["display.elements"];
+        settings["display.parts"] = "1";
+        settings.erase("game.deluxe_made");             // (game.hd_made has its place)
+        saveSettings();
+    }
     ui::UseElements(menuElements());
     const std::string versionText = std::string("v") + NSMB_VERSION + NSMB_PLAYTEST;
     const std::string kUsaSha1 = "a22713711b5cd58dfbafc9688dadea66c59888ce";
@@ -1780,15 +1800,17 @@ int main(int argc, char** argv)
     // The HD graphics from Deluxe (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
     // have the old ones open until they have their place.
     const std::string kHdMade = std::to_string(hd::kMaker), kHdFailed = "failed " + kHdMade;
-    std::string hdProblem = setting("game.deluxe_made") == kHdFailed ? "The HD graphics could not be made." : "";
+    const std::string kHdStopped = "stopped " + kHdMade;
+    std::string hdProblem = setting("game.hd_made") == kHdFailed ? "The HD graphics could not be made." : setting("game.hd_made") == kHdStopped ? "Stopped." : "";
     const bool canMakeHd = !testRun || !opt.uiScript.empty() ? hd::CanMake(ProgramDir()) : false;
-    auto makeHd = [&](const std::string& rom, const std::string& folder) {
-        const std::string files = hd::GameFiles(folder), wii = setting("game.wii").empty() ? "" : hd::WiiFiles(setting("game.wii"));
+    auto makeHd = [&](const std::string& rom) {
+        const std::string deluxe = setting("game.deluxe").empty() ? "" : hd::GameFiles(setting("game.deluxe")), wii = setting("game.wii").empty() ? "" : hd::WiiFiles(setting("game.wii"));
         if (setting("game.wii_textures").empty())               // (none was chosen: the one that Dolphin uses)
             if (const std::string own = hd::DolphinsTextures(); !own.empty()) settings["game.wii_textures"] = own;
         const std::string pack = setting("game.wii_textures").empty() ? "" : hd::WiiTextures(setting("game.wii_textures"));
-        hdProblem = files.empty() ? "Its files are not there." : hd::Start(ProgramDir(), rom, files, wii, pack, host::UserDir) ? "" : "They could not be made.";
-        if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s)\n", hdProblem.c_str(), folder.c_str());
+        // (a folder that was moved doesn't keep the other game's from being made)
+        hdProblem = deluxe.empty() && wii.empty() ? "The files are not there." : hd::Start(ProgramDir(), rom, deluxe, wii, pack, host::UserDir) ? "" : "They could not be made.";
+        if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s, %s)\n", hdProblem.c_str(), setting("game.deluxe", "-").c_str(), setting("game.wii", "-").c_str());
     };
     auto hdEnded = [&](const std::function<void()>& close) {
         std::string problem;
@@ -1809,7 +1831,7 @@ int main(int argc, char** argv)
             if (!hd::Take(host::UserDir)) problem = "The packs could not be put in their place.";
         }
         hdProblem = problem;
-        settings["game.deluxe_made"] = problem.empty() ? kHdMade : kHdFailed;       // (it is tried again when the folder is chosen again)
+        settings["game.hd_made"] = problem.empty() ? kHdMade : kHdFailed;          // (it is tried again when a folder is chosen again)
         fprintf(stderr, "hd: %s\n", problem.empty() ? "the packs are ready" : ("error: " + problem).c_str());
         saveSettings();
         findPacks();
@@ -1959,13 +1981,12 @@ int main(int argc, char** argv)
             to.texturePacks = texturePacks;
             to.elementPacks = elementPacks;
             to.modelPacks = modelPacks;
-            to.people = people;
+            to.peoplePacks = peoplePacks;
             to.scenePacks = scenePacks;
             to.characters = characters;
             to.mods = gameMods;
             const std::string save = chosenSave();
             to.saveFile = std::filesystem::exists(std::filesystem::u8path(save)) ? save : "";
-            to.hdMade = !elementPacks.empty() && !modelPacks.empty() && !scenePacks.empty();
         };
         packsOf(m);
         m.canMakeHd = canMakeHd;
@@ -2040,22 +2061,14 @@ int main(int argc, char** argv)
             saveSettings();
             ui::Toast("New Super Mario Bros. (USA): ready");
         };
-        auto chooseDeluxe = [&](const std::string& path) {
-            fprintf(stderr, "start: Deluxe's folder chosen: %s\n", path.c_str());
-            m.deluxe = AbsolutePath(path);
-            settings["game.deluxe"] = m.deluxe;
-            settings.erase("game.deluxe_made");
-            saveSettings();
-            if (m.romProblem.empty()) makeHd(m.romPath, m.deluxe);
-        };
-        // (the Wii game's or its textures')
-        auto chooseWii = [&](const char* name, std::string& shown, const std::string& path) {
+        // (Deluxe's, the Wii game's or its textures')
+        auto chooseHd = [&](const char* name, std::string& shown, const std::string& path) {
             fprintf(stderr, "start: a folder chosen for %s: %s\n", name, path.c_str());
             hd::Stop();
             hdProblem.clear();
             shown = AbsolutePath(path);
             settings[name] = shown;
-            settings.erase("game.deluxe_made");         // (hdDue: they are made again, with it)
+            settings.erase("game.hd_made");             // (hdDue: they are made again, with it)
             saveSettings();
         };
         // (HD graphics that are being made are begun again after it: hdDue)
@@ -2109,7 +2122,7 @@ int main(int argc, char** argv)
             char magic[8] = {};
             if (FILE* f = fopen(from.c_str(), "rb")) { if (fread(magic, 1, 8, f) != 8) magic[0] = 0; fclose(f); }
             const auto is = [&](const char* ending, const char* start) { return kind == ending && !memcmp(magic, start, 8); };
-            const char* const to = is(".nsmbhd", "NSMBHD01") ? "textures" : is(".nsmbhd", "NSMBHD02") || is(".nsmbhd", "NSMBHD03") ? "elements"
+            const char* const to = is(".nsmbhd", "NSMBHD01") ? "textures" : is(".nsmbhd", "NSMBHD02") || is(".nsmbhd", "NSMBHD03") || is(".nsmbhd", "NSMBHD04") ? "elements"
                                    : is(".nsmbmodels", "NSMBMODL") ? "models" : is(".nsmbscenes", "NSMBSCEN") ? "scenes" : is(".nsmbcharacter", "NSMBMODL") ? "characters" : nullptr;
             fprintf(stderr, "start: a file chosen: %s (%s)\n", file.filename().c_str(), to ? to : "not a pack");
             if (!to)
@@ -2130,8 +2143,8 @@ int main(int argc, char** argv)
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
-            return canMakeHd && m.romProblem.empty() && !m.deluxe.empty() && !hd::Running() && !update::Busy() && hdProblem.empty()
-                && setting("game.deluxe_made") != kHdMade;
+            return canMakeHd && m.romProblem.empty() && !(m.deluxe.empty() && m.wii.empty()) && !hd::Running() && !update::Busy() && hdProblem.empty()
+                && setting("game.hd_made") != kHdMade;
         };
         ui::Open(true);
         if (uiPages) ui::ShowPage(0);
@@ -2158,9 +2171,9 @@ int main(int argc, char** argv)
                     if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addCharacter(e.drop.file);
                     else if (mods::IsMod(e.drop.file) && (m.romProblem.empty() || std::filesystem::u8path(e.drop.file).extension() != ".nds")) addMod(e.drop.file);
                     else if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
-                    else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseDeluxe(e.drop.file);
-                    else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseWii("game.wii", m.wii, e.drop.file);
-                    else if (canMakeHd && !hd::WiiTextures(e.drop.file).empty()) chooseWii("game.wii_textures", m.wiiTextures, e.drop.file);
+                    else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseHd("game.deluxe", m.deluxe, e.drop.file);
+                    else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseHd("game.wii", m.wii, e.drop.file);
+                    else if (canMakeHd && !hd::WiiTextures(e.drop.file).empty()) chooseHd("game.wii_textures", m.wiiTextures, e.drop.file);
                     SDL_free(e.drop.file);
                     break;
                 }
@@ -2199,11 +2212,11 @@ int main(int argc, char** argv)
                 packsOf(m);
                 ui::UseElements(menuElements());
             }
-            if (hdDue()) makeHd(m.romPath, m.deluxe);
+            if (hdDue()) makeHd(m.romPath);
             m.wiiTextures = setting("game.wii_textures");
             m.makesCharacter = makesCharacter();
             m.hdProgress = hd::Running() && !m.makesCharacter ? hd::Progress() : -1.0f;
-            m.deluxeProblem = hdProblem;
+            m.hdProblem = hdProblem;
 #ifdef __ANDROID__
             m.hdProgress = droid::PickProgress();
             for (const droid::Picked& p : droid::TakePicked())
@@ -2249,16 +2262,16 @@ int main(int argc, char** argv)
 #ifdef __ANDROID__
                 case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
 #endif
-                case ui::Act::UseDeluxe: chooseDeluxe(r.key); break;
-                case ui::Act::UseWii: chooseWii("game.wii", m.wii, r.key); break;
-                case ui::Act::UseWiiTextures: chooseWii("game.wii_textures", m.wiiTextures, r.key); break;
+                case ui::Act::UseDeluxe: chooseHd("game.deluxe", m.deluxe, r.key); break;
+                case ui::Act::UseWii: chooseHd("game.wii", m.wii, r.key); break;
+                case ui::Act::UseWiiTextures: chooseHd("game.wii_textures", m.wiiTextures, r.key); break;
                 case ui::Act::AddCharacter: addCharacter(r.key); break;
                 case ui::Act::AddMod: addMod(r.key); break;
                 case ui::Act::StopHd:
                     hd::Stop();
-                    settings.erase("game.deluxe");
+                    settings["game.hd_made"] = kHdStopped;          // (until a folder is chosen again)
+                    hdProblem = "Stopped.";
                     saveSettings();
-                    m.deluxe.clear();
                     break;
                 case ui::Act::Update: updateAsked = true; break;
                 case ui::Act::StopUpdate:
@@ -2271,7 +2284,7 @@ int main(int argc, char** argv)
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
                     if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
-                    if (r.key == "display.elements") ui::UseElements(menuElements());
+                    if (r.key == "display.hud") ui::UseElements(menuElements());
                     if (r.key == "game.mod") useChosenStates(), packsOf(m);
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
                     if (r.key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
@@ -3493,76 +3506,91 @@ int main(int argc, char** argv)
             if (file.empty() && want != "auto") fprintf(stderr, "textures: error: there is no pack \"%s\" in user/textures\n", want.c_str());
         }
         if (file == "off") file.clear();
-        // The elements' pictures go before the textures', or before the game's own: user/elements/NAME.nsmbhd, likewise.
-        const std::string wantElements = setting("display.elements", "auto");
-        std::string elements = opt.elements, elementsName = opt.elements;
-        if (elements.empty() && wantElements != "off")
+        // The elements' pictures go before the textures', or before the game's own: user/elements/NAME.nsmbhd, likewise, each part's.
+        render::HdTextures::Elements elements{opt.elements, opt.elements, opt.elements};
+        std::string elementsName;
+        const std::tuple<const char*, const char*, std::string*> parts[] = {{"the coins, blocks and items", "display.elements", &elements.blocks},
+                                                                           {"the HUD and menus", "display.hud", &elements.hud}, {"the ground", "display.ground", &elements.ground}};
+        for (const auto& [what, key, file] : parts)
         {
-            for (const std::string& p : elementPacks)
-                if (wantElements == "auto" || wantElements == p) { elementsName = p; elements = host::UserDir + "/elements/" + p + ".nsmbhd"; break; }
-            if (elements.empty() && wantElements != "auto")
-                fprintf(stderr, "elements: error: there is no pack \"%s\" in user/elements\n", wantElements.c_str());
+            const std::string pack = file->empty() ? chosenPack(key, elementPacks) : *file == "off" ? "" : *file;
+            if (file->empty() && !pack.empty()) *file = host::UserDir + "/elements/" + pack + ".nsmbhd";
+            else if (pack.empty()) file->clear();
+            elementsName += (elementsName.empty() ? "" : ", ") + std::string(what) + (pack.empty() ? ": the game's own" : ": \"" + pack + "\"");
         }
-        if (elements == "off") elements.clear();
         std::string why;
         playGL->Textures().Close();
         const double t = Now();
-        const bool both = !file.empty() && !elements.empty();
-        auto open = [&](const std::string& textures, const std::string& other) {
+        const bool both = !file.empty() && elements.Any();
+        auto open = [&](const std::string& textures, const render::HdTextures::Elements& other) {
             return playGL->SetHd(true, why) && playGL->Textures().Open(textures, other, setting("display.textures_in_memory") == "1", why);
         };
-        if (!file.empty() || !elements.empty())
+        if (!file.empty() || elements.Any())
         {
             if (!open(file, elements))
             {
-                fprintf(stderr, "textures: error: \"%s\" is not used: %s\n", both ? (name + "\" with \"" + elementsName).c_str() : file.empty() ? elementsName.c_str() : name.c_str(), why.c_str());
+                fprintf(stderr, "textures: error: %s%s%s not used: %s\n", file.empty() ? "" : ("\"" + name + "\"").c_str(), both ? ", " : "", elements.Any() ? ("elements (" + elementsName + ")").c_str() : "", why.c_str());
                 // (one of the two may still be good)
-                const bool one = both && open(file, ""), other = both && !one && open("", elements);
+                const bool one = both && open(file, {}), other = both && !one && open("", elements);
                 if (!one) file.clear();
-                if (!other) elements.clear();
+                if (!other) elements = {};
             }
         }
-        if (file.empty() && elements.empty()) playGL->SetHd(false, why);
+        if (file.empty() && !elements.Any()) playGL->SetHd(false, why);
         lookChanged = true;
         addClearWords();
         fprintf(stderr, "textures: %s\n", file.empty() ? "the game's own" : ("\"" + name + "\"").c_str());
-        fprintf(stderr, "elements: %s (both opened in %.0f ms)\n", elements.empty() ? "the game's own" : ("\"" + elementsName + "\"").c_str(), (Now() - t) * 1000.0);
+        fprintf(stderr, "elements: %s (both opened in %.0f ms)\n", elements.Any() ? elementsName.c_str() : "the game's own", (Now() - t) * 1000.0);
     };
     if (playGL) playGL->Textures().SetDump(opt.textureDump);
     applyTextures();
     if (playGL && hd::Running() && !playGL->HdActive())     // (the packs come during play: its shader is compiled now, not then)
     {
         std::string why;
-        playGL->SetHd(true, why);
-        playGL->SetHd(false, why);
+        playGL->PrepareHd(why);
     }
     // The model pack (render/models.h): user/models/NAME.nsmbmodels, likewise.
     auto applyModels = [&]() {
         if (!playGL) return;
         SDL_GL_MakeCurrent(window, playContext);
-        const std::string want = setting("display.models", "auto");
-        std::string file = opt.models, name = opt.models;
-        // (what goes with the coins, blocks and HUD is in the same pack: they need it with the DS's enemies as well)
-        const bool enemies = !file.empty() || want != "off", objects = playGL->Textures().HasElements();
-        static_assert(std::size(ui::kPeople) == render::PersonCount);
-        uint32_t shown = 0;
-        std::string used = enemies ? "enemies" : "";
-        if (objects) used += used.empty() ? "objects" : ", objects";
-        for (int i = 0; i < render::PersonCount; i++)
-            if (setting(ui::kPeople[i].key, "1") == "1") shown |= 1u << i, used += (used.empty() ? "" : ", ") + std::string(ui::kPeople[i].name);
-        if (file.empty() && (enemies || objects || (shown && people)))
+        // (what goes with the coins, blocks and items is in these packs too: it is from the same game as they are, if there is one of it)
+        struct Use { bool enemies = false, objects = false; uint32_t people = 0; std::string what; };
+        std::vector<std::pair<std::string, Use>> used;
+        const auto use = [&](const std::string& pack, const char* what) -> Use& {
+            auto it = std::find_if(used.begin(), used.end(), [&](const auto& u) { return u.first == pack; });
+            if (it == used.end()) it = used.insert(used.end(), {pack, {}});
+            it->second.what += (it->second.what.empty() ? "" : ", ") + std::string(what);
+            return it->second;
+        };
+        const std::string enemies = opt.models.empty() ? chosenPack("display.models", modelPacks) : opt.models;
+        if (!enemies.empty()) use(enemies, "enemies").enemies = true;
+        if (playGL->Textures().HasBlocks())
         {
-            for (const std::string& p : modelPacks)
-                if (want == "auto" || want == "off" || want == p) { name = p; file = host::UserDir + "/models/" + p + ".nsmbmodels"; break; }
-            if (file.empty() && want != "auto" && want != "off") fprintf(stderr, "models: error: there is no pack \"%s\" in user/models\n", want.c_str());
+            const std::string same = chosenPack("display.elements", elementPacks);
+            const std::string pack = !opt.models.empty() ? opt.models : std::find(modelPacks.begin(), modelPacks.end(), same) != modelPacks.end() ? same
+                                     : !enemies.empty() ? enemies : modelPacks.empty() ? "" : modelPacks[0];
+            if (!pack.empty()) use(pack, "objects").objects = true;
         }
-        std::string why;
-        const double t = Now();
-        playGL->OtherModels().Close();
-        if (file.empty() || file == "off" || !playGL->High3DActive()) fprintf(stderr, "models: the game's own\n");
-        else if (!playGL->OtherModels().Open(file, enemies, objects, shown, why)) fprintf(stderr, "models: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
-        else fprintf(stderr, "models: \"%s\" (%s; %d models, opened in %.0f ms)\n", name.c_str(),
-                     used.c_str(), playGL->OtherModels().Count(), (Now() - t) * 1000.0);
+        static_assert(std::size(ui::kPeople) == render::PersonCount);
+        for (int i = 0; i < render::PersonCount; i++)
+        {
+            const std::string pack = chosenPack(ui::kPeople[i].key, peoplePacks);
+            if (setting(ui::kPeople[i].key, "1") == "0" || (pack.empty() && opt.models.empty())) continue;
+            use(opt.models.empty() ? pack : opt.models, ui::kPeople[i].name).people |= 1u << i;
+        }
+        playGL->CloseOtherModels();
+        if (opt.models == "off" || !playGL->High3DActive()) used.clear();
+        if (used.empty()) fprintf(stderr, "models: the game's own\n");
+        for (size_t i = 0; i < used.size(); i++)
+        {
+            const auto& [pack, parts] = used[i];
+            const std::string file = opt.models.empty() ? host::UserDir + "/models/" + pack + ".nsmbmodels" : pack;
+            std::string why = "too many packs";
+            const double t = Now();
+            if (i >= render::GLRenderer::kModelPacks || !playGL->OtherModels((int)i).Open(file, parts.enemies, parts.objects, parts.people, why))
+                fprintf(stderr, "models: error: \"%s\" is not used: %s\n", pack.c_str(), why.c_str());
+            else fprintf(stderr, "models: \"%s\" (%s; %d models, opened in %.0f ms)\n", pack.c_str(), parts.what.c_str(), playGL->OtherModels((int)i).Count(), (Now() - t) * 1000.0);
+        }
         game::SetValue(PC_MODELS, playGL->ModelsForTheGame());
         lookChanged = true;
     };
@@ -3607,7 +3635,7 @@ int main(int argc, char** argv)
         std::string why;
         playGL->Backgrounds().Close();
         if (file.empty() || file == "off") fprintf(stderr, "backgrounds: the game's own\n");
-        else if (!playGL->Backgrounds().Open(file, why)) fprintf(stderr, "backgrounds: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+        else if (!playGL->PrepareHd(why) || !playGL->Backgrounds().Open(file, why)) fprintf(stderr, "backgrounds: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
         else fprintf(stderr, "backgrounds: \"%s\" (%d)\n", name.c_str(), playGL->Backgrounds().Count());
         lookChanged = true;
     };
@@ -3666,12 +3694,12 @@ int main(int argc, char** argv)
             soundMuted = setting("audio.mute") == "1";
             if (soundMuted && audio) SDL_ClearQueuedAudio(audio);
         }
-        else if (key == "display.textures" || key == "display.textures_in_memory" || key == "display.elements")
+        else if (key == "display.textures" || key == "display.textures_in_memory" || key == "display.elements" || key == "display.hud" || key == "display.ground")
         {
-            const bool had = playGL && playGL->Textures().HasElements();
+            const bool had = playGL && playGL->Textures().HasBlocks();
             applyTextures();
             ui::UseElements(menuElements());
-            if (playGL && had != playGL->Textures().HasElements()) applyModels();
+            if (key == "display.elements" || (playGL && had != playGL->Textures().HasBlocks())) applyModels();     // (its objects)
         }
         else if (key == "display.models" || std::any_of(std::begin(ui::kPeople), std::end(ui::kPeople), [&](const ui::Person& p) { return key == p.key; })) applyModels();
         else if (key == "game.player")          // (what plays is changed below, as for the choice beside the files)
@@ -3696,7 +3724,7 @@ int main(int argc, char** argv)
     uiModel.texturePacks = texturePacks;
     uiModel.elementPacks = elementPacks;
     uiModel.modelPacks = modelPacks;
-    uiModel.people = people;
+    uiModel.peoplePacks = peoplePacks;
     uiModel.scenePacks = scenePacks;
     uiModel.characters = characters;
     uiModel.mod = modName;
@@ -4022,14 +4050,14 @@ int main(int argc, char** argv)
                         if (!playGL) return;
                         SDL_GL_MakeCurrent(window, playContext);
                         playGL->Textures().Close();
-                        playGL->OtherModels().Close();
+                        playGL->CloseOtherModels();
                         playGL->Backgrounds().Close();
                     }))
                 {
                     uiModel.texturePacks = texturePacks;
                     uiModel.elementPacks = elementPacks;
                     uiModel.modelPacks = modelPacks;
-                    uiModel.people = people;
+                    uiModel.peoplePacks = peoplePacks;
                     uiModel.scenePacks = scenePacks;
                     uiModel.characters = characters;
                     applyTextures();
@@ -4274,7 +4302,7 @@ int main(int argc, char** argv)
                 // Between the last two game frames, one game frame behind the clock.
                 if (newFrame || (lookChanged && curFrame.number)) playGL->Upload(prevFrame, curFrame);
                 lookChanged = false;
-                if (newFrame && opt.modelsReport > 0 && curFrame.number % opt.modelsReport == 0) playGL->OtherModels().Report(), playGL->Character().Report();
+                if (newFrame && opt.modelsReport > 0 && curFrame.number % opt.modelsReport == 0) playGL->ReportModels();
                 tUploaded = Now();
                 const double at = (pictureClock - gameStart.load()) * kDsFps - (double)(threaded ? shown : gameDone.load());
                 if (threaded && at > 1.0) perfHeld++;
@@ -4292,7 +4320,7 @@ int main(int argc, char** argv)
             {
                 playGL->Upload(playFrame);
                 lookChanged = false;
-                if (opt.modelsReport > 0 && playFrame.number % opt.modelsReport == 0) playGL->OtherModels().Report(), playGL->Character().Report();
+                if (opt.modelsReport > 0 && playFrame.number % opt.modelsReport == 0) playGL->ReportModels();
             }
             int dw = 0, dh = 0;
             SDL_GL_GetDrawableSize(window, &dw, &dh);

@@ -235,16 +235,28 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, uint32_t 
     float anisotropy = 1.0f;
     glGetFloatv(0x84FF, &anisotropy);           // GL_MAX_TEXTURE_MAX_ANISOTROPY
     while (glGetError() != GL_NO_ERROR) {}
+    // (which of them are in use is known at the end)
+    std::vector<Reader> sent;
     for (uint32_t i = 0; i < textures && in.good; i++)
     {
+        sent.push_back(in);
+        in.Skip(12);
+        const uint32_t mips = in.Get<uint32_t>();
+        in.Skip(4);
+        for (uint32_t m = 0; m < mips && in.good; m++) in.Skip(in.Get<uint32_t>());
+    }
+    Textures.assign(sent.size(), 0);
+    const auto load = [&](size_t number)
+    {
         static const GLenum kinds[8] = {GL_RGBA8, 0x83F1, 0x83F2, 0x83F3, 0x8DBB, 0x8DBD, 0, 0x8E8C};       // BC1-5 and 7
+        Reader in = sent[number];
         const uint32_t format = in.Get<uint32_t>() & 7, w = in.Get<uint32_t>(), h = in.Get<uint32_t>(), mips = in.Get<uint32_t>();
         uint8_t channels[4];
         in.Copy(channels, 4);
         unsigned name = 0;
         glGenTextures(1, &name);
         glBindTexture(GL_TEXTURE_2D, name);
-        Textures.push_back(name);
+        Textures[number] = name;
         for (uint32_t m = 0; m < mips && in.good; m++)
         {
             const uint32_t size = in.Get<uint32_t>();
@@ -262,7 +274,8 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, uint32_t 
         for (int c = 0; c < 4; c++)
             swizzle[c] = channels[c] == 0 ? GL_ZERO : channels[c] == 1 ? GL_ONE : channels[c] < 6 ? GL_RED + channels[c] - 2 : GL_ONE;
         glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
-    }
+    };
+    std::vector<char> used(Textures.size(), 0);
     std::vector<Corner> corners;
     std::vector<uint32_t> index;
     for (uint32_t i = 0; i < models && in.good; i++)
@@ -338,15 +351,20 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, uint32_t 
     {
         const uint32_t use = in.Get<uint32_t>(), key = in.Get<uint32_t>(), model = in.Get<uint32_t>();
         const bool own = use == 1;          // (0 an enemy, 1 one that the DS has flat pictures of, 2 an object)
-        if (use == 3 && model < Textures.size()) { FaceTexture = Textures[model]; continue; }      // (a character's head)
-        if (use == 4 && model < Textures.size()) { FlagTexture = Textures[model]; continue; }
+        if (use == 3 && model < Textures.size()) { load(model); FaceTexture = Textures[model]; continue; }      // (a character's head)
+        if (use == 4 && model < Textures.size()) { load(model); FlagTexture = Textures[model]; continue; }
         const uint32_t person = use - kPerson;
         if (model >= List.size() || (use > 3 && person >= PersonCount)) { in.good = false; break; }
         if (!(person < PersonCount ? people >> person & 1 : use == 2 ? objects : enemies)) continue;
         if (person == Mario || person == Luigi) List[model].player = true;
         Bindings[KeyOf(own, key)] = (int)model;
+        for (const Material& t : List[model].materials)
+            for (int x : {t.texture, t.light, t.shine, t.around, t.looks[0], t.looks[1], t.looks[2], t.looks[3]})
+                if (x >= 0) used[x] = 1;
         if (own && key < PC_MODEL_COUNT && !List[model].motions.empty()) Pictures |= 1u << key;
     }
+    for (size_t i = 0; i < used.size() && in.good; i++)
+        if (used[i] && !Textures[i]) load(i);
     if (!in.good)
     {
         why = "it is damaged";

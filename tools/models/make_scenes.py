@@ -131,17 +131,21 @@ def scene(game, name, looks):
     o = dict(DEFAULT, **SCENES[name])
     s = Opening(game, *OPENING) if name == 'Opening' else Scene(game, 'dv_' + name)
     b = build(s)
+    return packed(o, b, s.file.textures, [s.fogs.get(i, (False, 0, 1, (0, 0, 0))) for i in range(2)], looks)
+
+
+def packed(o, b, textures, fogs, looks):
+    """o: as in SCENES; b: what scenes.build gives; looks: of all scenes, by their number in LOOKS or as they are."""
     kept = [p for p in b['parts'] if b['materials'][p['material']]['name'] not in o['without']]
     out = [struct.pack('<4f2f2f3f', *o['x'], o['y'], o['tall'], *o['up'], o['lift'], o['wide'], *o['empty'])]
-    fogs = [s.fogs.get(i, (False, 0, 1, (0, 0, 0))) for i in range(2)]
     for on, start, end, color in fogs:
         out.append(struct.pack('<I2f3f', on, start, 1 / max(end - start, 1), *color))
     out.append(struct.pack('<7I', len(b['textures']), len(b['materials']), len(b['tracks']), len(b['joints']), len(kept), len(b['corners']),
                            len(b['index'])))
-    out += [picture(s.file.textures[t]) for t in b['textures']]
+    out += [picture(textures[t]) for t in b['textures']]
     for m in b['materials']:
         look = m['look'] if m['look'] is not None else -1
-        if look >= 0:
+        if look != -1:
             look = looks.setdefault(look, len(looks))
         wraps = [x for w in m['wraps'] for x in w]
         faces = {'both': 0, 'front': 1, 'back': 2}.get(m['face'], 0)
@@ -164,11 +168,15 @@ def make(romfs, target, say=print, textures=None):
     looks, parts = {}, []
     for n in names:
         parts.append(scene(game, n, looks))
-    head = struct.pack('<4I', VERSION, len(looks), len(PLACES), len(names))
+    write(target, names, parts, looks, PLACES, say)
+
+
+def write(target, names, parts, looks, places, say=print):
+    head = struct.pack('<4I', VERSION, len(looks), len(places), len(names))
     for look in looks:
-        pictures, rgb, a, cut, fog = LOOKS[look]
+        pictures, rgb, a, cut, fog = look if isinstance(look, tuple) else LOOKS[look]
         head += struct.pack('<2I', cut, fog) + text('%s rgb = %s; a = %s;' % (pictures + ';' if pictures else '', rgb, a))
-    for back, world, level, n in PLACES:
+    for back, world, level, n in places:
         head += struct.pack('<4I', back, world, level, names.index(n))
     at = 8 + len(head) + 40 * len(names)
     for n, p in zip(names, parts):

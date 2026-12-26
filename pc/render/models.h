@@ -41,6 +41,7 @@ public:
     // has made already: those stay until its next ones, which have ForTheGame's pictures.)
     void SetOriginal(bool on) { Original = on; NowNumber = ~0ull; }
 
+    // Only the pictures and models that are in use are kept: what a part comes from may be up to the player, so several packs may be open.
     // Where that pack (while it is open) has a model too, this one's isn't drawn.
     void SetBelow(const Models* other) { Above = other; }
 

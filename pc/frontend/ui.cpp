@@ -422,9 +422,10 @@ int windowH = 0;                        // in pixels
 std::vector<Row> VideoRows(const Model& m)
 {
     // ("auto": the first pack there is)
-    const auto packRow = [](const char* label, const char* key, const std::vector<std::string>& names) {
-        std::vector<std::pair<std::string, std::string>> packs = {{"auto", names[0]}, {"off", "Original"}};
+    const auto packRow = [](const char* label, const char* key, const std::vector<std::string>& names, const char* first = "auto", const char* none = "off") {
+        std::vector<std::pair<std::string, std::string>> packs = {{first, names[0]}};
         for (size_t i = 1; i < names.size(); i++) packs.push_back({names[i], names[i]});
+        packs.push_back({none, "Original"});
         return ChoiceRow(label, key, packs);
     };
     std::vector<Row> rows = {Make(Row::Heading, "Display")};
@@ -448,12 +449,17 @@ std::vector<Row> VideoRows(const Model& m)
         rows.push_back(packRow("Textures", "display.textures", m.texturePacks));
         if (Get("display.textures", "auto") != "off") rows.push_back(SwitchRow("Textures in memory", "display.textures_in_memory", false));
     }
-    if (!m.elementPacks.empty()) rows.push_back(packRow("Coins, blocks and HUD", "display.elements", m.elementPacks));
+    if (!m.elementPacks.empty())
+    {
+        rows.push_back(packRow("Ground", "display.ground", m.elementPacks));
+        rows.push_back(packRow("Coins, blocks and items", "display.elements", m.elementPacks));
+        rows.push_back(packRow("HUD and menus", "display.hud", m.elementPacks));
+    }
     if (!m.modelPacks.empty()) rows.push_back(packRow("Enemies", "display.models", m.modelPacks));
     if (!m.scenePacks.empty()) rows.push_back(packRow("Backgrounds", "display.scenes", m.scenePacks));
-    if (!m.people) return rows;
+    if (m.peoplePacks.empty()) return rows;
     rows.push_back(Make(Row::Heading, "HD characters"));
-    for (const Person& p : kPeople) rows.push_back(SwitchRow(p.name, p.key, true));
+    for (const Person& p : kPeople) rows.push_back(packRow(p.name, p.key, m.peoplePacks, "1", "0"));
     return rows;
 }
 
@@ -1655,7 +1661,7 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
 {
     const bool game = !m.romPath.empty() && m.romProblem.empty();
     // The HD graphics: a way to them until there are some.
-    const bool offerHd = game && m.canMakeHd && !m.hdMade && m.hdProgress < 0;
+    const bool offerHd = game && m.canMakeHd && m.elementPacks.empty() && m.hdProgress < 0;
     const bool newer = m.update.state != update::State::None;
     if ((item == ItemHd && !offerHd) || (item == ItemMods && !game) || (item == ItemUpdate && !newer)) item = ItemPlay;
     // Where each direction leads.
@@ -1793,16 +1799,24 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         return Browse(m, Pick::Rom);
     if (m.canMakeHd)
     {
-        const bool making = m.hdProgress >= 0, made = m.hdMade && m.deluxeProblem.empty();
-        const float at = y;
-        const std::string line = making ? "HD graphics: " + std::to_string((int)(m.hdProgress * 100)) + "%" : !m.deluxeProblem.empty() ? m.deluxeProblem
-                                 : !m.deluxe.empty() ? m.deluxe : made ? "HD graphics: ready." : "HD graphics: not chosen yet.";
-        const bool hit = card(ItemDeluxe, look::Box, "New Super Mario Bros. U Deluxe", line, made && !making, making ? "Stop" : m.deluxe.empty() ? "Choose" : "Change");
-        if (making) Bar(dl, ImVec2(x + 60 * S, at + 57 * S), w - 60 * S - 156 * S, m.hdProgress);
-        if (hit && !making) return Browse(m, Pick::Deluxe);
-        if (hit) requests.push_back({Act::StopHd});
-        if (card(ItemWii, look::Box, "New Super Mario Bros. Wii (optional)", m.wii.empty() ? "Not chosen yet." : m.wii, !m.wii.empty(), m.wii.empty() ? "Choose" : "Change"))
-            return Browse(m, Pick::Wii);
+        // (how far the packs are is on the first one's card)
+        const bool making = m.hdProgress >= 0;
+        const std::tuple<int, Pick, const char*, const std::string*, const char*> games[] = {
+            {ItemDeluxe, Pick::Deluxe, "New Super Mario Bros. U Deluxe (optional)", &m.deluxe, hd::kDeluxeName},
+            {ItemWii, Pick::Wii, "New Super Mario Bros. Wii (optional)", &m.wii, hd::kWiiName}};
+        bool first = true;
+        for (const auto& [id, pick, title, folder, pack] : games)
+        {
+            const bool made = std::find(m.elementPacks.begin(), m.elementPacks.end(), pack) != m.elementPacks.end();
+            const bool shows = first && !folder->empty(), makes = shows && making, fails = shows && !m.hdProblem.empty();
+            const float at = y;
+            if (shows) first = false;
+            const bool hit = card(id, look::Box, title, makes ? "HD graphics: " + std::to_string((int)(m.hdProgress * 100)) + "%" : fails ? m.hdProblem : !folder->empty() ? *folder
+                                  : made ? "HD graphics: ready." : "Not chosen yet.", made && !makes && !fails, makes ? "Stop" : folder->empty() ? "Choose" : "Change");
+            if (makes) Bar(dl, ImVec2(x + 60 * S, at + 57 * S), w - 60 * S - 156 * S, m.hdProgress);
+            if (hit && !makes) return Browse(m, pick);
+            if (hit) requests.push_back({Act::StopHd});
+        }
         if (card(ItemWiiTextures, look::Box, "New Super Mario Bros. Wii: HD textures (optional)", m.wiiTextures.empty() ? "Not chosen yet." : m.wiiTextures, !m.wiiTextures.empty(),
                  m.wiiTextures.empty() ? "Choose" : "Change"))
             return Browse(m, Pick::WiiTextures);

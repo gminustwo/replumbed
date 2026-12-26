@@ -559,6 +559,7 @@ uniform ivec4 uHdGroundAt;               // GroundPlace
 uniform float uHdLod;                    // how much smaller than the pack's pictures they are drawn
 uniform sampler2D uBehind;               // Scenery's picture, in place of BG1 and BG3
 uniform bool uHasBehind;
+uniform bool uHdPack;                    // there are pictures of a pack (not only Scenery's)
 
 struct Px { vec3 c; float a; uint f; float ev; };   // color, how much it covers, the DS's flag of its layer, the 3D layer's alpha
 
@@ -586,7 +587,7 @@ vec4 hdChar(int n, uint tileset, uint tile, vec2 p, bool c256, bool ext, int slo
     if ((tile & 0x400u) != 0u) p.x = 8.0 - p.x;
     if ((tile & 0x800u) != 0u) p.y = 8.0 - p.y;
     uint ch = tile & 0x3FFu, row = c256 && !ext ? 0u : tile >> 12;
-    if (int(tileset) == uHdBase[n])
+    if (uHdPack && int(tileset) == uHdBase[n])
     {
         uint e = texelFetch(uHdMap, n * 16384 + int(row * 1024u + ch)).r;
         if ((e & 0xFFFFu) != 0u) return hdTile(e, p);
@@ -634,7 +635,7 @@ vec4 hdAffine(int n, int line, float u, float v, uint dispCnt, uint bgcnt, bool 
     if (extended && uEngine == 0 && n == uLevelBG)
     {
         ivec2 at = ivec2(int(fX) >> 8, int(fY) >> 8) + uLevelOrigin, block = (at >> 4) - uHdGroundAt.xy;
-        if (block.x >= 0 && block.y >= 0 && block.x < uHdGroundAt.z && block.y < uHdGroundAt.w)
+        if (uHdPack && block.x >= 0 && block.y >= 0 && block.x < uHdGroundAt.z && block.y < uHdGroundAt.w)
         {
             uint e = texelFetch(uHdMap, 65536 + (block.y * uHdGroundAt.z + block.x) * 4 + ((at.y >> 3) & 1) * 2 + ((at.x >> 3) & 1)).r;
             if (e == 0xFFFFFFFFu) return vec4(0.0);
@@ -739,7 +740,7 @@ void hdSprites(int line, float u, float v, uint dispCnt, out vec4 sum[4], out ui
         }
         p = min(p, vec2(float(w), float(h)) - 0.001);
         ivec2 cell = ivec2(p) >> 3, at = ivec2(p) & 7;
-        uint e = texelFetch(uHdSpr, num * 64 + cell.y * (w >> 3) + cell.x).r;
+        uint e = uHdPack ? texelFetch(uHdSpr, num * 64 + cell.y * (w >> 3) + cell.x).r : 0u;
         vec4 c;
         if ((e & 0xFFFFu) != 0u) c = hdTile(e, p - vec2(cell * 8));
         else
@@ -1051,7 +1052,10 @@ uint64_t SupportedFeatures()
     return f;
 }
 
-GLRenderer::GLRenderer() { Enemies.SetBelow(&Player); }
+GLRenderer::GLRenderer()
+{
+    for (Models& m : Others) m.SetBelow(&Player);
+}
 
 GLRenderer::~GLRenderer()
 {
@@ -1136,13 +1140,15 @@ bool GLRenderer::Init(std::string& why)
     return true;
 }
 
+bool GLRenderer::PrepareHd(std::string& why)
+{
+    if (!HdProgram) HdProgram = Compile(kVertex, kFragment, why, kFragmentHd);
+    return HdProgram != 0;
+}
+
 bool GLRenderer::SetHd(bool on, std::string& why)
 {
-    if (on && !HdProgram)
-    {
-        HdProgram = Compile(kVertex, kFragment, why, kFragmentHd);
-        if (!HdProgram) return false;
-    }
+    if (on && !PrepareHd(why)) return false;
     HdOn = on;
     return true;
 }
@@ -1523,7 +1529,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     Behind.Prepare(cur, follows);
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
-    Enemies.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
+    for (Models& m : Others) m.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
     Player.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
     if (Scene.Held() && (++Held3DEvents <= 3 || Hold3DLogAll))
         fprintf(stderr, "render: %d 3D terrain tiles the game stopped drawing a frame before what replaces them drawn one frame "
@@ -1565,8 +1571,9 @@ void GLRenderer::Draw(float scale, float alpha)
         {
             std::vector<Models*> others;
             HiddenByOthers.assign(now.Sent.size(), 0);
-            for (Models* m : {&Enemies, &Player})
+            for (int i = 0; i <= kModelPacks; i++)
             {
+                Models* const m = i < kModelPacks ? &Others[i] : &Player;
                 if (!m->IsOpen()) continue;
                 others.push_back(m);
                 m->At(alpha);
@@ -1580,7 +1587,7 @@ void GLRenderer::Draw(float scale, float alpha)
         }
         else Hi3D->Render(now, now, HdActive() ? &Pack : nullptr);
     }
-    BehindTex = HdActive() && Behind.Any() && !E[0].fallback ? Behind.Draw(ew[0], h, alpha) : 0;
+    BehindTex = HdProgram && !Original && Behind.Any() && !E[0].fallback ? Behind.Draw(ew[0], h, alpha) : 0;
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
@@ -1708,7 +1715,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
 void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scaleY, float wide)
 {
     const Engine& e = E[n];
-    const bool hd = HdActive();
+    const bool pack = HdActive(), hd = pack || (n == 0 && BehindTex);
     Drawing = hd ? HdProgram : Program;
     glUseProgram(Drawing);
     const struct { const char* name; GLenum target; unsigned tex; } binds[] = {
@@ -1718,8 +1725,8 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
         {"uScroll", GL_TEXTURE_BUFFER, e.scrollTex}, {"uSprPos", GL_TEXTURE_BUFFER, e.sprPosTex},
         {"u3D", GL_TEXTURE_2D, Tex3D}, {"u3DHi", GL_TEXTURE_2D, hi3d ? Hi3D->OutputTexture() : 0u},
         {"uLevel", GL_TEXTURE_BUFFER, LevelTex},
-        {"uHdMap", GL_TEXTURE_BUFFER, hd ? Pack.MapTexture(n) : 0u}, {"uHdSpr", GL_TEXTURE_BUFFER, hd ? Pack.SpriteTexture(n) : 0u},
-        {"uHdXf", GL_TEXTURE_BUFFER, hd ? Pack.Transforms() : 0u}, {"uHdTiles", GL_TEXTURE_2D_ARRAY, hd ? Pack.Tiles() : 0u}};
+        {"uHdMap", GL_TEXTURE_BUFFER, pack ? Pack.MapTexture(n) : 0u}, {"uHdSpr", GL_TEXTURE_BUFFER, pack ? Pack.SpriteTexture(n) : 0u},
+        {"uHdXf", GL_TEXTURE_BUFFER, pack ? Pack.Transforms() : 0u}, {"uHdTiles", GL_TEXTURE_2D_ARRAY, pack ? Pack.Tiles() : 0u}};
     for (int i = 0; i < (hd ? kBehindUnit : 11); i++)
     {
         glActiveTexture(GL_TEXTURE0 + i);
@@ -1728,6 +1735,7 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
     }
     if (hd)
     {
+        glUniform1i(glGetUniformLocation(Drawing, "uHdPack"), pack ? 1 : 0);
         glUniform4iv(glGetUniformLocation(Drawing, "uHdBase"), 1, Pack.TileBase(n));
         glUniform4iv(glGetUniformLocation(Drawing, "uHdGroundAt"), 1, Pack.GroundPlace());
         glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(scaleY));

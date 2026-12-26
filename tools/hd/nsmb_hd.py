@@ -1,14 +1,14 @@
 """Makes the HD packs from the player's own games: what the port's start screen runs (pc/frontend/hd.cpp).
 
-    nsmb-hd ROM ROMFS USER [--wii FILES] [--wii-textures FOLDER] [--logo PNG]...
+    nsmb-hd ROM USER [--deluxe ROMFS] [--wii FILES] [--wii-textures FOLDER] [--logo PNG]...
     nsmb-hd --character ROM SOURCE USER
 
-ROM: New Super Mario Bros. (USA) for the DS. ROMFS: the files of New Super Mario Bros. U Deluxe (a folder with Pack, Model, ...).
-USER: the port's user folder; the packs go into its "elements", "models" and "scenes", with ".new" after their names: the port puts them in
-their places. FILES: those of New Super Mario Bros. Wii (a folder with Object, Stage, ...), for what only that game has; without them that
-stays the DS's. FOLDER: a texture pack of that game for the Dolphin emulator (Load/Textures/SMN...), for what it has larger; without one that
-is Deluxe's. --logo: a large picture of the DS game's logo, for the title (the first one that is that logo is taken; without one it is drawn
-from the DS's).
+ROM: New Super Mario Bros. (USA) for the DS. USER: the port's user folder; the packs go into its "elements", "models" and "scenes", with
+".new" after their names: the port puts them in their places. ROMFS: the files of New Super Mario Bros. U Deluxe (a folder with Pack, Model,
+...). FILES: those of New Super Mario Bros. Wii (a folder with Object, Stage, ...). One of the two is enough; with both there are packs from
+each, and Deluxe's have from the Wii game what only that has. FOLDER: a texture pack of the Wii game for the Dolphin emulator
+(Load/Textures/SMN...), for what it has larger. --logo: a large picture of the DS game's logo, for the title (the first one that is that logo
+is taken; without one it is drawn from the DS's).
 
 The second one makes a character to play as (tools/characters/make_character.py has what SOURCE can be) for USER's "characters", with ".new"
 after its name too, and says "name NAME".
@@ -32,8 +32,9 @@ import make  # noqa: E402
 import make_character  # noqa: E402
 import make_pack  # noqa: E402
 import make_scenes  # noqa: E402
+import wii_scenes  # noqa: E402
 
-NAME = 'NSMBU Deluxe'
+DELUXE, WII = 'NSMBU Deluxe', 'NSMB Wii'                   # the packs' names (as in pc/frontend/hd.h)
 # When each part is ready, as a share of the time (measured).
 PARTS = {'coins': .09, 'blocks': .33, 'things': .4, 'counters': .41, 'signs': .415, 'hud': .42, 'pipes': .44, 'flats': .8, 'ground': .81,
          'title': .82, 'elements': 1.0}
@@ -44,9 +45,9 @@ def models(rom, romfs, target, wii, textures):
     make_pack.make(rom, romfs, target, wii, textures)
 
 
-def scenes(romfs, target, textures):
+def scenes(files, target, textures, of_wii):
     sys.stdout = sys.stderr
-    make_scenes.make(romfs, target, textures=textures)
+    (wii_scenes if of_wii else make_scenes).make(files, target, textures=textures)
 
 
 def character(rom, source, user):
@@ -64,16 +65,17 @@ def character(rom, source, user):
 def main():
     if sys.argv[1:2] == ['--character'] and len(sys.argv) == 5:
         return character(*sys.argv[2:])
-    args, more = sys.argv[1:], {'--logo': [], '--wii': [], '--wii-textures': []}
+    args, more = sys.argv[1:], {'--logo': [], '--deluxe': [], '--wii': [], '--wii-textures': []}
     for option, values in more.items():
         while option in args:
             i = args.index(option)
             values.append(args[i + 1])
             del args[i:i + 2]
-    logos, wii, textures = more['--logo'], *((more[k] or [None])[-1] for k in ('--wii', '--wii-textures'))
-    if len(args) != 3:
+    logos, deluxe, wii, textures = more['--logo'], *((more[k] or [None])[-1] for k in ('--deluxe', '--wii', '--wii-textures'))
+    games = [(name, files) for name, files in ((DELUXE, deluxe), (WII, wii)) if files]
+    if len(args) != 2 or not games:
         sys.exit(__doc__)
-    rom, romfs, user = args
+    rom, user = args
     if os.name != 'nt':                         # (the port ended: so do the processes made here)
         signal.signal(signal.SIGTERM, lambda *_: os.killpg(0, signal.SIGKILL))
     out, sys.stdout = sys.stdout, sys.stderr
@@ -84,13 +86,14 @@ def main():
         out.flush()
 
     # The last part's share, the next one's, when it was ready, and how long the next one will take at this pace
-    now = [(0.0, min(PARTS.values()), start, 10.0)]
+    now = [(0.0, min(PARTS.values()) / len(games), start, 10.0)]
     ended = threading.Event()
+    done = [0]                                      # games
 
     def part(name):
-        t, share = time.time(), PARTS[name]
+        t, share = time.time(), (done[0] + PARTS[name]) / len(games)
         print('%.1f s: %s' % (t - start, name), file=sys.stderr, flush=True)
-        after = min((s for s in PARTS.values() if s > share), default=1.0)
+        after = min((s for s in ((g + p) / len(games) for g in range(len(games)) for p in PARTS.values()) if s > share + 1e-6), default=1.0)
         now[0] = share, after, t, max((after - share) * (t - start) / share, .1)
 
     def tell():                                     # (between the parts, about how far it should be)
@@ -103,22 +106,26 @@ def main():
                 say('progress %.2f' % (said / 100))
     teller = threading.Thread(target=tell, daemon=True)
     teller.start()
-    targets = [os.path.join(user, *p) for p in (('elements', NAME + '.nsmbhd'), ('models', NAME + '.nsmbmodels'), ('scenes', NAME + '.nsmbscenes'))]
+    targets = [[os.path.join(user, *p) for p in (('elements', name + '.nsmbhd'), ('models', name + '.nsmbmodels'), ('scenes', name + '.nsmbscenes'))] for name, _ in games]
     try:
-        for t in targets:
+        for t in targets[0]:
             os.makedirs(os.path.dirname(t), exist_ok=True)
-        with ProcessPoolExecutor(2) as ex:
-            others = [ex.submit(models, rom, romfs, targets[1] + '.new', wii, textures), ex.submit(scenes, romfs, targets[2] + '.new', textures)]
-            make.make(rom, romfs, targets[0] + '.new', logos, said=part, textures=textures)
-            for o in others:
-                o.result()
+        for (name, files), (elements, model, scene) in zip(games, targets):
+            print('%.1f s: %s from %s' % (time.time() - start, name, files), file=sys.stderr, flush=True)
+            with ProcessPoolExecutor(2) as ex:
+                others = [ex.submit(models, rom, None if name == WII else files, model + '.new', wii, textures),
+                          ex.submit(scenes, files, scene + '.new', textures, name == WII)]
+                make.make(rom, files, elements + '.new', logos, said=part, textures=textures)
+                for o in others:
+                    o.result()
+            done[0] += 1
         ended.set()
         teller.join()
     except Exception as e:
         ended.set()
         teller.join()
         traceback.print_exc()
-        for t in targets:
+        for t in sum(targets, []):
             for name in (t + '.new', t + '.new.new'):
                 if os.path.exists(name):
                     os.remove(name)

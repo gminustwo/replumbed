@@ -17,9 +17,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', '..', 'decomp', 'tools'), os.path.join(HERE, '..', 'textures'), os.path.join(HERE, '..', 'models')]
 import common
-import bfres
 import crisp
-import deluxe
 import ground
 import ground_things as things
 import ndsrom
@@ -729,7 +727,9 @@ class Title:
                 if (px == px[0, 0]).all():
                     continue
                 part = a[y * 64:y * 64 + 64, x * 64:x * 64 + 64]
-                m.add(int(common.char_keys(px[None])[0]), 1, 8, 8, px, m.palette(NEAR % 'ncl', ((e >> 12) - 2) * 16, 256), [part])
+                key = int(common.char_keys(px[None])[0])
+                m.part[key, 1] = 2                          # (levels have them too)
+                m.add(key, 1, 8, 8, px, m.palette(NEAR % 'ncl', ((e >> 12) - 2) * 16, 256), [part])
 
     def files(self, message_file):
         # The words, each of one sprite or two (the pictures have every sprite twice, the second for a shadow).
@@ -857,11 +857,12 @@ def straight(a):
 
 
 def fence(d):
-    """Four planks and a rail, 32 x 24 DS pixels, that go on at both ends; of the wood of the doors in Deluxe's castle."""
+    """Four planks and a rail, 32 x 24 DS pixels, that go on at both ends; of the wood of the doors in Deluxe's castle. The Wii game has one of its own."""
+    if d.wii:
+        return np.concatenate([np.concatenate([d.cell('Pa1_nohara', n) for n in row], 1) for row in ((0xB3, 0xB4), (0xC3, 0xC4))])[8 * S:]
     k = 4                                                   # (drawn larger, for smooth edges)
     w, h = 32 * S * k, 24 * S * k
-    castle = bfres.File(bfres.sarc(bfres.sarc(bfres.yaz0(d.read('Demo/Opening.szs')))['CastleOutside.sarc'])['output.bfres'])
-    wood = deluxe.picture(castle.textures['woodPlane_alb'])[..., :3].astype(np.float32)
+    wood = d.wood()
     wood = np.clip((wood - wood.mean((0, 1))) * 1.5 + np.float32([226, 164, 124]), 0, 255)
     out = np.zeros((h, w, 4), np.float32)
     y, x = np.mgrid[0:h, 0:w].astype(np.float32) / (S * k)

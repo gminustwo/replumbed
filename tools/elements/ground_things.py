@@ -4,7 +4,6 @@ there, drawn and put together as the DS's blocks need them. 8 pixels to a DS pix
 import numpy as np
 from PIL import Image
 
-import deluxe
 import dolphin
 from ground_themes import PURPLE
 from ground import tone
@@ -45,7 +44,7 @@ def canvas(w, h):
 
 
 def texture(d, file, name):
-    return deluxe.picture(d.game.model(file).textures[name]).astype(np.float32)
+    return d.texture(file, name)
 
 
 def turned(a, degrees):
@@ -133,6 +132,8 @@ def bush_wide(d):
 
 def cell(d, sheet, n):
     """A tile of Deluxe's as it is: 60x60 pixels."""
+    if d.wii:
+        return d.cell(sheet, n)
     a = d.tiles(sheet)[sheet]
     return np.asarray(a[n // 32 * 64 + 2:n // 32 * 64 + 62, n % 32 * 64 + 2:n % 32 * 64 + 62], np.float32)
 
@@ -380,7 +381,7 @@ def solid(d, file, model):
 def front(d, file, model, wide, high, box=None, k=8, only=None):
     """A model from the front in so many blocks: the part of it in box (left, bottom, right, top; all of it if not given)."""
     if box is None:
-        p = np.concatenate([s.position for s in d.game.model(file).models[model].shapes])
+        p = np.concatenate([s.position for s in d.shapes(file, model)])
         box = p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()
     w, h = (int(round((box[i + 2] - box[i]) * k)) for i in (0, 1))
     return resize(d.draw(file, model, (w, h), k, ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 0), 0.0, 0.0, 2, 0.0, only), wide * T, high * T)
@@ -481,7 +482,7 @@ def rope(d):
 
 def girder(d):
     """Bowser's bridge, and its two ends."""
-    model = next(n for n in d.game.model('lift_han_rotate_light').models if n.endswith('_M'))
+    model = 'lift_han_rotate_light_M'
     solid(d, 'lift_han_rotate_light', model)
     return front(d, 'lift_han_rotate_light', model, 1, 1)
 
@@ -600,10 +601,10 @@ def blue_edges(d):
     return np.concatenate(out, 1)
 
 
-def snow_sides(d):
+def snow_sides(d, below=('Pa1_4-4_1', 0x86), above=('Pa1_4-4_1', 0x46)):
     """Ground with deep snow beside it, whose edge is that of the snow on top: snow at its right; above and right; in the upper
     right corner; the same three for its left; only snow."""
-    ground, edge = full(d, 'Pa1_4-4_1', 0x86), full(d, 'Pa1_4-4_1', 0x46)
+    ground, edge = full(d, *below), full(d, *above)
     r, g, b = edge[..., 0], edge[..., 1], edge[..., 2]
     light = np.clip((np.minimum(r, g) - 150) / 40, 0, 1)
     top = np.minimum.accumulate(np.maximum(light, (np.mgrid[0:T, 0:T][0] < T * .2) * 1.), 0)

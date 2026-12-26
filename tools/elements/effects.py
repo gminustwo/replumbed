@@ -36,15 +36,20 @@ class Effects:
 
     def __init__(self, d):
         self.d = d
+        if d.wii:
+            return
         pack = next(iter(bfres.sarc(bfres.yaz0(d.read('Effect/Static.Nin_NX_NVN.szs'))).values()))
         self.all = bfres.bntx(pack[pack.find(b'BNTX\0\0\0\0'):])
 
     def __call__(self, name, box=None):
         import deluxe
-        t = self.all[name]
-        a = np.array(deluxe.picture(t), np.float32)
-        if t.format in ('R8', 'BC4'):
-            a[..., 3] = a[..., 0]
+        if self.d.wii:
+            a = self.d.effect(name)
+        else:
+            t = self.all[name]
+            a = np.array(deluxe.picture(t), np.float32)
+            if t.format in ('R8', 'BC4'):
+                a[..., 3] = a[..., 0]
         if box:                                             # (parts of its width and height)
             h, w = a.shape[:2]
             a = a[int(box[1] * h):int(box[3] * h), int(box[0] * w):int(box[2] * w)]
@@ -297,7 +302,7 @@ def make(files, d):
     """As flats.make: every file has its own copies of what it shares with others, which are taken once."""
     e, known, out = Effects(d), {}, []
     new_ones = table()
-    for name, own in from_wii(d.pictures).items():
+    for name, own in from_wii(d if d.wii else d.pictures).items():
         new_ones[name].update(own)
     lists = {name[:-4]: particles(data) for name, data in files.items() if name.endswith('.spa')}
     for name, new in new_ones.items():
@@ -324,7 +329,7 @@ if __name__ == '__main__':                      # effects.py ROM ROMFS OUT.png [
     import deluxe
     import nsbmd
     files = {os.path.basename(n): v for n, v in nsbmd.files(sys.argv[1]) if n.endswith('.spa')}
-    made = make(files, deluxe.Deluxe(*sys.argv[2:3], *sys.argv[4:]))
+    made = make(files, deluxe.opened(*sys.argv[2:3], *sys.argv[4:]))
     out = Image.new('RGB', (10 * 230, -(-len(made) // 10) * 116), (70, 76, 110))
     for i, (name, param, a, b, colors, new, loop) in enumerate(made):
         t = common.Texture(param, a, b, colors)

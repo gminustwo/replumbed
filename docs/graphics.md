@@ -1,7 +1,12 @@
 # Graphics packs
 
 What the program's graphics are made of, and how to make the packs by hand. For playing nothing of this is needed: the start
-screen makes the HD graphics from your own copy of New Super Mario Bros. U Deluxe (see [the README](../README.md#hd-graphics)).
+screen makes the HD graphics from your own copy of New Super Mario Bros. U Deluxe or of New Super Mario Bros. Wii (see
+[the README](../README.md#hd-graphics)). What is said of Deluxe below goes for the Wii game too, unless it says otherwise: every tool takes
+the files of either (for the Wii game the folder with `Object` and `Stage` in it), and the last section has what is different.
+
+With several packs in `user/elements`, `user/models` and `user/scenes`, the settings' Video page chooses for each part which one it is from:
+the ground; the coins, blocks and items; the HUD and menus; the enemies; each of the five characters; the backgrounds.
 
 ## Texture packs
 
@@ -32,7 +37,7 @@ one, so animations, sizes and hits stay the same. Goombas, Koopa Troopas, their 
 they get a model with animations of its own. What has no counterpart keeps its looks.
 
 Mario, Luigi, Peach, Bowser and Bowser Jr. are in the pack too, everywhere the game has them in 3D: levels, the world map, the story's
-scenes and the minigames. "HD characters" on the Video page switches each of them on and off. `tools/models/characters.py` says which
+scenes and the minigames. "HD characters" on the Video page chooses for each of them which pack it is from, or the game's own. `tools/models/characters.py` says which
 of Deluxe's models each of the DS's becomes. Their eyes, the forms, the hurt faces and Bowser Jr.'s mask go by what the game shows.
 The blue shell, Dry Bowser and the Luigi who deals the cards stay the DS's. A character of your own from the Mods page goes before
 these.
@@ -54,8 +59,8 @@ and `tools/models/dolphin.py` a texture pack of that game for Dolphin.
 
 An elements pack, `user/elements/NAME.nsmbhd`, has New Super Mario Bros. U Deluxe's look for the coins, the ? blocks, bricks and
 other blocks, the pipes, the items, switches and points, the goal pole, and the HUD: its digits and letters, Mario's and Luigi's faces, the
-coin, the clock and the star coins. "Coins, blocks and HUD" on the settings' Video page chooses it or the game's own look; the
-3D objects follow it, and come from the model pack. Coins turn and blocks shine as smoothly as the display allows, in step with
+coin, the clock and the star coins. "Ground", "Coins, blocks and items" and "HUD and menus" on the settings' Video page choose it or
+the game's own look; the 3D objects follow the blocks, and come from the model pack of the same name. Coins turn and blocks shine as smoothly as the display allows, in step with
 the game's. It works with a texture pack or without one, and wins where both have a picture. A level's HUD is put together from
 a sheet of that game's digits and icons (`tools/elements/hud.py`, `pc/screen/hud.cpp`); with the game's own look its places are
 the same. So are the world map's star coins and their number.
@@ -118,3 +123,19 @@ As with the models, no pack is part of this repository. To make one:
 ```sh
 python tools/models/make_scenes.py ROMFS NAME.nsmbscenes [DOLPHIN_TEXTURES]
 ```
+
+## From New Super Mario Bros. Wii alone
+
+```sh
+python tools/models/make_pack.py orig/baserom.nds "" NAME.nsmbmodels FILES_OF_NSMB_WII [DOLPHIN_TEXTURES]
+python tools/elements/make.py orig/baserom.nds FILES_OF_NSMB_WII NAME.nsmbhd [SHEET.png] [--logo LOGO.png] [--wii-textures FOLDER]
+python tools/models/wii_scenes.py FILES_OF_NSMB_WII NAME.nsmbscenes [DOLPHIN_TEXTURES]
+```
+
+- `tools/models/wii.py` reads that game's archives, models, motions and pictures; `wii_tev.py` and `wii_light.py` work out its materials and
+  light as the console does. `wii_names.py` says which of its models each of Deluxe's is, where the names or the joints differ.
+- Its blocks are 24 pixels wide, and no texture pack for Dolphin has larger ones: they are enlarged. `tools/elements/wii_source.py` has its
+  letters, icons, blocks and effects under Deluxe's names, `wii_ground.py` says which of its blocks each of the DS's becomes, and
+  `wii_flats.py` draws what it has in another way: nets, clouds, vines and lifts.
+- Its backgrounds are two layers that move at speeds of their own (`tools/models/wii_scenes.py`).
+- The mini pipes, which it doesn't have, are its large ones at half the size.

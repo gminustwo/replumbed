@@ -25,7 +25,7 @@ import numpy as np
 from PIL import Image
 
 import common
-from deluxe import Deluxe
+from deluxe import opened
 
 T = 128                                         # new pixels to a block
 OWN, ROWS = 0xC0, 2                             # a tileset's characters go after the ones all have, so do its palettes
@@ -56,6 +56,10 @@ class Tiles:
                 self.done[sheet, n, how] = a * np.float32([.5, .5, .56, 1]) if '!' in how else a
             return self.done[sheet, n, how]
         key = sheet, n
+        if key not in self.done and self.d.wii:
+            self.done[key] = self.d.cell('Pa' + sheet.replace('.', '_', 1), n)
+            if sheet in self.tones:
+                self.done[key][..., :3] = np.clip(tone(self.done[key][..., :3], *self.tones[sheet]), 0, 255)
         if key not in self.done:
             if sheet not in self.sheets:
                 name = 'Pa' + sheet.replace('.', '_', 1)
@@ -364,7 +368,12 @@ def make(job):
     import ground_themes
     import ground_things
     romfs, textures, name, (panels, own, colors, moving), common_chars = job
-    tiles, out = Tiles(HERE.setdefault('deluxe', None) or Deluxe(romfs, textures), ground_things.THINGS), Out()
+    d = HERE.setdefault('deluxe', None) or opened(romfs, textures)
+    themes, things = ground_themes.THEMES, ground_things.THINGS
+    if d.wii:
+        import wii_ground
+        themes, things = wii_ground.THEMES, wii_ground.things()
+    tiles, out = Tiles(d, things), Out()
     HERE['deluxe'], tiles.drawn = tiles.d, HERE.setdefault('drawn', {})
     panels = np.frombuffer(panels, '<u2').reshape(-1, 4)
     chars = np.zeros((1024, 8, 8), np.uint8)
@@ -379,7 +388,7 @@ def make(job):
     ice = name in ('I_M_chika', 'I_M_chika3', 'I_M_setsugen', 'I_M_setsugen2')
     still = lambda row, v: v >= GLITTER[1] if ice and row == GLITTER[0] else v > 0
     looks = {}
-    for number, look in theme(tiles, ground_themes.THEMES[name]).items():
+    for number, look in theme(tiles, themes[name]).items():
         if number - first >= len(panels):
             continue
         if id(look) not in looks:

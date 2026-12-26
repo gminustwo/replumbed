@@ -14,6 +14,10 @@ import astc
 import bfres
 import dolphin
 
+# Where Deluxe's tileset has the common blocks and what flies away when they break: x, y, width, height of their parts, one below the other
+COMMON = {'used': ((1280, 192, 128, 64), (256, 256, 128, 64)), 'wood': ((1216, 64, 64, 64),), 'stone': ((1280, 64, 64, 64),), 'steel': ((1408, 64, 64, 64),),
+          'red': ((1024, 384, 64, 64),), 'half': ((704, 64, 64, 32),), 'brick piece': ((1536, 64, 64, 64),), 'used piece': ((512, 128, 64, 64),),
+          'wood piece': ((704, 128, 64, 64),), 'question piece': ((1664, 64, 64, 64),), 'red piece': ((1920, 64, 64, 64),), 'stone piece': ((896, 128, 64, 64),)}
 DXGI = {'BC1': 71, 'BC2': 74, 'BC3': 77, 'BC4': 80, 'BC5': 83, 'BC5S': 84, 'BC7': 98}
 
 
@@ -69,6 +73,19 @@ class Font:
         self.mask = t.format == 'BC4'                       # (one channel: the outline's part, then the letter's)
         self.sheet = picture(t)[::-1]                       # (stored from the bottom up)
 
+    def picture(self, c):
+        """A character with its room as the first sheet has it, RGBA."""
+        n = self.map[ord(c)]
+        x, y = n % self.across * (self.w + 1) + 1, n // self.across * (self.h + 1) + 1
+        return self.sheet[y:y + self.h, x:x + self.w]
+
+    def top(self, c):
+        """How far down in its room a character begins."""
+        n = self.map[ord(c)]
+        x, y = n % self.across * (self.w + 1), n // self.across * (self.h + 1)
+        cell = self.sheet[y:y + self.h + 1, x:x + self.w + 1]
+        return np.nonzero((cell[..., 3] if not (self.mask and cell[..., 3].min() > 250) else cell[..., 0]) > 5)[0].min()
+
     def raw(self, c):
         """A character of a font without outlines: how much of each pixel it covers, 0 to 1."""
         assert self.mask
@@ -107,6 +124,8 @@ class Font:
 
 
 class Deluxe:
+    wii = False                                     # (wii_source.Wii is the same from New Super Mario Bros. Wii)
+
     def __init__(self, romfs, textures=None):
         """textures: a folder with a pack for Dolphin (dolphin.py), or None."""
         self.romfs, self.pictures = romfs, dolphin.Pack(textures)
@@ -142,6 +161,28 @@ class Deluxe:
                 a.flags.writeable = False
             self.cache['tiles', name] = out
         return self.cache['tiles', name]
+
+    def shapes(self, file, model):
+        return self.game.model(file).models[model].shapes
+
+    def texture(self, file, name):
+        """A picture of a model's."""
+        return picture(self.game.model(file).textures[name]).astype(np.float32)
+
+    def wood(self):
+        """The boards of the doors in its castle."""
+        castle = bfres.File(bfres.sarc(bfres.sarc(bfres.yaz0(self.read('Demo/Opening.szs')))['CastleOutside.sarc'])['output.bfres'])
+        return picture(castle.textures['woodPlane_alb'])[..., :3].astype(np.float32)
+
+    def loop(self, sheet, name):
+        """The steps of a block that moves."""
+        a = self.tiles(sheet)[name].astype(np.float32)
+        return list(a.reshape(-1, a.shape[1], a.shape[1], 4))
+
+    def common(self, sheet, what):
+        """One of the blocks that all levels have (COMMON)."""
+        a = self.tiles(sheet)[sheet]
+        return np.vstack([a[y:y + h, x:x + w] for x, y, w, h in COMMON[what]]).astype(np.float32)
 
     def font(self, name):
         if name not in self.cache:
@@ -195,6 +236,14 @@ class Deluxe:
         small[..., :3] /= np.maximum(small[..., 3:], 1e-6)
         small[..., 3] *= 255
         return np.clip(small + .5, 0, 255).astype(np.uint8)
+
+
+def opened(folder, textures=None):
+    """The game whose extracted files are in the folder: this one or New Super Mario Bros. Wii."""
+    if os.path.isdir(os.path.join(folder, 'Stage', 'Texture')):
+        import wii_source
+        return wii_source.Wii(folder, textures)
+    return Deluxe(folder, textures)
 
 
 def texel(tex, st, wrap):

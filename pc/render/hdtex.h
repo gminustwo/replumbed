@@ -9,6 +9,7 @@
 //
 // The pack is made from the player's own game by tools/textures (its files are described there). A second one can go before
 // it: other pictures for the coins, the blocks, the levels' ground, the items and the HUD (tools/elements), some of which move.
+// Each of its three parts may be from a pack of its own.
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
@@ -29,16 +30,22 @@ public:
     HdTextures();
     ~HdTextures();
 
+    // The packs of elements that each part is from ("": the game's own), often one for all.
+    struct Elements
+    {
+        std::string blocks, hud, ground;        // blocks: with the coins and the items; hud: with the title and the menus
+        bool Any() const { return !blocks.empty() || !hud.empty() || !ground.empty(); }
+    };
     // Opens a pack, the elements' or both ("": none; needs the OpenGL context). inMemory: the whole first file is read now rather
     // than each picture when it is first drawn.
-    bool Open(const std::string& path, const std::string& elements, bool inMemory, std::string& why);
+    bool Open(const std::string& path, const Elements& elements, bool inMemory, std::string& why);
     void Close();
     // One sprite more, for as long as the packs stay open: px its w * h colors' numbers as the DS has them; for each of the colorings
     // (count of them) the 16 colors and its picture, 8 times as large, RGBA8, stride pixels from one row to the next.
     struct Coloring { const uint16_t* colors; const uint8_t* rgba; };
     void AddSprite(const uint8_t* px, int w, int h, const Coloring* colorings, int count, size_t stride);
     bool IsOpen() const;
-    bool HasElements() const;
+    bool HasBlocks() const;         // (of the elements)
     // The elements' pictures for a level's HUD (tools/elements/hud.py; RGBA8, premultiplied): 0 without any.
     unsigned HudSheet() const;
     // (making a pack) every state of the 2D engines and every 3D texture with a picture that is in neither the pack nor an

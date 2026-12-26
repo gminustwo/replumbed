@@ -20,7 +20,8 @@ namespace ui
 using Settings = std::map<std::string, std::string>;   // settings.ini: "section.key" -> value
 
 // What the menu shows; the program fills it in before each pass.
-// The model pack's characters, each with its setting ("0": the game's own). In the order of render::Person.
+// The model packs' characters, each with its setting ("0": the game's own, "1": from the first pack, or a pack's name). In the order of
+// render::Person.
 struct Person { const char *name, *key; };
 constexpr Person kPeople[] = {{"Mario", "display.hd_mario"}, {"Luigi", "display.hd_luigi"}, {"Peach", "display.hd_peach"},
                               {"Bowser", "display.hd_bowser"}, {"Bowser Jr.", "display.hd_bowser_jr"}};
@@ -36,13 +37,12 @@ struct Model
     std::string userDir;
     bool updates = false;           // the program looks for newer versions of itself
     update::View update;            // the newer one
-    // the HD graphics from Deluxe (hd.h)
+    // the HD graphics from Deluxe and the Wii game (hd.h)
     bool canMakeHd = false;         // the maker is there
-    std::string deluxe;             // the folder chosen ("" none)
-    std::string deluxeProblem;      // why there are no packs from it
-    std::string wii;                // the folder of New Super Mario Bros. Wii, for what only that game has ("" none)
+    std::string deluxe;             // the folder of New Super Mario Bros. U Deluxe that was chosen ("" none)
+    std::string wii;                // that of New Super Mario Bros. Wii
+    std::string hdProblem;          // why there are no packs from them
     std::string wiiTextures;        // a texture pack of it for Dolphin ("" none)
-    bool hdMade = false;            // there are packs
     float hdProgress = -1.0f;       // 0 to 1 while they are made
     std::string programDir;
     // what the program runs with
@@ -53,7 +53,7 @@ struct Model
     std::vector<std::string> texturePacks;   // in user/textures, by name
     std::vector<std::string> elementPacks;   // in user/elements
     std::vector<std::string> modelPacks;     // in user/models, by name
-    bool people = false;                    // one of those has kPeople
+    std::vector<std::string> peoplePacks;    // those of them that have kPeople
     std::vector<std::string> scenePacks;     // in user/scenes, by name
     std::vector<std::string> characters;     // in user/characters, by name
     bool makesCharacter = false;             // another one is being made

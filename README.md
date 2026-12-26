@@ -52,8 +52,8 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 - **Wide.** The view is as wide as the window, up to 21:9, in levels, on the world map, in the menus, on the title screen and in the
   intro. The camera keeps the player near its middle and stops where the level ends.
 - **Smooth.** Drawn by the GPU at the window's size, or at a resolution of your choice (480p to 4K), with pictures between the game's 59.83 a second, up to the display's refresh rate.
-- **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe, which the program makes itself. L3 switches at once
-  between them and the game's own graphics.
+- **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii, or a mix of both, which the
+  program makes itself. L3 switches at once between them and the game's own graphics.
 - **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, and characters to play as,
   from a 3D model. Luigi can play the main game too: left and right on a file choose who plays it.
 - **[Mario vs. Luigi and Vs. Battle](#playing-together)** with other PCs, in the same network or online.
@@ -106,23 +106,27 @@ the program and of the ROM.
 
 ## HD graphics
 
-"HD graphics" on the start screen, or "Game files", asks for the folder of New Super Mario Bros. U Deluxe: your own copy, extracted
-(the folder with `Model` and `Pack` in it), or the folder of a port that has extracted it, such as
-[Reluxe](https://github.com/gminustwo/reluxe). The program makes its graphics packs from it in about two minutes: enemies, coins,
-blocks, pipes, the ground, the HUD and menus, and the levels' backgrounds. The game can be played meanwhile. It only reads that
-folder, which isn't needed afterwards. **None of these graphics are in this repository or in a download**: every player's program makes
-them from the player's own files.
+"HD graphics" on the start screen, or "Game files", asks for the folder of one of these games, or of both: your own copy, extracted.
 
-- New Super Mario Bros. Wii has a few things that Deluxe doesn't: Crowbers, the springboard, the castles' keys and the cannon to
-  another world. "Game files" asks for that game's folder too, your own copy, extracted (the folder with `Object` and
-  `Stage` in it). It is optional: without it these few stay the DS's.
-- A texture pack of New Super Mario Bros. Wii for the Dolphin emulator is optional too: its folder with pictures named `tex1_...`
-  (`Load/Textures/SMN...`). The one in Dolphin's own folder is found by itself. What it has larger than Deluxe is taken from it.
+- **New Super Mario Bros. U Deluxe**: the folder with `Model` and `Pack` in it, or that of a port that has extracted it, such as
+  [Reluxe](https://github.com/gminustwo/reluxe).
+- **New Super Mario Bros. Wii**: the folder with `Object` and `Stage` in it.
+
+The program makes its graphics packs from them, in two to three minutes for each game: enemies, characters, coins, blocks, pipes, the
+ground, the HUD and menus, and the levels' backgrounds. The game can be played meanwhile. It only reads those folders, which aren't needed
+afterwards. **None of these graphics are in this repository or in a download**: every player's program makes them from the player's own
+files.
+
+- **Mix and match.** With both games' packs, "Graphics" on the settings' Video page chooses for each part whose it is, Deluxe's, the Wii's
+  or the DS's: the ground; the coins, blocks and items; the HUD and menus; the enemies; the backgrounds; and Mario, Luigi, Peach, Bowser and
+  Bowser Jr. one by one.
+- Crowbers, the springboard, the castles' keys and the cannon to another world are only in the Wii game. With its folder Deluxe's packs
+  have them too; without it they stay the DS's.
+- A texture pack of New Super Mario Bros. Wii for the Dolphin emulator is optional: its folder with pictures named `tex1_...`
+  (`Load/Textures/SMN...`). The one in Dolphin's own folder is found by itself. What it has larger is taken from it, for both games' packs.
 - The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that you gave the
   program's shortcut in Steam) is used instead, if it is that logo.
-- Mario, Luigi, Peach, Bowser and Bowser Jr. are Deluxe's too, each with a switch of its own under "HD characters" on the settings'
-  Video page.
-- What none of them has a counterpart for stays the DS's, such as Dry Bowser and the blue shell.
+- What neither game has a counterpart for stays the DS's, such as Dry Bowser and the blue shell.
 - On Android the packs aren't made but added: "Game files" there takes the ones that Replumbed has made on a PC or a Mac, from its folders
   `textures`, `elements`, `models` and `scenes`.
 - Texture packs of your own go into `user/textures`; the settings' Video page chooses one.

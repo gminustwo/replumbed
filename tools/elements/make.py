@@ -39,7 +39,7 @@ import places
 import rom
 import sprites
 import title
-from deluxe import Deluxe
+from deluxe import opened
 
 S = 8                                   # new pixels to a DS pixel
 HUD_SHEET = 1                           # pc/render/hdtex.cpp: kHudKey
@@ -131,8 +131,8 @@ def gray(a, light=1.0):
 
 def coin(job):
     """Some of a coin's pictures: half a turn, after which it looks the same."""
-    romfs, model, frames = job
-    d = Deluxe(romfs)
+    romfs, textures, model, frames = job
+    d = opened(romfs, textures)
     return [d.draw('obj_coin', model, (128, 128), 8.7, (0, 0, 0), turn=-np.pi * i / COIN_FRAMES, hollow=.45).astype(np.float32) for i in frames]
 
 
@@ -140,7 +140,7 @@ class Maker:
     def __init__(self, rom_path, romfs, coins=True, textures=None):
         if coins:
             with ProcessPoolExecutor(8) as ex:
-                parts = list(ex.map(coin, [(romfs, m, range(i, i + 8)) for m in ('obj_coin', 'obj_coin_red') for i in range(0, COIN_FRAMES, 8)]))
+                parts = list(ex.map(coin, [(romfs, textures, m, range(i, i + 8)) for m in ('obj_coin', 'obj_coin_red') for i in range(0, COIN_FRAMES, 8)]))
             self.coins = sum(parts[:4], []), sum(parts[4:], [])
         self.files = {}
         self.ground = []                                    # what ground.py made of each tileset
@@ -150,8 +150,9 @@ class Maker:
             if name in tilesets or name.endswith(('ncg.bin', 'ncl.bin', 'tikei_demo_castle_nsc.bin', 'PA_A_J_jyotyu.bin', 'title_logo_u.bncl', 'data.bmg', 'game.bmg', 'course.bmg', '.spa')) or name.startswith('I_hatena_') and name.endswith('.nsbmd') \
                     or name.startswith(('I_dokan', 'I_mamedokan', 'I_do_kanagu', 'I_do_hahen')) and name.endswith('.nsbtx'):
                 self.files[name] = rom.unpack(data[4:] if data[:4] == b'LZ77' else data)
-        self.d = Deluxe(romfs, textures)
+        self.d = opened(romfs, textures)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
+        self.part = {}                                      # (key, kind) -> 1: of the HUD, the title and the menus, 2: of the ground
         self.cut = {}
         self.shown = []                                     # for the sheet
         self.warnings, self.blocks_ = [], {}
@@ -242,11 +243,7 @@ class Maker:
                 a[..., 3] *= np.clip(light.max(-1) * 1.4, 0, 1)
                 a[..., :3] = np.array(tint[0], np.float32)
             # (what sits on the line and what hangs in the middle: as the font has them)
-            whole = f.sheet
-            n = f.map[ord(c)]
-            cell = whole[n // f.across * (f.h + 1):n // f.across * (f.h + 1) + f.h + 1, n % f.across * (f.w + 1):n % f.across * (f.w + 1) + f.w + 1]
-            top_ = np.nonzero((cell[..., 3] if not (f.mask and cell[..., 3].min() > 250) else cell[..., 0]) > 5)[0].min()
-            line.append((a, top_))
+            line.append((a, f.top(c)))
         width = sum((a[0].shape[1] if a else 30) + gap * 84 / 12 for a in line) - gap * 84 / 12
         squeeze = 1
         room = (widest or size[0]) * S
@@ -270,21 +267,14 @@ class Maker:
     # ---- What is what ----
     def blocks(self):
         d = self.d
-        tiles = {'': d.tiles('Pa0_jyotyu'), '_B': d.tiles('Pa0_jyotyu_chika'), '_R': d.tiles('Pa0_jyotyu_yougan')}
-        names = {'': 'Pa0_jyotyu', '_B': 'Pa0_jyotyu_chika', '_R': 'Pa0_jyotyu_yougan'}
+        names = {'': 'Pa0_jyotyu', '_B': 'Pa0_jyotyu_chika', '_R': 'Pa0_jyotyu_yougan', '_W': 'Pa0_jyotyu'}
 
         def loop(theme, name):
-            a = tiles['' if theme == '_W' else theme][name].astype(np.float32)
-            a = a.reshape(-1, a.shape[1], a.shape[1], 4)
-            return [gray(f, 1.1) if theme == '_W' else f for f in a]
+            return [gray(f, 1.1) if theme == '_W' else f for f in d.loop(names[theme], name)]
 
-        def cut(theme, x, y, w=64, h=64):
-            theme_ = '' if theme == '_W' else theme
-            a = tiles[theme_][names[theme_]][y:y + h, x:x + w].astype(np.float32)
+        def cut(theme, what):
+            a = d.common(names[theme], what)
             return gray(a, 1.15) if theme == '_W' else a
-
-        def used(theme):
-            return np.vstack([cut(theme, 1280, 192, 128, 64), cut(theme, 256, 256, 128, 64)])
 
         def big(a):
             return resize(a, 128, 128)
@@ -297,11 +287,10 @@ class Maker:
         if d.pictures.question('', 256, large[0]):
             self.question['_W'] = [gray(a, 1.1) for a in self.question['']]
         self.brick = {t: loop(t, 'block_anime_L') for t in THEMES}
-        self.used = {t: used(t) for t in THEMES}
-        self.piece = {t: {'brick': cut(t, 1536, 64), 'used': cut(t, 512, 128), 'wood': cut(t, 704, 128), 'question': cut(t, 1664, 64),
-                          'red': tiles[''][names['']][64:128, 1920:1984].astype(np.float32), 'stone': cut(t, 896, 128)} for t in THEMES}
+        self.used = {t: cut(t, 'used') for t in THEMES}
+        self.piece = {t: {**{n: cut(t, n + ' piece') for n in ('brick', 'used', 'wood', 'question', 'stone')}, 'red': d.common(names[''], 'red piece')} for t in THEMES}
         self.coin, self.red_coin = self.coins
-        rings = d.tiles('Pa0_jyotyu')['tuka_coin_anime'].reshape(8, 64, 64, 4).astype(np.float32)
+        rings = d.loop('Pa0_jyotyu', 'tuka_coin_anime')
 
         def ring(i, color=None):
             a = seen(rings[i].copy())
@@ -314,9 +303,9 @@ class Maker:
         panels = np.frombuffer(self.files['d_2d_PA_A_J_jyotyu.bin'], '<u2').reshape(-1, 4)
         for t in THEMES:
             shade = (lambda a: gray(a, 1.1)) if t == '_W' else (lambda a: a)
-            for number, frames, how in ((0x18, [self.used[t]], 0), (0x19, [big(cut(t, 1216, 64))], 0), (0x1B, [big(cut(t, 1280, 64))], 0),
-                                        (0x1C, [shade(sprites.donut(None, d, None))], 0), (0x2A, [big(cut(t, 1408, 64))], 0), (0x2B, [big(cut('', 1024, 384))], 0),
-                                        (0x1A, [np.vstack([resize(cut(t, 704, 64, 64, 32), 128, 64), np.zeros((64, 128, 4), np.float32)])], 0),
+            for number, frames, how in ((0x18, [self.used[t]], 0), (0x19, [big(cut(t, 'wood'))], 0), (0x1B, [big(cut(t, 'stone'))], 0),
+                                        (0x1C, [shade(sprites.donut(None, d, None))], 0), (0x2A, [big(cut(t, 'steel'))], 0), (0x2B, [big(cut('', 'red'))], 0),
+                                        (0x1A, [np.vstack([resize(cut(t, 'half'), 128, 64), np.zeros((64, 128, 4), np.float32)])], 0),
                                         (0x30, self.question[t], QUESTION), (0x31, self.question[t], QUESTION), (0x50, self.brick[t], BRICK), (0x22, self.coin, COIN), (0x29, self.coin, COIN),
                                         (0x68, self.coin, COIN), (0x2D, self.red_coin, COIN), (0x1D, [ring(4)], 0),
                                         (0x26, [ring(2, (255, 200, 60))], 0), (0x27, [ring(2, (255, 90, 60))], 0)):
@@ -637,10 +626,10 @@ class Maker:
                     same[r] = (0, 0)
             pictures.append(same[r])
         with open(path + '.part', 'wb') as o:
-            o.write(b'NSMBHD03' + bytes(16))
+            o.write(b'NSMBHD04' + bytes(16))
             for (key, kind, w, h, loop, frames, numbers), variants in self.items.items():
                 size = next(iter(variants.values()))[0].shape[1] if kind == 3 else 256
-                index += struct.pack('<QBBHHHHBB', key, kind, size.bit_length() - 9, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
+                index += struct.pack('<QBBHHHHBB', key, kind | self.part.get((key, kind), 0) << 4, size.bit_length() - 9, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
                 for colors, tiles in variants.items():
                     raw = tuple(t.tobytes() for t in tiles)
                     if raw not in groups:
@@ -699,30 +688,32 @@ def start(rom_path, romfs, logos, textures):
     """The pictures up to the file select: they need nothing of the others, so they are made beside them."""
     m = Maker(rom_path, romfs, False, textures)
     title.add(m, rom_path, logos)
-    return m.items, m.shown, m.warnings
+    return m.items, m.shown, m.warnings, m.part
 
 
 def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, textures=None):
     """said: hears of each part that is ready. textures: a folder with a pack for Dolphin, or None."""
     with ProcessPoolExecutor(3) as ex, ProcessPoolExecutor(min(os.cpu_count() or 4, 8)) as more:
         others = ex.submit(start, rom_path, romfs, logos, textures)
-        signs = ex.submit(places.make, romfs)
+        signs = ex.submit(places.make, romfs, textures)
         m = Maker(rom_path, romfs, textures=textures)
         grounds = [more.submit(ground.make, job) for job in m.grounds(romfs)]
         flat_ones = {k: v for k, v in m.files.items() if k.endswith(('.nsbtx', '.nsbmd', '.spa'))}
-        pipe, flat = ex.submit(pipes.make, flat_ones, romfs), more.submit(flats.make, flat_ones, romfs, textures)
+        pipe, flat = ex.submit(pipes.make, flat_ones, romfs, textures), more.submit(flats.make, flat_ones, romfs, textures)
         said('coins')
         m.blocks()
         said('blocks')
         m.things()
         sprites.make(m)
         said('things')
+        in_levels = {k[:2] for k in m.items}
         m.counters()
         said('counters')
         m.places(signs.result())
         said('signs')
         m.hud()
         said('hud')
+        m.part = {k[:2]: 1 for k in m.items if k[:2] not in in_levels}
         for name, param, data, colors, picture in pipe.result():
             m.square(name, param, data, colors, [picture])
         said('pipes')
@@ -731,9 +722,11 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, 
         said('flats')
         m.add_ground([g.result() for g in grounds])
         said('ground')
-        items, shown, warnings = others.result()
+        items, shown, warnings, parts = others.result()
         said('title')
     for key, variants in items.items():
+        if key not in m.items:
+            m.part[key[:2]] = parts.get(key[:2], 1)
         have = m.items.setdefault(key, {})
         have.update((c, v) for c, v in variants.items() if c not in have)
     m.shown += shown

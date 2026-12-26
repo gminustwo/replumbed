@@ -118,18 +118,31 @@ public:
     // The texture pack (hdtex.h): opened and closed through Textures(); drawn while one is open and this is on.
     HdTextures& Textures() { return Pack; }
     bool SetHd(bool on, std::string& why);
+    bool PrepareHd(std::string& why);        // compiles its shader, which Backgrounds() needs as well
     // Models to draw in place of the DS's (models.h): opened and closed through this.
-    Models& OtherModels() { return Enemies; }
+    static constexpr int kModelPacks = 4;
+    Models& OtherModels(int i) { return Others[i]; }
+    void CloseOtherModels() { for (Models& m : Others) m.Close(); }
+    void ReportModels() const { for (const Models& m : Others) m.Report(); Player.Report(); }        // (tests)
     // The character that plays in Mario's place (a pack of its own, in both looks).
     Models& Character() { return Player; }
     // What the game has to know of both (PC_MODELS).
-    uint32_t ModelsForTheGame() const { return Enemies.ForTheGame() | Player.ForTheGame(); }
+    uint32_t ModelsForTheGame() const
+    {
+        uint32_t all = Player.ForTheGame();
+        for (const Models& m : Others) all |= m.ForTheGame();
+        return all;
+    }
     // Backgrounds to draw in place of the DS's (scenery.h), when the textures or elements are the packs'.
     Scenery& Backgrounds() { return Behind; }
     bool HdActive() const { return HdOn && !Original && Pack.IsOpen(); }
     // The game's own look, both packs kept ready: the other look is there at once. (The frame shown has to be uploaded again, and
     // the game told ModelsForTheGame().)
-    void SetOriginal(bool on) { Original = on; Enemies.SetOriginal(on); }
+    void SetOriginal(bool on)
+    {
+        Original = on;
+        for (Models& m : Others) m.SetOriginal(on);
+    }
     // The elements' pictures are in use for the HUD.
     bool HasHudSheet() const { return HdActive() && Pack.HudSheet() != 0; }
     bool High3DActive() const { return High3D && Hi3D != nullptr; }
@@ -156,7 +169,7 @@ private:
     static float HdLod(float scale) { return scale >= 8.0f ? 0.0f : scale <= 1.0f ? 3.0f : 3.0f - std::log2(scale); }
     HdTextures Pack;
     bool HdOn = false, Original = false;
-    Models Enemies, Player;
+    Models Others[kModelPacks], Player;
     std::vector<char> HiddenByOthers;       // (which of the frame's polygons are not to be drawn)
     Scenery Behind;
     static const int kBehindUnit = 15;      // (the last one that every OpenGL has)
