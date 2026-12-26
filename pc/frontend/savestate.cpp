@@ -54,7 +54,7 @@ std::mutex lock;
 std::condition_variable cv;
 std::deque<Job> jobs;
 bool busy = false;
-std::thread writer;
+std::thread& writer = *new std::thread;         // (never destroyed: the program can end while it waits)
 
 void Put32(std::vector<uint8_t>& out, uint32_t v)
 {

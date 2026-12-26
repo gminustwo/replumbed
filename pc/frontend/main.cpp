@@ -1608,7 +1608,8 @@ int main(int argc, char** argv)
         else glWhy = std::string("no OpenGL 3.3 context: ") + SDL_GetError();
         if (playGL)
         {
-            vsync = SDL_GL_SetSwapInterval(opt.textureDump.empty() ? 1 : 0) == 0 && opt.textureDump.empty();
+            const bool wanted = opt.textureDump.empty() && !opt.hidden;      // (macOS: a hidden window waits for as long as the display sleeps)
+            vsync = SDL_GL_SetSwapInterval(wanted ? 1 : 0) == 0 && wanted;
             ri.name = "OpenGL (the GPU renderer)";
             fprintf(stderr, "gpu: %s, %s, OpenGL %s\n", (const char*)glGetString(GL_VENDOR), (const char*)glGetString(GL_RENDERER),
                     (const char*)glGetString(GL_VERSION));
