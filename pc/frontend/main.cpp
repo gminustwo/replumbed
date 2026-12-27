@@ -4055,9 +4055,11 @@ int main(int argc, char** argv)
             }
             eventPollTime += Now() - polled;   // (the last call, which found none)
             if (opt.hidden && opt.uiScript.empty()) in = Input();   // tests never read the keyboard or mouse
-            // (the game's list of the palettes for them, whose last two are theirs once they have flashed; a save state has its own)
-            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearMarioPalettesE"); rows[9] != clearWords.Row())
-                rows[8] = rows[9] = (uint8_t)clearWords.Row();
+            // (the game's lists of the palettes for them, whose last ones are theirs once they have flashed: the game's program stays on the
+            // very last, which its lists leave 0; a save state has its own)
+            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearMarioPalettesE"); rows[11] != clearWords.Row())
+                std::fill(rows + 8, rows + 12, (uint8_t)clearWords.Row());
+            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearLuigiPalettesE"); rows[11] != 3) std::fill(rows + 8, rows + 12, (uint8_t)3);
             // On the player's Discord profile (discord.h).
             nsmb::Place place;
             {
