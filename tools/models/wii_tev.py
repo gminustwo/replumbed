@@ -72,6 +72,11 @@ class Settings:
         self.around = tuple(v / 255 for v in d[light + 8:light + 12])
         self.color_from, self.alpha_from = i(light + 12), i(light + 16)
 
+    def tested(self):
+        """Whether what is drawn depends on its alpha."""
+        v = self.own.get(0xF3, 0x3F0000)
+        return (v >> 16 & 7, v >> 19 & 7) != (7, 7)
+
     def color(self, k, constant):
         """0: the picture so far, 1 to 3: tev0 to tev2; or the constants 0 to 3."""
         low, high = (self.own.get((0xE0 + 2 * k + x, int(constant)), 0) for x in (0, 1))
