@@ -133,7 +133,9 @@ bool WantsMouse();
 void ShowPage(int page);
 int PageCount();
 bool AddsMods();        // the start screen's page of the mods is up
-int Listens();          // the cursor is on the Audio page's music: 0 the DS's is chosen, from 1 on a pack of Model::soundPacks; -1: it isn't
+// The cursor is on the Audio page's music or effects: 0 the DS's are chosen, from 1 on a pack of Model::soundPacks; -1: it isn't.
+struct Listening { int pack = -1; bool effect = false; };
+Listening Listens();
 void ShowUpdate();      // the start screen's page of the newer version
 
 void OpenFolder(const std::string& path);

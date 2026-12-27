@@ -1,7 +1,7 @@
-// World 1-1's music of the version that is chosen, in the menu (menu_music.h).
+// World 1-1's music and the 1-Up of the version that is chosen, in the menu (menu_sound.h).
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
-#include "menu_music.h"
+#include "menu_sound.h"
 #include "sounds.h"
 
 #include <atomic>
@@ -15,7 +15,7 @@
 #include <objbase.h>
 #endif
 
-namespace menu_music
+namespace menu_sound
 {
 namespace
 {
@@ -29,8 +29,8 @@ std::future<SDL_AudioDeviceID> next;    // being opened, or closed (0): that can
 SDL_AudioDeviceID device = 0;
 bool failed = false;
 std::vector<std::string> wanted;
-bool wantedOwn = false;
-double since = 0;
+bool wantedEffect = false, wantedOwn = false;
+double since = 0, begins = 0;
 
 void SDLCALL Fill(void*, Uint8* bytes, int size)
 {
@@ -61,10 +61,10 @@ SDL_AudioDeviceID Open()
     const SDL_AudioDeviceID d = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
     if (d)
     {
-        fprintf(stderr, "audio: a device for the menu's music, opened in %.0f ms\n", (double)(SDL_GetPerformanceCounter() - start) * 1000 / (double)SDL_GetPerformanceFrequency());
+        fprintf(stderr, "audio: a device for the menu's sound, opened in %.0f ms\n", (double)(SDL_GetPerformanceCounter() - start) * 1000 / (double)SDL_GetPerformanceFrequency());
         SDL_PauseAudioDevice(d, 0);
     }
-    else fprintf(stderr, "audio: error: no sound device for the menu's music: %s\n", SDL_GetError());
+    else fprintf(stderr, "audio: error: no sound device for the menu: %s\n", SDL_GetError());
 #ifdef _WIN32
     if (SUCCEEDED(com)) CoUninitialize();
 #endif
@@ -78,7 +78,7 @@ void Take()                             // the one that was being opened, if it 
 }
 }
 
-void Update(const std::vector<std::string>& packs, bool own, float volume, double now)
+void Update(const std::vector<std::string>& packs, bool effect, bool own, float volume, double now)
 {
     loud = volume;
     if (written && !SDL_WasInit(SDL_INIT_AUDIO))        // (a test without a sound device: by the clock)
@@ -91,10 +91,11 @@ void Update(const std::vector<std::string>& packs, bool own, float volume, doubl
     const bool opening = next.valid();
     Take();
     if (opening && !next.valid() && !device && !wanted.empty()) failed = true;
-    if (packs != wanted || own != wantedOwn)
+    if (packs != wanted || effect != wantedEffect || own != wantedOwn)
     {
-        wanted = packs, wantedOwn = own, since = now;
-        sounds::Listen({}, false);
+        const bool other = effect && wantedEffect && !wanted.empty() && !packs.empty();         // (another choice: its 1-Up comes at once)
+        wanted = packs, wantedEffect = effect, wantedOwn = own, since = now, begins = now + (other ? 0 : kStays);
+        sounds::Listen({}, false, false);
     }
     if (wanted.empty())
     {
@@ -108,7 +109,7 @@ void Update(const std::vector<std::string>& packs, bool own, float volume, doubl
         if (!written) return;
     }
     else if (!device && !next.valid()) next = std::async(std::launch::async, Open);
-    if (now - since >= kStays) sounds::Listen(wanted, own);
+    if (now >= begins) sounds::Listen(wanted, effect, own);
 }
 
 void Stop()
@@ -117,7 +118,7 @@ void Stop()
     if (device) SDL_CloseAudioDevice(device);
     device = 0;
     wanted.clear();
-    sounds::Listen({}, false);
+    sounds::Listen({}, false, false);
 }
 
 void WriteTo(FILE* file) { written = file; }
