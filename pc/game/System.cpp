@@ -242,9 +242,8 @@ s32 __read_console(u32, char*, u32* size, void*)
 
 void* memcpy(void* to, const void* from, u32 size)
 {
-    void* start = to;
-    asm volatile("rep movsb" : "+D"(to), "+S"(from), "+c"(size) : : "memory");
-    return start;
+    PC_copyBytes(to, from, size);
+    return to;
 }
 
 void* memmove(void* to, const void* from, u32 size)

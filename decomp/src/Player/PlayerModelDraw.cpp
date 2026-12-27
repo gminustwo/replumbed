@@ -2,6 +2,9 @@
 #include "Game/Game.hpp"
 #include "Player/PlayerModel.hpp"
 #include "Player/PlayerResources.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 using namespace PlayerResources;
 
@@ -131,6 +134,9 @@ void PlayerModel::render(MtxFx43& bodyModelMatrix, Vec3& scale, s8 texPalette, i
         saveNodeTransforms();
         body->restoreNodeMatrix(NODE_FACE);
         enableHeadToon(*head);
+#ifdef NSMB_PC
+        PC_modelVariant = PC_headLook(*this, texPalette);
+#endif
         head->render();
         disableHeadToon(*head);
     } else {
@@ -139,6 +145,9 @@ void PlayerModel::render(MtxFx43& bodyModelMatrix, Vec3& scale, s8 texPalette, i
         copyMatrix(MATRIX_BASE, MATRIX_CAP);
         saveNodeTransforms();
         body->restoreNodeMatrix(NODE_FACE);
+#ifdef NSMB_PC
+        PC_modelVariant = PC_headLook(*this, texPalette);
+#endif
         if (headState < HEAD_DEAD) {
             headAnimation->frame = headFrameController.currentFrame;
             NNS_G3dRenderObjAddAnmObj(&head->renderObj, headAnimation);

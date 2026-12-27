@@ -94,6 +94,8 @@ public:
     }
     // The framebuffer holding a screen (to blit it to the window).
     unsigned ScreenFbo(int screen) const { return E[0].screen == screen ? E[0].fbo : E[1].fbo; }
+    // The same as small as it can be got by halves for a place this high (one taken smaller at once would flicker): w and h become its size.
+    unsigned ScreenFbo(int screen, int high, int& w, int& h);
     // A level's HUD in pieces (screen/hud.h), for the next Draw: the sprites of the game's HUD are left out of the top
     // screen where the game has them, and these are drawn on it, under the game's own fades and wipes. Off: as the game has it.
     void SetHud(bool on, std::vector<HudPiece> pieces)
@@ -137,8 +139,8 @@ public:
 private:
     struct Engine
     {
-        unsigned bgVram = 0, objVram = 0, pal = 0, oam = 0, lines = 0, scroll = 0, sprList = 0, sprPos = 0, hudList = 0;
-        unsigned bgVramTex = 0, objVramTex = 0, palTex = 0, oamTex = 0, linesTex = 0, scrollTex = 0, sprListTex = 0, sprPosTex = 0, hudListTex = 0;
+        unsigned bgVram = 0, objVram = 0, pal = 0, oam = 0, scroll = 0, sprList = 0, sprPos = 0, hudList = 0;
+        unsigned bgVramTex = 0, objVramTex = 0, palTex = 0, oamTex = 0, scrollTex = 0, sprListTex = 0, sprPosTex = 0, hudListTex = 0;
         unsigned fbo = 0;
         unsigned bgVramMask = 0, objVramMask = 0;
         int screen = 0;
@@ -157,12 +159,14 @@ private:
     Models Enemies, Player;
     std::vector<char> HiddenByOthers;       // (which of the frame's polygons are not to be drawn)
     Scenery Behind;
-    int MaxUnits = 0;                       // (OpenGL 3.3 promises 16: BindEngine's)
-    static const int kBehindUnit = 16;
+    static const int kBehindUnit = 15;      // (the last one that every OpenGL has)
+    unsigned LinesBuf = 0, LinesTex = 0;    // both engines' registers, line by line
+    uint32_t Lines[2][192 * 32] = {};
     unsigned BehindTex = 0;                 // (of the frame that is drawn; 0: none)
     unsigned HdProgram = 0, Drawing = 0;    // (Drawing: the one BindEngine bound)
     unsigned Program = 0, Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};
     unsigned ScreenTex[2] = {0, 0};         // by engine (each engine's render target)
+    struct Half { unsigned tex = 0, fbo = 0; int w = 0, h = 0; } Halves[2][4];      // (ScreenFbo: by screen)
     bool HudOn = false;                     // (SetHud)
     std::vector<HudPiece> HudPieces;
     unsigned HudProgram = 0, HudItems = 0, HudItemsTex = 0;

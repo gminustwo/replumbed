@@ -22,8 +22,6 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#else
-#include <sys/stat.h>
 #endif
 
 #include "GPU3D.h"
@@ -54,7 +52,7 @@ std::mutex lock;
 std::condition_variable cv;
 std::deque<Job> jobs;
 bool busy = false;
-std::thread writer;
+std::thread& writer = *new std::thread;         // (never destroyed: the program can end while it waits)
 
 void Put32(std::vector<uint8_t>& out, uint32_t v)
 {
@@ -212,25 +210,10 @@ std::string Problem(const std::map<std::string, std::string>& keys)
 }
 }
 
-void Setup(const std::string& userDir, const std::string& rom, const std::string& programVersion,
+void Setup(const std::string& where, const std::string& rom, const std::string& programVersion,
            const std::string& language)
 {
-    // EU archives are rebuilt at launch. Their addresses can vary by language, so a saved
-    // stack from another language cannot safely be restored. Keep US slots where they are.
-    const auto makeDirectory = [](const std::string& path) {
-#ifdef _WIN32
-        CreateDirectoryA(path.c_str(), nullptr);
-#else
-        mkdir(path.c_str(), 0755);
-#endif
-    };
-    folder = userDir + "/states";
-    makeDirectory(folder);
-    if (!language.empty())
-    {
-        folder += "/A2DP-" + language;
-        makeDirectory(folder);
-    }
+    folder = where;
     romSha1 = rom;
     euLanguage = language;
     program = programVersion;

@@ -26,6 +26,8 @@ body:
         - Windows (the release zip)
         - Steam Deck (the AppImage)
         - Linux desktop (the AppImage)
+        - macOS (the app)
+        - Android (the APK)
         - Built from source
     validations:
       required: true
@@ -70,6 +72,8 @@ body:
         **A bug report needs the log of the play session where the problem happened.** Every start of Replumbed writes a new log, named by the date and time it started (`replumbed_2026-12-25_18-36-22.log`), and the newest 10 are kept. If you started Replumbed again after the problem, the newest log is from that later start: pick the one from the session where it happened, by its date and time. Drag it into this box.
         - **Windows**: the `user\logs` folder next to `replumbed.exe`
         - **Steam Deck / Linux**: the `user/logs` folder next to the AppImage
+        - **macOS**: `~/Library/Application Support/Replumbed/logs`
+        - **Android**: `logs` in the app's folder: "Open the user folder" on the settings' Gameplay page while playing, or "Game files" > "Open" on the start screen
 
         It lists your PC, your settings, where you were in the game, the frame rate, and what the game was doing in a freeze or a crash. Your home folder is shown as `%USERPROFILE%` or `~`.
       placeholder: "Drop replumbed_<date>_<time>.log here"
@@ -80,8 +84,8 @@ body:
     id: setup
     attributes:
       label: Your setup
-      description: Your controller (and whether you start Replumbed through Steam), your display and the aspect ratio you play at, the frame rate, a texture pack or a character if you use one, your PC's CPU and graphics card.
-      placeholder: "DualSense over Bluetooth, started from Steam; 3440x1440, 21:9, 120 fps; no texture pack; Ryzen 7 5800X, RTX 3070"
+      description: Your controller (and whether you start Replumbed through Steam), your display and the aspect ratio you play at, the frame rate, a texture pack, a mod (its name and where it is from) or a character if you use one, your PC's CPU and graphics card, or the phone's model.
+      placeholder: "DualSense over Bluetooth, started from Steam; 3440x1440, 21:9, 120 fps; no texture pack or mod; Ryzen 7 5800X, RTX 3070"
 
   - type: textarea
     id: media

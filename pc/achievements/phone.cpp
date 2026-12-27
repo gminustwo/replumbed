@@ -82,6 +82,8 @@ bool Random(uint8_t* to, int count)
         to[i] = (uint8_t)v;
     }
     return true;
+#elif defined(__APPLE__)
+    return getentropy(to, (size_t)count) == 0;
 #else
     return getrandom(to, (size_t)count, 0) == count;
 #endif

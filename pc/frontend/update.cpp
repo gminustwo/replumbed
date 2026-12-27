@@ -23,10 +23,18 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <zlib.h>
+#elif defined(__APPLE__)
+#include <spawn.h>
+#include <sys/wait.h>
+extern char** environ;
+#elif defined(__ANDROID__)
+#include <SDL.h>
 #endif
 
+#include "droid.h"
 #include "http.h"
 #include "json.h"
+#include "place.h"
 
 namespace fs = std::filesystem;
 
@@ -39,8 +47,14 @@ const char* const kList = "https://api.github.com/repos/gminustwo/replumbed/rele
 const char* const kEnd = "-windows-x64.zip";
 const char* const kProgram = "replumbed.exe";       // (its name in the zip: here it may have another)
 const char* const kWork = "replumbed-update";       // the folder that a new version is loaded into
+#elif defined(__ANDROID__)
+const char* const kEnd = "-android-arm64.apk";
+const char* const kWork = "replumbed.apk";          // in the app's own memory: the new one while it is loaded
+#elif defined(__APPLE__)
+const char* const kEnd = "-macos-arm64.zip";
+const char* const kWork = ".replumbed-update";      // beside the app: the folder that a new version is loaded into
 #else
-const char* const kEnd = "-linux-x86_64.AppImage";
+const char* const kEnd = "replumbed.AppImage";      // (0.0.1 looks for "-linux-x86_64.AppImage": releases have the same file under both)
 const char* const kWork = ".replumbed-update";      // the AppImage's name with this: the new one while it is loaded
 #endif
 const char* const kOld = ".replumbed-old";          // what an update has replaced, until the next start
@@ -81,7 +95,7 @@ bool Numbers(const std::string& version, std::array<int, 3>& to)
     return sscanf(version.c_str() + (version[0] == 'v'), "%d.%d.%d", &to[0], &to[1], &to[2]) == 3;
 }
 
-// The file that this program is: the exe, or the AppImage ("": neither, or not one that updates itself).
+// The file that this program is: the exe, the AppImage or the app ("": none of them, or not one that updates itself).
 fs::path Own()
 {
     std::error_code e;
@@ -93,6 +107,14 @@ fs::path Own()
     if (!fs::exists(own, e)) return {};
     if (!getenv("NSMB_UPDATE_LIST") && fs::exists(own.parent_path() / "CMakeCache.txt", e)) return {};      // (built from source)
     return own;
+#elif defined(__APPLE__)
+    // (macOS runs an app that was never moved out of where it was downloaded to from another place, which can't be written to)
+    const std::string app = place::App();
+    return app.find("/AppTranslocation/") == std::string::npos ? fs::u8path(app) : fs::path();
+#elif defined(__ANDROID__)
+    // (here the file that the new one is loaded into: Android puts it in the app's place)
+    const char* folder = SDL_AndroidGetInternalStoragePath();
+    return folder ? fs::path(folder) / kWork : fs::path();
 #else
     const char* image = getenv("APPIMAGE");
     return image && *image && fs::exists(image, e) ? fs::path(image) : fs::path();
@@ -209,7 +231,7 @@ void Look()
         {
             const std::string &name = a["name"].text, &url = a["browser_download_url"].text, &digest = a["digest"].text;
             const size_t end = strlen(kEnd);
-            if (name.size() <= end || name.compare(name.size() - end, end, kEnd) || url.empty()) continue;
+            if (name.size() < end || name.compare(name.size() - end, end, kEnd) || url.empty()) continue;
             best = n;
             release = {url, digest.compare(0, 7, "sha256:") ? "" : digest.substr(7), (uint64_t)std::max(0.0, a["size"].number)};
             view.version = tag.substr(tag[0] == 'v');
@@ -372,6 +394,37 @@ bool Swap(const fs::path& fresh, const fs::path& program)
     }
     return good;
 }
+#elif defined(__APPLE__)
+// The new app in place of this one, which can run on from where it is moved to. false: everything is as it was.
+bool Swap(const fs::path& zip, const fs::path& to, const fs::path& own, std::string& problem)
+{
+    std::error_code e;
+    fs::create_directories(to, e);
+    std::string tool = "/usr/bin/ditto", unpack = "-x", kind = "-k", from = zip.string(), into = to.string();
+    char* args[] = {tool.data(), unpack.data(), kind.data(), from.data(), into.data(), nullptr};
+    pid_t process = 0;
+    int status = 0;
+    problem = "The download was damaged.";
+    if (posix_spawn(&process, tool.c_str(), nullptr, nullptr, args, environ) != 0 || waitpid(process, &status, 0) != process || status) return false;
+    fs::path app;
+    for (const auto& top : fs::directory_iterator(to, e))
+        if (top.path().extension() == ".app" && fs::exists(top.path() / "Contents" / "MacOS" / "replumbed", e)) app = top.path();
+    if (app.empty()) return false;
+    problem = "The app could not be replaced.";
+    fs::path old = own;
+    old += kOld;
+    fs::remove_all(old, e);
+    fs::rename(own, old, e);
+    if (e) return false;
+    fs::rename(app, own, e);
+    if (e)
+    {
+        fs::rename(old, own, e);
+        return false;
+    }
+    problem.clear();
+    return true;
+}
 #endif
 
 void Fetch(Release release)
@@ -382,6 +435,12 @@ void Fetch(Release release)
     const fs::path work = s.program / kWork, loaded = work / "new.zip";
     fs::remove_all(work, e);
     fs::create_directories(work, e);
+#elif defined(__APPLE__)
+    const fs::path own = Own(), work = own.parent_path() / kWork, loaded = work / "new.zip";
+    fs::remove_all(work, e);
+    fs::create_directories(work, e);
+#elif defined(__ANDROID__)
+    const fs::path loaded = Own();
 #else
     const fs::path own = Own();
     fs::path loaded = own;
@@ -394,6 +453,10 @@ void Fetch(Release release)
 #ifdef _WIN32
         if (!Unpack(loaded, work / "new") || !fs::exists(work / "new" / kProgram, e)) problem = "The download was damaged.";
         else if (!Swap(work / "new", s.program)) problem = "The program's files could not be replaced.";
+#elif defined(__APPLE__)
+        Swap(loaded, work / "new", own, problem);
+#elif defined(__ANDROID__)
+        problem = droid::Install(loaded.string(), [&] { return s.stop.load(); });
 #else
         fs::permissions(loaded, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec, e);
         if (!e) fs::rename(loaded, own, e);
@@ -401,7 +464,7 @@ void Fetch(Release release)
 #endif
     }
     std::error_code none;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     fs::remove_all(work, none);
 #else
     fs::remove(loaded, none);
@@ -431,6 +494,10 @@ void Start(const std::string& programDir, const std::string& version)
     s.version = version;
 #ifdef _WIN32
     s.agent = "Replumbed/" + version + " (Windows; x86-64; +https://github.com/gminustwo/replumbed)";
+#elif defined(__APPLE__)
+    s.agent = "Replumbed/" + version + " (macOS; arm64; +https://github.com/gminustwo/replumbed)";
+#elif defined(__ANDROID__)
+    s.agent = "Replumbed/" + version + " (Android; arm64; +https://github.com/gminustwo/replumbed)";
 #else
     s.agent = "Replumbed/" + version + " (Linux; x86-64; +https://github.com/gminustwo/replumbed)";
 #endif
@@ -444,6 +511,11 @@ void Start(const std::string& programDir, const std::string& version)
         if (f.path().filename().u8string().find(kOld) != std::string::npos) old.push_back(f.path());
     for (const fs::path& f : old) fs::remove_all(f, e);
     fs::remove_all(s.program / kWork, e);
+#elif defined(__APPLE__)
+    fs::remove_all(own.parent_path() / kWork, e);
+    fs::remove_all(own += kOld, e);
+#elif defined(__ANDROID__)
+    fs::remove(own, e);
 #else
     fs::remove(own += kWork, e);
 #endif

@@ -16,12 +16,17 @@
 
 namespace render
 {
+// Characters of the pack that each can be switched off (PEOPLE in tools/models/characters.py has their order).
+enum Person { Mario, Luigi, Peach, Bowser, BowserJr, PersonCount };
+
+bool HasPeople(const std::string& path);         // whether a pack has any of them
+
 class Models
 {
 public:
     // Both need the OpenGL context of the renderer. enemies, objects: which of the pack's are used; objects are star coins, flags
-    // and such, which go with the coins, blocks and HUD (render/hdtex.h).
-    bool Open(const std::string& path, bool enemies, bool objects, std::string& why);
+    // and such, which go with the coins, blocks and HUD (render/hdtex.h). people: a bit for each Person.
+    bool Open(const std::string& path, bool enemies, bool objects, uint32_t people, std::string& why);
     void Close();
     bool IsOpen() const { return Program != 0; }
     int Count() const { return (int)List.size(); }
@@ -76,11 +81,12 @@ private:
         std::vector<float> points;                      // (Report)
         std::vector<uint8_t> pointBones;
         uint32_t firstVertex, firstIndex;
+        bool player = false;                            // it has a Starman's colors
     };
     struct Thing                            // one that is drawn
     {
         int model;
-        uint32_t owner, part, key, variant;
+        uint32_t owner, part, key, variant, eyes;
         uint32_t mask;                      // of its ranges
         uint32_t attributes;
         bool wBuffer, own;

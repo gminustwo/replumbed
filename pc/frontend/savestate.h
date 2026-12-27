@@ -20,7 +20,7 @@ constexpr int kSlots = 8;
 
 // At start: where the states are, and what a state must have been made with to be loaded here
 // (the ROM, and the layout of this build's console: another build's states may not fit it).
-void Setup(const std::string& userDir, const std::string& romSha1, const std::string& programVersion,
+void Setup(const std::string& folder, const std::string& romSha1, const std::string& programVersion,
            const std::string& language = "");
 std::string SlotPath(int slot);   // slot 1 .. kSlots
 

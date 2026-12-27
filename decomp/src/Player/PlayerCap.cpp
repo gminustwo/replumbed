@@ -1,6 +1,9 @@
 // ov011
 #include "Player/PlayerModel.hpp"
 #include "Player/PlayerResources.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 using namespace PlayerResources;
 
@@ -55,6 +58,9 @@ bool PlayerCap::render(int skip, fx32 frame, s8 texPalette, u16 diffuse, u16 amb
     NNSG3dResMatData* material = model.getMaterialData(0);
     material->texPlttBase = paletteParams[playerID] + paletteOffsets[texPalette];
     model.setLighting(diffuse, ambient);
+#ifdef NSMB_PC
+    PC_modelVariant = texPalette;
+#endif
     if (toon) {
         NNS_G3dMdlSetMdlPolygonModeAll(model.data, GX_POLYGONMODE_TOON);
         material->texImageParam = 0;

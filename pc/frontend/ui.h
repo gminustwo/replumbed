@@ -21,6 +21,11 @@ namespace ui
 using Settings = std::map<std::string, std::string>;   // settings.ini: "section.key" -> value
 
 // What the menu shows; the program fills it in before each pass.
+// The model pack's characters, each with its setting ("0": the game's own). In the order of render::Person.
+struct Person { const char *name, *key; };
+constexpr Person kPeople[] = {{"Mario", "display.hd_mario"}, {"Luigi", "display.hd_luigi"}, {"Peach", "display.hd_peach"},
+                              {"Bowser", "display.hd_bowser"}, {"Bowser Jr.", "display.hd_bowser_jr"}};
+
 struct Model
 {
     Settings* settings = nullptr;
@@ -51,9 +56,14 @@ struct Model
     std::vector<std::string> texturePacks;   // in user/textures, by name
     std::vector<std::string> elementPacks;   // in user/elements
     std::vector<std::string> modelPacks;     // in user/models, by name
+    bool people = false;                    // one of those has kPeople
     std::vector<std::string> scenePacks;     // in user/scenes, by name
     std::vector<std::string> characters;     // in user/characters, by name
     bool makesCharacter = false;             // another one is being made
+    std::vector<std::string> mods;           // of the game itself (mods.h), in user/mods, by name
+    std::string saveFile;                    // of the game, or of the mod that is chosen ("": none yet)
+    std::string mod;                         // the one that is played ("": none)
+    bool ownProgram = false;                 // ... which has a program of its own
     // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
     bool twoPictures = false;       // the minigames': the one below is the other half
@@ -74,7 +84,9 @@ enum class Act
     EnterCode,        // key: the room's
     LeaveCode,
     UseRom, UseDeluxe, UseWii, UseWiiTextures,  // key: the file, the folder
+    PickFiles,        // (Android) with its own file picker; slot: 1 for more than one
     AddCharacter,     // key: the file it is made from
+    AddMod,           // key: the patch, or an archive with it; or a save file
     StopHd,
     Update, StopUpdate,             // to the newer version (in the game: back to the start screen for it)
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
@@ -93,6 +105,8 @@ bool Ready();
 // The elements pack the settings' lettering comes from ("": none).
 void UseElements(const std::string& pack);
 
+// A finger drags what is on the screen, if that is longer than it, by this many pixels; held: it is still down.
+void Drag(float y, bool held);
 // Each SDL event (main thread): true when it was the menu's (the game does not get it).
 bool Event(const SDL_Event& e);
 void Open(bool launcher);
@@ -116,6 +130,7 @@ bool WantsMouse();
 // (tests) Shows this page: before the game the start screen's two first, then the settings' in their order.
 void ShowPage(int page);
 int PageCount();
+bool AddsMods();        // the start screen's page of the mods is up
 void ShowUpdate();      // the start screen's page of the newer version
 
 void OpenFolder(const std::string& path);

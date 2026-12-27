@@ -69,6 +69,28 @@ Reply Ask(const std::string& url, const std::string* data, const std::string& co
 }
 }
 }
+#elif defined(__ANDROID__)
+#include "droid.h"
+
+namespace http
+{
+namespace
+{
+constexpr size_t kMost = 16 << 20;
+
+// data: what is sent, or null (GET).
+Reply Ask(const std::string& url, const std::string* data, const std::string& contentType, const std::string& userAgent, const Taker& take)
+{
+    Reply r;
+    r.status = droid::Http(url, data, contentType, userAgent, [&](int status, const char* part, size_t size) {
+        if (take && status == 200) return take(part, size);
+        r.body.append(part, size);
+        return r.body.size() <= kMost;
+    });
+    return r;
+}
+}
+}
 #else
 #include <dlfcn.h>
 #include <mutex>
@@ -77,7 +99,7 @@ namespace http
 {
 namespace
 {
-// libcurl as every system has it (its numbers have not changed since they exist), looked for when it is needed.
+// libcurl as Linux and macOS have it (its numbers have not changed since they exist), looked for when it is needed.
 struct Curl
 {
     int (*init)(long) = nullptr;
@@ -93,7 +115,7 @@ struct Curl
     Curl()
     {
         void* lib = nullptr;
-        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4"})
+        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4", "/usr/lib/libcurl.4.dylib"})
             if ((lib = dlopen(name, RTLD_NOW | RTLD_LOCAL))) break;
         if (!lib) return;
         const auto get = [&](auto& f, const char* name) { return (f = (std::decay_t<decltype(f)>)dlsym(lib, name)) != nullptr; };

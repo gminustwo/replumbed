@@ -1,7 +1,8 @@
 // The game as the console's ARM9: the decompiled code, compiled for the PC (tools/pc/build.py), in the place of melonDS's
 // interpreter. It runs on its own stacks inside the console's thread and gives the turn back when its time is over.
 //
-// The DS's memory is at the DS's own addresses in this process, so that the game's pointers are the console's.
+// The DS's memory is at the DS's own addresses in this process, so that the game's pointers are the console's. (On arm64 it can't be: there
+// it is at Base, a multiple of 4 GB, and the game's code adds that to every address. See tools/pc/arm64.py.)
 #pragma once
 #include <cstdint>
 #include <string>
@@ -15,8 +16,19 @@ namespace game
 bool Reserve(std::string& why);
 // The program (an ELF file, or the one inside the exe when path is empty) and the ROM its pictures and tables come from.
 // Pass a language index only for a verified European ROM. Its in-memory file table is adapted for the PC program.
-bool Load(const std::string& path, std::vector<uint8_t>& rom, std::string& why, int euLanguage = -1);
+bool Load(const std::string& path, std::vector<uint8_t>& rom, std::string& why, int euLanguage = -1,
+          const uint8_t* like = nullptr);
 bool Loaded();
+// Whether it is what the console plays (Attach). If not, the ROM is a mod with a program of its own, which runs on the emulated CPU:
+// this one's memory is there, but stays empty.
+bool Plays();
+// For a mod's files: what they have the game read or write where the DS has no memory gives 0 and changes nothing, as it does there,
+// in place of ending the program.
+void SetLenient(bool on);
+// Whether another ROM (a mod's) has the program that the game was compiled from, so that it can be played with Load of that ROM; if not,
+// what differs. After Load of the first one.
+bool SameProgram(const uint8_t* rom, size_t romSize, const uint8_t* other, size_t otherSize, std::string& difference,
+                 bool european = false);
 
 // The console's main memory becomes the game's, and its ARM9 the game. Before NDS::Reset and SetupDirectBoot.
 void Attach(melonDS::NDS& nds);
@@ -33,7 +45,14 @@ uint32_t Symbol(const std::string& name);
 std::string Name(uint32_t address);
 // What the game's stack looks like: the functions whose return addresses are on it.
 std::string Stack(uint64_t sp, int count);
-template <class T> T& At(uint32_t address) { return *(T*)(uintptr_t)address; }
+#ifdef __aarch64__
+extern uint64_t Base;
+#else
+constexpr uint64_t Base = 0;
+#endif
+template <class T> T& At(uint32_t address) { return *(T*)(uintptr_t)(Base + address); }
+// The game's code: a program counter's address there, or 0.
+inline uint32_t CodeAt(uint64_t pc) { return pc - Base >= 0x10000000 && pc - Base < 0x10800000 ? (uint32_t)(pc - Base) : 0; }
 template <class T> T& Var(const char* name) { return At<T>(Symbol(name)); }
 
 // A value for the game's PC code (decomp/include/PC/Values.hpp). It is kept when the game starts again.

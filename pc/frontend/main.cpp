@@ -40,8 +40,13 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <sys/sysctl.h>
+#endif
 #endif
 
+#include "clock.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "GPU3D_Soft.h"
@@ -59,7 +64,11 @@ extern "C" {
 #include "log.h"
 #include "game_host.h"
 #include "rom_info.h"
+#include "mods.h"
+#include "droid.h"
+#include "gles.h"
 #include "in_memory.h"
+#include "place.h"
 #include "state.h"
 #include "extra.h"
 #include "PC/Achievements.hpp"
@@ -79,6 +88,7 @@ extern "C" {
 #include "retro.h"
 #include "rewind.h"
 #include "savestate.h"
+#include "touch.h"
 #include "ui.h"
 #include "update.h"
 #include "title.h"
@@ -109,6 +119,7 @@ std::atomic<bool> SaveWritesBlocked{false};
 std::atomic<bool> Blowing{false};
 std::atomic<int> playerChosen{0};        // on the file select: 0 Mario, 1 Luigi, or one of the characters (settings.ini [game] player)
 std::atomic<int> characterCount{0};      // of user/characters
+std::atomic<bool> modPlays{false};       // a mod of the game: nothing in it earns an achievement
 }
 
 namespace
@@ -157,6 +168,16 @@ struct Options
     std::string userDir;
     bool scaleGiven = false;
     bool testCrash = false;     // crash on purpose (a test of the crash report)
+#ifdef __ANDROID__
+    bool gles = true;           // OpenGL ES (render/gles.h)
+#else
+    bool gles = false;          // --gles: OpenGL ES 3.2 as on Android (tests)
+#endif
+#ifdef __ANDROID__
+    bool fingers = true;        // there is a touchscreen (touch.h)
+#else
+    bool fingers = false;       // --fingers: as on Android (tests)
+#endif
     bool glTest = false;        // draw every frame with the GPU renderer too and compare it with melonDS's
     bool glHi3D = false;        // in --gl-test, the GPU's 3D layer (not comparable pixel for pixel)
     bool noGameThread = false;  // drawing between frames: the game on the main thread too
@@ -190,8 +211,12 @@ struct Options
     std::string textures;       // --textures FILE|off (tests): this texture pack, whatever the settings say
     std::string elements;       // --elements FILE|off: likewise, the pack of the coins, the blocks and the HUD
     std::string character;      // --character FILE: this one in Mario's place (tests)
+    std::string mod;            // --mod FILE|none (tests): this mod of the game (mods.h) instead of the settings'
+    bool ownProgram = false;    // --own-program (tests): the mod's program on the emulated CPU, even if it is the game's
     std::string models;         // --models FILE|off: this model pack instead of the settings' (tests)
     std::string scenes;         // --scenes FILE|off: these backgrounds instead of the settings' (tests)
+    std::string record;         // --record COMMAND (tests): each picture of the window goes to its input (raw BGRA, from below)
+    std::string size;           // --window WxH (tests): the window's size, in place of --scale's
     std::string soundOut;       // --sound-out FILE (tests): the game's sound, 16 bits, two channels, as made
     double perfEvery = 30.0;    // --perf-every S: seconds between the "perf:" lines (tests)
     long modelsReport = 0;      // --models-report N: every N frames, where the models are and where the DS's would be (tests)
@@ -219,7 +244,7 @@ struct Options
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
     // --ui-script "P:key Down,P:pad a,P:shot name,..." (tests): keys and a made-up controller's buttons before the window's pass P
-    // (down for 3 passes; "hold a": to the end or "release a"), the mouse ("move X:Y", "click X:Y" in thousandths of the window, "wheel N"), the window's picture after
+    // (down for 3 passes; "hold a": to the end or "release a"), the mouse ("move X:Y", "click X:Y" in thousandths of the window, "wheel N"), fingers ("finger N:X:Y" down or moved, "lift N": --fingers), the window's picture after
     // the pass (DIR/name.png of --ui-shots), or "quit".
     struct UiStep { long pass; std::string verb, arg; };
     std::vector<UiStep> uiScript;
@@ -402,6 +427,8 @@ void Usage()
         "  --input SCRIPT     hold keys from given frames on: \"120:A,130:-,400:START+RIGHT\" (tests)\n"
         "  --gl-test          also draw every frame with the GPU renderer (a hidden window) and,\n"
         "                     at --gl-scale 1, compare it with melonDS's picture pixel for pixel\n"
+        "  --fingers          (tests) the touch controls, as on Android\n"
+        "  --gles             (tests) the GPU renderer with OpenGL ES 3.2, as on Android\n"
         "  --gl-scale N       the GPU renderer's scale in --gl-test (default 1)\n"
         "  --fps N|native     the picture's frame rate: N frames a second, drawn between the game's\n"
         "                     frames (default: the display's refresh rate); native: the game's own\n"
@@ -418,7 +445,7 @@ void Usage()
         "  --link-lan         (tests) looks for players in the whole network, as a normal run does, not only on this computer\n"
         "  --link-code FILE   (tests) the host writes its room's code there, who joins reads it\n"
         "  --link-log FILE    (tests) writes where all that is in a level is, for each frame of a match\n"
-        "  --link-faults A:B:C  (tests) what goes to other consoles is A ms late, up to B more, and C % of it is lost\n"
+        "  --link-faults A:B:C  (tests) what goes to other consoles is A ms late, up to B more, and C in 100 are lost\n"
         "  --rewind-script S  (tests) \"F:N,F:N\": after frame F rewind for N pictures\n"
         "  --ui-script S      (tests, with --hidden) \"P:key Down,P:pad a,P:shot name,P:quit\": input for the window's pass P\n"
         "  --ui-shots DIR     (tests, with --hidden) save the launcher's pages as pictures in DIR, then stop\n"
@@ -430,20 +457,7 @@ void Usage()
 
 std::string ProgramDir()
 {
-    char* base = SDL_GetBasePath();
-    std::string dir = base ? base : "./";
-    if (base) SDL_free(base);
-    while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
-#ifndef _WIN32
-    // An AppImage's folder, not the one it is mounted at.
-    if (const char* appimage = getenv("APPIMAGE"))
-    {
-        std::string a = appimage;
-        size_t slash = a.find_last_of('/');
-        if (slash != std::string::npos) dir = a.substr(0, slash);
-    }
-#endif
-    return dir;
+    return place::Folder();
 }
 
 void MakeDirs(const std::string& path)
@@ -662,6 +676,41 @@ bool SaveWindowPng(const std::string& path, int dw, int dh)
     return ok;
 }
 
+// (--record) The window's picture to the command's input, then the clock goes on by one picture.
+FILE* recordPipe = nullptr;
+
+void RecordStart(const std::string& command)
+{
+#ifdef _WIN32
+    recordPipe = _popen(command.c_str(), "wb");
+#else
+    recordPipe = popen(command.c_str(), "w");
+#endif
+    recordClock = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void RecordPicture(int dw, int dh, double seconds)
+{
+    static std::vector<u32> px;
+    px.resize((size_t)dw * dh);
+    glReadBuffer(GL_BACK);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(0, 0, dw, dh, GL_BGRA, GL_UNSIGNED_BYTE, px.data());
+    fwrite(px.data(), 4, px.size(), recordPipe);
+    recordClock += seconds;
+}
+
+void RecordEnd()
+{
+    if (!recordPipe) return;
+#ifdef _WIN32
+    _pclose(recordPipe);
+#else
+    pclose(recordPipe);
+#endif
+    recordPipe = nullptr;
+}
+
 // A save state's picture: the screen as last drawn (a framebuffer of w x h), made smaller on the
 // GPU by halves (each step averages 2x2 pixels) to at most 400 pixels wide, then read back.
 std::vector<u32> GrabThumb(GLuint srcFbo, int w, int h, int& outW, int& outH)
@@ -852,6 +901,12 @@ void LogPc()
             fprintf(stderr, "pc: RAM: %llu MB total, %llu MB free\n", (unsigned long long)(mem.ullTotalPhys >> 20),
                     (unsigned long long)(mem.ullAvailPhys >> 20));
     }
+#elif defined(__ANDROID__)
+    fprintf(stderr, "pc: %s\n", droid::Device().c_str());
+#elif defined(__APPLE__)
+    char name[128] = "";
+    size_t size = sizeof name;
+    if (sysctlbyname("machdep.cpu.brand_string", name, &size, nullptr, 0) == 0) fprintf(stderr, "pc: CPU model: %s\n", name);
 #else
     if (FILE* f = fopen("/proc/cpuinfo", "r"))
     {
@@ -872,11 +927,13 @@ void LogPc()
 
 double Now()
 {
+    if (recordClock >= 0) return recordClock;
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 void SleepUntil(double t)
 {
+    if (recordClock >= 0) return;
     for (;;)
     {
         double left = t - Now();
@@ -904,25 +961,26 @@ void SwitchOn(NDS& nds, const std::string& romPath, bool realClock, u32 paramete
         nds.RTC.SetDateTime(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
     }
     nds.SetupDirectBoot(romPath);
-    game::Start(parameter);
+    if (game::Plays()) game::Start(parameter);
 }
 
-// A DS with the game inserted, switched on (melonDS's free BIOS and a generated firmware).
+// A DS with the game inserted, switched on (melonDS's free BIOS and a generated firmware). ownProgram: the ROM's program runs, on the
+// emulated CPU, in place of this one's.
 std::unique_ptr<NDS> MakeConsole(const std::vector<u8>& rom, const std::vector<u8>* save, const std::string& romPath,
-                                 bool realClock)
+                                 bool realClock, bool ownProgram)
 {
     NDSArgs args;
     args.JIT = std::nullopt;
     args.OutputSampleRate = 48000.0;
     args.Interpolation = AudioInterpolation::Cubic;
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
-    game::Attach(*nds);
+    if (!ownProgram) game::Attach(*nds);
     if (auto* soft = dynamic_cast<SoftRenderer*>(&nds->GPU.GetRenderer3D())) soft->SetThreaded(true, nds->GPU);
     // The 2D picture goes through the capture (melonDS's software renderer inside it), for the GPU renderer.
     {
         auto cap = std::make_unique<render::Capture>(nds->GPU);
         theCapture = cap.get();
-        cap->SetFinish([](render::Frame& f) {
+        if (!ownProgram) cap->SetFinish([](render::Frame& f) {
             nsmb::MarkMapCounters(f);
             nsmb::MarkStartCard(f);
             nsmb::MarkWindow(f);
@@ -1039,7 +1097,7 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
     case PC_LINK_STEP:
     {
         static const uint32_t sum = game::Symbol("PC_matchSum");
-        const uint32_t came = (uint32_t)together::Step((const uint8_t*)(uintptr_t)a, (uint8_t(*)[together::kPacket])(uintptr_t)b, game::At<uint32_t>(sum));
+        const uint32_t came = (uint32_t)together::Step(&game::At<const uint8_t>(a), &game::At<uint8_t[together::kPacket]>(b), game::At<uint32_t>(sum));
         static long step = 0;
         if (came && game::At<uint32_t>(sum))
         {
@@ -1073,6 +1131,19 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
     return 0;
 }
 
+#ifdef __ANDROID__
+// The file moved into this folder, in place of one of its name; where it is then.
+std::string Placed(const std::string& file, const std::string& folder)
+{
+    std::error_code e;
+    std::filesystem::create_directories(folder, e);
+    const std::filesystem::path to = std::filesystem::path(folder) / std::filesystem::path(file).filename();
+    std::filesystem::rename(file, to, e);
+    if (e) fprintf(stderr, "start: error: %s could not be moved: %s\n", to.filename().c_str(), e.message().c_str());
+    return to.string();
+}
+#endif
+
 // From the game back to the start screen: the program starts again with it. The first one stays, without a window, until the last
 // one ends: whatever started it (Steam) sees the game running.
 // update: it loads and installs the newer version first. (After that the program's file is the new one.)
@@ -1105,7 +1176,12 @@ int StartAgain(char** argv, bool update)
     args.push_back((char*)"--launcher");
     if (update) args.push_back((char*)"--update");
     args.push_back(nullptr);
-    if (DIR* d = opendir("/proc/self/fd"))
+#ifdef __APPLE__
+    const char* const files = "/dev/fd";
+#else
+    const char* const files = "/proc/self/fd";
+#endif
+    if (DIR* d = opendir(files))
     {
         std::vector<int> open;
         while (dirent* e = readdir(d)) open.push_back(atoi(e->d_name));
@@ -1114,11 +1190,27 @@ int StartAgain(char** argv, bool update)
             if (f > 2 && f != own) fcntl(f, F_SETFD, FD_CLOEXEC);
         closedir(d);
     }
+#ifdef __ANDROID__
+    droid::StartAgain(std::vector<std::string>(args.begin() + 1, args.end() - 1));
+#endif
     log_give_back();
     if (const char* image = getenv("APPIMAGE")) execv(image, args.data());
-    execv("/proc/self/exe", args.data());
+    if (const std::string own = place::Program(); !own.empty()) execv(own.c_str(), args.data());
     return 1;
 #endif
+}
+
+namespace
+{
+// The OpenGL that the GPU renderer needs: 3.3 (macOS has it only without what came before), or ES 3.2.
+void AskForGl(bool es)
+{
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, es ? 2 : 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, es ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
+}
+
+bool LoadGl(bool es) { return es ? gles::Load(SDL_GL_GetProcAddress) : gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress) != 0; }
 }
 
 int main(int argc, char** argv)
@@ -1169,15 +1261,21 @@ int main(int argc, char** argv)
         else if (a == "--scale") { opt.scale = std::max(1, atoi(next().c_str())); opt.scaleGiven = true; }
         else if (a == "--test-crash") opt.testCrash = true;
         else if (a == "--gl-test") opt.glTest = true;
+        else if (a == "--gles") opt.gles = true;
+        else if (a == "--fingers") opt.fingers = true;
         else if (a == "--shot-between") opt.shotBetween = true;
         else if (a == "--ds-hud") opt.dsHud = true;
         else if (a == "--textures") opt.textures = next();
         else if (a == "--elements") opt.elements = next();
         else if (a == "--texture-dump") opt.textureDump = next();
         else if (a == "--character") opt.character = next();
+        else if (a == "--mod") opt.mod = next();
+        else if (a == "--own-program") opt.ownProgram = true;
         else if (a == "--models") opt.models = next();
         else if (a == "--scenes") opt.scenes = next();
         else if (a == "--sound-out") opt.soundOut = next();
+        else if (a == "--record") opt.record = next();
+        else if (a == "--window") opt.size = next();
         else if (a == "--perf-every") opt.perfEvery = std::max(1.0, atof(next().c_str()));
         else if (a == "--models-report") opt.modelsReport = atol(next().c_str());
         else if (a == "--check-between") opt.checkBetween = std::max(1, atoi(next().c_str()));
@@ -1336,9 +1434,10 @@ int main(int argc, char** argv)
         else opt.rom = a;
     }
 
-    // Portable: everything the program writes is in user/ beside it, or in the folder that RecompLauncher keeps for it.
+    // Portable: everything the program writes is in user/ beside it (macOS and Android: place.h), or in the folder that RecompLauncher
+    // keeps for it.
     const char* const launchersData = getenv("RECOMPLAUNCHER_DATA");
-    host::UserDir = !opt.userDir.empty() ? opt.userDir : launchersData && *launchersData ? launchersData : ProgramDir() + "/user";
+    host::UserDir = !opt.userDir.empty() ? opt.userDir : launchersData && *launchersData ? launchersData : place::UserFolder();
     if (const char* mode = getenv("RECOMPLAUNCHER_MODE"); mode && !strcmp(mode, "bigpicture")) opt.fullscreen = true;
     MakeDirs(host::UserDir);
     log_start((host::UserDir + "/logs").c_str());
@@ -1399,6 +1498,7 @@ int main(int argc, char** argv)
     std::atomic<int> soundVolume{100};     // audio.volume, percent
     bool vsyncWanted = true;               // display.vsync
     // (again after the launcher, whose settings the game starts with)
+    auto applyTouch = [&]() { touch::Set(setting("touch.on", "1") == "1", std::clamp(atoi(setting("touch.size", "100").c_str()), 50, 200) / 100.0f); };
     auto applySettings = [&]() {
         if (!fullscreenGiven) opt.fullscreen = setting("display.fullscreen") == "1";
         // The screen's shape: the setting, or the window's; tests keep the DS's own unless told.
@@ -1417,6 +1517,7 @@ int main(int argc, char** argv)
         vsyncWanted = setting("display.vsync", "1") != "0";
         soundMuted = setting("audio.mute") == "1";
         soundVolume = std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100);
+        applyTouch();
     };
     applySettings();
     hotkeys::Load(settings);
@@ -1435,7 +1536,7 @@ int main(int argc, char** argv)
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
         if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
         if (replaying) return 0;        // (it did all of that the first time)
-        if (event == PC_EVENT_ACHIEVEMENT) achievements::FromGame(a);
+        if (event == PC_EVENT_ACHIEVEMENT) { if (!host::modPlays) achievements::FromGame(a); }
         else if (event == PC_EVENT_CHARACTER)
         {
             const int all = 2 + host::characterCount;
@@ -1446,7 +1547,9 @@ int main(int argc, char** argv)
     });
     achievements::SetOn(setting("achievements.on", "1") == "1");
     retro::Start(host::UserDir, NSMB_VERSION, testRun);
+#ifndef __ANDROID__
     discord::Start("v" NSMB_VERSION NSMB_PLAYTEST, testRun, setting("discord.status", "1") == "1");
+#endif
     // (RecompLauncher updates what it starts; a test looks for a newer version only when it brings its own list of them)
     const bool updates = !getenv("RECOMPLAUNCHER") && (!testRun || getenv("NSMB_UPDATE_LIST"));
     if (updates) update::Start(ProgramDir(), NSMB_VERSION);
@@ -1470,6 +1573,10 @@ int main(int argc, char** argv)
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     // Controllers' buttons by position (SDL's A is the bottom one on every controller, Nintendo's too).
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
+    touch::Start(opt.fingers && !opt.headless);
+#ifdef __ANDROID__
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
     if (SDL_Init(sdlFlags) != 0)
     {
         fprintf(stderr, "start: error: SDL did not start: %s\n", SDL_GetError());
@@ -1532,20 +1639,26 @@ int main(int argc, char** argv)
         Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_OPENGL;
         if (opt.hidden) flags |= SDL_WINDOW_HIDDEN;
         if (opt.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+#ifdef __ANDROID__
+        flags |= SDL_WINDOW_FULLSCREEN;             // (without the system's bars)
+#endif
         const std::string windowTitle = std::string("Replumbed v") + NSMB_VERSION + NSMB_PLAYTEST;
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+        AskForGl(opt.gles);
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-        window = SDL_CreateWindow(windowTitle.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                  (int)std::lround((AspectWidth(opt.aspect) > 0 ? AspectWidth(opt.aspect) : 192.0f * 16.0f / 9.0f) * opt.scale),
-                                  192 * opt.scale, flags);
+        int windowW = (int)std::lround((AspectWidth(opt.aspect) > 0 ? AspectWidth(opt.aspect) : 192.0f * 16.0f / 9.0f) * opt.scale), windowH = 192 * opt.scale;
+        if (!opt.size.empty()) sscanf(opt.size.c_str(), "%dx%d", &windowW, &windowH);
+        window = SDL_CreateWindow(windowTitle.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, windowW, windowH, flags);
         if (!window) { fprintf(stderr, "display: error: no window: %s\n", SDL_GetError()); log_finish("no window"); return 1; }
         // The picture: the GPU renderer (OpenGL 3.3), drawn at the window's size; without it, melonDS's
         // own picture through SDL's renderer.
         std::string glWhy;
         playContext = SDL_GL_CreateContext(window);
-        if (playContext && gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress))
+        if (!playContext && opt.gles)
+        {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+            playContext = SDL_GL_CreateContext(window);
+        }
+        if (playContext && LoadGl(opt.gles))
         {
             playGL = std::make_unique<render::GLRenderer>();
             if (!playGL->Init(glWhy)) playGL.reset();
@@ -1562,10 +1675,11 @@ int main(int argc, char** argv)
                 }
             }
         }
-        else glWhy = std::string("no OpenGL 3.3 context: ") + SDL_GetError();
+        else glWhy = std::string(opt.gles ? "no OpenGL ES 3.1 context: " : "no OpenGL 3.3 context: ") + SDL_GetError();
         if (playGL)
         {
-            vsync = SDL_GL_SetSwapInterval(opt.textureDump.empty() ? 1 : 0) == 0 && opt.textureDump.empty();
+            const bool wanted = opt.textureDump.empty() && !opt.hidden;      // (macOS: a hidden window waits for as long as the display sleeps)
+            vsync = SDL_GL_SetSwapInterval(wanted ? 1 : 0) == 0 && wanted;
             ri.name = "OpenGL (the GPU renderer)";
             fprintf(stderr, "gpu: %s, %s, OpenGL %s\n", (const char*)glGetString(GL_VENDOR), (const char*)glGetString(GL_RENDERER),
                     (const char*)glGetString(GL_VERSION));
@@ -1579,9 +1693,17 @@ int main(int argc, char** argv)
             }
             // The launcher and the menu (not for tests: they never take input).
             if (!opt.hidden || !opt.uiShots.empty() || !opt.uiScript.empty()) ui::Init(window, playContext);
+            if (!opt.record.empty()) RecordStart(opt.record);
         }
         else
         {
+#ifdef __ANDROID__
+            // (the start screen needs it too)
+            fprintf(stderr, "display: error: the GPU renderer did not start (%s)\n", glWhy.c_str());
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", "This device does not have OpenGL ES 3.1.", window);
+            log_finish("no OpenGL ES 3.1");
+            return 1;
+#endif
             fprintf(stderr, "display: error: the GPU renderer did not start (%s): melonDS's picture is shown instead\n",
                     glWhy.c_str());
             if (playContext) { SDL_GL_DeleteContext(playContext); playContext = nullptr; }
@@ -1593,7 +1715,9 @@ int main(int argc, char** argv)
     }
     // The packs by name: the textures in user/textures, the elements (coins, blocks, items, the HUD) in user/elements, the models
     // in user/models, the backgrounds in user/scenes. Those to play as in user/characters.
-    std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, characters;
+    std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, characters, gameMods;
+    bool people = false;            // (one of the models' has the characters that are switched one by one)
+    const std::string modFolder = host::UserDir + "/mods";
     auto findPacks = [&]() {
         const auto find = [](const char* folder, const char* kind) {
             std::vector<std::string> names;
@@ -1606,8 +1730,10 @@ int main(int argc, char** argv)
         texturePacks = find("textures", ".nsmbhd");
         elementPacks = find("elements", ".nsmbhd");
         modelPacks = find("models", ".nsmbmodels");
+        people = std::any_of(modelPacks.begin(), modelPacks.end(), [](const std::string& p) { return render::HasPeople(host::UserDir + "/models/" + p + ".nsmbmodels"); });
         scenePacks = find("scenes", ".nsmbscenes");
         characters = find("characters", ".nsmbcharacter");
+        gameMods = mods::Find(modFolder);
         host::characterCount = (int)characters.size();
     };
     findPacks();
@@ -1622,16 +1748,35 @@ int main(int argc, char** argv)
     ui::UseElements(menuElements());
     const std::string versionText = std::string("v") + NSMB_VERSION + NSMB_PLAYTEST;
     ui::MenuText tr;
-    auto setupLanguage = [&](const std::string& sha) {
-        const int language = cartridge::LanguageIndex(sha, setting("game.eu_language"));
-        tr.language = language;
-        states::Setup(host::UserDir, sha, versionText, language < 0 ? "" : cartridge::kLanguages[language].code);
+    std::string selectedSha1;
+    // The launcher and the game must agree on the slot folder, including when a mod is selected.
+    // The EU archives are rebuilt at different addresses for each language.
+    auto useStates = [&](const std::string& name, const std::string& file, const std::string& sha) {
+        tr.language = cartridge::LanguageIndex(sha, setting("game.eu_language"));
+        std::string folder = host::UserDir + "/states", identity = sha, language;
+        if (tr.language >= 0)
+        {
+            language = cartridge::kLanguages[tr.language].code;
+            folder += "/A2DP-" + language;
+        }
+        std::vector<u8> patch;
+        if (!file.empty() && ReadFile(file, patch))
+        {
+            folder += "/" + name;
+            identity = "mod " + Sha1Hex(patch.data(), patch.size());
+        }
+        MakeDirs(folder);
+        states::Setup(folder, identity, versionText, language);
+    };
+    auto chosenSave = [&] {
+        const std::string mod = setting("game.mod");
+        const std::string code = selectedSha1 == cartridge::kEurope ? "A2DP" : "A2DE";
+        return host::UserDir + "/saves/" + (mods::FileOf(modFolder, mod).empty() ? code : mod) + ".sav";
     };
 
     // ---- the launcher
     // When the program is started on its own: the ROM, save states, the settings, and Play. Not for tests or --play, nor when
     // it is set to be skipped (launcher.skip) and there is a ROM.
-    std::string selectedSha1;
     auto romProblem = [&](const std::string& path) -> std::string {
         if (path.empty()) return "No ROM chosen yet.";
         std::vector<u8> data;
@@ -1705,6 +1850,15 @@ int main(int argc, char** argv)
             e.key.keysym.sym = SDL_GetKeyFromScancode(e.key.keysym.scancode);
             SDL_PushEvent(&e);
         }
+        else if (st.verb == "drop")
+        {
+            if (!down) return;
+            SDL_Event e{};
+            e.type = SDL_DROPFILE;
+            e.drop.windowID = SDL_GetWindowID(window);
+            e.drop.file = SDL_strdup(st.arg.c_str());
+            SDL_PushEvent(&e);
+        }
         else if (st.verb == "type")
         {
             SDL_Event e{};
@@ -1712,6 +1866,21 @@ int main(int argc, char** argv)
             e.text.windowID = SDL_GetWindowID(window);
             snprintf(e.text.text, sizeof e.text.text, "%s", st.arg.c_str());
             if (down) SDL_PushEvent(&e);
+        }
+        else if (st.verb == "finger" || st.verb == "lift")
+        {
+            // (NUMBER:X:Y, down or moved to there; "lift NUMBER")
+            static std::map<int, std::pair<int, int>> down;
+            int id = 0, x = 0, y = 0;
+            sscanf(st.arg.c_str(), "%d:%d:%d", &id, &x, &y);
+            SDL_Event e{};
+            e.type = st.verb == "lift" ? SDL_FINGERUP : down.count(id) ? SDL_FINGERMOTION : SDL_FINGERDOWN;
+            if (st.verb == "lift") x = down[id].first, y = down[id].second, down.erase(id);
+            else down[id] = {x, y};
+            e.tfinger.windowID = SDL_GetWindowID(window);
+            e.tfinger.fingerId = id;
+            e.tfinger.x = (float)x / 1000.0f, e.tfinger.y = (float)y / 1000.0f;
+            SDL_PushEvent(&e);
         }
         else if (st.verb == "move" || st.verb == "click" || st.verb == "wheel")
         {
@@ -1771,7 +1940,7 @@ int main(int argc, char** argv)
         {
             if (st.pass != uiPass || st.verb == "shot" || st.verb == "quit") continue;
             uiScriptInput(st, st.verb != "release");
-            if (st.verb != "hold" && st.verb != "release") uiHeld.push_back({uiPass + 3, st});
+            if (st.verb != "hold" && st.verb != "release" && st.verb != "finger" && st.verb != "lift") uiHeld.push_back({uiPass + 3, st});
         }
     };
     auto uiScriptAfter = [&](int dw, int dh) {
@@ -1807,11 +1976,14 @@ int main(int argc, char** argv)
             to.texturePacks = texturePacks;
             to.elementPacks = elementPacks;
             to.modelPacks = modelPacks;
+            to.people = people;
             to.scenePacks = scenePacks;
             to.characters = characters;
+            to.mods = gameMods;
+            const std::string save = chosenSave();
+            to.saveFile = std::filesystem::exists(std::filesystem::u8path(save)) ? save : "";
             to.hdMade = !elementPacks.empty() && !modelPacks.empty() && !scenePacks.empty();
         };
-        packsOf(m);
         m.canMakeHd = canMakeHd;
         m.updates = updates;
         m.programDir = ProgramDir();
@@ -1871,25 +2043,27 @@ int main(int argc, char** argv)
         }
         auto refreshRom = [&]() {
             m.romSha1 = selectedSha1;
-            setupLanguage(selectedSha1);
+            const std::string mod = setting("game.mod");
+            useStates(mod, mods::FileOf(modFolder, mod), selectedSha1);
             m.text = tr;
+            packsOf(m);
         };
         refreshRom();
-        auto chooseRom = [&](const std::string& path) {
-            if (path.empty()) return;
-            const std::string why = romProblem(path);
-            fprintf(stderr, "start: the ROM chosen: %s%s%s\n", path.c_str(), why.empty() ? "" : ": ", why.c_str());
-            if (!why.empty())
-            {
-                ui::Toast(why, 6.0);
-                return;
-            }
+        auto selectRom = [&](const std::string& path) {
+            if (!m.romSha1.empty() && m.romSha1 != selectedSha1) settings.erase("game.mod");
             m.romPath = AbsolutePath(path);
             m.romProblem.clear();
             settings["game.rom"] = m.romPath;
             saveSettings();
             refreshRom();
             ui::Toast(selectedSha1 == cartridge::kEurope ? tr("New Super Mario Bros. (Europe): ready") : "New Super Mario Bros. (USA): ready");
+        };
+        auto chooseRom = [&](const std::string& path) {
+            if (path.empty()) return;
+            const std::string why = romProblem(path);
+            fprintf(stderr, "start: the ROM chosen: %s%s%s\n", path.c_str(), why.empty() ? "" : ": ", why.c_str());
+            if (!why.empty()) return ui::Toast(why, 6.0);
+            selectRom(path);
         };
         auto chooseDeluxe = [&](const std::string& path) {
             fprintf(stderr, "start: Deluxe's folder chosen: %s\n", path.c_str());
@@ -1914,6 +2088,69 @@ int main(int argc, char** argv)
             hd::Stop();
             if (!hd::StartCharacter(ProgramDir(), m.romPath, AbsolutePath(path), host::UserDir)) ui::Toast(tr("It could not be made."), 6.0);
         };
+        // A save file, for the game or the mod that is chosen. The one it had stays next to it.
+        auto importSave = [&](const std::vector<u8>& save) {
+            namespace fs = std::filesystem;
+            const fs::path to = fs::u8path(chosenSave());
+            std::error_code e;
+            fs::create_directories(to.parent_path(), e);
+            if (fs::exists(to, e))
+            {
+                char when[32];
+                const time_t now = time(nullptr);
+                strftime(when, sizeof when, "%Y-%m-%d %H-%M-%S", localtime(&now));
+                fs::copy_file(to, to.parent_path() / fs::u8path(to.stem().u8string() + " until " + when + ".sav"), fs::copy_options::overwrite_existing, e);
+                if (e) return ui::Toast(tr("The save file you have could not be kept."), 6.0);
+            }
+            const bool good = WriteFileAtomic(to.u8string(), save.data(), save.size());
+            fprintf(stderr, "save: %s %s\n", good ? "imported as" : "error: could not be written:", to.filename().u8string().c_str());
+            ui::Toast(tr(good ? "Save file: ready" : "The save file could not be written."), good ? 3.5 : 6.0);
+            packsOf(m);
+        };
+        // A mod of the game: it is played from then on.
+        auto addMod = [&](const std::string& path) {
+            fprintf(stderr, "start: a mod chosen: %s\n", std::filesystem::u8path(path).filename().u8string().c_str());
+            std::vector<u8> rom, save;
+            std::vector<std::string> names;
+            if (!m.romProblem.empty() || !ReadFile(m.romPath, rom)) return ui::Toast(tr("Choose the game's ROM first."), 6.0);
+            if (const std::string why = mods::Add(path, modFolder, rom, names, save); !why.empty())
+            {
+                fprintf(stderr, "mods: not added: %s\n", why.c_str());
+                return ui::Toast(why, 6.0);
+            }
+            if (names.empty()) return importSave(save);
+            settings["game.mod"] = names[0];
+            saveSettings();
+            findPacks();
+            refreshRom();
+            ui::Toast(names[0] + ": " + tr("ready"), 3.5);
+        };
+#ifdef __ANDROID__
+        // A pack or a character that Replumbed has made on a PC or a Mac: it goes where its kind belongs.
+        auto addPack = [&](const std::string& from) {
+            const std::filesystem::path file = from;
+            const std::string kind = file.extension().string(), name = file.stem().string();
+            char magic[8] = {};
+            if (FILE* f = fopen(from.c_str(), "rb")) { if (fread(magic, 1, 8, f) != 8) magic[0] = 0; fclose(f); }
+            const auto is = [&](const char* ending, const char* start) { return kind == ending && !memcmp(magic, start, 8); };
+            const char* const to = is(".nsmbhd", "NSMBHD01") ? "textures" : is(".nsmbhd", "NSMBHD02") || is(".nsmbhd", "NSMBHD03") ? "elements"
+                                   : is(".nsmbmodels", "NSMBMODL") ? "models" : is(".nsmbscenes", "NSMBSCEN") ? "scenes" : is(".nsmbcharacter", "NSMBMODL") ? "characters" : nullptr;
+            fprintf(stderr, "start: a file chosen: %s (%s)\n", file.filename().c_str(), to ? to : "not a pack");
+            if (!to)
+            {
+                remove(from.c_str());
+                ui::Toast(file.filename().string() + tr(hd::IsCharacter(from) ? ": add it on a PC or a Mac, then its .nsmbcharacter here" : " is not a pack"), 6.0);
+                return;
+            }
+            ui::UseElements("");
+            Placed(from, host::UserDir + "/" + to);
+            if (kind == ".nsmbcharacter") settings["game.player"] = name, saveSettings();
+            findPacks();
+            packsOf(m);
+            ui::UseElements(menuElements());
+            ui::Toast(name + ": " + tr("ready"), 3.5);
+        };
+#endif
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
@@ -1927,8 +2164,13 @@ int main(int argc, char** argv)
         while ((!play || makesCharacter()) && !quitLauncher && update::Now().state != update::State::Installed)
         {
             SDL_Event e;
+            {
+                int w = 0, h = 0;
+                SDL_GetWindowSize(window, &w, &h);
+                touch::Show(touch::Place::Menu, w, h);
+            }
             uiScriptBefore();
-            while (SDL_PollEvent(&e))
+            while (touch::Poll(&e))
             {
                 ui::Event(e);
                 switch (e.type)
@@ -1937,7 +2179,11 @@ int main(int argc, char** argv)
                 case SDL_DROPFILE:
                 {
                     std::error_code none;
+                    const bool nds = !SDL_strcasecmp(std::filesystem::u8path(e.drop.file).extension().u8string().c_str(), ".nds");
                     if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addCharacter(e.drop.file);
+                    // Dropping the other supported release switches ROMs. A modified .nds is still a mod.
+                    else if (nds && m.romProblem.empty() && romProblem(e.drop.file).empty()) selectRom(e.drop.file);
+                    else if (mods::IsMod(e.drop.file) && (m.romProblem.empty() || !nds)) addMod(e.drop.file);
                     else if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
                     else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseDeluxe(e.drop.file);
                     else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseWii("game.wii", m.wii, e.drop.file);
@@ -1947,6 +2193,7 @@ int main(int argc, char** argv)
                 }
                 case SDL_CONTROLLERDEVICEADDED: padAdded(e.cdevice.which); break;
                 case SDL_CONTROLLERDEVICEREMOVED: padRemoved(e.cdevice.which); break;
+#ifndef __ANDROID__
                 case SDL_KEYDOWN:
                     if (!e.key.repeat && (e.key.keysym.scancode == SDL_SCANCODE_F11 ||
                                           (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT))))
@@ -1958,6 +2205,7 @@ int main(int argc, char** argv)
                         setFullscreen(on);
                     }
                     break;
+#endif
                 default: break;
                 }
             }
@@ -1983,6 +2231,30 @@ int main(int argc, char** argv)
             m.makesCharacter = makesCharacter();
             m.hdProgress = hd::Running() && !m.makesCharacter ? hd::Progress() : -1.0f;
             m.deluxeProblem = hdProblem;
+#ifdef __ANDROID__
+            m.hdProgress = droid::PickProgress();
+            for (const droid::Picked& p : droid::TakePicked())
+            {
+                if (!p.problem.empty()) ui::Toast(p.problem, 6.0);
+                else if (mods::IsMod(p.path) && (ui::AddsMods() || std::filesystem::path(p.path).extension() != ".nds"))
+                {
+                    addMod(p.path);
+                    remove(p.path.c_str());
+                }
+                else if (std::filesystem::path(p.path).extension() == ".nds")
+                {
+                    // (one that is not the game does not stay)
+                    if (const std::string why = romProblem(p.path); !why.empty())
+                    {
+                        fprintf(stderr, "start: the ROM chosen: %s\n", why.c_str());
+                        ui::Toast(why, 6.0);
+                        remove(p.path.c_str());
+                    }
+                    else chooseRom(Placed(p.path, host::UserDir));
+                }
+                else addPack(p.path);
+            }
+#endif
             m.update = update::Now();
             if (updateAsked && m.update.state != update::State::None && !m.makesCharacter)
             {
@@ -2001,10 +2273,14 @@ int main(int argc, char** argv)
                     play = true;
                     break;
                 case ui::Act::UseRom: chooseRom(r.key); break;
+#ifdef __ANDROID__
+                case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
+#endif
                 case ui::Act::UseDeluxe: chooseDeluxe(r.key); break;
                 case ui::Act::UseWii: chooseWii("game.wii", m.wii, r.key); break;
                 case ui::Act::UseWiiTextures: chooseWii("game.wii_textures", m.wiiTextures, r.key); break;
                 case ui::Act::AddCharacter: addCharacter(r.key); break;
+                case ui::Act::AddMod: addMod(r.key); break;
                 case ui::Act::StopHd:
                     hd::Stop();
                     settings.erase("game.deluxe");
@@ -2021,7 +2297,7 @@ int main(int argc, char** argv)
                 case ui::Act::SettingChanged:
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
-                    if (r.key == "game.eu_language") refreshRom();
+                    if (r.key == "game.eu_language" || r.key == "game.mod") refreshRom();
                     if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
                     if (r.key == "display.elements") ui::UseElements(menuElements());
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
@@ -2053,6 +2329,7 @@ int main(int argc, char** argv)
                     else quitLauncher = true;
                 }
             }
+            if (recordPipe) RecordPicture(dw, dh, 1.0 / 60.0);
             SDL_GL_SwapWindow(window);
             if (!vsync) SDL_Delay(8);
         }
@@ -2071,6 +2348,7 @@ int main(int argc, char** argv)
             SDL_Quit();
             states::FinishWrites();
             discord::Finish();
+            RecordEnd();
             log_finish(updated ? "the new version starts" : "closed in the launcher");
             return updated && !quitLauncher ? StartAgain(argv, false) : 0;
         }
@@ -2118,49 +2396,98 @@ int main(int argc, char** argv)
             romSha1.c_str(), romSha1 == cartridge::kUsa ? " (New Super Mario Bros., USA, as expected)" : "");
 
     // ---- the game
-    {
+    const int language = cartridge::LanguageIndex(romSha1, setting("game.eu_language"));
+    if (language >= 0)
+        fprintf(stderr, "game: European ROM (A2DP), language %s\n", cartridge::kLanguages[language].code);
+    auto loadGame = [&](const u8* like) {
         std::string why;
-        const int language = cartridge::LanguageIndex(romSha1, setting("game.eu_language"));
-        if (language >= 0)
-            fprintf(stderr, "game: European ROM (A2DP), language %s\n", cartridge::kLanguages[language].code);
-        if (!game::Load("", rom, why, language))
+        if (game::Load("", rom, why, language, like)) return true;
+        fprintf(stderr, "game: error: %s\n", why.c_str());
+        log_finish("the game could not be loaded");
+        if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", ("The game could not be started: " + why + ".").c_str(), nullptr);
+        return false;
+    };
+
+    // ---- a mod of it (mods.h)
+    // One that only has other files (levels, pictures, music) is played like the game. One with a program of its own runs that, on the
+    // emulated CPU, with both screens; what Replumbed changes in the game's program isn't there then.
+    std::string modName, modFile = opt.mod.empty() ? mods::FileOf(modFolder, setting("game.mod")) : opt.mod == "none" ? "" : opt.mod;
+    bool ownProgram = false;
+    if (modFile.empty() && opt.mod.empty() && !setting("game.mod").empty()) fprintf(stderr, "mods: warning: \"%s\" is not in user/mods any more\n", setting("game.mod").c_str());
+    if (modFile.empty())
+    {
+        if (!loadGame(nullptr)) return 1;
+    }
+    else
+    {
+        // Patches refer to the original cartridge, before Load remaps the European file table.
+        std::vector<u8> original;
+        if (language >= 0) original = rom;
+        if (!loadGame(nullptr)) return 1;
+        const auto& source = original.empty() ? rom : original;
+        const double t = Now();
+        const std::string name = std::filesystem::u8path(modFile).stem().u8string();
+        std::vector<u8> patch, made;
+        std::string why;
+        if (!ReadFile(modFile, patch)) why = "The mod could not be read";
+        else patch::Apply(source, patch, made, why);
+        if (!why.empty())
         {
-            fprintf(stderr, "game: error: %s\n", why.c_str());
-            log_finish("the game could not be loaded");
-            if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", ("The game could not be started: " + why + ".").c_str(), nullptr);
-            return 1;
+            fprintf(stderr, "mods: error: \"%s\" is not played: %s\n", name.c_str(), why.c_str());
+            if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", (name + ": " + why + ". The game starts without it.").c_str(), nullptr);
+            settings.erase("game.mod");
+            if (!testRun) SaveSettings(settingsPath, settings);
+            modFile.clear();
+        }
+        else
+        {
+            modName = name;
+            host::modPlays = true;
+            ownProgram = !game::SameProgram(source.data(), source.size(), made.data(), made.size(), why, language >= 0);
+            if (opt.ownProgram && !ownProgram) ownProgram = true, why = "nothing (--own-program)";
+            rom.swap(made);
+            memcpy(code, rom.data() + 12, 4);
+            const std::string modSha1 = Sha1Hex(rom.data(), rom.size());
+            fprintf(stderr, "mods: \"%s\" (%s), sha1 of its ROM %s, %zu MB, ready in %.0f ms\n", modName.c_str(), std::filesystem::u8path(modFile).extension().u8string().c_str(),
+                    modSha1.c_str(), rom.size() >> 20, (Now() - t) * 1000.0);
+            fprintf(stderr, "mods: its program: %s%s\n", ownProgram ? "its own, on the emulated CPU: it differs in " : "the game's", ownProgram ? why.c_str() : "");
+            game::SetLenient(!ownProgram);
+            // All languages of the same mod share its network ID, before any file remapping.
+            together::SetMod((u32)crc32(0, rom.data(), (uInt)rom.size()));
+            if (!ownProgram && !loadGame(original.empty() ? made.data() : original.data())) return 1;
         }
     }
 
     // ---- the console
     MakeDirs(host::UserDir + "/saves");
-    const std::string savePath = host::UserDir + "/saves/" + std::string(code) + ".sav";
+    const std::string savePath = host::UserDir + "/saves/" + (modName.empty() ? std::string(code) : modName) + ".sav";
     std::vector<u8> save;
     const bool haveSave = ReadFile(savePath, save) && !save.empty();
     fprintf(stderr, "save: %s\n", haveSave ? ("the save file, " + std::to_string(save.size()) + " bytes").c_str()
                                            : "no save file yet (a new game)");
     // The view's width follows the setting or the window (4:3: the game as it is on the DS).
-    nsmb::Enable(opt.aspect != "4:3");
+    nsmb::Enable(opt.aspect != "4:3" && !ownProgram);
     nsmb::SetTileColumns(opt.tileColumns);
     if (opt.testWorld > 0) nsmb::SetTestLevel(opt.testWorld, opt.testLevel, opt.testArea);
     if (opt.testPlace) game::SetValue(PC_TEST_PLACE, opt.testPlace);
     if (AspectWidth(opt.aspect) > 0.0f) nsmb::SetViewWidth(AspectWidth(opt.aspect));
     // Tests keep the console's clock at its own start (2000-01-01) so that runs can be compared;
     // play gives it the computer's time.
-    auto nds = MakeConsole(rom, haveSave ? &save : nullptr, opt.rom, !testRun);
+    auto nds = MakeConsole(rom, haveSave ? &save : nullptr, opt.rom, !testRun, ownProgram);
     if (!nds)
     {
         fprintf(stderr, "game: error: melonDS could not read the ROM\n");
         log_finish("bad ROM");
         return 1;
     }
+    if (ownProgram) nsmb::SetOwnProgram(nds->MainRAM, !strcmp(code, "A2DE"));
     saveWriter.Start(savePath);
     // Save states: user/states, for this ROM and this build.
-    setupLanguage(romSha1);
+    useStates(modName, modFile, romSha1);
     // Any button on the title screen goes to the Mario game's file select (scripted tests keep the
     // game's own menus unless --title-skip on).
     nsmb::SetTitleSkip(opt.titleSkip.empty() ? opt.script.empty() : opt.titleSkip == "on");
-    fprintf(stderr, "display: one screen (the bottom one only for the game's menus there), %s\n",
+    fprintf(stderr, "display: %s, %s\n", ownProgram ? "both screens" : "one screen (the bottom one only for the game's menus there)",
             opt.aspect == "auto" ? "the window's shape" : opt.aspect.c_str());
     nds->Start();
     fprintf(stderr, "game: started (direct boot, melonDS's free BIOS, generated firmware%s)\n",
@@ -2199,14 +2526,12 @@ int main(int argc, char** argv)
             log_finish("no video");
             return 1;
         }
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+        AskForGl(opt.gles);
         glWindow = SDL_CreateWindow("Replumbed gl test", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 64, 64,
                                     SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         glContext = glWindow ? SDL_GL_CreateContext(glWindow) : nullptr;
         std::string why;
-        if (!glContext || !gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress))
+        if (!glContext || !LoadGl(opt.gles))
             why = std::string("no OpenGL 3.3 context: ") + SDL_GetError();
         else
         {
@@ -2248,6 +2573,8 @@ int main(int argc, char** argv)
     Uint32 slowestEventType = 0;
     struct PadState { bool menu = false; u32 held = 0; };
     std::map<SDL_GameController*, PadState> padStates;
+    PadState fingerState;
+    bool fingerMap = false;             // (the last picture was the world map)
     std::string layoutPending;         // the layout now, logged once it holds for half a second
     double layoutSince = 0;
     // Pacing: when the display's refresh rate is a multiple of 60 Hz, each DS frame is shown for
@@ -2333,6 +2660,7 @@ int main(int argc, char** argv)
     Input in;
     std::vector<s16> sound(4096 * 2);
     FILE* soundOut = opt.soundOut.empty() ? nullptr : fopen(opt.soundOut.c_str(), "wb");
+    long recorded = 0, soundWritten = 0;        // (--record: pictures, and the sound's samples)
     long frame = 0;
     double next = Now();
     double perfStart = Now(), perfWorst = 0, lastFrameEnd = Now();
@@ -2460,8 +2788,11 @@ int main(int argc, char** argv)
             fprintf(stderr, "states: warning: slot %d: the game modules' records could not be read (they start over)\n", a.slot);
         // What the program keeps about the game's memory: as the state has it now.
         lastState = nsmb::ReadState();
-        if (nsmb::TitleHoldsLogo()) lastState.bottomMenu = false;
-        nsmb::BottomAfterFrame(lastState);
+        if (!ownProgram)
+        {
+            if (nsmb::TitleHoldsLogo()) lastState.bottomMenu = false;
+            nsmb::BottomAfterFrame(lastState);
+        }
         gameMenu = lastState.menu;
         autosavesSeen = game::GetValue(PC_OUT_AUTOSAVES);
         levelLayer.bg = -1;
@@ -2509,7 +2840,7 @@ int main(int argc, char** argv)
         theCapture->SetTopShift(nsmb::FrameShift());
         theCapture->SetNarrowLayers(nsmb::NarrowLayers());
         // In a level: its whole terrain for the renderer (screen/level.cpp).
-        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage && !gs.stopped;
+        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage && !gs.stopped && !ownProgram;
         const int wasBG = levelLayer.bg;
         static render::LevelLayer lastRead;
         if (opt.logTileChanges && levelLayer.bg >= 0) lastRead = levelLayer;
@@ -2552,14 +2883,14 @@ int main(int argc, char** argv)
         theCapture->SetLevelLayer(levelLayerShown);
         render::Backdrop backdrop;
         if (inLevel) nsmb::ReadBackdrop(backdrop);
-        else if (gs.scene == (uint16_t)nsmb::Scene::TitleScreen && !gs.bottomMenu) nsmb::ReadTitleBackdrop(backdrop, nsmb::FrameViewWidth());
+        else if (gs.scene == (uint16_t)nsmb::Scene::TitleScreen && !gs.bottomMenu && !ownProgram) nsmb::ReadTitleBackdrop(backdrop, nsmb::FrameViewWidth());
         if (backdrop.back < 0 || backdropShown.back < 0) backdropShown = backdrop;
         theCapture->SetBackdrop(backdropShown);
         backdropShown = backdrop;
         levelLayerShown = levelLayer;
         theCapture->SetBottomFocus(gs.bottomMenu);
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
-        theCapture->SetHud(inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.scene == (uint16_t)nsmb::Scene::StageIntro || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
+        theCapture->SetHud(ownProgram ? false : inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.scene == (uint16_t)nsmb::Scene::StageIntro || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
     };
     past::Input playedInput{0, 0};        // what the last frame was played with
     auto runGameFrame = [&]() -> bool
@@ -2578,11 +2909,15 @@ int main(int argc, char** argv)
                 for (const auto& step : opt.touch)
                     if (step.frame <= frame) touch = step.down ? 0x80000000u | (u32)(step.x & 0xFF) << 8 | (u32)(step.y & 0xFF) : 0u;
             }
-            // The title screen: any button goes to the file select (screen/title.cpp).
-            keys = nsmb::TitleKeys(lastState, keys, (touch & 0x80000000u) != 0, liveClick.exchange(false));
-            if (!nsmb::TitleTouch()) touch = 0;
-            // Select: the world's overview on the map, the stored item in a level (screen/bottom.h).
-            keys = nsmb::BottomKeys(lastState, keys, touch);
+            if (ownProgram) keys = nsmb::OwnKeys(lastState, keys, touch);
+            else
+            {
+                // The title screen: any button goes to the file select (screen/title.cpp).
+                keys = nsmb::TitleKeys(lastState, keys, (touch & 0x80000000u) != 0, liveClick.exchange(false));
+                if (!nsmb::TitleTouch()) touch = 0;
+                // Select: the world's overview on the map, the stored item in a level (screen/bottom.h).
+                keys = nsmb::BottomKeys(lastState, keys, touch);
+            }
             nds->SetKeyMask(~keys & 0xFFF);
             if (touch & 0x80000000u) nds->TouchScreen((u16)((touch >> 8) & 0xFF), (u16)(touch & 0xFF));
             else nds->ReleaseScreen();
@@ -2689,9 +3024,9 @@ int main(int argc, char** argv)
                 }
                 nsmb::GameState gs = nsmb::ReadState();
                 // (the title screen shown while it waits for a button, not the game's menu below it)
-                nsmb::TitleAfterFrame(gs);
+                if (!ownProgram) nsmb::TitleAfterFrame(gs);
                 lastState = gs;
-                nsmb::BottomAfterFrame(gs);
+                if (!ownProgram) nsmb::BottomAfterFrame(gs);
                 gameMenu = gs.menu;
                 if (const u32 saves = game::GetValue(PC_OUT_AUTOSAVES); saves != autosavesSeen)
                 {
@@ -2700,7 +3035,7 @@ int main(int argc, char** argv)
                     gameMessage(tr("Game saved"));
                 }
                 // Levels and the world map show the wide view.
-                nsmb::AfterFrame(gs);
+                if (!ownProgram) nsmb::AfterFrame(gs);
                 if (gs.scene != lastSceneId)
                 {
                     fprintf(stderr, "state: scene: %s (%u), frame %ld" "\n", nsmb::SceneName(gs.scene), (unsigned)gs.scene, frame + 1);
@@ -2893,6 +3228,7 @@ int main(int argc, char** argv)
                 if (soundOut)
                 {
                     fwrite(sound.data(), 4, (size_t)n, soundOut);
+                    soundWritten += n;
                     fflush(soundOut);
                 }
                 if (audio && !soundMuted && SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 8)   // at most 125 ms queued
@@ -2936,6 +3272,7 @@ int main(int argc, char** argv)
     std::atomic<float> rewindLeft{-1.0f};   // seconds (-1: not rewinding)
     // What the player goes back through: the main game, not the title, the minigames or Mario vs. Luigi.
     auto canRewind = [&](const nsmb::GameState& gs) {
+        if (ownProgram) return true;
         static const u32 vsMode = game::Symbol("_ZN4Game6vsModeE");
         switch ((nsmb::Scene)gs.scene)
         {
@@ -2970,8 +3307,7 @@ int main(int argc, char** argv)
         nds->RunFrame();
         host::SaveWritesBlocked = replaying = false;
         const nsmb::GameState gs = nsmb::ReadState();
-        nsmb::BottomAfterFrame(gs);
-        nsmb::AfterFrame(gs);
+        if (!ownProgram) nsmb::BottomAfterFrame(gs), nsmb::AfterFrame(gs);
         showFrame(gs, false);
         while (nds->SPU.GetOutputSize() > 0 && nds->SPU.ReadOutput(sound.data(), (int)sound.size() / 2) > 0) {}
         return gs;
@@ -3161,7 +3497,7 @@ int main(int argc, char** argv)
     };
     // The HUD of a level (screen/hud.h): in pieces on the one screen (--ds-hud, a test: as the game has it).
     nsmb::HudSettings hudSettings = nsmb::ReadHudSettings(settings);
-    const bool hudApart = !opt.dsHud && playGL;
+    const bool hudApart = !opt.dsHud && playGL && !ownProgram;
     game::SetValue(PC_HUD_PIECES, hudApart ? 1 : 0);
     game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
     // Who plays, as the player chose beside the files last.
@@ -3175,7 +3511,8 @@ int main(int argc, char** argv)
     {
         std::string why;
         auto* cart = nds->GetNDSCart();
-        if (!cart || !clearWords.Open(const_cast<u8*>(cart->GetROM()), cart->GetROMLength(), why)) fprintf(stderr, "character: error: \"Mario Clear\" can't be changed: %s\n", why.c_str());
+        if (ownProgram) {}
+        else if (!cart || !clearWords.Open(const_cast<u8*>(cart->GetROM()), cart->GetROMLength(), why)) fprintf(stderr, "character: error: \"Mario Clear\" can't be changed: %s\n", why.c_str());
     }
     auto addClearWords = [&]() {
         const character::Words& w = clearWords.Now();
@@ -3255,7 +3592,13 @@ int main(int argc, char** argv)
         std::string file = opt.models, name = opt.models;
         // (what goes with the coins, blocks and HUD is in the same pack: they need it with the DS's enemies as well)
         const bool enemies = !file.empty() || want != "off", objects = playGL->Textures().HasElements();
-        if (file.empty() && (enemies || objects))
+        static_assert(std::size(ui::kPeople) == render::PersonCount);
+        uint32_t shown = 0;
+        std::string used = enemies ? "enemies" : "";
+        if (objects) used += used.empty() ? "objects" : ", objects";
+        for (int i = 0; i < render::PersonCount; i++)
+            if (setting(ui::kPeople[i].key, "1") == "1") shown |= 1u << i, used += (used.empty() ? "" : ", ") + std::string(ui::kPeople[i].name);
+        if (file.empty() && (enemies || objects || (shown && people)))
         {
             for (const std::string& p : modelPacks)
                 if (want == "auto" || want == "off" || want == p) { name = p; file = host::UserDir + "/models/" + p + ".nsmbmodels"; break; }
@@ -3265,9 +3608,9 @@ int main(int argc, char** argv)
         const double t = Now();
         playGL->OtherModels().Close();
         if (file.empty() || file == "off" || !playGL->High3DActive()) fprintf(stderr, "models: the game's own\n");
-        else if (!playGL->OtherModels().Open(file, enemies, objects, why)) fprintf(stderr, "models: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
+        else if (!playGL->OtherModels().Open(file, enemies, objects, shown, why)) fprintf(stderr, "models: error: \"%s\" is not used: %s\n", name.c_str(), why.c_str());
         else fprintf(stderr, "models: \"%s\" (%s; %d models, opened in %.0f ms)\n", name.c_str(),
-                     !objects ? "enemies" : !enemies ? "objects" : "enemies and objects", playGL->OtherModels().Count(), (Now() - t) * 1000.0);
+                     used.c_str(), playGL->OtherModels().Count(), (Now() - t) * 1000.0);
         game::SetValue(PC_MODELS, playGL->ModelsForTheGame());
         lookChanged = true;
     };
@@ -3276,14 +3619,14 @@ int main(int argc, char** argv)
     auto applyCharacter = [&]() {
         if (!playGL) return;
         SDL_GL_MakeCurrent(window, playContext);
-        const int who = host::playerChosen;
+        const int who = ownProgram ? 0 : host::playerChosen.load();
         const std::string file = !opt.character.empty() ? opt.character : who < 2 ? "" : host::UserDir + "/characters/" + playerName(who) + ".nsmbcharacter";
         std::string why;
         const double t = Now();
         const bool had = playGL->Character().IsOpen();
         playGL->Character().Close();
         if (file.empty() || !playGL->High3DActive()) { if (had) fprintf(stderr, "character: the game's own\n"); }
-        else if (!playGL->Character().Open(file, true, true, why)) fprintf(stderr, "character: error: \"%s\" is not used: %s\n", playerName(who).c_str(), why.c_str());
+        else if (!playGL->Character().Open(file, true, true, 0, why)) fprintf(stderr, "character: error: \"%s\" is not used: %s\n", playerName(who).c_str(), why.c_str());
         else fprintf(stderr, "character: \"%s\" (opened in %.0f ms)\n", who < 2 ? file.c_str() : playerName(who).c_str(), (Now() - t) * 1000.0);
         const bool plays = playGL->Character().IsOpen();
         const character::Parts parts = plays ? character::Read(file) : character::Parts();
@@ -3360,7 +3703,7 @@ int main(int argc, char** argv)
         {
             const std::string a = setting("display.aspect", "auto");
             opt.aspect = a;
-            nsmb::Enable(a != "4:3");
+            nsmb::Enable(a != "4:3" && !ownProgram);
             if (AspectWidth(a) > 0.0f) nsmb::SetViewWidth(AspectWidth(a));
         }
         else if (key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
@@ -3378,7 +3721,7 @@ int main(int argc, char** argv)
             ui::UseElements(menuElements());
             if (playGL && had != playGL->Textures().HasElements()) applyModels();
         }
-        else if (key == "display.models") applyModels();
+        else if (key == "display.models" || std::any_of(std::begin(ui::kPeople), std::end(ui::kPeople), [&](const ui::Person& p) { return key == p.key; })) applyModels();
         else if (key == "game.player")          // (what plays is changed below, as for the choice beside the files)
         {
             const std::string name = setting("game.player");
@@ -3392,16 +3735,20 @@ int main(int argc, char** argv)
         else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
+        else if (key.compare(0, 6, "touch.") == 0) applyTouch();
         else if (key == "input.menu_buttons" && !menuButtonsGiven) opt.menuButtons = setting("input.menu_buttons", "auto");
     };
     std::string playing = playerName(host::playerChosen);
-    retro::SetPlaying(true);
+    retro::SetPlaying(modName.empty());
     ui::Model uiModel;
     uiModel.texturePacks = texturePacks;
     uiModel.elementPacks = elementPacks;
     uiModel.modelPacks = modelPacks;
+    uiModel.people = people;
     uiModel.scenePacks = scenePacks;
     uiModel.characters = characters;
+    uiModel.mod = modName;
+    uiModel.ownProgram = ownProgram;
     uiModel.settings = &settings;
     uiModel.inGame = true;
     uiModel.version = versionText;
@@ -3508,9 +3855,16 @@ int main(int argc, char** argv)
             eventCount = 0;
             eventPollTime = slowestEventTime = 0;
             slowestEventType = 0;
+            if (touch::Here())
+            {
+                int w = 0, h = 0;
+                SDL_GetWindowSize(window, &w, &h);
+                using touch::Place;
+                touch::Show(ui::IsOpen() || ui::Asks() ? Place::Menu : playGL && playGL->Both() && !ownProgram ? Place::Minigames : fingerMap ? Place::Map : gameMenu.load() ? Place::Other : Place::Level, w, h);
+            }
             uiScriptBefore();
             double polled = Now();
-            while (SDL_PollEvent(&e))
+            while (touch::Poll(&e))
             {
                 const double got = Now();
                 eventPollTime += got - polled;
@@ -3580,6 +3934,7 @@ int main(int argc, char** argv)
                     if (SDL_GameController* gone = padRemoved(e.cdevice.which)) padStates.erase(gone);
                     break;
                 case SDL_DROPFILE: SDL_free(e.drop.file); break;
+                case SDL_APP_WILLENTERBACKGROUND: setMenu(true, "the program is in the background"); break;
                 case SDL_MOUSEBUTTONDOWN:
                 case SDL_MOUSEMOTION:
                 case SDL_MOUSEBUTTONUP:
@@ -3658,6 +4013,7 @@ int main(int argc, char** argv)
             }
             else if ((place.name == "Mario vs. Luigi" || place.name == "Vs. Battle") && together::Together())
                 place.more = together::GetWay() == together::Way::Online ? "Online" : "In the same network";
+            if (ownProgram) place = {modName, gamePaused.load() || levelPaused.load() ? "Paused" : ""};
             if (!place.name.empty()) discord::Show(place.name, place.more);
             if (ui::Ready())
             {
@@ -3667,6 +4023,7 @@ int main(int argc, char** argv)
                     if (shiftDown()) switchLook("Shift + F1");
                     else setMenu(!ui::IsOpen(), "F1");
                 }
+                if (touch::TakeMenu()) setMenu(!ui::IsOpen(), "a finger");
                 for (int a : hotkeys::Tick(pads, ui::IsOpen(), Now()))
                     switch (a)
                     {
@@ -3722,6 +4079,7 @@ int main(int argc, char** argv)
                     uiModel.texturePacks = texturePacks;
                     uiModel.elementPacks = elementPacks;
                     uiModel.modelPacks = modelPacks;
+                    uiModel.people = people;
                     uiModel.scenePacks = scenePacks;
                     uiModel.characters = characters;
                     applyTextures();
@@ -3811,7 +4169,8 @@ int main(int argc, char** argv)
             in.tapped.insert(in.held.begin(), in.held.end());
             u32 k = controls::KeyBits(in.tapped);
             in.tapped.clear();
-            float stickX = 0.0f, stickY = 0.0f;
+            float stickX = 0.0f, stickY = 0.0f, rightX = 0.0f, rightY = 0.0f;
+            u32 rightPress = 0;
             for (SDL_GameController* p : pads)
             {
                 // In menus the bottom button accepts on controllers other than Nintendo's (SDL's buttons
@@ -3834,6 +4193,22 @@ int main(int argc, char** argv)
                     stickX += SDL_GameControllerGetAxis(p, axis) / 32767.0f;
                     stickY += SDL_GameControllerGetAxis(p, (SDL_GameControllerAxis)(axis + 1)) / 32767.0f;
                 }
+                rightX += SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_RIGHTX) / 32767.0f;
+                rightY += SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_RIGHTY) / 32767.0f;
+                if (SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) rightPress = 1;
+            }
+            if (touch::Here())
+            {
+                // (as for the controllers' buttons: one that is held when a menu ends or begins counts as up until it is let go)
+                const u32 now = touch::Bits();
+                const bool menu = gameMenu.load();
+                if (menu != fingerState.menu)
+                {
+                    fingerState.held = now & ~((1u << KeyRight) | (1u << KeyLeft) | (1u << KeyUp) | (1u << KeyDown));
+                    fingerState.menu = menu;
+                }
+                fingerState.held &= now;
+                k |= now & ~fingerState.held;
             }
             hotkeys::PictureDone();
             if (hotkeys::SelectTapped(Now())) k |= controls::BackBits();
@@ -3847,8 +4222,10 @@ int main(int argc, char** argv)
             }
             blockedKeys &= k;
             k &= ~blockedKeys;
-            const bool minigames = playGL && playGL->Both();
-            pointer.Update(minigames, minigames && playGL->Shown()->touchBack, Now(), k, stickX, stickY);
+            const bool minigames = playGL && playGL->Both() && !ownProgram;
+            // (a mod's bottom screen: the right stick and its button, everything else is the game's)
+            if (ownProgram) pointer.Update(playGL != nullptr && !ui::IsOpen(), false, Now(), rightPress, rightX, rightY);
+            else pointer.Update(minigames, minigames && playGL->Shown()->touchBack, Now(), k, stickX, stickY);
             host::Blowing = minigames && (pointer.Blows() || rightMouse);
             if (Now() < backUntil) k = 1 << 1;
             liveKeys.Set(k);
@@ -3973,7 +4350,19 @@ int main(int argc, char** argv)
             if (opt.aspect == "auto" && dw > 0 && dh > 0) nsmb::SetViewWidth(192.0f * dw / dh);
             const int focus = playGL->Focus();
             const bool both = playGL->Both();       // (the minigames: one above the other)
-            const float scale = std::max(0.25f, std::min(dw / (focus || both ? 256.0f : playGL->TopWidth()), dh / (both ? 384.0f : 192.0f)));
+            // (a mod's: the one with the play and the other beside it, or as the player wants them)
+            nsmb::TwoScreens two;
+            if (ownProgram)
+            {
+                const std::string way = setting("display.screens", "auto");
+                const bool play = lastState.scene == (uint16_t)nsmb::Scene::Stage || lastState.scene == (uint16_t)nsmb::Scene::Worldmap;
+                two = nsmb::PlaceScreens(dw, dh, way == "same" || (way == "auto" && !play) ? -1 : playGL->Shown() && !playGL->Shown()->engineAOnTop ? 1 : 0, way == "above");
+            }
+            const float scale = ownProgram ? std::max(0.25f, std::max(two.h[0], two.h[1]) / 192.0f)
+                                           : std::max(0.25f, std::min(dw / (focus || both ? 256.0f : playGL->TopWidth()), dh / (both ? 384.0f : 192.0f)));
+            // As many lines as the player wants, or those of the window; then it is made as large as the window.
+            const int lines = atoi(setting("display.resolution").c_str());
+            const float drawnScale = lines > 0 && dh > 0 ? std::max(0.25f, scale * (float)std::clamp(lines, 192, 4320) / dh) : scale;
             if (!gpuQueries[0]) glGenQueries(4, gpuQueries);
             const int qi = gpuQueryNext;
             gpuQueryNext = (gpuQueryNext + 1) % 4;
@@ -3997,8 +4386,17 @@ int main(int argc, char** argv)
                 const bool card = playGL->HudFrame() && nsmb::OnStartCard(*playGL->Shown());
                 const bool on = card ? playGL->HasHudSheet() : hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
+                // The touch controls are in the bottom's corners: what is there goes beside them.
+                const float dot = (float)screenLayout.h / 192.0f;
+                if (touch::Here())
+                {
+                    const float width = playGL->TopWidth(), left = dot > 0 ? touch::Left() / dot : 0, right = dot > 0 ? touch::Right() / dot : 0;
+                    const bool room = width - left - right > 110.0f;
+                    hudSettings.left = room ? left : 0, hudSettings.right = room ? right : 0;
+                }
                 const bool face = playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
                 const bool map = on && nsmb::OnMapFrame(*playGL->Shown()), files = on && nsmb::OnFilesFrame(*playGL->Shown());
+                fingerMap = map;
                 if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
                 else if (card && on) pieces = nsmb::LayoutStartCard(*playGL->Shown());
                 else if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet());
@@ -4012,6 +4410,18 @@ int main(int argc, char** argv)
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
                     pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
                     game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, playGL->TopWidth()));
+                }
+                if (map)
+                    for (render::HudPiece& p : pieces)
+                        if (p.y > 96.0f) p.x += p.x < playGL->TopWidth() / 2 ? hudSettings.left : -hudSettings.right;
+                if (touch::Here())
+                {
+                    // (the stored item's circle is one of them)
+                    touch::Item(0, 0, 0);
+                    for (const render::HudPiece& p : pieces)
+                        if (map || p.piece == PC_HUD_ITEM)
+                            if (p.kind == render::HudPiece::Box && p.w == p.h && p.radius == p.w / 2)
+                                touch::Item(screenLayout.topX + (p.x + p.w / 2) * dot, screenLayout.topY + (p.y + p.h / 2) * dot, p.w / 2 * dot);
                 }
                 if (!map && !files && !card)
                     for (render::HudPiece& p : pieces) p.sprites *= hudSettings.opacity, p.ground *= hudSettings.opacity;
@@ -4032,27 +4442,31 @@ int main(int argc, char** argv)
                     nsmb::GiveFace(pieces);
                 playGL->SetHud(on, std::move(pieces));
             }
-            playGL->Draw(scale, alpha);
+            playGL->Draw(drawnScale, alpha);
             glEndQuery(GL_TIME_ELAPSED);
             gpuQueryUsed[qi] = true;
             tDrawn = Now();
             perfPaired3D += playGL->Paired3D();
             perfUnpaired3D += playGL->Unpaired3D();
             // Each screen's place (from the top); a screen not shown is far outside.
-            const int sw[2] = {playGL->Width(0), playGL->Width(1)}, h = playGL->Height();
-            const int w = sw[1];   // (the bottom screen's: for the mouse)
+            const auto wide = [&](int sc) { return std::max(1, (int)std::lround((sc == playGL->WideScreen() ? playGL->TopWidth() : 256.0f) * scale)); };
+            const int sw[2] = {wide(0), wide(1)}, h = std::max(1, (int)std::lround(192.0f * scale));
+            const int w = ownProgram ? two.w[1] : sw[1];   // (the bottom screen's: for the mouse)
             int sx[2], sy[2];
             bool shown[2] = {both || focus == 0, both || focus == 1};
             sx[0] = (dw - sw[0]) / 2;
             sx[1] = (dw - sw[1]) / 2;
             sy[0] = sy[1] = (dh - h) / 2;
             if (both) sy[0] = dh / 2 - h, sy[1] = dh / 2;
+            int tw[2] = {sw[0], sw[1]}, th[2] = {h, h};
+            if (ownProgram && both)
+                for (int sc = 0; sc < 2; sc++) sx[sc] = two.x[sc], sy[sc] = two.y[sc], tw[sc] = two.w[sc], th[sc] = two.h[sc];
             for (int sc = 0; sc < 2; sc++)
                 if (!shown[sc]) sx[sc] = sy[sc] = -1000000;
             shownFbo = playGL->ScreenFbo(focus);
-            shownW = sw[focus];
-            shownH = h;
-            uiModel.prompt = shown[0] ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
+            shownW = playGL->Width(focus);
+            shownH = playGL->Height();
+            uiModel.prompt = shown[0] && !ownProgram ? nsmb::TitlePromptNow() : nsmb::TitlePrompt::None;
             uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4 || playGL->Shown()->message == PC_MESSAGE_GATHERING);
             uiModel.lost = playGL->HasHudSheet() && playGL->Shown() && playGL->Shown()->message == PC_MESSAGE_INTERRUPTED;
             uiModel.message = uiModel.lost ? ConnectText(PC_MESSAGE_INTERRUPTED) : playGL->HasHudSheet() && playGL->Shown() && playGL->HudFrame() && (playGL->Shown()->hudDrawn >> PC_HUD_MESSAGE & 1) ? ConnectText(playGL->Shown()->message) : "";
@@ -4069,13 +4483,14 @@ int main(int argc, char** argv)
             uiModel.twoPictures = both;
             uiModel.pictureH = (float)h;
             const bool botWide = playGL->WideScreen() == 1;
-            screenLayout = {sx[0], sy[0], sx[1], sy[1], w, h, dw, dh, botWide ? playGL->TopWidth() : 256.0f,
+            screenLayout = {sx[0], sy[0], sx[1], sy[1], w, th[1], dw, dh, botWide ? playGL->TopWidth() : 256.0f,
                             botWide ? playGL->Shift() : 0.0f};
             {
                 // The layout in the log once it holds for half a second (not every step of a resize).
-                char line[160];
-                snprintf(line, sizeof line, "the %s screen, %dx%d in %dx%d (%.2f:1)", both ? "top and the bottom (minigames), each" : focus ? "bottom (a menu of the game's)" : "top",
+                char line[200];
+                int n = snprintf(line, sizeof line, "the %s screen, %dx%d in %dx%d (%.2f:1)", ownProgram ? "top and the bottom (a mod's), at most" : both ? "top and the bottom (minigames), each" : focus ? "bottom (a menu of the game's)" : "top",
                          sw[focus], h, dw, dh, sw[focus] / (double)std::max(1, h));
+                if (shownH != h) snprintf(line + n, sizeof line - n, ", drawn at %dx%d", shownW, shownH);
                 if (layoutPending != line)
                 {
                     layoutPending = line;
@@ -4092,7 +4507,7 @@ int main(int argc, char** argv)
                 const double now = Now();
                 const double dt = panelClock > 0 ? std::min(now - panelClock, 0.1) : 0.0;
                 panelClock = now;
-                const bool want = nsmb::MapPanelOpen() && shown[0];
+                const bool want = nsmb::MapPanelOpen() && shown[0] && !ownProgram;
                 panelIn = std::clamp(panelIn + (want ? dt : -dt) / 0.24, 0.0, 1.0);
                 panelTouch = want && panelIn >= 1.0;
             }
@@ -4102,7 +4517,7 @@ int main(int argc, char** argv)
                 glViewport(0, 0, dw, dh);
                 glClearColor(0, 0, 0, 1);
                 glClear(GL_COLOR_BUFFER_BIT);
-                if (both && overlay)
+                if (both && overlay && !ownProgram)
                 {
                     overlay->Begin(dw, dh);
                     overlay->Backdrop(playGL->Screen(0), sw[0] / (float)std::max(1, h));
@@ -4111,16 +4526,19 @@ int main(int argc, char** argv)
                 for (int sc = 0; sc < 2; sc++)
                 {
                     if (!shown[sc]) continue;
-                    const int yb = dh - (sy[sc] + h);   // (GL counts from the bottom)
-                    glBindFramebuffer(GL_READ_FRAMEBUFFER, playGL->ScreenFbo(sc));
-                    glBlitFramebuffer(0, 0, sw[sc], h, sx[sc], yb, sx[sc] + sw[sc], yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                    const int yb = dh - (sy[sc] + th[sc]);   // (GL counts from the bottom)
+                    int fw = 0, fh = 0;
+                    const unsigned from = playGL->ScreenFbo(sc, th[sc], fw, fh);
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
+                    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+                    glBlitFramebuffer(0, 0, fw, fh, sx[sc], yb, sx[sc] + tw[sc], yb + th[sc], GL_COLOR_BUFFER_BIT, tw[sc] == fw && th[sc] == fh ? GL_NEAREST : GL_LINEAR);
                     // The bars beside a 4:3 picture whose edge is one color on each line: that color
                     // carried on (the white around the Nintendo logo), not black.
                     if (both) continue;
                     if (sx[sc] > 0 && playGL->FillBar(sc, 0))
-                        glBlitFramebuffer(0, 0, 1, h, 0, yb, sx[sc], yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                        glBlitFramebuffer(0, 0, 1, fh, 0, yb, sx[sc], yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                     if (sx[sc] + sw[sc] < dw && playGL->FillBar(sc, 1))
-                        glBlitFramebuffer(sw[sc] - 1, 0, sw[sc], h, sx[sc] + sw[sc], yb, dw, yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                        glBlitFramebuffer(fw - 1, 0, fw, fh, sx[sc] + sw[sc], yb, dw, yb + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                 }
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
                 if (overlay && shown[0])
@@ -4149,7 +4567,7 @@ int main(int argc, char** argv)
                             overlay->Box(r, 6 * s, none, 1.6f * s, rim);
                         }
                     }
-                    if (both) pointer.Draw(*overlay, {(float)sx[1], (float)sy[1], (float)w, (float)h}, Now());
+                    if (both) pointer.Draw(*overlay, {(float)sx[1], (float)sy[1], (float)w, (float)th[1]}, Now());
                     overlay->End();
                 }
                 if (windowShot >= 0 && i == 0)
@@ -4175,6 +4593,18 @@ int main(int argc, char** argv)
                     uiShotPass++;
                     if (uiShotPass % 20 == 0) ui::ShowPage(uiShotPass / 20);
                     if (uiShotPass == 20 * ui::PageCount()) quit = true;
+                }
+                if (recordPipe && i == 0)
+                {
+                    RecordPicture(dw, dh, 1.0 / kDsFps);
+                    // (the sound stays with the pictures while the game stands still)
+                    const long due = (long)(++recorded / kDsFps * 48000.0) - 2400;
+                    if (soundOut && soundWritten < due)
+                    {
+                        const std::vector<s16> none((size_t)(due - soundWritten) * 2);
+                        fwrite(none.data(), 4, none.size() / 2, soundOut);
+                        soundWritten = due;
+                    }
                 }
                 SDL_GL_SwapWindow(window);
             }
@@ -4211,6 +4641,10 @@ int main(int argc, char** argv)
 #ifdef _WIN32
             PROCESS_MEMORY_COUNTERS pmc{};
             if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc)) ramMB = pmc.WorkingSetSize >> 20;
+#elif defined(__APPLE__)
+            task_vm_info_data_t info{};
+            mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+            if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS) ramMB = (size_t)(info.phys_footprint >> 20);
 #else
             if (FILE* f = fopen("/proc/self/statm", "r"))
             {
@@ -4243,6 +4677,12 @@ int main(int argc, char** argv)
                     snprintf(betweenInfo + n, sizeof betweenInfo - n, "; the game %.1f ms ahead of the picture, %ld pictures waited for it",
                              gameLead.load() * 1000.0, perfHeld);
                 perfHeld = 0;
+            }
+            if (playGL)
+            {
+                // (each kind once)
+                static std::set<GLenum> told;
+                if (const GLenum e = glGetError(); e != GL_NO_ERROR && told.insert(e).second) fprintf(stderr, "gpu: warning: OpenGL error %u\n", (unsigned)e);
             }
             fprintf(stderr, "perf: %.1f FPS (the game %.1f), worst picture %.1f ms (%s); the console %.2f ms a game frame (worst %.1f), "
                     "sound and display (with the wait for V-Sync) %.2f ms a picture%s%s; RAM %zu MB; the game's turns %.0f, "
@@ -4303,6 +4743,7 @@ int main(int argc, char** argv)
         fprintf(stderr, "game: slow accesses to the DS's hardware, the most frequent: %s\n", slow.c_str());
     states::FinishWrites();
     discord::Finish();
+    RecordEnd();
     hd::Stop();
     nds->Stop();
     saveWriter.Stop();

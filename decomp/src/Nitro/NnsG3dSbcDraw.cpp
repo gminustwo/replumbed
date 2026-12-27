@@ -188,6 +188,10 @@ void NNSi_G3dFuncSbc_NODE(NNSG3dRS* state, u32)
                 state->flag |= NNS_G3D_RSFLAG_NODE_VISIBLE;
             else
                 state->flag &= ~NNS_G3D_RSFLAG_NODE_VISIBLE;
+#ifdef NSMB_PC
+            if (!state->pVisAnmResult->isVisible)
+                PC_sendJoint(node | PC_HIDDEN_JOINT);
+#endif
         }
         NNSi_G3dCallBack(state, NNS_G3D_SBC_NODE, timing, NNS_G3D_SBC_CALLBACK_TIMING_C);
     }

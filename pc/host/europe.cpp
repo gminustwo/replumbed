@@ -281,8 +281,8 @@ void Common(const Program& program, const Bytes& block, int lang, Parts menuFile
     u8* menuSlot = Destination(program, table + 8 * 24 + 20, 4);
     u8* messageSlot = Destination(program, table + 10 * 24 + 20, 4);
     if (Get32(menuSlot) != menu || Get32(messageSlot) != messages) throw std::runtime_error("unexpected archive pointer");
-    memcpy((void*)(uintptr_t)program.archiveSpace, ui.data(), ui.size());
-    memcpy((void*)(uintptr_t)(program.archiveSpace + delta), msg.data(), msg.size());
+    memcpy(&game::At<u8>(program.archiveSpace), ui.data(), ui.size());
+    memcpy(&game::At<u8>(program.archiveSpace + delta), msg.data(), msg.size());
     Put(menuSlot, program.archiveSpace);
     Put(messageSlot, program.archiveSpace + delta);
 }
@@ -337,8 +337,8 @@ void Banners(const Program& program, int language, const Bytes& tables, const By
     if (language < 0 || language >= 5 || graphics.size() + buttons.size() > kBannerSpace)
         throw std::runtime_error("invalid European banner data");
     const u32 base = program.archiveSpace + kArchiveSpace;
-    memcpy((void*)(uintptr_t)base, graphics.data(), graphics.size());
-    memcpy((void*)(uintptr_t)(base + graphics.size()), buttons.data(), buttons.size());
+    memcpy(&game::At<u8>(base), graphics.data(), graphics.size());
+    memcpy(&game::At<u8>(base + graphics.size()), buttons.data(), buttons.size());
 
     auto read = [](const Bytes& data, u32 offset) {
         if (offset % 4 || size_t(offset) + 4 > data.size()) throw std::runtime_error("invalid European banner pointer");

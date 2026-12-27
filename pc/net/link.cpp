@@ -522,6 +522,12 @@ void Begin(const Setup& setup)
     g.setup = setup;
 }
 
+void SetMod(uint32_t mod)
+{
+    std::lock_guard<std::mutex> hold(g.lock);
+    g.setup.program ^= mod;
+}
+
 void Finish()
 {
     {

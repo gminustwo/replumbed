@@ -622,7 +622,12 @@ void log_start_lines(void) {
         const int same = base && !strncmp(cwd, base, strlen(cwd)) && strlen(base) == strlen(cwd) + 1;
 #endif
         char drive[200]; log_drive(cwd, drive, sizeof drive);
+#if defined(__APPLE__) || defined(__ANDROID__)
+        (void)same;                 /* (the user folder isn't beside the program) */
+        fprintf(stderr, "start: the folder %s, on %s\n", cwd, drive);
+#else
         fprintf(stderr, "start: the folder %s (user/ there%s), on %s\n", cwd, same ? ", beside the program: portable" : "", drive);
+#endif
     }
     if (g_on) fprintf(stderr, "start: this session's log: %s (the newest %d are kept; one without an \"exit:\" line at its end "
                       "ended in a crash, or its process was ended)\n", g_path, LOG_KEEP);

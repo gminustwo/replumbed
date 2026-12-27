@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 
 #include "frontend/glad/glad.h"
 #include "scenery_shaders.h"
@@ -107,6 +108,11 @@ bool Scenery::Open(const std::string& path, std::string& why)
         l.fog = (int)std::min(in.Get<uint32_t>(), 2u);
         const uint32_t n = in.Some(1);
         if (const uint8_t* p = in.Skip((n + 3) & ~3u)) l.code.assign((const char*)p, n);
+        // (packs have whole numbers among the others, which OpenGL ES doesn't take)
+        static const std::regex times(R"((\* )(\d+)(?![\w.]))"), before(R"(([( ])(\d+)( \*))"), alone(R"((= )(\d+)(;))");
+        l.code = std::regex_replace(l.code, times, "$1$2.0");
+        l.code = std::regex_replace(l.code, before, "$1$2.0$3");
+        l.code = std::regex_replace(l.code, alone, "$1$2.0$3");
         Looks.push_back(std::move(l));
     }
     for (uint32_t i = 0; i < places && in.good; i++)
@@ -330,11 +336,10 @@ Scenery::Scene* Scenery::Load(int number, std::string& why)
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s->indices);
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)n[6] * 4, index, GL_STATIC_DRAW);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 44, (void*)0);
-        glVertexAttribPointer(1, 3, GL_BYTE, GL_TRUE, 44, (void*)12);
+        glVertexAttribPointer(1, 4, GL_BYTE, GL_TRUE, 44, (void*)12);
         glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, 44, (void*)16);
         for (int k = 0; k < 3; k++) glVertexAttribPointer(3 + k, 2, GL_FLOAT, GL_FALSE, 44, (void*)(uintptr_t)(20 + 8 * k));
-        glVertexAttribPointer(6, 1, GL_BYTE, GL_FALSE, 44, (void*)15);
-        for (int k = 0; k < 7; k++) glEnableVertexAttribArray(k);
+        for (int k = 0; k < 6; k++) glEnableVertexAttribArray(k);
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         for (const Part& p : s->parts)

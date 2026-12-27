@@ -28,6 +28,7 @@
 #include "Minigame/OnePlayerGame.hpp"
 #include "Minigame/Sound.hpp"
 #include "Minigame/SoundIDs.hpp"
+#include "Nitro/G3dInternal.hpp"
 #include "PC/Achievements.hpp"
 #include "PC/Values.hpp"
 #include "PC/View.hpp"
@@ -810,6 +811,16 @@ static u32 pipeLook(const Player& player)
     if (distance < -FX32(100) || distance > FX32(100))
         return 0;
     return PC_LOOK_PIPE | side << 24 | ((distance >> 8) & 0xFFFF) << 4;
+}
+
+u32 PC_headLook(const PlayerModel& model, u32 look)
+{
+    if (model.headState >= PlayerModel::HEAD_DEAD || model.headAnimation == NULL)
+        return look;
+    const NNSG3dResTexPatAnm* pictures = (const NNSG3dResTexPatAnm*)model.headAnimation->resAnm;
+    const NNSG3dResTexPatAnmFV* now = NNSi_G3dGetTexPatAnmFV(pictures, 0, model.headFrameController.currentFrame >> 12);
+    const char* name = NNSi_G3dGetTexPatAnmTexNameByIdx(pictures, now->idTex)->name;       // mario_eye.1 to .4
+    return PC_LOOK_HEAD | ((name[10] - '1') & 3) << 2 | look;
 }
 
 // By the palette of the body (PlayerModel::render). 0: as always, or another model.

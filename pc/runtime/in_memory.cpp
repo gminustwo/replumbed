@@ -3,7 +3,7 @@
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "in_memory.h"
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <sys/mman.h>
 #include <unistd.h>
 

@@ -46,6 +46,25 @@ def check_levels(exe, rom, profile):
         raise RuntimeError(f"Expected {sum(WORLD_SIZES)} different starting areas, got {len(pictures)}")
 
 
+def check_mod(exe, rom, profile, language):
+    # Change one byte of padding. The patch must see the original file, before EU remapping.
+    data = bytearray(rom.read_bytes())
+    data[0x200] ^= 1
+    patch = profile / "test.ips"
+    patch.write_bytes(b"PATCH" + (0x200).to_bytes(3, "big") + bytes((0, 1, data[0x200])) + b"EOF")
+    expected = hashlib.sha1(data).hexdigest()
+    slots = profile / "states"
+    if language:
+        slots /= f"A2DP-{language}"
+    original = (slots / "slot_5.state").read_bytes()
+    run(exe, rom, profile, "--mod", patch, "--frames", "540", "--state-script", "520:save:5",
+        expect=(f"sha1 of its ROM {expected}", "mods: its program: the game's", "states: saved slot 5"))
+    if not (slots / "test" / "slot_5.state").exists() or (slots / "slot_5.state").read_bytes() != original:
+        raise RuntimeError("The mod did not keep its own save state")
+    run(exe, rom, profile, "--mod", patch, "--load-state", "5", "--frames", "20",
+        expect=("states: loaded slot 5", "state: scene: the title screen"))
+
+
 def check_game(exe, rom, profile, language, levels):
     # Leave an EU preference set for the US case. It must not affect A2DE.
     eu = bool(language)
@@ -69,6 +88,7 @@ def check_game(exe, rom, profile, language, levels):
 
     run(exe, rom, profile, "--load-state", "5", "--frames", "240",
         expect=("states: loaded slot 5", "state: place: World 1-1"))
+    check_mod(exe, rom, profile, language)
     # Open the single-player minigames, then the instructions for Wanted!
     run(exe, rom, profile, "--title-skip", "off", "--frames", "1450", "--shot-at", "820,1410",
         "--touch", "420:140-131,430:-,830:110-140,840:-,1130:38-72,1140:-,1200:112-68,1210:-",

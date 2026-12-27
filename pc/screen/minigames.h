@@ -29,4 +29,13 @@ private:
     bool on = false, down = false, goesBack = false, blows = false;
     double last = 0, shownUntil = 0;
 };
+
+// Both screens of a mod with a program of its own (state.h: SetOwnProgram), whose places are for the DS's two: in a window of w x h.
+// large: this one gets most of it, and the other what is left beside it, at least a third of its size (-1: both the same). above: one
+// above the other; so it is too in a window that isn't wider than it is high.
+struct TwoScreens { int x[2], y[2], w[2], h[2]; };
+TwoScreens PlaceScreens(int w, int h, int large, bool above);
+// What such a mod gets of the buttons and the touch screen (0x80000000 | x << 8 | y): Select touches the stored item in a level.
+struct GameState;
+uint32_t OwnKeys(const GameState& last, uint32_t keys, uint32_t& touch);
 }

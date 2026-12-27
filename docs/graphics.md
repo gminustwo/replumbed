@@ -29,7 +29,13 @@ later, `collect.py --seen` takes only what new dumps have, and `add.py` puts tha
 A model pack, `user/models/NAME.nsmbmodels`, has other models for the enemies and for the objects in the levels; "Enemies" on the
 settings' Video page chooses it or the game's own. The game moves them as before: each joint of its model carries a part of the new
 one, so animations, sizes and hits stay the same. Goombas, Koopa Troopas, their shells, Boos and Podoboos are pictures on the DS;
-they get a model with animations of its own. What has no counterpart keeps its looks, and so do Bowser and Bowser Jr., on purpose.
+they get a model with animations of its own. What has no counterpart keeps its looks.
+
+Mario, Luigi, Peach, Bowser and Bowser Jr. are in the pack too, everywhere the game has them in 3D: levels, the world map, the story's
+scenes and the minigames. "HD characters" on the Video page switches each of them on and off. `tools/models/characters.py` says which
+of Deluxe's models each of the DS's becomes. Their eyes, the forms, the hurt faces and Bowser Jr.'s mask go by what the game shows.
+The blue shell, Dry Bowser and the Luigi who deals the cards stay the DS's. A character of your own from the Mods page goes before
+these.
 
 Packs hold another game's models, so none is part of this repository. The start screen makes one; to make one by hand, with Python 3 (`numpy`, `zstandard`), from your ROM
 and the extracted files (the folder with `Model` and `Pack` in it) of your own copy of New Super Mario Bros. U Deluxe:
@@ -84,8 +90,7 @@ Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at the star
 doesn't have, are drawn anew, sharp, in the DS's places and colors. So is the file select's button to go back, with Deluxe's
 arrow.
 
-Mega Mushrooms, Blue Shells and the blocks with faces have no counterpart and keep their looks, as do Mario and most of the world
-map.
+Mega Mushrooms, Blue Shells and the blocks with faces have no counterpart and keep their looks, as does most of the world map.
 
 As with the models, no pack is part of this repository. To make one, with Python 3 (`numpy`, `Pillow`, `zstandard`), from your ROM and
 the extracted files of your own copy (the folder with `Font`, `Model`, `Pack` and `Unit` in it):
