@@ -681,7 +681,7 @@ void MarkWindow(render::Frame& frame)
     for (int i = 0; i < 128 && !middle; i++)        // (64 pixels high: of the text; 16: of an answer below it)
         if (found[i] == WindowText && sprites[i].h == 64) middle = e.owners[i].x + 112;
     // The arrows, on both sides of a line or of an answer. (They are there a frame before the text is.)
-    const int center = middle ? middle : 128 + (int)std::lround((frame.topWidth - 256.0f) / 2.0f);
+    const int center = middle ? middle : 128 + (int)std::lround((frame.topWidth - 256.0f) / 2.0f - frame.topShift);
     for (int i = 0; i < 128; i++)
     {
         const auto arrow = [&](int k, bool right) {
@@ -728,7 +728,7 @@ std::vector<HudPiece> LayoutWindow(const render::Frame* before, const render::Fr
         HudPiece p;
         p.kind = HudPiece::Box;
         p.w = 230 * scale, p.h = 114 * scale;
-        p.x = now.middle - p.w / 2, p.y = kWindowY - p.h / 2;
+        p.x = now.middle + frame.topShift - p.w / 2, p.y = kWindowY - p.h / 2;
         p.radius = 6.5f * scale;
         p.border = 2.2f * scale;
         p.color = 0x000000, p.edge = 0xFFFFFF;
@@ -740,7 +740,7 @@ std::vector<HudPiece> LayoutWindow(const render::Frame* before, const render::Fr
         p.screen = 0;
         p.piece = piece;
         p.sx = x, p.sy = y, p.sw = p.w = w, p.sh = p.h = h;
-        p.x = x + aside, p.y = y;
+        p.x = x + frame.topShift + aside, p.y = y;
         out.push_back(p);
     };
     if (now.text) own(WindowText, now.middle - 112, kWindowY - 48, 224, 96, 0);

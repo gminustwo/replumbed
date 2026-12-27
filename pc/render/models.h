@@ -50,6 +50,7 @@ public:
     const std::vector<char>& Hidden() const { return Gone; }
     // Where they are, alpha of the way from the frame before to this one; then Any and Draw.
     void At(float alpha);
+    void Aside(float x) { AsideX = x; }         // (Scene3D::Aside)
     bool Any() const { return !Now.empty(); }
     bool WBuffer() const { return !Now.empty() && Now[0].wBuffer; }
     // Between the opaque polygons and the others: depth test on, the DS's colors and attributes the targets.
@@ -119,7 +120,7 @@ private:
     std::vector<char> Gone;
     std::unordered_map<uint64_t, Clock> Clocks, ClocksNext;
     std::vector<float> Bones;                // of what is drawn, all after each other
-    float Alpha = 1;
+    float Alpha = 1, AsideX = 0;
     unsigned Program = 0, Vao = 0, Vertices = 0, Indices = 0, BoneBuffer = 0;
     int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1, UStar = -1, USeen = -1;
 };

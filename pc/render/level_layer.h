@@ -21,6 +21,9 @@ struct LevelLayer
     int bg = -1;                    // engine A's BG drawn from this one (-1: none, the BG's own map)
     int32_t cameraX = 0, cameraY = 0;   // where the game's camera is in the level (pixels): the BG's
                                         // reference point is there, possibly short of it by 512s
+    int32_t from = -0x10000, to = 0x10000;  // beside these (pixels) the outermost tiles go on
+    uint32_t pipes[2][8] = {};      // and in these rows of tiles a pipe, which is 3D: a bit each, at the left and the right
+    uint32_t bare[2][8] = {};       // and in these nothing
     uint16_t loopMask = 0xFFFF;     // a level that loops: its x is masked so (0xFFFF: it does not)
     uint8_t chunkTable[512] = {};   // the chunk at each 256x256 place: [y / 256][x / 256], 32 a row
     std::vector<uint16_t> chunks;   // 256 tile numbers a chunk (16x16, rows), chunk 0 first

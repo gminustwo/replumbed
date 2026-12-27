@@ -24,11 +24,16 @@ public:
     // The scene, alpha of the way from the frame before (0) to this one (1). Polygons across all of stretchFrom..stretchTo (pixels
     // of the layer; none when they are the same) reach across the whole layer. Valid until the next call.
     const Frame3D& At(float alpha, float stretchFrom = 0.0f, float stretchTo = 0.0f);
+    // The scene is seen this much further right (-1..1 across the layer), from the next At on. A liquid, which starts at a room's left side,
+    // goes on to the layer's.
+    void Aside(float x, bool masksToo) { AsideX = x, MasksAside = masksToo; }
     // Which of the frame's polygons are not in it (one for each; null or empty: all are), from the next At on.
     void Hide(const std::vector<char>* hidden) { Hidden = hidden && !hidden->empty() ? hidden : nullptr; }
     // The game's curtain, which comes down and goes up between a pipe's two ends, is as wide as the DS's screen: what these parts
     // (from up to end) draw goes on to both sides, until it reaches across the layer.
     void SetCurtain(u32 from, u32 end) { CurtainFrom = from, CurtainEnd = end; }
+    // And whose the shapes are that the picture closes and opens through (the curtain among them).
+    void SetMasks(u32 from, u32 end) { MasksFrom = from, MasksEnd = end; }
     // Whether there is a scene to draw this way (after a save state is loaded the first frame has melonDS's polygons only).
     bool Ready() const { return Now && Now->valid && (!Now->Sent.empty() || Now->Polys.empty()); }
     bool Moves() const { return Moving; }
@@ -55,13 +60,16 @@ private:
         int before;                     // the same polygon in the frame before, or -1: it moves by dx, dy
         float dx, dy;                   // -1..1 across the layer
     };
+    static int LiquidPart(const melonDS::SentPolygon* p, int count);
     static void FindRuns(const Frame3D& f, std::vector<Run>& runs);
     void PairRuns(Run& now, const Run& before);
     void Emit(const melonDS::SentPolygon& p);
     static void Widen(melonDS::Vertex* v, int n);
 
     const std::vector<char>* Hidden = nullptr;
-    u32 CurtainFrom = 0, CurtainEnd = 0;
+    u32 CurtainFrom = 0, CurtainEnd = 0, MasksFrom = 0, MasksEnd = 0;
+    float AsideX = 0;
+    bool MasksAside = false;
     const Frame3D* Now = nullptr;
     const Frame3D* Before = nullptr;
     bool Moving = false;

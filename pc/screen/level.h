@@ -9,6 +9,8 @@ namespace nsmb
 // After a frame in a level: the terrain as the game holds it now. False (and out.bg -1) when it is
 // not there to read (not in a level, between areas).
 bool ReadLevelLayer(render::LevelLayer& out);
+// Its outermost tiles go on beside `from` and `to` (pixels), the ones of a room that is narrower than the view (widescreen.h).
+void CarryOn(render::LevelLayer& l, int from, int to);
 
 // The same for what is behind it: which background, and where the camera is (render/scenery.h).
 bool ReadBackdrop(render::Backdrop& out);

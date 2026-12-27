@@ -397,6 +397,7 @@ void Scene3D::Emit(const SentPolygon& p)
     const s64 dot = v1[0] * nx + v1[1] * ny + v1[3] * nz;
     if (dot < 0 ? !(p.Attr & 1 << 7) : dot > 0 && !(p.Attr & 1 << 6)) return;
 
+    const float aside = !MasksAside && p.Part >= MasksFrom && p.Part < MasksEnd ? 0.0f : AsideX;
     Vertex v[10];
     for (int i = 0; i < n; i++)
     {
@@ -404,6 +405,7 @@ void Scene3D::Emit(const SentPolygon& p)
         memcpy(v[i].Color, p.Vertices[i].Color, sizeof v[i].Color);
         memcpy(v[i].TexCoords, p.Vertices[i].TexCoords, sizeof v[i].TexCoords);
         v[i].Clipped = false;
+        if (aside != 0.0f) v[i].Position[0] += (s32)std::lround(aside * v[i].Position[3]);
     }
     if (p.Part >= CurtainFrom && p.Part < CurtainEnd) Widen(v, n);
     const bool line = n == 3 && (SamePlace(v[0], v[1]) || SamePlace(v[0], v[2]) || SamePlace(v[1], v[2]));
@@ -497,6 +499,15 @@ void Scene3D::Emit(const SentPolygon& p)
     std::copy(v, v + n, Verts.begin() + (ptrdiff_t)at);
 }
 
+// The surface of water, lava or poison: a strip across the picture, two pixels a piece (decomp/src/Graphics/LiquidSurface.cpp).
+// How many of a run's polygons are one; something else can come after them.
+int Scene3D::LiquidPart(const SentPolygon* p, int count)
+{
+    int n = 0;
+    while (n < count && p[n].NumVertices == 4 && (p[n].Attr >> 24 & 0x3F) == 4 && p[n].TexParam == p[0].TexParam) n++;
+    return n < 200 ? 0 : n;
+}
+
 const Frame3D& Scene3D::At(float alpha, float stretchFrom, float stretchTo)
 {
     const Frame3D& c = *Now;
@@ -513,10 +524,34 @@ const Frame3D& Scene3D::At(float alpha, float stretchFrom, float stretchTo)
             q[1] += (s32)std::lround(dy * q[3]);
         }
     };
+    std::vector<std::pair<int, int>> liquids;
+    if (AsideX > 0.0f)
+        for (const Run& r : Runs)
+            if (const int n = LiquidPart(&c.Sent[(size_t)r.first], r.count)) liquids.push_back({r.first, r.first + n});
+    s32 edge = 0;
+    const auto emit = [&](const SentPolygon& p, int i) {
+        Emit(p);
+        for (const auto& [first, end] : liquids)
+        {
+            if (i < first || i >= end) continue;
+            // (as in a mirror: the waves and the picture meet there)
+            SentPolygon other = p;
+            const auto x = [&](int v) { return p.Vertices[v].Position[0]; };
+            if (i == first) edge = std::min({x(0), x(1), x(2), x(3)});
+            if (std::max({x(0), x(1), x(2), x(3)}) - edge > (AsideX + 0.1f) * p.Vertices[0].Position[3]) return;
+            for (int v = 0; v < 4; v++)
+            {
+                other.Vertices[v] = p.Vertices[3 - v];
+                other.Vertices[v].Position[0] = 2 * edge - other.Vertices[v].Position[0];
+                other.Vertices[v].TexCoords[0] = (s16)-other.Vertices[v].TexCoords[0];
+            }
+            Emit(other);
+        }
+    };
     if (!Moving || alpha >= 1.0f)
         for (size_t i = 0; i < c.Sent.size(); i++)
         {
-            if (!Hidden || !(*Hidden)[i]) Emit(c.Sent[i]);
+            if (!Hidden || !(*Hidden)[i]) emit(c.Sent[i], (int)i);
         }
     else
         for (size_t i = 0; i < c.Sent.size(); i++)
@@ -525,7 +560,7 @@ const Frame3D& Scene3D::At(float alpha, float stretchFrom, float stretchTo)
             const Match& t = Matches[i];
             if (t.before < 0 && t.dx == 0.0f && t.dy == 0.0f)
             {
-                Emit(c.Sent[i]);
+                emit(c.Sent[i], (int)i);
                 continue;
             }
             mid = c.Sent[i];
@@ -549,7 +584,7 @@ const Frame3D& Scene3D::At(float alpha, float stretchFrom, float stretchTo)
                         for (int k = 0; k < 2; k++)
                             mid.Vertices[v].TexCoords[k] = (s16)along(q.Vertices[v].TexCoords[k], mid.Vertices[v].TexCoords[k]);
             }
-            Emit(mid);
+            emit(mid, (int)i);
         }
     for (int i : HeldTiles)
     {
@@ -603,11 +638,13 @@ int Scene3D::DifferFromDS()
     held.swap(HeldTiles);
     const std::vector<char>* hidden = std::exchange(Hidden, nullptr);      // (what other models stand in for is compared too)
     const u32 curtain = std::exchange(CurtainEnd, 0);
+    const float aside = std::exchange(AsideX, 0.0f);
     Hires = 16;
     const Frame3D& a = At(1.0f);
     Hires = 256;
     Hidden = hidden;
     CurtainEnd = curtain;
+    AsideX = aside;
     held.swap(HeldTiles);
     const Frame3D& b = *Now;
     int differ = std::abs((int)a.Polys.size() - (int)b.Polys.size());
