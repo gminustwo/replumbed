@@ -295,7 +295,7 @@ bool objPixel(int line, float u, float v, uint dispCnt, out uint pix, out uint p
         uint entry = texelFetch(uList, base + 1 + j).r;
         if (uPieceLayers != 0u && entry >> 8 != uPiece) continue;
         int num = int(entry & 0xFFu);
-        uint a0 = texelFetch(uOAM, num * 4).r, a1 = texelFetch(uOAM, num * 4 + 1).r, a2 = texelFetch(uOAM, num * 4 + 2).r;
+        uint a0 = texelFetch(uOAM, num * 4).r, a1 = texelFetch(uOAM, num * 4 + 1).r;
         int size = int((a0 >> 14) | ((a1 & 0xC000u) >> 12));
         int w = kSpriteW[size], h = kSpriteH[size];
         bool affine = (a0 & 0x100u) != 0u;
@@ -328,7 +328,7 @@ bool objPixel(int line, float u, float v, uint dispCnt, out uint pix, out uint p
             if ((a1 & 0x2000u) != 0u) ly = h - 1 - ly;
         }
         bool c256 = (a0 & 0x2000u) != 0u;
-        uint tilenum = a2 & 0x3FFu, tile;
+        uint a2 = texelFetch(uOAM, num * 4 + 2).r, tilenum = a2 & 0x3FFu, tile;
         if ((dispCnt & 0x10u) != 0u)
             tile = (tilenum << ((dispCnt >> 20) & 3u)) + ((uint(ly >> 3) * uint(w >> 3)) << (c256 ? 1u : 0u));
         else
@@ -512,7 +512,6 @@ void main()
     else if ((dispCnt & 0x80u) != 0u) outc = 0xFF3F3F3Fu;
     else
     {
-        uint top = rgb6(pal(0)) | 0x20000000u, second = top;
         uint wm = (dispCnt & 0xE000u) != 0u ? windowMask(dispCnt, L(line, 17), L(line, 18), L(line, 15), L(line, 16), wx) : 0xFFu;
         bool beside = u < 0.0 || u >= 256.0;
         if (beside) wm &= ~uNarrow;
@@ -521,19 +520,25 @@ void main()
         uint cnt01 = L(line, 1), cnt23 = L(line, 2);
         uint bgcnt[4] = uint[4](cnt01 & 0xFFFFu, cnt01 >> 16, cnt23 & 0xFFFFu, cnt23 >> 16);
         uint opix = 0u, oprio = 0u;
-        bool hasObj = (dispCnt & 0x1000u) != 0u && objPixel(line, u, v, dispCnt, opix, oprio);
-        for (int p = 3; p >= 0; p--)
-        {
-            for (int n = 3; n >= 0; n--)
-            {
-                if ((bgcnt[n] & 3u) != uint(p) || (dispCnt & (0x100u << n)) == 0u) continue;
-                if ((wm & (1u << n)) == 0u) continue;
-                uint px = drawBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? ((uNarrow >> 24) != 0u ? float(uNarrow >> 24) + 0.5 : u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
-                if (px != 0u) { second = top; top = px; }
-            }
-            if (hasObj && oprio == uint(p) && (wm & 0x10u) != 0u) { second = top; top = opix; }
-        }
+        bool hasObj = (dispCnt & 0x1000u) != 0u && (wm & 0x10u) != 0u && objPixel(line, u, v, dispCnt, opix, oprio);
         uint bl = L(line, 19);
+        // From the front: what is under the first pixel is looked for only where composite() can need it.
+        uint top = 0u, second = 0u;
+        for (int i = 0; i < 20; i++)
+        {
+            int p = i / 5, n = i % 5 - 1;
+            uint px = 0u;
+            if (n < 0) { if (hasObj && oprio == uint(p)) px = opix; }
+            else if ((bgcnt[n] & 3u) == uint(p) && (dispCnt & (0x100u << n)) != 0u && (wm & (1u << n)) != 0u)
+                px = drawBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? ((uNarrow >> 24) != 0u ? float(uNarrow >> 24) + 0.5 : u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
+            if (px == 0u) continue;
+            if (top != 0u) { second = px; break; }
+            top = px;
+            if ((bl & 0x3F00u) == 0u || ((top & 0xC0000000u) == 0u && ((bl & 0xC0u) != 0x40u || (bl & (top >> 24)) == 0u || (wm & 0x20u) == 0u))) break;
+        }
+        uint back = rgb6(pal(0)) | 0x20000000u;
+        if (top == 0u) top = back;
+        if (second == 0u) second = back;
         outc = composite(top, second, wm, bl & 0xFFFFu, (bl >> 16) & 0xFFu, bl >> 24, L(line, 20) & 0xFFu);
     }
     if (dispmode != 0u)
@@ -1536,7 +1541,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
                 "longer, the game's frame %llu\n", Scene.Held(), (unsigned long long)Current->number);
 }
 
-void GLRenderer::Draw(float scale, float alpha)
+void GLRenderer::Draw(float scale, float alpha, int screens)
 {
     alpha = std::clamp(alpha, 0.0f, 1.0f);
     for (int n = 0; n < 2; n++)
@@ -1558,8 +1563,10 @@ void GLRenderer::Draw(float scale, float alpha)
         CurW[n] = ew[n];
     }
     CurH = h;
+    // (the HUD's pieces can be from the screen that isn't wanted)
+    const bool hud = HudOn && HudFrame() && !HudPieces.empty(), drawn[2] = {(screens >> E[0].screen & 1) != 0, (screens >> E[1].screen & 1) != 0};
     // The 3D scene first, at the screens' size; it leaves its own GL state behind.
-    const bool hi3d = High3D && Hi3D && Current && Current->three.valid && !E[0].fallback;
+    const bool hi3d = High3D && Hi3D && Current && Current->three.valid && !E[0].fallback && (drawn[0] || hud);
     if (hi3d)
     {
         // (engine A's 3D: the game squeezed its camera's width into 256 pixels; drawn at that width)
@@ -1587,7 +1594,7 @@ void GLRenderer::Draw(float scale, float alpha)
         }
         else Hi3D->Render(now, now, HdActive() ? &Pack : nullptr);
     }
-    BehindTex = HdProgram && !Original && Behind.Any() && !E[0].fallback ? Behind.Draw(ew[0], h, alpha) : 0;
+    BehindTex = HdProgram && !Original && Behind.Any() && !E[0].fallback && (drawn[0] || hud) ? Behind.Draw(ew[0], h, alpha) : 0;
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
@@ -1603,6 +1610,7 @@ void GLRenderer::Draw(float scale, float alpha)
         // (The engine's texture is the target; Screen() maps screens to engines.)
         glBindFramebuffer(GL_FRAMEBUFFER, e.fbo);
         FallbackScreen[e.screen] = e.fallback;
+        if (!drawn[n]) continue;
         if (e.fallback)
         {
             glUseProgram(BlitProgram);
@@ -1620,7 +1628,7 @@ void GLRenderer::Draw(float scale, float alpha)
         glUniform1ui(glGetUniformLocation(Drawing, "uPieceLayers"), 0);
         glDrawArrays(GL_TRIANGLES, 0, 3);
     }
-    if (HudOn && HudFrame() && !HudPieces.empty())
+    if (hud)
     {
         const int top = E[0].screen == Focus() ? 0 : 1;
         DrawHud(top, ew[top] / wide[top], h / 192.0f, ew[top], h, hi3d, wide);

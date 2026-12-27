@@ -56,7 +56,8 @@ public:
     // Draws both screens at this scale: each screen round(256*scale) x round(192*scale) pixels.
     // alpha: where between the previous frame (0) and this one (1); scroll, sprites and 3D
     // vertices that moved a plausible distance are drawn there, everything else as this frame has it.
-    void Draw(float scale, float alpha = 1.0f);
+    // screens: the ones wanted (1 the top, 2 the bottom); the other one's texture stays as it was.
+    void Draw(float scale, float alpha = 1.0f, int screens = 3);
     // How many 3D polygons and sprites were paired with the previous frame's (the last Upload).
     int Paired3D() const { return Scene.Paired(); }
     int Unpaired3D() const { return Scene.Unpaired(); }

@@ -4055,9 +4055,11 @@ int main(int argc, char** argv)
             }
             eventPollTime += Now() - polled;   // (the last call, which found none)
             if (opt.hidden && opt.uiScript.empty()) in = Input();   // tests never read the keyboard or mouse
-            // (the game's list of the palettes for them, whose last two are theirs once they have flashed; a save state has its own)
-            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearMarioPalettesE"); rows[9] != clearWords.Row())
-                rows[8] = rows[9] = (uint8_t)clearWords.Row();
+            // (the game's lists of the palettes for them, whose last ones are theirs once they have flashed: the game's program stays on the
+            // very last, which its lists leave 0; a save state has its own)
+            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearMarioPalettesE"); rows[11] != clearWords.Row())
+                std::fill(rows + 8, rows + 12, (uint8_t)clearWords.Row());
+            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearLuigiPalettesE"); rows[11] != 3) std::fill(rows + 8, rows + 12, (uint8_t)3);
             // On the player's Discord profile (discord.h).
             nsmb::Place place;
             {
@@ -4503,7 +4505,9 @@ int main(int argc, char** argv)
                 if (maker) pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [&](const render::HudPiece& p) { return !maker->Hud() || p.y > 96.0f; }), pieces.end());
                 playGL->SetHud(on, std::move(pieces));
             }
-            playGL->Draw(drawnScale, alpha);
+            // (the world's overview is the bottom screen's)
+            const bool panel = panelIn > 0.0 || nsmb::MapPanelOpen();
+            playGL->Draw(drawnScale, alpha, both ? 3 : focus ? 2 : panel ? 3 : 1);
             if (maker) maker->Take(*playGL), quit = maker->Done();
             glEndQuery(GL_TIME_ELAPSED);
             gpuQueryUsed[qi] = true;
