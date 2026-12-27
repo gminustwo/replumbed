@@ -13,7 +13,7 @@ The file (pc/frontend/sounds.cpp reads it), all little endian:
     music:      number, recording, the one for when time runs out (-1: none), 0, how loud; for both: from when to when the beats repeat (seconds), the first
                 beat, how many. Number 0xFFFF is the DS's own music of World 1-1: the menu plays it for who chooses that.
     effects:    group, number in it, the first recording, how many, flags (1: the game says which one, 2: the player's voice), how loud. Group 0xFFFF has
-                the DS's own 1-Up, for the same.
+                the DS's own ticking of a switch and its last ticks (0 and 1), for the same.
     beats:      seconds from the start: enemies dance to them
 """
 import math
@@ -35,7 +35,7 @@ CHOSEN, OWN_VOICE = 1, 2
 VARIANTS = 4                                                # of what has something left to chance
 MOST = 8.0                                                  # seconds of an effect
 OVERWORLD, DS_OVERWORLD = 0x1A, 0xFFFF                      # World 1-1's music, and the number that the DS's own has in the pack
-ONE_UP, DS_ONE_UP = (31, 52), (0xFFFF, 0)                   # and the 1-Up
+TICKS, DS_TICKS = ((0, 16), (0, 17)), 0xFFFF                # and the ticking while a switch's time runs out, with the group that it has there
 
 
 def one_note(v):
@@ -301,14 +301,15 @@ def make(rom, files, out, of_wii):
         pack.effects.append((group, index, len(pack.recordings), len(kinds), flags, gain * most / .98))
         for a, loop in kinds:
             pack.store(a / most, rate, loop)
-    a = score.render(score.read(ds, ds.effects[ONE_UP]), tail=MOST, even=False)
-    most = np.abs(a).max()
-    pack.effects.append((*DS_ONE_UP, len(pack.recordings), 1, 0, most / .98))
-    pack.store(a / most, score.RATE, None)
-    print('sounds: the DS\'s %s, %.1f s' % (ds.effects[ONE_UP].name, a.shape[1] / score.RATE))
+    for i, tick in enumerate(TICKS):
+        a = score.render(score.read(ds, ds.effects[tick]), tail=MOST, even=False)
+        most = np.abs(a).max()
+        pack.effects.append((DS_TICKS, i, len(pack.recordings), 1, 0, most / .98))
+        pack.store(a / most, score.RATE, None)
+        print('sounds: the DS\'s %s, %.1f s' % (ds.effects[tick].name, a.shape[1] / score.RATE))
     pack.write(out)
     print('sounds: %d pieces of music, %d effects (%d more are the DS\'s own there too, %d have no counterpart), %.0f MB' %
-          (len(pack.music) - 1, len(pack.effects) - 1, same, without, pack.size / 1e6))
+          (len(pack.music) - 1, len(pack.effects) - len(TICKS), same, without, pack.size / 1e6))
 
 
 if __name__ == '__main__':

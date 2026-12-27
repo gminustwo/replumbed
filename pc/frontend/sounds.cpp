@@ -31,8 +31,11 @@ constexpr double kShort = 20.0;                         // seconds: music that i
 constexpr size_t kLongKept = 5;                         // pieces of longer music, the last ones
 constexpr uint32_t kOverworld = 0x1A;                   // World 1-1's music,
 constexpr uint32_t kDsOverworld = 0xFFFF;               // and the DS's own in a pack, only for the menu
-constexpr uint32_t kOneUp[2] = {31, 52}, kDsOneUp[2] = {0xFFFF, 0};      // the same for the 1-Up: its group, and where it is in that
-constexpr float kOverworldVolume = 120 / 127.0f, kOneUpVolume = 90 / 127.0f;    // what the game plays them with
+constexpr float kOverworldVolume = 120 / 127.0f;        // what the game plays it with
+// The menu's effect: the ticking while a switch's time runs out, a tick and one of the last ones. Few effects differ in all three games.
+struct Tick { uint32_t group, index; double after; };
+constexpr Tick kTicks[] = {{0, 16, 0}, {0, 17, 64 / kPictures}};         // seconds as in the game (Stage::updateEventTimers), at full volume
+constexpr uint32_t kDsTicks = 0xFFFF;                   // the DS's own in a pack: this group, in the same order
 
 // ---------------------------------------------------------------- the packs
 
@@ -272,7 +275,7 @@ struct Voice
     uint32_t start = 0;
     bool isMusic = false, isFast = false, isPaused = false;
     float gain = 1;                     // the pack's
-    double at = 0;                      // samples from its start, without going back
+    double at = 0;                      // samples from its start, without going back (less than 0: it comes later)
     float left = 0, right = 0;          // what it is heard with now ...
     float toLeft = 0, toRight = 0;      // ... and what it gets to
     float fade = 1, fades = 0;          // how much of it is left, and gets lost with each sample
@@ -333,7 +336,7 @@ bool Add(Voice& v, int count, double rate)
     }
     if (v.isPaused && v.left == 0 && v.right == 0) return v.fade > 0;
     const double step = s.rate / rate;
-    const int64_t first = (int64_t)v.at - (kTaps / 2 - 1), last = (int64_t)(v.at + step * count) + kTaps / 2 + 1;
+    const int64_t first = (int64_t)std::floor(v.at) - (kTaps / 2 - 1), last = (int64_t)std::floor(v.at + step * count) + kTaps / 2 + 1;
     const int64_t repeats = s.loop >= 0 ? (int64_t)s.count - s.loop : 0;
     for (uint32_t c = 0; c < s.channels; c++)
     {
@@ -434,7 +437,7 @@ std::vector<Voice> menuVoices;
 bool OpenMusic(const std::string& file, std::string& why) { return Use(music, effects, file, why); }
 bool OpenEffects(const std::string& file, std::string& why) { return Use(effects, music, file, why); }
 int MusicCount() { return music ? (int)music->music.size() - (music->Find(kDsOverworld) ? 1 : 0) : 0; }
-int EffectCount() { return effects ? (int)effects->effects.size() - (effects->Find(kDsOneUp[0], kDsOneUp[1]) ? 1 : 0) : 0; }
+int EffectCount() { return effects ? (int)std::count_if(effects->effects.begin(), effects->effects.end(), [](const Effect& e) { return e.group != kDsTicks; }) : 0; }
 
 void SetOwnVoice(bool own)
 {
@@ -448,7 +451,7 @@ uint32_t FromGame(uint32_t call, uint32_t a, uint32_t b, bool linked)
     if (call == PC_SOUND_REPLACED)
     {
         if (a >> 16 == PC_SOUND_MUSIC) return music && (a & 0xFFFF) != kDsOverworld && music->Find(a & 0xFFFF);
-        const Effect* e = effects && a >> 16 == PC_SOUND_EFFECT && (a & 0xFFFF) != kDsOneUp[0] ? effects->Find(a & 0xFFFF, b) : nullptr;
+        const Effect* e = effects && a >> 16 == PC_SOUND_EFFECT && (a & 0xFFFF) != kDsTicks ? effects->Find(a & 0xFFFF, b) : nullptr;
         return e && !(ownVoice && e->flags & kOwnVoice);
     }
     const PCSounds* t = Table();
@@ -542,30 +545,33 @@ void Listen(const std::vector<std::string>& files, bool effect, bool own)
     if (what == menuPlays) return;
     menuPlays = what;
     PackRef pack;
-    int recording = -1;
-    float gain = 0;
+    struct Part { int recording; float gain; double after; };
+    std::vector<Part> parts;
     std::string why = "it isn't in the pack";
-    for (size_t i = 0; i < files.size() && recording < 0; i++)
+    for (size_t i = 0; i < files.size() && parts.empty(); i++)
     {
         if (!(pack = Read(files[i], why))) continue;
-        const uint32_t* one = own ? kDsOneUp : kOneUp;
-        if (const Effect* e = effect ? pack->Find(one[0], one[1]) : nullptr) recording = e->first, gain = e->gain * kOneUpVolume;
-        if (const Music* m = effect ? nullptr : pack->Find(own ? kDsOverworld : kOverworld)) recording = m->recording, gain = m->gain * kOverworldVolume;
+        for (uint32_t t = 0; effect && t < std::size(kTicks); t++)
+            if (const Effect* e = own ? pack->Find(kDsTicks, t) : pack->Find(kTicks[t].group, kTicks[t].index)) parts.push_back({e->first, e->gain, kTicks[t].after});
+        if (const Music* m = effect ? nullptr : pack->Find(own ? kDsOverworld : kOverworld)) parts.push_back({m->recording, m->gain * kOverworldVolume, 0});
     }
     const std::string name = own ? "the DS's" : pack ? std::filesystem::u8path(pack->path).stem().u8string() : "a pack's";
-    if (!files.empty()) fprintf(stderr, "sounds: the menu %s %s: %s%s%s\n", recording < 0 ? "can't play" : "plays", effect ? "the 1-Up" : "World 1-1's music", name.c_str(),
-                                recording < 0 ? ": " : "", recording < 0 ? why.c_str() : "");
+    if (!files.empty()) fprintf(stderr, "sounds: the menu %s %s: %s%s%s\n", parts.empty() ? "can't play" : "plays", effect ? "a switch's ticking" : "World 1-1's music",
+                                name.c_str(), parts.empty() ? ": " : "", parts.empty() ? why.c_str() : "");
     std::lock_guard<std::mutex> l(lock);
     for (Voice& v : menuVoices) FadeOut(v, v.isMusic ? 0.15 : 0.05, 48000);
     Close(menuPack);
-    menuPack = recording < 0 ? nullptr : pack;
-    if (recording < 0) return;
-    Voice v;
-    v.sound = Get(pack, recording, true);
-    v.slot = 0;                                         // (until another one comes)
-    v.isMusic = !effect;
-    v.gain = v.toLeft = v.toRight = gain;
-    menuVoices.push_back(v);
+    menuPack = parts.empty() ? nullptr : pack;
+    for (const Part& p : parts)
+    {
+        Voice v;
+        v.sound = Get(pack, p.recording, true);
+        v.slot = 0;                                     // (until another one comes)
+        v.isMusic = !effect;
+        v.gain = v.toLeft = v.toRight = p.gain;
+        v.at = -p.after * v.sound->rate;
+        menuVoices.push_back(v);
+    }
 }
 
 bool MixMenu(int16_t* out, int count, double rate)

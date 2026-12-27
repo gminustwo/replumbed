@@ -23,7 +23,8 @@ It takes less than a minute. A pack has 34 pieces of music and about 180 effects
 - Each one gets as loud as the DS's is. An effect that is the DS's own recording in the newer game too is left out.
 - The music's **beats**, at which enemies dance, come from the newer game's sequences.
 
-- **The DS's own music of World 1-1 and its 1-Up** are in it too, played into recordings from their sequences by `score.py`: the menu needs them.
+- **The DS's own music of World 1-1 and the ticking of its switches** are in it too, played into recordings from their sequences by `score.py`:
+  the menu needs them.
 
 The file's layout is at the start of `tools/sounds/make_sounds.py`.
 
@@ -34,7 +35,9 @@ since when it plays, how loud and where between left and right (`decomp/include/
 recordings along with that and adds them to the console's sound. The notes are in the DS's memory and so in the save states; that is how the
 music finds its place again.
 
-While the menu's cursor is on "Music", `pc/frontend/menu_sound.cpp` plays World 1-1's music of the version chosen, and on "Sound effects" its 1-Up,
-on a sound device of its own, as there is no game yet or it waits. The DS's come from the first pack that has them.
+While the menu's cursor is on "Music", `pc/frontend/menu_sound.cpp` plays World 1-1's music of the version chosen, and on "Sound effects" the
+ticking while a switch's time runs out (a tick and one of the last ones, as far apart as in the game), on a sound device of its own, as there is
+no game yet or it waits. The DS's come from the first pack that has them. It is the ticking because few effects differ in all three games:
+of the 169 that both packs have, Deluxe's are mostly the Wii's, and some of both sound like the DS's (the 1-Up).
 
 For tests, `--music FILE|off` and `--effects FILE|off` take a pack whatever the settings say.

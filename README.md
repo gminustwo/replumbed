@@ -159,7 +159,8 @@ for menus and messages. You can change the language without rebuilding the pack.
 
 With the packs made from New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii (above), the settings' Audio page chooses whose music
 and whose sound effects are heard, each on its own: the DS's, which is how it starts, Deluxe's or the Wii's. A choice is heard at once: while
-the cursor is on "Music", World 1-1's music of the version chosen plays, and on "Sound effects" its 1-Up, on the start screen too.
+the cursor is on "Music", World 1-1's music of the version chosen plays, and on "Sound effects" the ticking of its switches as their time runs
+out, on the start screen too. (Not every effect is different: Deluxe has most of its own from the Wii's, and some are the DS's in all three.)
 
 - It takes those games' sound files too: `Sound/Sound.bfsar` for Deluxe, `Sound/wii_mj2d_sound.brsar` and the `stream` folder beside it for
   the Wii. If the folder doesn't have them, only the graphics are made.

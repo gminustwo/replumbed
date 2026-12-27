@@ -1,4 +1,4 @@
-// World 1-1's music and the 1-Up of the version that is chosen, in the menu (menu_sound.h).
+// World 1-1's music and a switch's ticking of the version that is chosen, in the menu (menu_sound.h).
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "menu_sound.h"
@@ -93,7 +93,7 @@ void Update(const std::vector<std::string>& packs, bool effect, bool own, float 
     if (opening && !next.valid() && !device && !wanted.empty()) failed = true;
     if (packs != wanted || effect != wantedEffect || own != wantedOwn)
     {
-        const bool other = effect && wantedEffect && !wanted.empty() && !packs.empty();         // (another choice: its 1-Up comes at once)
+        const bool other = effect && wantedEffect && !wanted.empty() && !packs.empty();         // (another choice: its ticking comes at once)
         wanted = packs, wantedEffect = effect, wantedOwn = own, since = now, begins = now + (other ? 0 : kStays);
         sounds::Listen({}, false, false);
     }

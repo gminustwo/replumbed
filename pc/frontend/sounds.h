@@ -29,8 +29,8 @@ void Reset();
 void Close();
 
 // ---- in the menu (menu_sound.h)
-// World 1-1's music, or the 1-Up (once), from the first of these files that has it, from its start; own: the DS's, which the packs have for
-// this. No files: what plays ends. The same again: it goes on.
+// World 1-1's music, or (effect) the ticking of a switch once, from the first of these files that has it, from its start; own: the DS's,
+// which the packs have for this. No files: what plays ends. The same again: it goes on.
 void Listen(const std::vector<std::string>& files, bool effect, bool own);
 // Adds it, as Mix. false: there is nothing.
 bool MixMenu(int16_t* out, int count, double rate);
