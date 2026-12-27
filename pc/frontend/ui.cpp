@@ -37,6 +37,7 @@
 #include "game_host.h"
 #include "hd.h"
 #include "mods.h"
+#include "previews.h"
 #include "hotkeys.h"
 #include "hud.h"
 #include "look.h"
@@ -237,6 +238,9 @@ struct Row
     bool waiting = false;             // Binding: for the new one; Text: for letters
     int award = 0;                    // Award: which achievement
     std::vector<std::string> lines;   // Award: what it is for
+    std::string part;                 // Choice: of the packs, for this part of the game (previews.h),
+    std::vector<std::string> packs;   // from these ("Original": the game's own),
+    int at = 0;                       // this one
     bool enabled = true;
     std::function<void()> activate;   // accepted (or clicked)
     std::function<void(int)> step;    // left / right
@@ -426,7 +430,14 @@ std::vector<Row> VideoRows(const Model& m)
         std::vector<std::pair<std::string, std::string>> packs = {{first, names[0]}};
         for (size_t i = 1; i < names.size(); i++) packs.push_back({names[i], names[i]});
         packs.push_back({none, "Original"});
-        return ChoiceRow(label, key, packs);
+        Row r = ChoiceRow(label, key, packs);
+        r.part = !strcmp(label, "Coins, blocks and items") ? "Coins" : !strcmp(label, "HUD and menus") ? "HUD" : label;
+        for (const auto& p : packs)
+        {
+            if (p.first == Get(key, first)) r.at = (int)r.packs.size();
+            r.packs.push_back(p.second);
+        }
+        return r;
     };
     std::vector<Row> rows = {Make(Row::Heading, "Display")};
     if (m.ownProgram) rows.push_back(ChoiceRow("Screens", "display.screens", {{"auto", "One large"}, {"same", "Same size"}, {"above", "One above the other"}}));
@@ -1039,6 +1050,61 @@ void Arrow(ImDrawList* dl, ImVec2 c, float s, int dir, ImU32 color)
     dl->AddTriangleFilled(ImVec2(c.x + dir * s, c.y), ImVec2(c.x - dir * s * 0.6f, c.y - s), ImVec2(c.x - dir * s * 0.6f, c.y + s), color);
 }
 
+// What the packs look like in the game: for the row of a part each that it can be from, one below the other; for the other rows each
+// part as it is now. Returns how many further than the one in use the one clicked is.
+int DrawPictures(ImDrawList* dl, const std::vector<Row>& rows, int cur, bool onTabs, ImVec2 a, ImVec2 b, bool click)
+{
+    const bool hd = Get("display.hd", "1") != "0";
+    std::string textures;               // (the game's own look is with these)
+    if (hd && Get("display.textures", "auto") != "off")
+        for (const Row& r : rows)
+            if (r.part == "Textures" && r.packs[(size_t)r.at] != "Original") textures = "/" + r.packs[(size_t)r.at];
+    const float line = std::max(1.0f, 1.3f * K);
+    const auto draw = [&](const std::string& part, const std::string& pack, ImVec2 at, ImVec2 size, bool lit) {
+        const ImVec2 end(at.x + size.x, at.y + size.y);
+        const previews::Picture p = previews::Get(part, pack != "Original" ? pack : part == "Textures" ? "" : textures);
+        if (lit) dl->AddRectFilled(ImVec2(at.x - 4 * K, at.y - 4 * K), ImVec2(end.x + 4 * K, end.y + 4 * K), C(menu::kYellow), 4 * K);
+        dl->AddRectFilled(at, end, C(menu::kBackdrop));
+        if (p.texture) dl->AddImage((ImTextureID)(intptr_t)p.texture, at, end, ImVec2(0, 0), ImVec2(1, 1), C(0xFFFFFF));
+        if (!lit) dl->AddRect(at, end, C(menu::kLine), 0, 0, line);
+    };
+    const float w = b.x - a.x, h = b.y - a.y;
+    const Row* here = !onTabs && cur >= 0 && cur < (int)rows.size() && !rows[(size_t)cur].part.empty() ? &rows[(size_t)cur] : nullptr;
+    if (!here)
+    {
+        std::vector<const Row*> parts;
+        for (const Row& r : rows)
+            if (!r.part.empty() && r.part != "Textures") parts.push_back(&r);
+        if (parts.empty()) return 0;
+        const int across = parts.size() > 6 ? 3 : 2, down = ((int)parts.size() + across - 1) / across;
+        const float gap = 12 * K, text = 19 * K, under = text + 12 * K;
+        const float pw = std::min((w - gap * (across - 1)) / across, (h / down - under) * 16 / 9), ph = pw * 9 / 16, left = a.x + (w - pw * across - gap * (across - 1)) / 2;
+        for (size_t i = 0; i < parts.size(); i++)
+        {
+            const Row& r = *parts[i];
+            const ImVec2 at(left + (pw + gap) * (float)(i % across), a.y + (ph + under) * (float)(i / across));
+            draw(r.part, hd ? r.packs[(size_t)r.at] : "Original", at, ImVec2(pw, ph), false);
+            const std::string name = look::Fit(text, r.part, pw);
+            look::Text(dl, text, ImVec2(at.x + (pw - look::Measure(text, name.c_str()).x) / 2, at.y + ph + 3 * K), C(menu::kWhite, 0.92f), name.c_str());
+        }
+        return 0;
+    }
+    const int n = (int)here->packs.size(), seen = std::min(n, 4), first = std::clamp(here->at - seen / 2, 0, n - seen);
+    const float gap = 16 * K, text = 23 * K;
+    const float ph = std::min((h - gap * (float)(std::max(seen, 3) - 1)) / (float)std::max(seen, 3), w * 0.62f * 9 / 16), pw = ph * 16 / 9;
+    int out = 0;
+    for (int i = first; i < first + seen; i++)
+    {
+        const ImVec2 at(a.x + 4 * K, a.y + 4 * K + (ph + gap) * (float)(i - first)), end(b.x, at.y + ph);
+        const bool lit = i == here->at;
+        draw(here->part, here->packs[(size_t)i], at, ImVec2(pw, ph), lit);
+        const std::string name = look::Fit(text, here->packs[(size_t)i], w - pw - 22 * K);
+        look::Text(dl, text, ImVec2(at.x + pw + 16 * K, at.y + (ph - text) / 2), C(lit ? menu::kYellow : menu::kWhite), name.c_str());
+        if (click && Over(at, end)) out = i - here->at;
+    }
+    return out;
+}
+
 void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -1091,7 +1157,8 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     const float px0 = size.x / 2 - 604 * K + slide * 40 * K, px1 = size.x / 2 + 604 * K + slide * 40 * K;
     const std::string problem = !onTabs && cur < (int)rows.size() ? rows[(size_t)cur].problem : "";
     const float py0 = (kBarHeight + 26) * K, py1 = size.y - (problem.empty() ? 36 : 70) * K;
-    const bool beside = tab == TabStates || tab == TabHud;          // (a card beside the rows)
+    const bool pictures = tab == TabVideo && !m.ownProgram && previews::Any();
+    const bool beside = tab == TabStates || tab == TabHud || pictures;          // (a card beside the rows)
     const float gutter = 16 * K, x = px0 + gutter, w = (beside ? (px1 - px0) * 0.56f : px1 - px0) - gutter;
     const float h = 38 * K, gap = 7 * K, label = 25 * K, value = 23 * K, padX = 18 * K, round = 7 * K;
     const bool table = tab == TabControls;
@@ -1294,6 +1361,8 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     const ImVec2 ca(px0 + gutter + w + 26 * K, py0 + 32 * K), cb(px1, py1);
     const float cp = 22 * K;
     if (tab == TabHud) DrawHudGrid(dl, ImVec2(ca.x + cp, Card(dl, ca, cb)), ImVec2(cb.x - cp, cb.y - cp));
+    int chosen = 0;                     // (a picture was clicked: so many further than the one in use)
+    if (pictures) chosen = DrawPictures(dl, rows, cur, onTabs, ImVec2(ca.x + cp, Card(dl, ca, cb)), ImVec2(cb.x - cp, cb.y - cp), click);
     if (tab == TabStates)
     {
         const SlotView& v = slots[SlotNow()];
@@ -1330,6 +1399,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         if (nav[Accept]) pressed = &r;
         else if ((nav[Left] || nav[Right]) && r.step) pressed = &r, step = nav[Left] ? -1 : 1;
     }
+    if (chosen) pressed = &rows[(size_t)cur], step = chosen;
     if (pressed)
     {
         if (step && pressed->step) pressed->step(step);

@@ -8,6 +8,10 @@ the files of either (for the Wii game the folder with `Object` and `Stage` in it
 With several packs in `user/elements`, `user/models` and `user/scenes`, the settings' Video page chooses for each part which one it is from:
 the ground; the coins, blocks and items; the HUD and menus; the enemies; each of the five characters; the backgrounds.
 
+The pictures beside those rows are taken by the program itself (`pc/frontend/previews.cpp`): while the menu is open, another one of it, unseen,
+plays two of the game's levels for some seconds, changes the packs there and cuts a picture out for each part. They are kept in
+`user/previews.bin` and taken again when there are other packs in the user folder, or when that file is deleted.
+
 ## Texture packs
 
 A pack is one file, `user/textures/NAME.nsmbhd`; the settings' Video page chooses it. It has larger pictures for the tiles,

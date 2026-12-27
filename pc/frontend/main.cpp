@@ -61,6 +61,7 @@ extern "C" {
 #include "character.h"
 #include "crash.h"
 #include "hd.h"
+#include "previews.h"
 #include "host.h"
 #include "log.h"
 #include "game_host.h"
@@ -156,6 +157,7 @@ float AspectWidth(const std::string& aspect)   // the view's width in DS pixels;
 
 struct Options
 {
+    std::string previews;       // the folder with the packs that this is another one of the program for (previews.h)
     std::string rom;
     bool headless = false;      // no window, no input, no sound: tests
     bool hidden = false;        // the real window, hidden, with no input and no sound: tests of presentation
@@ -1245,6 +1247,12 @@ int main(int argc, char** argv)
         if (a == "--headless") { opt.headless = true; opt.mute = true; }
         else if (a == "--hidden") { opt.hidden = true; opt.mute = true; }
         else if (a == "--mute") opt.mute = true;
+        else if (a == "--previews")
+        {
+            opt.previews = next();
+            opt.hidden = opt.mute = opt.noGameThread = opt.play = opt.fpsGiven = opt.scaleGiven = true;
+            opt.fps = -1, opt.scale = 1, opt.aspect = "21:9";
+        }
         else if (a == "--frames") opt.frames = atol(next().c_str());
         else if (a == "--shot-at")
         {
@@ -1438,7 +1446,7 @@ int main(int argc, char** argv)
     // keeps for it.
     const char* const launchersData = getenv("RECOMPLAUNCHER_DATA");
     host::UserDir = !opt.userDir.empty() ? opt.userDir : launchersData && *launchersData ? launchersData : place::UserFolder();
-    if (const char* mode = getenv("RECOMPLAUNCHER_MODE"); mode && !strcmp(mode, "bigpicture")) opt.fullscreen = true;
+    if (const char* mode = getenv("RECOMPLAUNCHER_MODE"); mode && !strcmp(mode, "bigpicture") && opt.previews.empty()) opt.fullscreen = true;
     MakeDirs(host::UserDir);
     log_start((host::UserDir + "/logs").c_str());
     log_start_lines();
@@ -1570,6 +1578,7 @@ int main(int argc, char** argv)
     }
     if (!opt.mute) sdlFlags |= SDL_INIT_AUDIO;
     // Real pixels on scaled Windows desktops (otherwise Windows stretches the window and it looks soft).
+    if (!opt.previews.empty()) SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");       // (no second one in the Dock)
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     // Controllers' buttons by position (SDL's A is the bottom one on every controller, Nintendo's too).
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
@@ -1717,12 +1726,12 @@ int main(int argc, char** argv)
     // in user/models, the backgrounds in user/scenes. Those to play as in user/characters.
     std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, characters, gameMods;
     std::vector<std::string> peoplePacks;       // (the models' that have the characters which are chosen one by one)
-    const std::string modFolder = host::UserDir + "/mods";
+    const std::string modFolder = host::UserDir + "/mods", packsDir = opt.previews.empty() ? host::UserDir : opt.previews;
     auto findPacks = [&]() {
-        const auto find = [](const char* folder, const char* kind) {
+        const auto find = [&](const char* folder, const char* kind) {
             std::vector<std::string> names;
             std::error_code none;
-            for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(host::UserDir + "/" + folder), none))
+            for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(packsDir + "/" + folder), none))
                 if (e.path().extension() == kind) names.push_back(e.path().stem().u8string());
             std::sort(names.begin(), names.end());
             // (the first is the one in use until another is chosen)
@@ -1733,13 +1742,20 @@ int main(int argc, char** argv)
         elementPacks = find("elements", ".nsmbhd");
         modelPacks = find("models", ".nsmbmodels");
         peoplePacks.clear();
-        std::copy_if(modelPacks.begin(), modelPacks.end(), std::back_inserter(peoplePacks), [](const std::string& p) { return render::HasPeople(host::UserDir + "/models/" + p + ".nsmbmodels"); });
+        std::copy_if(modelPacks.begin(), modelPacks.end(), std::back_inserter(peoplePacks), [&](const std::string& p) { return render::HasPeople(packsDir + "/models/" + p + ".nsmbmodels"); });
         scenePacks = find("scenes", ".nsmbscenes");
         characters = find("characters", ".nsmbcharacter");
         gameMods = mods::Find(modFolder);
         host::characterCount = (int)characters.size();
+        if (ui::Ready() && opt.previews.empty()) previews::SetPacks(host::UserDir, {texturePacks, elementPacks, modelPacks, peoplePacks, scenePacks});
     };
     findPacks();
+    // The menu's pictures of them are made while it is open and the game waits.
+    auto makePreviews = [&](const std::string& rom, bool now) {
+        previews::Update();
+        if (!now || hd::Running()) previews::Stop();
+        else if (previews::Due() && !rom.empty()) previews::Start(rom);
+    };
     // The pack that a part is from: its setting is a name, "auto" (none was chosen: the first there is) or "off" (""); a character's "1" or "0".
     auto chosenPack = [&](const char* key, const std::vector<std::string>& packs) -> std::string {
         const std::string want = setting(key, "auto");
@@ -1753,7 +1769,7 @@ int main(int argc, char** argv)
     auto menuElements = [&]() -> std::string {
         if (!opt.elements.empty() && opt.elements != "off") return opt.elements;
         const std::string pack = chosenPack("display.hud", elementPacks);
-        return elementPacks.empty() ? "" : host::UserDir + "/elements/" + (pack.empty() ? elementPacks[0] : pack) + ".nsmbhd";
+        return elementPacks.empty() ? "" : packsDir + "/elements/" + (pack.empty() ? elementPacks[0] : pack) + ".nsmbhd";
     };
     // (until 0.0.2 one setting was for the ground and the HUD as well)
     if (!settings.count("display.parts"))
@@ -1829,6 +1845,7 @@ int main(int argc, char** argv)
         {
             close();
             if (!hd::Take(host::UserDir)) problem = "The packs could not be put in their place.";
+            previews::Forget();
         }
         hdProblem = problem;
         settings["game.hd_made"] = problem.empty() ? kHdMade : kHdFailed;          // (it is tried again when a folder is chosen again)
@@ -2213,6 +2230,7 @@ int main(int argc, char** argv)
                 ui::UseElements(menuElements());
             }
             if (hdDue()) makeHd(m.romPath);
+            makePreviews(m.romProblem.empty() ? m.romPath : "", !play);
             m.wiiTextures = setting("game.wii_textures");
             m.makesCharacter = makesCharacter();
             m.hdProgress = hd::Running() && !m.makesCharacter ? hd::Progress() : -1.0f;
@@ -2325,6 +2343,7 @@ int main(int argc, char** argv)
         if (!play || updated)
         {
             hd::Stop();
+            previews::Close();
             ui::Shutdown();
             for (SDL_GameController* p : pads) SDL_GameControllerClose(p);
             overlay.reset();
@@ -2621,6 +2640,15 @@ int main(int argc, char** argv)
     }
     else fprintf(stderr, "audio: muted\n");
 
+    // (--previews) What is played for the menu's pictures, and when they are taken.
+    std::unique_ptr<previews::Maker> maker;
+    if (!opt.previews.empty())
+    {
+        if (!playGL) { fprintf(stderr, "previews: error: there is no GPU renderer\n"); log_finish("no GPU renderer"); return 1; }
+        maker = std::make_unique<previews::Maker>(opt.previews, previews::Packs{texturePacks, elementPacks, modelPacks, peoplePacks, scenePacks});
+        settings["display.resolution"] = "1920";
+    }
+
     // ---- the loop
     Input in;
     std::vector<s16> sound(4096 * 2);
@@ -2895,14 +2923,16 @@ int main(int argc, char** argv)
                     if (k.addr >> 24 == 0x0C) game::At<u32>(k.addr) = k.value;
                     else nds->ARM9Write32(k.addr, k.value);
                 }
+            const bool again = maker && maker->Restart(frame);
             u32 resetParameter = 0;
-            if (game::ResetWanted(resetParameter) || frame + 1 == opt.resetAt)
+            if (game::ResetWanted(resetParameter) || frame + 1 == opt.resetAt || again)
             {
                 fprintf(stderr, "game: starts again (parameter %08X), frame %ld\n", resetParameter, frame + 1);
                 past::Clear();
                 SwitchOn(*nds, opt.rom, !testRun, resetParameter);
                 nds->Start();
             }
+            if (maker) maker->Direct(frame);
             nds->RunFrame();
             playedInput = {keys, touch};
             if (!game::Stopped().empty())
@@ -3502,7 +3532,7 @@ int main(int argc, char** argv)
         if (file.empty() && want != "off")
         {
             for (const std::string& p : texturePacks)
-                if (want == "auto" || want == p) { name = p; file = host::UserDir + "/textures/" + p + ".nsmbhd"; break; }
+                if (want == "auto" || want == p) { name = p; file = packsDir + "/textures/" + p + ".nsmbhd"; break; }
             if (file.empty() && want != "auto") fprintf(stderr, "textures: error: there is no pack \"%s\" in user/textures\n", want.c_str());
         }
         if (file == "off") file.clear();
@@ -3514,7 +3544,7 @@ int main(int argc, char** argv)
         for (const auto& [what, key, file] : parts)
         {
             const std::string pack = file->empty() ? chosenPack(key, elementPacks) : *file == "off" ? "" : *file;
-            if (file->empty() && !pack.empty()) *file = host::UserDir + "/elements/" + pack + ".nsmbhd";
+            if (file->empty() && !pack.empty()) *file = packsDir + "/elements/" + pack + ".nsmbhd";
             else if (pack.empty()) file->clear();
             elementsName += (elementsName.empty() ? "" : ", ") + std::string(what) + (pack.empty() ? ": the game's own" : ": \"" + pack + "\"");
         }
@@ -3584,7 +3614,7 @@ int main(int argc, char** argv)
         for (size_t i = 0; i < used.size(); i++)
         {
             const auto& [pack, parts] = used[i];
-            const std::string file = opt.models.empty() ? host::UserDir + "/models/" + pack + ".nsmbmodels" : pack;
+            const std::string file = opt.models.empty() ? packsDir + "/models/" + pack + ".nsmbmodels" : pack;
             std::string why = "too many packs";
             const double t = Now();
             if (i >= render::GLRenderer::kModelPacks || !playGL->OtherModels((int)i).Open(file, parts.enemies, parts.objects, parts.people, why))
@@ -3629,7 +3659,7 @@ int main(int argc, char** argv)
         if (file.empty() && want != "off")
         {
             for (const std::string& p : scenePacks)
-                if (want == "auto" || want == p) { name = p; file = host::UserDir + "/scenes/" + p + ".nsmbscenes"; break; }
+                if (want == "auto" || want == p) { name = p; file = packsDir + "/scenes/" + p + ".nsmbscenes"; break; }
             if (file.empty() && want != "auto") fprintf(stderr, "backgrounds: error: there is no pack \"%s\" in user/scenes\n", want.c_str());
         }
         std::string why;
@@ -4066,6 +4096,7 @@ int main(int argc, char** argv)
                     applyScenes();
                     applyLook();
                 }
+                makePreviews(opt.rom, ui::IsOpen() && gamePaused.load());
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
                 ui::Frame(uiModel, udw, udh, Now());
@@ -4226,6 +4257,7 @@ int main(int argc, char** argv)
             if (!older)
             {
                 rewindEnd();
+                if (maker && maker->Change(frame, settings)) applyTextures(), applyModels(), applyScenes();
                 if (!runGameFrame()) { gameStopped = true; break; }
                 if (between) gameStart = gameStart.load() + together::Later();
                 rememberFrame();
@@ -4292,7 +4324,7 @@ int main(int argc, char** argv)
                 SDL_RenderPresent(renderer);
             }
         }
-        if (playGL && theCapture)
+        if (playGL && theCapture && (!maker || maker->Wants(frame - 1)))
         {
             // The GPU renderer draws both screens at the size they have in the window.
             SDL_GL_MakeCurrent(window, playContext);
@@ -4418,9 +4450,11 @@ int main(int argc, char** argv)
                 // (Luigi's is told from Mario's only in a pack's pictures)
                 if (playGL->Character().Face() && (files ? host::playerChosen != 1 : playGL->HasHudSheet() || face))
                     nsmb::GiveFace(pieces);
+                if (maker) pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [&](const render::HudPiece& p) { return !maker->Hud() || p.y > 96.0f; }), pieces.end());
                 playGL->SetHud(on, std::move(pieces));
             }
             playGL->Draw(drawnScale, alpha);
+            if (maker) maker->Take(*playGL), quit = maker->Done();
             glEndQuery(GL_TIME_ELAPSED);
             gpuQueryUsed[qi] = true;
             tDrawn = Now();
@@ -4704,7 +4738,7 @@ int main(int argc, char** argv)
                 SleepUntil(next);
             }
         }
-        else if (!opt.headless && !presentsPerFrame && opt.textureDump.empty())   // (a dump: as fast as it goes)
+        else if (!opt.headless && !presentsPerFrame && opt.textureDump.empty() && !maker)       // (a dump and pictures: as fast as it goes)
         {
             next += 1.0 / kDsFps;
             if (next < Now() - 0.1) next = Now();
@@ -4725,6 +4759,7 @@ int main(int argc, char** argv)
     hd::Stop();
     nds->Stop();
     saveWriter.Stop();
+    previews::Close();
     ui::Shutdown();
     for (SDL_GameController* p : pads) SDL_GameControllerClose(p);
     if (audio) SDL_CloseAudioDevice(audio);

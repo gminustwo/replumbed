@@ -8,6 +8,7 @@ import numpy as np
 import bc7
 import bfres
 import dolphin
+import wii_tev
 
 SCENE_LARGE = 1024  # of a background's from a texture pack
 LARGE = 256         # pictures are enlarged up to this size, smoothly: most have 32 pixels, which show on a big screen
@@ -147,8 +148,9 @@ def tpl(d, pictures=None):
     return picture(d[at:], w, h, form, palette)
 
 
-def enlarged(a, wrap):
-    """Twice as large as often as fits, smoothly; what is over its edges is what the model shows there."""
+def enlarged(a, wrap, clear=True):
+    """Twice as large as often as fits, smoothly; what is over its edges is what the model shows there. clear: where its alpha is 0
+    nobody sees its colors."""
     from PIL import Image
     h, w = a.shape[:2]
     k = 1
@@ -156,10 +158,12 @@ def enlarged(a, wrap):
         k *= 2
     how = ['wrap' if x == 0 else 'symmetric' if x == 1 else 'edge' for x in wrap]
     a = np.pad(np.pad(a, ((0, 0), (4, 4), (0, 0)), how[0]), ((4, 4), (0, 0), (0, 0)), how[1]).astype(np.float32)
-    a[..., :3] *= a[..., 3:] / 255
+    if clear:
+        a[..., :3] *= a[..., 3:] / 255
     a = np.stack([np.asarray(Image.fromarray(a[..., c]).resize((a.shape[1] * k, a.shape[0] * k), Image.BICUBIC)) for c in range(4)], -1)[4 * k:-4 * k, 4 * k:-4 * k]
     a = np.clip(a, 0, 255)
-    a[..., :3] = np.minimum(a[..., :3] * 255 / np.maximum(a[..., 3:], 1), 255)
+    if clear:
+        a[..., :3] = np.minimum(a[..., :3] * 255 / np.maximum(a[..., 3:], 1), 255)
     return a
 
 
@@ -182,7 +186,7 @@ def as_texture(name, a):
 # ---- Models ----
 class Reader:
     def __init__(self, d, at, pictures):
-        self.d, self.at, self.pictures = d, at, pictures
+        self.d, self.at, self.pictures, self.clear = d, at, pictures, set()      # clear: the pictures that are see-through
 
     def i(self, o): return struct.unpack_from('>i', self.d, o)[0]
     def h(self, o): return struct.unpack_from('>h', self.d, o)[0]
@@ -204,7 +208,7 @@ class Reader:
             bones.append(bfres.Bone(bone, parent, local, world))
         o = head + i(head + 0x24)
         nodes = [by_id.get(n, -1) for n in struct.unpack_from('>%di' % i(o), d, o + 4)]
-        used, self.order = {}, []
+        used, self.order, mixes = {}, [], {}
         for kind, o in lists:
             while kind.startswith('Draw') and d[o] != 1:
                 if d[o] == 4:
@@ -212,6 +216,13 @@ class Reader:
                     used.setdefault(shape, (material, bone))
                     self.order.append(shape)
                 o += 8 if d[o] == 4 else 5
+            while kind == 'NodeMix' and d[o] != 1:      # places between several bones: {its number: ((a bone, how much), ...)}
+                if d[o] == 3:
+                    to, count = struct.unpack_from('>HB', d, o + 1)
+                    mixes[to] = [(nodes[n], part) for n, part in (struct.unpack_from('>Hf', d, o + 4 + 6 * k) for k in range(count))]
+                    o += 4 + 6 * count
+                else:
+                    o += 5
         materials = [self.material(k, o) for k, o in materials_]
         numbers = {i(o + 0x0C): k for k, (_, o) in enumerate(materials_)}
         find = lambda which, n: next(o for _, o in which if i(o + 0x10) == n)
@@ -225,7 +236,7 @@ class Reader:
             for t in range(8):
                 if h(o + 0x50 + 2 * t) >= 0:
                     arrays['t%d' % t] = self.array(find(places, h(o + 0x50 + 2 * t)), 2)
-            shape = self.shape(k, o, arrays, nodes, bones)
+            shape = self.shape(k, o, arrays, nodes, bones, mixes)
             if shape:
                 shapes.append(shape._replace(material=numbers[used[i(o + 0x3C)][0]]))
         return bfres.Model(name, bones, materials, shapes)
@@ -242,7 +253,11 @@ class Reader:
             self.pictures.setdefault(own[0][0], own[0][1])
         if len(own) < len(pictures):                    # (the light on it is as on Deluxe's)
             out.update(_a1='lm_01e', _a2='lm_02e')
-        return bfres.Material(name, out, {}, {'at': o, 'pictures': pictures}, wraps, {'see_through': i(o + 0x10) < 0})
+        # (what doesn't show some of its picture; for the others the picture's alpha is where they shine)
+        clear = i(o + 0x10) < 0 or wii_tev.Settings(self.d, o).tested()
+        if clear:
+            self.clear.update(p[0] for p in pictures)
+        return bfres.Material(name, out, {}, {'at': o, 'pictures': pictures}, wraps, {'see_through': clear})
 
     def array(self, o, wide):
         data, comps, form = o + self.i(o + 8), self.i(o + 0x14), self.i(o + 0x18)
@@ -270,7 +285,7 @@ class Reader:
             out = raw[:, :4]
         return out / 255.0
 
-    def shape(self, name, o, arrays, nodes, bones):
+    def shape(self, name, o, arrays, nodes, bones, mixes):
         d, i = self.d, self.i
         low, high, one = i(o + 0x0C) & 0xFFFFFFFF, i(o + 0x10) & 0xFFFFFFFF, i(o + 8)
         fields, size = [], 0                            # of a corner: what, where, how many bytes
@@ -310,7 +325,7 @@ class Reader:
                 p = np.einsum('nij,nj->ni', turn[:, :3, :3], arrays['p'][at['p']]) + turn[:, :3, 3]
                 m = np.einsum('nij,nj->ni', turn[:, :3, :3], arrays['n'][at['n']]) if 'n' in at else np.tile([0.0, 0, 1], (count, 1))
                 color = arrays['c'][at['c']] if 'c' in at else np.ones((count, 4))
-                corners.append((p, m, color, [arrays[t][at[t]] for t in ('t%d' % x for x in range(8)) if t in at and t in arrays] or [np.zeros((count, 2))], np.maximum(bone, 0)))
+                corners.append((p, m, color, [arrays[t][at[t]] for t in ('t%d' % x for x in range(8)) if t in at and t in arrays] or [np.zeros((count, 2))], node))
                 kind = c & 0xF8                         # (round the other way than in Deluxe's)
                 if kind == 0x90:
                     faces += [(n + k, n + k + 2, n + k + 1) for k in range(0, count - 2, 3)]
@@ -325,10 +340,13 @@ class Reader:
                 raise ValueError('%s: %02X is not known in its list' % (name, c))
         if not faces:
             return None
-        p, m, color, bone = (np.concatenate([c[k] for c in corners]) for k in (0, 1, 2, 4))
+        p, m, color, node = (np.concatenate([c[k] for c in corners]) for k in (0, 1, 2, 4))
         uv = [np.concatenate(sets) for sets in zip(*(c[3] for c in corners))]
         joints, weights = np.zeros((n, 4), int), np.zeros((n, 4))
-        joints[:, 0], weights[:, 0] = bone, 1
+        for k in np.unique(node):
+            parts = [(max(nodes[k], 0), 1.0)] if k < 0 or nodes[k] >= 0 or k not in mixes else sorted(mixes[k], key=lambda x: -x[1])[:4]
+            for slot, (bone, part) in enumerate(parts):
+                joints[node == k, slot], weights[node == k, slot] = max(bone, 0), part / sum(x for _, x in parts)
         m = m / np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)
         return bfres.Shape(name, 0, p, m, uv, color, joints, weights, np.array(faces, np.int64).reshape(-1, 3))
 
@@ -490,12 +508,13 @@ class File:
             if d[:4] != b'bres':
                 continue
             sorts = dict(group(d, struct.unpack_from('>H', d, 12)[0] + 8))
-            wraps = {}
+            wraps, clear = {}, set()
             for kind, where in sorts.items():
                 if kind.startswith('3DModels'):
                     for name, at in group(d, where):
                         reader = Reader(d, at, wraps)
                         self.models[name], self.source[name], self.orders[name] = reader.model(name), d, reader.order
+                        clear |= reader.clear
             self.motions.update({n: Moves(d, at) for n, at in (group(d, sorts['AnmChr(NW4R)']) if 'AnmChr(NW4R)' in sorts else [])})
             colors = {}
             for name, at in group(d, sorts['Palettes(NW4R)']) if 'Palettes(NW4R)' in sorts else []:
@@ -514,7 +533,7 @@ class File:
                     if not (w & w - 1 or h & h - 1):
                         self.textures[name] = keep(name, dolphin.resized(own, w * (1 << k.bit_length() - 1), h * (1 << k.bit_length() - 1)))
                         continue
-                a = enlarged(picture(data, w, h, form, colors.get(name, next(iter(colors.values()), None))), wraps.get(name, (2, 2)))
+                a = enlarged(picture(data, w, h, form, colors.get(name, next(iter(colors.values()), None))), wraps.get(name, (2, 2)), not {name, name.rsplit('.', 1)[0] + '.0'} & (set(wraps) - clear))
                 self.textures[name] = keep(name, a if not (w & w - 1 or h & h - 1) else resized(a, 256, 128))
         self.textures.update({n: as_texture(n, np.full((1, 1, 4), 255.0)) for n in ('lm_01e', 'lm_02e')})       # (Deluxe's take their places)
 
