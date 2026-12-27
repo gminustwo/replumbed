@@ -183,6 +183,7 @@ target_sources(replumbed PRIVATE
     pc/frontend/mods.cpp
     pc/frontend/patch.cpp
     pc/frontend/touch.cpp
+    pc/frontend/steam_pad.cpp
     pc/frontend/ui.cpp
     pc/frontend/menu_text.cpp
     pc/frontend/award_text.cpp

@@ -64,7 +64,8 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 - **Wide.** The view is as wide as the window, up to 21:9, in levels, on the world map, in the menus, on the title screen and in the intro.
   The camera keeps the player near its middle and stops where the level ends. A room that is narrower than that is in the middle of the
   screen, and its walls go on to both sides.
-- **Smooth.** Drawn by the GPU at the window's size, or at a resolution of your choice (480p to 4K), with pictures between the game's 59.83 a second, up to the display's refresh rate.
+- **Smooth.** Drawn by the GPU at the window's size, or at a resolution of your choice (480p to 4K), with pictures between the game's
+  59.83 a second, up to the display's refresh rate.
 - **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii, or a mix of both, which the
   program makes itself. L3 switches at once between them and the game's own graphics.
 - **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, and characters to play as,
@@ -83,6 +84,9 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 
 On a controller the buttons are the DS's by place; in menus the bottom one accepts, but for Nintendo's controllers. A press counts
 however short it is, and a quarter of a trigger's way is enough. The settings' Controls page changes all of it.
+
+Steam Controllers, the one of 2015 and the one of 2026, work without Steam Input too. (On Linux, installing Steam is what allows
+programs to read them.)
 
 | | Keyboard | Controller |
 |---|---|---|
@@ -306,10 +310,11 @@ To work on the game's code, see [`decomp/`](decomp): its README has the tools th
 - [melonDS](https://github.com/melonDS-emu/melonDS) 1.1 (GPL-3.0-or-later) is the console around the game's code.
   `pc/melonDS-nsmb.patch` lists the changes; besides them the DSi's keys are taken out of `DSi.cpp`, `DSi_AES.cpp` and `DSi_NAND.cpp`, as
   this port runs DS games only. No BIOS is needed: melonDS has a free one by Gilead Kutnick.
+- [lud-berthe](https://github.com/lud-berthe) made the European version and its five languages work.
 - The names and addresses in `decomp/config/symbols.txt` were found by the NSMB modding community
   ([NSMB-Code-Reference](https://github.com/MammaMiaTeam/NSMB-Code-Reference)).
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT) and [Inter](https://github.com/rsms/inter) (OFL 1.1) draw the start screen and the
-  settings; [SDL](https://libsdl.org) (Zlib) has the window, sound and controllers; [zstd](https://github.com/facebook/zstd) (BSD) reads
+  settings; [SDL](https://libsdl.org) (Zlib) has the window, sound and controllers (the Steam Controller of 2026 is read as in SDL 3); [zstd](https://github.com/facebook/zstd) (BSD) reads
   the packs; [XZ Embedded](https://github.com/tukaani-project/xz-embedded) (0BSD) what is packed in a mod's patch; [bcdec](https://github.com/iOrange/bcdec) (MIT) unpacks their pictures for graphics chips that can't.
 - [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) talks to RetroAchievements, and
   [QR Code generator](https://github.com/nayuki/QR-Code-generator) (MIT) makes the phone's code.
