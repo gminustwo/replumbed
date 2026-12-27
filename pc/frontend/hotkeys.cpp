@@ -3,6 +3,7 @@
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hotkeys.h"
 #include "controls.h"
+#include "steam_pad.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -97,6 +98,28 @@ std::string ItemName(int x, SDL_GameController* pad)
     const bool nin = t == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO || t == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
                      t == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT || t == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;
     auto pick = [&](const char* xbox, const char* playstation, const char* nintendo) { return ps ? playstation : nin ? nintendo : xbox; };
+    const steampad::Kind steam = steampad::KindOf(pad);
+    if (steam == steampad::Kind::First && x == SDL_CONTROLLER_BUTTON_PADDLE1) return "Right grip";
+    if (steam == steampad::Kind::First && x == SDL_CONTROLLER_BUTTON_PADDLE2) return "Left grip";
+    if (steam == steampad::Kind::Second)
+        switch (x)
+        {
+        case kAxis + SDL_CONTROLLER_AXIS_TRIGGERLEFT: return "L2";
+        case kAxis + SDL_CONTROLLER_AXIS_TRIGGERRIGHT: return "R2";
+        case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return "L1";
+        case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return "R1";
+        case SDL_CONTROLLER_BUTTON_LEFTSTICK: return "L3";
+        case SDL_CONTROLLER_BUTTON_RIGHTSTICK: return "R3";
+        case SDL_CONTROLLER_BUTTON_BACK: return "View";
+        case SDL_CONTROLLER_BUTTON_START: return "Menu";
+        case SDL_CONTROLLER_BUTTON_GUIDE: return "Steam";
+        case SDL_CONTROLLER_BUTTON_MISC1: return "Quick Access";
+        case SDL_CONTROLLER_BUTTON_PADDLE1: return "R4";
+        case SDL_CONTROLLER_BUTTON_PADDLE2: return "L4";
+        case SDL_CONTROLLER_BUTTON_PADDLE3: return "R5";
+        case SDL_CONTROLLER_BUTTON_PADDLE4: return "L5";
+        default: break;
+        }
     if (x == kAxis + SDL_CONTROLLER_AXIS_TRIGGERLEFT) return pick("LT", "L2", "ZL");
     if (x == kAxis + SDL_CONTROLLER_AXIS_TRIGGERRIGHT) return pick("RT", "R2", "ZR");
     switch ((SDL_GameControllerButton)x)

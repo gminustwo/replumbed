@@ -90,6 +90,7 @@ extern "C" {
 #include "retro.h"
 #include "rewind.h"
 #include "savestate.h"
+#include "steam_pad.h"
 #include "touch.h"
 #include "ui.h"
 #include "update.h"
@@ -873,6 +874,7 @@ std::string PadDescription(SDL_GameController* pad, int index)
     case SDL_CONTROLLER_TYPE_VIRTUAL: kind = "virtual (Steam Input or similar)"; break;
     default: break;
     }
+    if (const steampad::Kind s = steampad::KindOf(pad); s != steampad::Kind::None) kind = s == steampad::Kind::First ? "Steam Controller, 2015" : "Steam Controller, 2026";
     char buf[400];
     snprintf(buf, sizeof buf, "%s (%s layout, VID %04X PID %04X, guid %s%s)", name ? name : "?", kind,
              SDL_GameControllerGetVendor(pad), SDL_GameControllerGetProduct(pad), guid,
@@ -1568,7 +1570,7 @@ int main(int argc, char** argv)
     if (getenv("SDL_AUDIO_DRIVER") && !strcmp(getenv("SDL_AUDIO_DRIVER"), "dummy")) opt.mute = true;
     Uint32 sdlFlags = SDL_INIT_TIMER | SDL_INIT_EVENTS;
     if (!opt.headless) sdlFlags |= SDL_INIT_VIDEO;
-    if (!opt.headless && !opt.hidden) sdlFlags |= SDL_INIT_GAMECONTROLLER;
+    if (!opt.headless && !opt.hidden) sdlFlags |= SDL_INIT_GAMECONTROLLER, steampad::AskSdl();
     if (opt.hidden && !opt.uiScript.empty())
     {
         // (a test's made-up controller, and none of the real ones)
@@ -2200,6 +2202,7 @@ int main(int argc, char** argv)
                 touch::Show(touch::Place::Menu, w, h);
             }
             uiScriptBefore();
+            if (!opt.hidden) steampad::Poll();
             while (touch::Poll(&e))
             {
                 ui::Event(e);
@@ -2373,6 +2376,7 @@ int main(int argc, char** argv)
             previews::Close();
             ui::Shutdown();
             for (SDL_GameController* p : pads) SDL_GameControllerClose(p);
+            steampad::Stop();
             overlay.reset();
             if (playGL) playGL.reset();
             if (playContext) SDL_GL_DeleteContext(playContext);
@@ -3928,6 +3932,7 @@ int main(int argc, char** argv)
                 touch::Show(ui::IsOpen() || ui::Asks() ? Place::Menu : playGL && playGL->Both() && !ownProgram ? Place::Minigames : fingerMap ? Place::Map : gameMenu.load() ? Place::Other : Place::Level, w, h);
             }
             uiScriptBefore();
+            if (!opt.hidden) steampad::Poll();
             double polled = Now();
             while (touch::Poll(&e))
             {
@@ -4823,6 +4828,7 @@ int main(int argc, char** argv)
     previews::Close();
     ui::Shutdown();
     for (SDL_GameController* p : pads) SDL_GameControllerClose(p);
+    steampad::Stop();
     if (audio) SDL_CloseAudioDevice(audio);
     if (playGL)
     {
