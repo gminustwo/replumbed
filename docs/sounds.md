@@ -1,0 +1,35 @@
+# Music and sound effects
+
+A pack of `user/sounds`, `NAME.nsmbsounds`, has the music and the sound effects of New Super Mario Bros. Wii or New Super Mario Bros. U Deluxe
+in the place of the DS's. The settings' Audio page chooses a pack for the music and one for the effects (`audio.music` and `audio.effects`:
+the pack's name, or `off`).
+
+The HD maker makes them with the graphics. By hand, with Python, NumPy and zstandard:
+
+```
+python tools/sounds/make_sounds.py ROM --deluxe ROMFS "NSMBU Deluxe.nsmbsounds"
+python tools/sounds/make_sounds.py ROM --wii FILES_OF_NSMB_WII "NSMB Wii.nsmbsounds"
+```
+
+It takes less than a minute. A pack has 34 pieces of music and about 180 effects, and is 150 to 200 MB large.
+
+## How a pack is made
+
+- `tools/sounds/archives.py` reads the three games' sound archives: the DS's SDAT, the Wii's BRSAR, the Switch's BFSAR.
+- `tools/sounds/names.py` says which piece of music is which. The effects have the same names in all three games; it lists the exceptions.
+- **Music** is copied as it is recorded, along with the version for when the time runs out.
+- **Effects** aren't recordings but short sequences of notes, in all three games. `tools/sounds/score.py` plays them. An effect that sounds
+  different each time gets four versions, from which the game takes one by chance.
+- Each one gets as loud as the DS's is. An effect that is the DS's own recording in the newer game too is left out.
+- The music's **beats**, at which enemies dance, come from the newer game's sequences.
+
+The file's layout is at the start of `tools/sounds/make_sounds.py`.
+
+## How it is played
+
+The game's own sequences go on in silence, with everything the game does by them. `pc/game/Sounds.cpp` writes down for each one what it is,
+since when it plays, how loud and where between left and right (`decomp/include/PC/Sounds.hpp`). `pc/frontend/sounds.cpp` plays the
+recordings along with that and adds them to the console's sound. The notes are in the DS's memory and so in the save states; that is how the
+music finds its place again.
+
+For tests, `--music FILE|off` and `--effects FILE|off` take a pack whatever the settings say.

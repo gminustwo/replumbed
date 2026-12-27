@@ -482,9 +482,16 @@ std::vector<Row> VideoRows(const Model& m)
     return rows;
 }
 
-std::vector<Row> AudioRows(const Model&)
+std::vector<Row> AudioRows(const Model& m)
 {
-    return {Make(Row::Heading, tr("Sound")), PercentRow(tr("Volume"), "audio.volume", 0, 100, 5, 100), SwitchRow(tr("Mute"), "audio.mute", false)};
+    std::vector<Row> rows = {Make(Row::Heading, tr("Sound")), PercentRow(tr("Volume"), "audio.volume", 0, 100, 5, 100), SwitchRow(tr("Mute"), "audio.mute", false)};
+    if (m.soundPacks.empty() || m.ownProgram) return rows;
+    std::vector<std::pair<std::string, std::string>> packs = {{"off", tr("Original")}};
+    for (const std::string& name : m.soundPacks) packs.push_back({name, name});
+    rows.push_back(Make(Row::Heading, tr("Music and sound effects")));
+    rows.push_back(ChoiceRow(tr("Music"), "audio.music", packs));
+    rows.push_back(ChoiceRow(tr("Sound effects"), "audio.effects", packs));
+    return rows;
 }
 
 std::vector<Row> QuitRows(const Model& m)
@@ -1909,7 +1916,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         const bool adds = m.hdProgress >= 0;
         const float at = y;
         std::string there;
-        for (const auto& [name, packs] : {std::pair{tr("Textures"), &m.texturePacks}, {tr("Blocks and HUD"), &m.elementPacks}, {tr("Enemies"), &m.modelPacks}, {tr("Backgrounds"), &m.scenePacks}})
+        for (const auto& [name, packs] : {std::pair{tr("Textures"), &m.texturePacks}, {tr("Blocks and HUD"), &m.elementPacks}, {tr("Enemies"), &m.modelPacks}, {tr("Backgrounds"), &m.scenePacks}, {tr("Music and sound effects"), &m.soundPacks}})
             if (!packs->empty()) there += (there.empty() ? "" : ", ") + std::string(name);
         const std::string line = adds ? tr("Adding: ") + std::to_string((int)(m.hdProgress * 100)) + "%" : there.empty() ? tr("None yet.") : there;
         const bool hit = card(ItemDeluxe, look::Box, tr("HD graphics (packs)"), line, !there.empty() && !adds, tr("Add"));

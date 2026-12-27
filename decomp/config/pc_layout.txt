@@ -129,6 +129,11 @@ decomp/src/Player/PlayerWallJump.cpp _ZN6Player13wallJumpStateEPv 0x23b
 decomp/src/Nitro/NnsG3dSbcDraw.cpp NNSi_G3dFuncSbc_NODE 0x142
 decomp/src/Player/PlayerModelDraw.cpp _ZN11PlayerModel6renderER7MtxFx43R4Vec3aitti 0x51c
 decomp/src/Player/PlayerCap.cpp _ZN9PlayerCap6renderEilatti 0x157
+decomp/src/Nitro/NnsSndPlayer.cpp NNSi_SndPlayerMain 0x206
+decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerSetTrackPan 0x12
+decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerReadVariable 0x30
+decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerWriteGlobalVariable 0xd
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp
+added pc/game/Sounds.cpp

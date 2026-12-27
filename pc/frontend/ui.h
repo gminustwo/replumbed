@@ -58,6 +58,7 @@ struct Model
     std::vector<std::string> modelPacks;     // in user/models, by name
     std::vector<std::string> peoplePacks;    // those of them that have kPeople
     std::vector<std::string> scenePacks;     // in user/scenes, by name
+    std::vector<std::string> soundPacks;     // in user/sounds
     std::vector<std::string> characters;     // in user/characters, by name
     bool makesCharacter = false;             // another one is being made
     std::vector<std::string> mods;           // of the game itself (mods.h), in user/mods, by name

@@ -3,9 +3,9 @@
     nsmb-hd ROM USER [--deluxe ROMFS] [--wii FILES] [--wii-textures FOLDER] [--logo PNG]...
     nsmb-hd --character ROM SOURCE USER
 
-ROM: New Super Mario Bros. (USA or Europe revision 0) for the DS. USER: the port's user folder; the packs go into its "elements", "models" and "scenes", with
-".new" after their names: the port puts them in their places. ROMFS: the files of New Super Mario Bros. U Deluxe (a folder with Pack, Model,
-...). FILES: those of New Super Mario Bros. Wii (a folder with Object, Stage, ...). One of the two is enough; with both there are packs from
+ROM: New Super Mario Bros. (USA or Europe revision 0) for the DS. USER: the port's user folder; the packs go into its "elements", "models",
+"scenes" and "sounds", with ".new" after their names: the port puts them in their places. ROMFS: the files of New Super Mario Bros. U Deluxe
+(a folder with Pack, Model, ...). FILES: those of New Super Mario Bros. Wii (a folder with Object, Stage, ...). One of the two is enough; with both there are packs from
 each, and Deluxe's have from the Wii game what only that has. FOLDER: a texture pack of the Wii game for the Dolphin emulator
 (Load/Textures/SMN...), for what it has larger. --logo: a large picture of the DS game's logo, for the title (the first one that is that logo
 is taken; without one it is drawn from the DS's).
@@ -27,11 +27,12 @@ from multiprocessing import freeze_support
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')         # (numpy's: memory for each of the processor's threads in every process here, 10 GB in all)
 HERE = os.path.dirname(os.path.abspath(__file__))
 if not getattr(sys, 'frozen', False):
-    sys.path[:0] = [os.path.join(HERE, '..', p) for p in ('elements', 'models', 'textures', 'characters')]
+    sys.path[:0] = [os.path.join(HERE, '..', p) for p in ('elements', 'models', 'textures', 'characters', 'sounds')]
 import make  # noqa: E402
 import make_character  # noqa: E402
 import make_pack  # noqa: E402
 import make_scenes  # noqa: E402
+import make_sounds  # noqa: E402
 import wii_scenes  # noqa: E402
 
 DELUXE, WII = 'NSMBU Deluxe', 'NSMB Wii'                   # the packs' names (as in pc/frontend/hd.h)
@@ -48,6 +49,14 @@ def models(rom, romfs, target, wii, textures):
 def scenes(files, target, textures, of_wii):
     sys.stdout = sys.stderr
     (wii_scenes if of_wii else make_scenes).make(files, target, textures=textures)
+
+
+def sounds(rom, files, target, of_wii):
+    sys.stdout = sys.stderr
+    if make_sounds.there(files, of_wii):
+        make_sounds.make(rom, files, target, of_wii)
+    else:
+        print('sounds: there are none in %s' % files)
 
 
 def character(rom, source, user):
@@ -106,15 +115,16 @@ def main():
                 say('progress %.2f' % (said / 100))
     teller = threading.Thread(target=tell, daemon=True)
     teller.start()
-    targets = [[os.path.join(user, *p) for p in (('elements', name + '.nsmbhd'), ('models', name + '.nsmbmodels'), ('scenes', name + '.nsmbscenes'))] for name, _ in games]
+    targets = [[os.path.join(user, *p) for p in (('elements', name + '.nsmbhd'), ('models', name + '.nsmbmodels'), ('scenes', name + '.nsmbscenes'),
+                                                    ('sounds', name + '.nsmbsounds'))] for name, _ in games]
     try:
         for t in targets[0]:
             os.makedirs(os.path.dirname(t), exist_ok=True)
-        for (name, files), (elements, model, scene) in zip(games, targets):
+        for (name, files), (elements, model, scene, sound) in zip(games, targets):
             print('%.1f s: %s from %s' % (time.time() - start, name, files), file=sys.stderr, flush=True)
-            with ProcessPoolExecutor(2) as ex:
+            with ProcessPoolExecutor(3) as ex:
                 others = [ex.submit(models, rom, None if name == WII else files, model + '.new', wii, textures),
-                          ex.submit(scenes, files, scene + '.new', textures, name == WII)]
+                          ex.submit(scenes, files, scene + '.new', textures, name == WII), ex.submit(sounds, rom, files, sound + '.new', name == WII)]
                 make.make(rom, files, elements + '.new', logos, said=part, textures=textures)
                 for o in others:
                     o.result()

@@ -340,7 +340,7 @@ def main():
                     # its memory, and those in a save state have to fit the next programs too)
                     jump, length = (f'LONG(0x14000000 | (((PC_now{name} - PC_was{name}) >> 2) & 0x3FFFFFF));', 4) if ARM64 else \
                         (f'BYTE(0xE9); LONG(PC_now{name} - PC_was{name} - 5);', 5)
-                    out.append(f'. = ALIGN(16); PC_was{name} = .; {name} = .; {jump} . += {moved[f][name] - length:#x};')
+                    out.append(f'. = ALIGN({4 if ARM64 else 16}); PC_was{name} = .; {name} = .; {jump} . += {moved[f][name] - length:#x};')
                 else:
                     out.append(f'"{f}"({section})')
         return out
@@ -362,7 +362,10 @@ def main():
         if m in modules:
             script += [f'.bss.m{m} (NOLOAD) : ALIGN(32) {{ PC_bss{m} = .;', *each(m, '.bss .bss.* COMMON'), f'. = ALIGN(32); PC_bssEnd{m} = .; }}']
     script += [f'PC_dataLimit = .; ASSERT(. <= {DATA_END:#x}, "the variables are too large")',
-               f'. = {STACKS_START:#x};', '.stacks (NOLOAD) : { *(.stacks) }', f'. = {CODE_START:#x};']
+               f'. = {STACKS_START:#x};', '.stacks (NOLOAD) : { *(.stacks) *(.bss .bss.* COMMON) *(.stacks.later) }',
+               # (save states have these, and pointers to them: what comes new goes behind them)
+               '' if ARM64 else f'ASSERT(PC_headPictures == {WATCH_START + 0x88:#x} && PC_matchParts == {WATCH_START + 0x180:#x}, "variables have moved that are in save states")',
+               f'. = {CODE_START:#x};']
     for m in range(count):
         if m in modules:
             script += [f'.text.m{m} : ALIGN(16) {{ PC_text{m} = .;', *each(m, '.text .text.*'), f'PC_textEnd{m} = .; }}']
