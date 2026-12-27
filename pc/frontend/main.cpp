@@ -99,6 +99,7 @@ extern "C" {
 #include "update.h"
 #include "title.h"
 #include "files.h"
+#include "menu_music.h"
 #include "minigames.h"
 #include "widescreen.h"
 #include "capture.h"
@@ -226,7 +227,7 @@ struct Options
     std::string effects;        // --effects FILE|off: the pack with the sound effects
     std::string record;         // --record COMMAND (tests): each picture of the window goes to its input (raw BGRA, from below)
     std::string size;           // --window WxH (tests): the window's size, in place of --scale's
-    std::string soundOut;       // --sound-out FILE (tests): the game's sound, 16 bits, two channels, as made
+    std::string soundOut;       // --sound-out FILE (tests): the game's sound, 16 bits, two channels, as made; FILE.menu: what the menu plays
     double perfEvery = 30.0;    // --perf-every S: seconds between the "perf:" lines (tests)
     long modelsReport = 0;      // --models-report N: every N frames, where the models are and where the DS's would be (tests)
     std::string textureDump;    // --texture-dump DIR: the game's pictures the pack does not have go there (tools/textures)
@@ -1540,6 +1541,7 @@ int main(int argc, char** argv)
     };
     applySettings();
     hotkeys::Load(settings);
+    if (!opt.soundOut.empty()) menu_music::WriteTo(fopen((opt.soundOut + ".menu").c_str(), "wb"));
     controls::Load(settings);
     achievements::Setup(host::UserDir);
     together::Setup linkSetup;
@@ -1770,6 +1772,14 @@ int main(int argc, char** argv)
         else if (previews::Due() && !rom.empty()) previews::Start(rom);
     };
     // The pack that a part is from: its setting is a name, "auto" (none was chosen: the first there is) or "off" (""); a character's "1" or "0".
+    // World 1-1's music of the version chosen, while the menu's cursor is on that (menu_music.h).
+    auto listenTo = [&](bool may) {
+        const int which = may && setting("audio.mute") != "1" ? ui::Listens() : -1;
+        std::vector<std::string> files;
+        for (size_t i = 0; i < soundPacks.size(); i++)
+            if (which == 0 || which == (int)i + 1) files.push_back(packsDir + "/sounds/" + soundPacks[i] + ".nsmbsounds");
+        menu_music::Update(files, which == 0, (float)std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100) / 100, Now());
+    };
     auto chosenPack = [&](const char* key, const std::vector<std::string>& packs) -> std::string {
         const std::string want = setting(key, "auto");
         if (want == "off" || want == "0") return {};
@@ -2338,7 +2348,7 @@ int main(int argc, char** argv)
             }
             int dw = 0, dh = 0;
             SDL_GL_GetDrawableSize(window, &dw, &dh);
-            if (hdEnded([] { ui::UseElements(""); }))
+            if (hdEnded([] { ui::UseElements(""); menu_music::Stop(); }))
             {
                 packsOf(m);
                 ui::UseElements(menuElements());
@@ -2379,6 +2389,7 @@ int main(int argc, char** argv)
                 update::Install();
             }
             ui::Frame(m, dw, dh, Now());
+            listenTo(true);
             for (const ui::Request& r : ui::Take())
                 switch (r.act)
                 {
@@ -2451,6 +2462,7 @@ int main(int argc, char** argv)
             SDL_GL_SwapWindow(window);
             if (!vsync) SDL_Delay(8);
         }
+        menu_music::Stop();
         // (left while a file was being added: nothing of it stays)
         stopAdding = true;
         if (adding.valid())
@@ -4252,6 +4264,7 @@ int main(int argc, char** argv)
                 }
                 if (hdEnded([&] {
                         ui::UseElements("");
+                        menu_music::Stop();
                         sounds::Close();
                         if (!playGL) return;
                         SDL_GL_MakeCurrent(window, playContext);
@@ -4278,6 +4291,7 @@ int main(int argc, char** argv)
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
                 ui::Frame(uiModel, udw, udh, Now());
+                listenTo(gamePaused.load());
                 for (const ui::Request& r : ui::Take())
                     switch (r.act)
                     {
@@ -4943,6 +4957,7 @@ int main(int argc, char** argv)
     ui::Shutdown();
     for (SDL_GameController* p : pads) SDL_GameControllerClose(p);
     steampad::Stop();
+    menu_music::Stop();
     if (audio) SDL_CloseAudioDevice(audio);
     if (playGL)
     {
