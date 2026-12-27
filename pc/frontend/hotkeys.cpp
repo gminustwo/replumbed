@@ -294,12 +294,12 @@ std::string ButtonName(SDL_GameControllerButton button, SDL_GameController* pad)
 
 SDL_GameController* LastPad() { return lastPad; }
 
-std::string Label(int action, SDL_GameController* pad)
+std::string Label(int action, SDL_GameController* pad, ui::MenuText tr)
 {
-    if (action < 0 || action >= Count || combos[action].empty()) return "None";
+    if (action < 0 || action >= Count || combos[action].empty()) return tr("None");
     if (!pad) pad = lastPad;
     std::string out;
-    for (int x : combos[action]) out += (out.empty() ? "" : " + ") + ItemName(x, pad);
+    for (int x : combos[action]) out += (out.empty() ? "" : " + ") + tr(ItemName(x, pad));
     return out;
 }
 

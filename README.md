@@ -12,9 +12,21 @@ The game's code is in [`decomp/`](decomp) as C++, written from the original func
 All of the game runs from it: nothing is recompiled from the ROM's machine code. The rest of the console (the second processor,
 sound, the graphics hardware) comes from the [melonDS](https://github.com/melonDS-emu/melonDS) core.
 
-**Replumbed does not include any copyrighted assets.** You need your own copy of the game: a `.nds` file of the USA version
-(`A2DE`, SHA-1 `a22713711b5cd58dfbafc9688dadea66c59888ce`). Pictures, sounds and levels are read from it. Other versions of the
-game don't work.
+**Replumbed does not include any copyrighted assets.** It reads graphics, sounds and levels from your own Nintendo DS
+`.nds` file. The launcher recognizes these two releases.
+
+| Release | Game code | SHA-1 |
+| --- | --- | --- |
+| USA | `A2DE` | `a22713711b5cd58dfbafc9688dadea66c59888ce` |
+| Europe, revision 0 | `A2DP` | `b0f7886720e842ed922569e1bb5c39c0fa090331` |
+
+**Settings → Prelaunch → Language** appears only for ROMs with more than one language, currently the European release.
+Choose English (the default), French, German, Italian or Spanish. The launcher switches immediately.
+When you press **Play**, the game and the in-game menu use the same language.
+If you normally skip the launcher, start Replumbed with `--launcher` to see it again.
+
+Switching languages keeps your progress in `user/saves/A2DP.sav`. Each language has its own save state slots under
+`user/states`, for example `A2DP-fr` for French. The US version keeps its existing saves and slots.
 
 > Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi. The versions for
 > macOS and Android are new.
@@ -117,6 +129,9 @@ ground, the HUD and menus, and the levels' backgrounds. The game can be played m
 afterwards. **None of these graphics are in this repository or in a download**: every player's program makes them from the player's own
 files.
 
+With a European ROM, one pack covers all five languages. The generator enlarges the original translated lettering
+for menus and messages. You can change the language without rebuilding the pack.
+
 - **Mix and match.** With both games' packs, "Graphics" on the settings' Video page chooses for each part whose it is, Deluxe's, the Wii's
   or the DS's: the ground; the coins, blocks and items; the HUD and menus; the enemies; the backgrounds; and Mario, Luigi, Peach, Bowser and
   Bowser Jr. one by one. Pictures from the game beside the rows show what each choice looks like (not on Android): the program takes them
@@ -152,7 +167,7 @@ and save states of its own.
   emulated processor, with both of the DS's screens. "Screens" on the settings' Video page places them; the lower one is touched with the mouse, or
   with the right stick and a press on it. Save states, rewinding, high frame rates and texture packs work; the wide view, the HUD, characters
   and saving by itself don't.
-- The patch has to be one for the USA version of the game; "The patch is for another version of the game" means that it isn't.
+- Use a patch made for your ROM. A patch for the US release may not work with the European release, and vice versa.
 - Achievements are off in a mod. Online, everyone needs the same one, of the first kind.
 - `.7z` and `.rar` are unpacked with the system's own tool, which Windows 11, macOS and SteamOS have. Elsewhere, and on Android, unpack them first.
 
@@ -219,6 +234,18 @@ The HD maker is a program of its own, in the folder `hd` beside the exe (without
 the Android SDK; the first lines of both say what they need. Save states fit only the kind of processor that they were saved on.
 
 `replumbed --help` lists the options, among them those for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).
+
+To check a build, run `python tools/pc/test_roms.py build/host/replumbed.exe --eu path/to/europe.nds`.
+Use `--us path/to/usa.nds` for the US release, or supply both. The script runs without a window and uses temporary
+profiles. It checks the file menu, World 1-1, save states, minigame menus and the result of Snowball Slalom. Add `--levels` to load the first
+area of each level. Only use your own local copies and keep them out of the repository.
+
+With OpenGL available, `python tools/pc/test_menus.py build/host/replumbed.exe --eu path/to/europe.nds`
+cycles through the languages and captures the launcher and in-game menu in a hidden window.
+Pass `--us path/to/usa.nds` to check that the US version ignores the European setting.
+
+With the HD maker's Python dependencies installed, `python tools/hd/test_europe.py path/to/europe.nds` checks the
+European boot images and translated text without needing Deluxe files.
 
 ## Reporting a problem
 

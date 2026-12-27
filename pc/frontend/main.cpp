@@ -65,6 +65,7 @@ extern "C" {
 #include "host.h"
 #include "log.h"
 #include "game_host.h"
+#include "rom_info.h"
 #include "mods.h"
 #include "droid.h"
 #include "gles.h"
@@ -1782,19 +1783,31 @@ int main(int argc, char** argv)
     }
     ui::UseElements(menuElements());
     const std::string versionText = std::string("v") + NSMB_VERSION + NSMB_PLAYTEST;
-    const std::string kUsaSha1 = "a22713711b5cd58dfbafc9688dadea66c59888ce";
-    // Save states (user/states, a mod's in a folder of their own there): the launcher shows them too (it takes only the USA ROM; the
-    // game's own ROM is set again once it is read).
-    auto useStates = [&](const std::string& name, const std::string& file, const std::string& romSha1) {
+    ui::MenuText tr;
+    std::string selectedSha1;
+    // The launcher and the game must agree on the slot folder, including when a mod is selected.
+    // The EU archives are rebuilt at different addresses for each language.
+    auto useStates = [&](const std::string& name, const std::string& file, const std::string& sha) {
+        tr.language = cartridge::LanguageIndex(sha, setting("game.eu_language"));
+        std::string folder = host::UserDir + "/states", identity = sha, language;
+        if (tr.language >= 0)
+        {
+            language = cartridge::kLanguages[tr.language].code;
+            folder += "/A2DP-" + language;
+        }
         std::vector<u8> patch;
-        if (file.empty() || !ReadFile(file, patch)) states::Setup(host::UserDir + "/states", romSha1, versionText);
-        else states::Setup(host::UserDir + "/states/" + name, "mod " + Sha1Hex(patch.data(), patch.size()), versionText);
+        if (!file.empty() && ReadFile(file, patch))
+        {
+            folder += "/" + name;
+            identity = "mod " + Sha1Hex(patch.data(), patch.size());
+        }
+        MakeDirs(folder);
+        states::Setup(folder, identity, versionText, language);
     };
-    auto useChosenStates = [&] { useStates(setting("game.mod"), mods::FileOf(modFolder, setting("game.mod")), kUsaSha1); };
-    useChosenStates();
     auto chosenSave = [&] {
         const std::string mod = setting("game.mod");
-        return host::UserDir + "/saves/" + (mods::FileOf(modFolder, mod).empty() ? "A2DE" : mod) + ".sav";
+        const std::string code = selectedSha1 == cartridge::kEurope ? "A2DP" : "A2DE";
+        return host::UserDir + "/saves/" + (mods::FileOf(modFolder, mod).empty() ? code : mod) + ".sav";
     };
 
     // ---- the launcher
@@ -1805,13 +1818,17 @@ int main(int argc, char** argv)
         std::vector<u8> data;
         if (!ReadFile(path, data) || data.size() < 0x200) return "The ROM could not be read.";
         const std::string sha = Sha1Hex(data.data(), data.size());
-        if (sha == kUsaSha1) return {};
+        if (cartridge::Supported(sha))
+        {
+            selectedSha1 = sha;
+            return {};
+        }
         char t[13] = {}, c[5] = {};
         memcpy(t, data.data(), 12);
         memcpy(c, data.data() + 12, 4);
         for (char& ch : t) if (ch && (ch < 32 || ch > 126)) ch = '?';
         for (char& ch : c) if (ch && (ch < 32 || ch > 126)) ch = '?';
-        return std::string("This is not New Super Mario Bros. (USA): it is ") + t + " (" + c + "), SHA-1 " + sha + ".";
+        return std::string("Expected New Super Mario Bros. (USA or Europe), got ") + t + " (" + c + "), SHA-1 " + sha + ".";
     };
     // The HD graphics from Deluxe (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
     // have the old ones open until they have their place.
@@ -1838,7 +1855,7 @@ int main(int argc, char** argv)
             fprintf(stderr, "hd: %s\n", problem.empty() ? ("the character is ready: " + name).c_str() : ("error: " + problem).c_str());
             if (problem.empty()) settings["game.player"] = name, saveSettings();
             findPacks();
-            ui::Toast(problem.empty() ? name + ": ready" : problem, problem.empty() ? 3.5 : 8.0);
+            ui::Toast(problem.empty() ? name + ": " + tr("ready") : tr(problem), problem.empty() ? 3.5 : 8.0);
             return true;
         }
         if (problem.empty())
@@ -1852,7 +1869,7 @@ int main(int argc, char** argv)
         fprintf(stderr, "hd: %s\n", problem.empty() ? "the packs are ready" : ("error: " + problem).c_str());
         saveSettings();
         findPacks();
-        ui::Toast("HD graphics: " + (problem.empty() ? "ready" : problem), problem.empty() ? 3.5 : 8.0);
+        ui::Toast(std::string(tr("HD graphics: ")) + (problem.empty() ? tr("ready") : tr(problem)), problem.empty() ? 3.5 : 8.0);
         return true;
     };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
@@ -2005,7 +2022,6 @@ int main(int argc, char** argv)
             const std::string save = chosenSave();
             to.saveFile = std::filesystem::exists(std::filesystem::u8path(save)) ? save : "";
         };
-        packsOf(m);
         m.canMakeHd = canMakeHd;
         m.updates = updates;
         m.programDir = ProgramDir();
@@ -2030,7 +2046,7 @@ int main(int argc, char** argv)
                 {
                     const std::string path = AbsolutePath(dir + "/" + fd.cFileName);
                     if (fd.nFileSizeLow < (8u << 20) && fd.nFileSizeHigh == 0) continue;
-                    if (romProblem(path).empty() && m.romProblem.size())
+                    if (!m.romProblem.empty() && romProblem(path).empty())
                     {
                         m.romPath = path;
                         m.romProblem.clear();
@@ -2045,7 +2061,7 @@ int main(int argc, char** argv)
                         const std::string n = de->d_name;
                         if (n.size() < 5 || n.substr(n.size() - 4) != ".nds") continue;
                         const std::string path = AbsolutePath(dir + "/" + n);
-                        if (romProblem(path).empty() && m.romProblem.size())
+                        if (!m.romProblem.empty() && romProblem(path).empty())
                         {
                             m.romPath = path;
                             m.romProblem.clear();
@@ -2063,20 +2079,29 @@ int main(int argc, char** argv)
                 }
             }
         }
-        auto chooseRom = [&](const std::string& path) {
-            if (path.empty()) return;
-            const std::string why = romProblem(path);
-            fprintf(stderr, "start: the ROM chosen: %s%s%s\n", path.c_str(), why.empty() ? "" : ": ", why.c_str());
-            if (!why.empty())
-            {
-                ui::Toast(why, 6.0);
-                return;
-            }
+        auto refreshRom = [&]() {
+            m.romSha1 = selectedSha1;
+            const std::string mod = setting("game.mod");
+            useStates(mod, mods::FileOf(modFolder, mod), selectedSha1);
+            m.text = tr;
+            packsOf(m);
+        };
+        refreshRom();
+        auto selectRom = [&](const std::string& path) {
+            if (!m.romSha1.empty() && m.romSha1 != selectedSha1) settings.erase("game.mod");
             m.romPath = AbsolutePath(path);
             m.romProblem.clear();
             settings["game.rom"] = m.romPath;
             saveSettings();
-            ui::Toast("New Super Mario Bros. (USA): ready");
+            refreshRom();
+            ui::Toast(selectedSha1 == cartridge::kEurope ? tr("New Super Mario Bros. (Europe): ready") : "New Super Mario Bros. (USA): ready");
+        };
+        auto chooseRom = [&](const std::string& path) {
+            if (path.empty()) return;
+            const std::string why = romProblem(path);
+            fprintf(stderr, "start: the ROM chosen: %s%s%s\n", path.c_str(), why.empty() ? "" : ": ", why.c_str());
+            if (!why.empty()) return ui::Toast(why, 6.0);
+            selectRom(path);
         };
         // (Deluxe's, the Wii game's or its textures')
         auto chooseHd = [&](const char* name, std::string& shown, const std::string& path) {
@@ -2091,7 +2116,7 @@ int main(int argc, char** argv)
         // (HD graphics that are being made are begun again after it: hdDue)
         auto addCharacter = [&](const std::string& path) {
             hd::Stop();
-            if (!hd::StartCharacter(ProgramDir(), m.romPath, AbsolutePath(path), host::UserDir)) ui::Toast("It could not be made.", 6.0);
+            if (!hd::StartCharacter(ProgramDir(), m.romPath, AbsolutePath(path), host::UserDir)) ui::Toast(tr("It could not be made."), 6.0);
         };
         // A save file, for the game or the mod that is chosen. The one it had stays next to it.
         auto importSave = [&](const std::vector<u8>& save) {
@@ -2105,11 +2130,11 @@ int main(int argc, char** argv)
                 const time_t now = time(nullptr);
                 strftime(when, sizeof when, "%Y-%m-%d %H-%M-%S", localtime(&now));
                 fs::copy_file(to, to.parent_path() / fs::u8path(to.stem().u8string() + " until " + when + ".sav"), fs::copy_options::overwrite_existing, e);
-                if (e) return ui::Toast("The save file you have could not be kept.", 6.0);
+                if (e) return ui::Toast(tr("The save file you have could not be kept."), 6.0);
             }
             const bool good = WriteFileAtomic(to.u8string(), save.data(), save.size());
             fprintf(stderr, "save: %s %s\n", good ? "imported as" : "error: could not be written:", to.filename().u8string().c_str());
-            ui::Toast(good ? "Save file: ready" : "The save file could not be written.", good ? 3.5 : 6.0);
+            ui::Toast(tr(good ? "Save file: ready" : "The save file could not be written."), good ? 3.5 : 6.0);
             packsOf(m);
         };
         // A mod of the game: it is played from then on.
@@ -2117,7 +2142,7 @@ int main(int argc, char** argv)
             fprintf(stderr, "start: a mod chosen: %s\n", std::filesystem::u8path(path).filename().u8string().c_str());
             std::vector<u8> rom, save;
             std::vector<std::string> names;
-            if (!m.romProblem.empty() || !ReadFile(m.romPath, rom)) return ui::Toast("Choose the game's ROM first.", 6.0);
+            if (!m.romProblem.empty() || !ReadFile(m.romPath, rom)) return ui::Toast(tr("Choose the game's ROM first."), 6.0);
             if (const std::string why = mods::Add(path, modFolder, rom, names, save); !why.empty())
             {
                 fprintf(stderr, "mods: not added: %s\n", why.c_str());
@@ -2127,9 +2152,8 @@ int main(int argc, char** argv)
             settings["game.mod"] = names[0];
             saveSettings();
             findPacks();
-            packsOf(m);
-            useChosenStates();
-            ui::Toast(names[0] + ": ready", 3.5);
+            refreshRom();
+            ui::Toast(names[0] + ": " + tr("ready"), 3.5);
         };
 #ifdef __ANDROID__
         // A pack or a character that Replumbed has made on a PC or a Mac: it goes where its kind belongs.
@@ -2145,7 +2169,7 @@ int main(int argc, char** argv)
             if (!to)
             {
                 remove(from.c_str());
-                ui::Toast(file.filename().string() + (hd::IsCharacter(from) ? ": add it on a PC or a Mac, then its .nsmbcharacter here" : " is not a pack"), 6.0);
+                ui::Toast(file.filename().string() + tr(hd::IsCharacter(from) ? ": add it on a PC or a Mac, then its .nsmbcharacter here" : " is not a pack"), 6.0);
                 return;
             }
             ui::UseElements("");
@@ -2154,7 +2178,7 @@ int main(int argc, char** argv)
             findPacks();
             packsOf(m);
             ui::UseElements(menuElements());
-            ui::Toast(name + ": ready", 3.5);
+            ui::Toast(name + ": " + tr("ready"), 3.5);
         };
 #endif
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
@@ -2185,8 +2209,11 @@ int main(int argc, char** argv)
                 case SDL_DROPFILE:
                 {
                     std::error_code none;
+                    const bool nds = !SDL_strcasecmp(std::filesystem::u8path(e.drop.file).extension().u8string().c_str(), ".nds");
                     if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addCharacter(e.drop.file);
-                    else if (mods::IsMod(e.drop.file) && (m.romProblem.empty() || std::filesystem::u8path(e.drop.file).extension() != ".nds")) addMod(e.drop.file);
+                    // Dropping the other supported release switches ROMs. A modified .nds is still a mod.
+                    else if (nds && m.romProblem.empty() && romProblem(e.drop.file).empty()) selectRom(e.drop.file);
+                    else if (mods::IsMod(e.drop.file) && (m.romProblem.empty() || !nds)) addMod(e.drop.file);
                     else if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
                     else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseHd("game.deluxe", m.deluxe, e.drop.file);
                     else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseHd("game.wii", m.wii, e.drop.file);
@@ -2219,7 +2246,7 @@ int main(int argc, char** argv)
                 if (SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &dm) == 0)
                 {
                     m.displayHz = dm.refresh_rate > 0 ? dm.refresh_rate : 60;
-                    m.displayInfo = std::to_string(dm.w) + "x" + std::to_string(dm.h) + " at " + std::to_string(m.displayHz) + " Hz";
+                    m.displayInfo = std::to_string(dm.w) + "x" + std::to_string(dm.h) + tr(" at ") + std::to_string(m.displayHz) + " Hz";
                 }
             }
             int dw = 0, dh = 0;
@@ -2301,9 +2328,9 @@ int main(int argc, char** argv)
                 case ui::Act::SettingChanged:
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
+                    if (r.key == "game.eu_language" || r.key == "game.mod") refreshRom();
                     if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
                     if (r.key == "display.hud") ui::UseElements(menuElements());
-                    if (r.key == "game.mod") useChosenStates(), packsOf(m);
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
                     if (r.key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
                     if (r.key == "discord.status") discord::SetOn(setting("discord.status", "1") == "1");
@@ -2377,6 +2404,16 @@ int main(int argc, char** argv)
         log_finish("no ROM");
         return 1;
     }
+    const std::string romSha1 = Sha1Hex(rom.data(), rom.size());
+    // Direct launches skip the picker. Never apply the fixed A2DP layout to a different revision.
+    if (!memcmp(rom.data() + 12, "A2DP", 4) && romSha1 != cartridge::kEurope)
+    {
+        const char* message = "Unsupported European ROM. Use an unmodified A2DP revision 0 copy.";
+        fprintf(stderr, "game: error: %s SHA-1 %s\n", message, romSha1.c_str());
+        log_finish("unsupported European ROM");
+        if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", message, nullptr);
+        return 1;
+    }
     if (romFromCommandLine && !testRun && setting("game.rom") != AbsolutePath(opt.rom))
     {
         // Remembered, so later starts (a Steam shortcut) need no arguments.
@@ -2387,20 +2424,21 @@ int main(int argc, char** argv)
     char title[13] = {}, code[5] = {};
     memcpy(title, rom.data(), 12);
     memcpy(code, rom.data() + 12, 4);
-    std::string romSha1 = Sha1Hex(rom.data(), rom.size());
     fprintf(stderr, "game: %s (%s), revision %u, %zu MB, sha1 %s%s\n", title, code, rom[0x1E], rom.size() >> 20,
-            romSha1.c_str(), romSha1 == "a22713711b5cd58dfbafc9688dadea66c59888ce" ? " (New Super Mario Bros., USA, as expected)" : "");
+            romSha1.c_str(), romSha1 == cartridge::kUsa ? " (New Super Mario Bros., USA, as expected)" : "");
 
     // ---- the game
+    const int language = cartridge::LanguageIndex(romSha1, setting("game.eu_language"));
+    if (language >= 0)
+        fprintf(stderr, "game: European ROM (A2DP), language %s\n", cartridge::kLanguages[language].code);
     auto loadGame = [&](const u8* like) {
         std::string why;
-        if (game::Load("", rom.data(), rom.size(), why, like)) return true;
+        if (game::Load("", rom, why, language, like)) return true;
         fprintf(stderr, "game: error: %s\n", why.c_str());
         log_finish("the game could not be loaded");
         if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", ("The game could not be started: " + why + ".").c_str(), nullptr);
         return false;
     };
-    if (!loadGame(nullptr)) return 1;
 
     // ---- a mod of it (mods.h)
     // One that only has other files (levels, pictures, music) is played like the game. One with a program of its own runs that, on the
@@ -2408,14 +2446,23 @@ int main(int argc, char** argv)
     std::string modName, modFile = opt.mod.empty() ? mods::FileOf(modFolder, setting("game.mod")) : opt.mod == "none" ? "" : opt.mod;
     bool ownProgram = false;
     if (modFile.empty() && opt.mod.empty() && !setting("game.mod").empty()) fprintf(stderr, "mods: warning: \"%s\" is not in user/mods any more\n", setting("game.mod").c_str());
-    if (!modFile.empty())
+    if (modFile.empty())
     {
+        if (!loadGame(nullptr)) return 1;
+    }
+    else
+    {
+        // Patches refer to the original cartridge, before Load remaps the European file table.
+        std::vector<u8> original;
+        if (language >= 0) original = rom;
+        if (!loadGame(nullptr)) return 1;
+        const auto& source = original.empty() ? rom : original;
         const double t = Now();
         const std::string name = std::filesystem::u8path(modFile).stem().u8string();
         std::vector<u8> patch, made;
         std::string why;
         if (!ReadFile(modFile, patch)) why = "The mod could not be read";
-        else patch::Apply(rom, patch, made, why);
+        else patch::Apply(source, patch, made, why);
         if (!why.empty())
         {
             fprintf(stderr, "mods: error: \"%s\" is not played: %s\n", name.c_str(), why.c_str());
@@ -2428,17 +2475,18 @@ int main(int argc, char** argv)
         {
             modName = name;
             host::modPlays = true;
-            ownProgram = !game::SameProgram(rom.data(), rom.size(), made.data(), made.size(), why);
+            ownProgram = !game::SameProgram(source.data(), source.size(), made.data(), made.size(), why, language >= 0);
             if (opt.ownProgram && !ownProgram) ownProgram = true, why = "nothing (--own-program)";
             rom.swap(made);
             memcpy(code, rom.data() + 12, 4);
-            romSha1 = Sha1Hex(rom.data(), rom.size());
+            const std::string modSha1 = Sha1Hex(rom.data(), rom.size());
             fprintf(stderr, "mods: \"%s\" (%s), sha1 of its ROM %s, %zu MB, ready in %.0f ms\n", modName.c_str(), std::filesystem::u8path(modFile).extension().u8string().c_str(),
-                    romSha1.c_str(), rom.size() >> 20, (Now() - t) * 1000.0);
+                    modSha1.c_str(), rom.size() >> 20, (Now() - t) * 1000.0);
             fprintf(stderr, "mods: its program: %s%s\n", ownProgram ? "its own, on the emulated CPU: it differs in " : "the game's", ownProgram ? why.c_str() : "");
             game::SetLenient(!ownProgram);
-            if (!ownProgram && !loadGame(made.data())) return 1;       // (with its pictures)
+            // All languages of the same mod share its network ID, before any file remapping.
             together::SetMod((u32)crc32(0, rom.data(), (uInt)rom.size()));
+            if (!ownProgram && !loadGame(original.empty() ? made.data() : original.data())) return 1;
         }
     }
 
@@ -2582,7 +2630,7 @@ int main(int argc, char** argv)
         SDL_DisplayMode dm{};
         SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &dm);
         displayHz = dm.refresh_rate > 0 ? dm.refresh_rate : 60;
-        displayInfo = std::to_string(dm.w) + "x" + std::to_string(dm.h) + " at " + std::to_string(displayHz) + " Hz";
+        displayInfo = std::to_string(dm.w) + "x" + std::to_string(dm.h) + tr(" at ") + std::to_string(displayHz) + " Hz";
         std::string pacing;
         if (playGL && opt.fps != -1)
         {
@@ -2762,7 +2810,7 @@ int main(int argc, char** argv)
                 fprintf(stderr, "states: saved slot %d at frame %ld (%s), the game waited %.1f ms\n", a.slot, frame, scene.c_str(),
                         (Now() - t0) * 1000.0);
             else fprintf(stderr, "states: error: slot %d not saved: %s\n", a.slot, why.c_str());
-            gameMessage(why.empty() ? "Saved to slot " + std::to_string(a.slot) : why);
+            gameMessage(why.empty() ? tr("Saved to slot ") + std::to_string(a.slot) : tr(why));
             return;
         }
         std::vector<u8> modules;
@@ -2774,7 +2822,7 @@ int main(int argc, char** argv)
         if (!why.empty())
         {
             fprintf(stderr, "states: slot %d not loaded: %s\n", a.slot, why.c_str());
-            gameMessage(why);
+            gameMessage(tr(why));
             return;
         }
         if (!nsmb::LoadExtra(modules))
@@ -2795,7 +2843,7 @@ int main(int argc, char** argv)
         if (audio) SDL_ClearQueuedAudio(audio);
         fprintf(stderr, "states: loaded slot %d (saved %s) at frame %ld, %s (%u), %.1f ms\n", a.slot, when.c_str(), frame,
                 nsmb::SceneName(lastState.scene), (unsigned)lastState.scene, (Now() - t0) * 1000.0);
-        gameMessage("Loaded slot " + std::to_string(a.slot) + " (" + when + ")");
+        gameMessage(tr("Loaded slot ") + std::to_string(a.slot) + " (" + when + ")");
     };
     // Before each game frame, on the game's thread (also while the menu holds the game).
     auto serviceStates = [&]() {
@@ -3027,7 +3075,7 @@ int main(int argc, char** argv)
                 {
                     autosavesSeen = saves;
                     fprintf(stderr, "save: the game saved by itself, on the map after a level, frame %ld\n", frame + 1);
-                    gameMessage("Game saved");
+                    gameMessage(tr("Game saved"));
                 }
                 // Levels and the world map show the wide view.
                 if (!ownProgram) nsmb::AfterFrame(gs);
@@ -3461,7 +3509,7 @@ int main(int argc, char** argv)
         {
             // (the others can't go back with it)
             fprintf(stderr, "states: not while there is a link to other players\n");
-            ui::Toast(save ? "Can't save a state while connected" : "Can't load a state while connected");
+            ui::Toast(tr(save ? "Can't save a state while connected" : "Can't load a state while connected"));
             return;
         }
         StateAsk a;
@@ -3481,7 +3529,7 @@ int main(int argc, char** argv)
         const int slot = (ui::Slot() - 1 + d + states::kSlots) % states::kSlots + 1;
         ui::SetSlot(slot);
         const states::Info info = states::ReadInfo(slot);
-        ui::Toast("Slot " + std::to_string(slot) + (info.used ? ": " + info.when : ": empty"));
+        ui::Toast(std::string(tr("Slot")) + " " + std::to_string(slot) + (info.used ? ": " + info.when : tr(": empty")));
     };
     auto toggleFullscreen = [&]() {
         const bool on = setting("display.fullscreen") != "1";
@@ -3765,6 +3813,8 @@ int main(int argc, char** argv)
     uiModel.displayInfo = displayInfo;
     uiModel.displayHz = displayHz;
     uiModel.romPath = opt.rom;
+    uiModel.romSha1 = romSha1;
+    uiModel.text = tr;
 
     // The game's thread (drawing between frames, in play): each game frame starts a little before the
     // clock shows it (by about the time a game frame takes, plus a margin, so it is ready in time) and

@@ -48,12 +48,6 @@ std::vector<Letters> letters;                   // the small ones first
 Letters outlined;                               // with their outline: black where that is
 std::string lettersOf;
 
-const Letters* For(float px)
-{
-    if (letters.empty()) return nullptr;
-    return letters.size() > 1 && px > letters[0].line * 1.15f ? &letters[1] : &letters[0];
-}
-
 unsigned NextCharacter(const char*& p)
 {
     const unsigned char c = (unsigned char)*p++;
@@ -61,6 +55,19 @@ unsigned NextCharacter(const char*& p)
     unsigned v = more ? c & (0x3F >> more) : c;
     for (; more && ((unsigned char)*p & 0xC0) == 0x80; more--) v = v << 6 | ((unsigned char)*p++ & 0x3F);
     return v;
+}
+
+const Letters* For(float px, const char* text)
+{
+    if (letters.empty()) return nullptr;
+    const auto& face = letters.size() > 1 && px > letters[0].line * 1.15f ? letters[1] : letters[0];
+    // Measure and draw with the same fallback when a pack lacks an accented character.
+    for (const char* p = text; *p;)
+    {
+        const auto c = NextCharacter(p);
+        if (c >= 128 && !face.glyphs.count(c)) return nullptr;
+    }
+    return &face;
 }
 
 GLuint MakeTexture(int w, int h, const void* pixels, bool coverage)
@@ -337,7 +344,7 @@ void BuildFonts(float scale)
 
 ImVec2 Measure(float px, const char* text)
 {
-    const Letters* l = For(px);
+    const Letters* l = For(px, text);
     if (!l) return ImVec2(Measure(Bold, px * kInMenu, text).x, px);
     float w = 0;
     for (const char* p = text; *p;)
@@ -347,7 +354,7 @@ ImVec2 Measure(float px, const char* text)
 
 void Text(ImDrawList* dl, float px, ImVec2 at, ImU32 color, const char* text)
 {
-    const Letters* l = For(px);
+    const Letters* l = For(px, text);
     if (!l)
     {
         Text(dl, Bold, px * kInMenu, ImVec2(at.x, at.y + px * (1 - kInMenu) / 2), color, text);
@@ -381,7 +388,13 @@ bool Outlined(ImDrawList* dl, float px, float spacing, ImVec2 middle, ImU32 colo
     const float k = px / l.line;
     float w = -spacing;
     for (const char* p = text; *p;)
-        if (const Glyph* g = l.Find(NextCharacter(p))) w += g->advance * k + spacing;
+    {
+        // Older HD packs only have ASCII in the outlined font. Let the caller
+        // draw the whole line in the regular font if a letter is missing.
+        const auto it = l.glyphs.find(NextCharacter(p));
+        if (it == l.glyphs.end()) return false;
+        w += it->second.advance * k + spacing;
+    }
     float x = middle.x - w / 2;
     const float y = middle.y - px / 2;
     dl->PushTextureID((ImTextureID)(intptr_t)l.tex);

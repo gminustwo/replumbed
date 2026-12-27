@@ -22,8 +22,6 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#else
-#include <sys/stat.h>
 #endif
 
 #include "GPU3D.h"
@@ -39,7 +37,7 @@ namespace
 const char kMagic[8] = {'N', 'S', 'M', 'B', 'S', 'T', 'A', 'T'};
 const uint32_t kFormat = 1;
 
-std::string folder, romSha1, program, identity;
+std::string folder, romSha1, program, identity, euLanguage;
 std::atomic<uint32_t> generation{0};
 
 // The background writer: compresses a snapshot and writes it, one file at a time.
@@ -119,8 +117,14 @@ std::string When(int64_t t)
 {
     const time_t tt = (time_t)t;
     struct tm tm = *localtime(&tt);
-    static const char* const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     char buf[64];
+    if (!euLanguage.empty() && euLanguage != "en")
+    {
+        const char* format = euLanguage == "de" ? "%d.%m.%Y, %H:%M" : "%d/%m/%Y, %H:%M";
+        strftime(buf, sizeof buf, format, &tm);
+        return buf;
+    }
+    static const char* const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     const int h = tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12;
     snprintf(buf, sizeof buf, "%s %d, %d:%02d %s", months[tm.tm_mon % 12], tm.tm_mday, h, tm.tm_min, tm.tm_hour < 12 ? "AM" : "PM");
     return buf;
@@ -140,6 +144,7 @@ void WriterLoop()
         const auto t0 = std::chrono::steady_clock::now();
         std::string header = "program=" + program + "\nrom=" + romSha1 + "\nidentity=" + identity + "\nsaved=" +
                              std::to_string(job.savedAt) + "\nwhere=" + job.extra.where + "\nplaces=kept\n";
+        if (!euLanguage.empty()) header += "eu_language=" + euLanguage + "\n";
         std::vector<uint8_t> out(kMagic, kMagic + 8);
         Put32(out, kFormat);
         Put32(out, (uint32_t)header.size());
@@ -196,6 +201,7 @@ std::string Problem(const std::map<std::string, std::string>& keys)
 {
     auto get = [&](const char* k) { auto it = keys.find(k); return it == keys.end() ? std::string() : it->second; };
     if (get("rom") != romSha1) return "It was saved with another copy of the game.";
+    if (get("eu_language") != euLanguage) return "This state was saved in a different game language.";
     if (get("identity") != identity) return "It was saved by another version of the program (" + get("program") + ").";
     // (up to v0.0.1m the title's memory has pointers to where that version had its changed functions)
     if (get("places") != "kept" && get("program") != program && get("where").rfind("the title screen", 0) == 0)
@@ -204,20 +210,18 @@ std::string Problem(const std::map<std::string, std::string>& keys)
 }
 }
 
-void Setup(const std::string& where, const std::string& rom, const std::string& programVersion)
+void Setup(const std::string& where, const std::string& rom, const std::string& programVersion,
+           const std::string& language)
 {
     folder = where;
     romSha1 = rom;
+    euLanguage = language;
     program = programVersion;
     char buf[128];
     snprintf(buf, sizeof buf, "game %08X, melonDS state %d.%d, 3D %u/%u", game::Program(), SAVESTATE_MAJOR, SAVESTATE_MINOR,
              (unsigned)melonDS::GPU3D::MaxPolygons, (unsigned)melonDS::GPU3D::MaxVertices);
     identity = buf;
-#ifdef _WIN32
-    CreateDirectoryA(folder.c_str(), nullptr);
-#else
-    mkdir(folder.c_str(), 0755);
-#endif
+    generation++;  // A change of ROM or language also invalidates the launcher's thumbnails.
     if (!writer.joinable()) writer = std::thread(WriterLoop);
 }
 

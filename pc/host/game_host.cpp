@@ -1,9 +1,11 @@
 #include "game_host.h"
+#include "europe.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <exception>
 #include <unordered_map>
 
 #ifdef _WIN32
@@ -202,6 +204,7 @@ constexpr u32 kHardware = 0x04000000, kHardwareEnd = 0x0A000000;
 constexpr u32 kArena = 0x021901E0;              // the game's own memory starts here; below it the program's variables
 constexpr u32 kStacks = 0x0C000000, kStackSize = 0x40000, kStackCount = 32, kScratch = 0x80000;
 constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize = 0x2000;      // the variables of pc/game (tools/pc/build.py: WATCH_SIZE)
+constexpr u32 kStackRegion = kStackSize * kStackCount + kScratch + kWatchSize + europe::kArchiveSpace + europe::kBannerSpace;
 constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
 constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
 
@@ -760,6 +763,12 @@ std::vector<u8> Unpack(const u8* data, size_t size)
 
 struct Block { u32 ram; std::vector<u8> data; };
 
+std::vector<u8> ReadOverlay(const u8* rom, const Overlay& o)
+{
+    if (o.flags & (1 << 24)) return Unpack(rom + o.romOffset, std::min(o.flags & 0xFFFFFF, o.romSize));
+    return {rom + o.romOffset, rom + o.romOffset + o.romSize};
+}
+
 // like: the ROM that this one was made from (some tools leave out the mark behind the program that tells where its parameters are).
 bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::vector<Overlay>& overlays, std::string& why, const u8* like = nullptr)
 {
@@ -942,7 +951,7 @@ bool Reserve(std::string& why)
         && Map(kMain + kMainSize, 0x3E0000, section, 0) && Take(kDtcm, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Map(kShared, 0x10000, section, kMainSize - 0x10000)
         && Take(kHardware, kHardwareEnd - kHardware, MEM_RESERVE, PAGE_NOACCESS)
-        && Take(kStacks, kStackSize * kStackCount + kScratch + kWatchSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+        && Take(kStacks, kStackRegion, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Take(kCode, kCodeSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Take(kBios, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!ok)
@@ -955,7 +964,7 @@ bool Reserve(std::string& why)
     const int file = SharedMemory(kMainSize);
     const bool ok = file >= 0 && TakePlace() && Map(kItcm, 0x10000, -1, 0) && Map(kMain, kMainSize, file, 0)
         && Map(kMain + kMainSize, 0x3E0000, file, 0) && Map(kDtcm, 0x10000, -1, 0) && Map(kShared, 0x10000, file, kMainSize - 0x10000)
-        && Map(kHardware, kHardwareEnd - kHardware, -1, 0, PROT_NONE) && Map(kStacks, kStackSize * kStackCount + kScratch + kWatchSize, -1, 0)
+        && Map(kHardware, kHardwareEnd - kHardware, -1, 0, PROT_NONE) && Map(kStacks, kStackRegion, -1, 0)
         && Map(kCode, kCodeSize, -1, 0) && Map(kBios, 0x10000, -1, 0);
     if (!ok)
     {
@@ -977,8 +986,11 @@ bool Reserve(std::string& why)
     return reserved = true;
 }
 
-bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& why, const u8* like)
+bool Load(const std::string& path, std::vector<u8>& cartridge, std::string& why, int euLanguage, const u8* like)
+try
 {
+    const u8* rom = cartridge.data();
+    const size_t romSize = cartridge.size();
     std::vector<u8> file;
     if (!Reserve(why)) return false;
     if (!ReadProgram(path, file) || file.size() < 52 || memcmp(file.data(), "\x7F" "ELF", 4)) { why = "the game's program is missing"; return false; }
@@ -1047,7 +1059,9 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
     // The pictures and tables that are only in the ROM.
     for (u32 at = assets - kMain; Get32(&image[at + 8]) != 0; at += 16)
     {
-        const u32 kind = Get32(&image[at]), place = Get32(&image[at + 4]), size = Get32(&image[at + 8]), to = Get32(&image[at + 12]);
+        u32 kind = Get32(&image[at]), place = Get32(&image[at + 4]);
+        const u32 size = Get32(&image[at + 8]), to = Get32(&image[at + 12]);
+        if (euLanguage >= 0 && !europe::Relocate(kind, place)) continue;
         std::vector<u8> overlay;
         const std::vector<u8>* from = nullptr;
         u32 base = 0;
@@ -1055,8 +1069,7 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
         {
             if (kind - 3 >= overlays.size()) { why = "the ROM has too few overlays"; return false; }
             const Overlay& o = overlays[kind - 3];
-            overlay = o.flags & 1 << 24 ? Unpack(rom + o.romOffset, std::min(o.flags & 0xFFFFFF, o.romSize))
-                                        : std::vector<u8>(rom + o.romOffset, rom + o.romOffset + o.romSize);
+            overlay = ReadOverlay(rom, o);
             from = &overlay;
             base = o.ram;
         }
@@ -1070,6 +1083,15 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
         memcpy(&image[to - kMain], from->data() + (place - base), size);
     }
 
+    if (euLanguage >= 0)
+    {
+        const auto archives = std::find_if(blocks.begin(), blocks.end(), [](const Block& b) { return b.ram == europe::kArchiveBase; });
+        if (blocks.front().ram != kMain || archives == blocks.end()) { why = "missing European ARM9 data"; return false; }
+        const europe::Program program{image, kMain, kWatch + kWatchSize};
+        europe::Banners(program, euLanguage, ReadOverlay(rom, overlays.at(127)), ReadOverlay(rom, overlays.at(128)),
+                        ReadOverlay(rom, overlays.at(134)));
+        europe::Prepare(cartridge, euLanguage, blocks.front().data, archives->data, program);
+    }
     void* const functions[] = { (void*)Read8, (void*)Read16, (void*)Read32, (void*)Write8, (void*)Write16, (void*)Write32, (void*)Copy,
                                 (void*)Fill, (void*)Send, (void*)Halt, (void*)Wait, (void*)ResetModule, (void*)OverlayInfo, (void*)WantReset,
                                 (void*)StopGame, (void*)LogText, (void*)Event, (void*)nsmb_leave };
@@ -1078,12 +1100,17 @@ bool Load(const std::string& path, const u8* rom, size_t romSize, std::string& w
     programSum = nsmb_game_fits ? nsmb_game_fits : crc32(0, file.data(), (uInt)file.size());
     return true;
 }
+catch (const std::exception& error)
+{
+    why = error.what();
+    return false;
+}
 
 bool Loaded() { return shared != nullptr; }
 bool Plays() { return console != nullptr; }
 void SetLenient(bool on) { lenient = on; }
 
-bool SameProgram(const u8* rom, size_t romSize, const u8* other, size_t otherSize, std::string& difference)
+bool SameProgram(const u8* rom, size_t romSize, const u8* other, size_t otherSize, std::string& difference, bool european)
 {
     std::vector<Block> a, b;
     std::vector<Overlay> aOver, bOver;
@@ -1092,7 +1119,11 @@ bool SameProgram(const u8* rom, size_t romSize, const u8* other, size_t otherSiz
     struct Range { u32 kind, start, end; };
     std::vector<Range> tables;
     for (u32 at = Symbol("PC_assets") - kMain; Get32(&image[at + 8]) != 0; at += 16)
-        tables.push_back({ Get32(&image[at]) >= 3 ? Get32(&image[at]) - 2 : 0, Get32(&image[at + 4]), Get32(&image[at + 4]) + Get32(&image[at + 8]) });
+    {
+        u32 kind = Get32(&image[at]), address = Get32(&image[at + 4]);
+        if (european && !europe::Relocate(kind, address)) continue;
+        tables.push_back({ kind >= 3 ? kind - 2 : 0, address, address + Get32(&image[at + 8]) });
+    }
     // (where the packed part of the main program ends: a tool that unpacks it writes 0 there)
     const u32 arm9 = Get32(rom + 0x20), packed = Get32(rom + 0x28) + Get32(rom + arm9 + Get32(rom + 0x2C) + 4) + 20;
     tables.push_back({ 0, packed, packed + 4 });
@@ -1119,9 +1150,6 @@ bool SameProgram(const u8* rom, size_t romSize, const u8* other, size_t otherSiz
         if (a[i].ram != b[i].ram) { difference = "a part at another address"; return false; }
         compare(0, a[i].ram, a[i].data, b[i].data, "the main program");
     }
-    const auto data = [](const u8* from, const Overlay& o) {
-        return o.flags & 1 << 24 ? Unpack(from + o.romOffset, std::min(o.flags & 0xFFFFFF, o.romSize)) : std::vector<u8>(from + o.romOffset, from + o.romOffset + o.romSize);
-    };
     for (size_t i = 0; i < aOver.size(); i++)
     {
         const Overlay &x = aOver[i], &y = bOver[i];
@@ -1130,7 +1158,7 @@ bool SameProgram(const u8* rom, size_t romSize, const u8* other, size_t otherSiz
             difference = "overlay " + std::to_string(i) + "'s place";
             return false;
         }
-        compare((u32)i + 1, x.ram, data(rom, x), data(other, y), "overlay " + std::to_string(i));
+        compare((u32)i + 1, x.ram, ReadOverlay(rom, x), ReadOverlay(other, y), "overlay " + std::to_string(i));
     }
     if (places > 1) difference += " and " + std::to_string(places - 1) + " more places";
     return places == 0;

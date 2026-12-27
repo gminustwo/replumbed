@@ -6,7 +6,7 @@
   "inputs": [
     {
       "id": "game",
-      "label": "New Super Mario Bros. for Nintendo DS, USA version (.nds)",
+      "label": "New Super Mario Bros. for Nintendo DS, USA or Europe (.nds)",
       "role": "game",
       "formats": [
         {
@@ -18,7 +18,8 @@
       ],
       "check": {
         "ids": [
-          "A2DE"
+          "A2DE",
+          "A2DP"
         ]
       },
       "dumps": [
@@ -26,6 +27,11 @@
           "name": "New Super Mario Bros. (USA, Australia)",
           "size": 33554432,
           "crc32": "0197576A"
+        },
+        {
+          "name": "New Super Mario Bros. (Europe, Rev 0)",
+          "size": 33554432,
+          "crc32": "F443F9BF"
         }
       ]
     }
@@ -210,6 +216,46 @@
       },
       "defaults": {
         "audio/volume": "100"
+      }
+    },
+    {
+      "id": "eu_language",
+      "label": "Language (European ROM)",
+      "group": "Game",
+      "choices": [
+        {
+          "label": "English",
+          "set": {
+            "game/eu_language": "en"
+          }
+        },
+        {
+          "label": "French",
+          "set": {
+            "game/eu_language": "fr"
+          }
+        },
+        {
+          "label": "German",
+          "set": {
+            "game/eu_language": "de"
+          }
+        },
+        {
+          "label": "Italian",
+          "set": {
+            "game/eu_language": "it"
+          }
+        },
+        {
+          "label": "Spanish",
+          "set": {
+            "game/eu_language": "es"
+          }
+        }
+      ],
+      "defaults": {
+        "game/eu_language": "en"
       }
     },
     {

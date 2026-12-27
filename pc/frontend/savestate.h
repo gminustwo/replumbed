@@ -1,4 +1,4 @@
-// Save states: the whole console in a file (user/states/slot_N.state), to go back to later, also
+// Save states: the whole console in a file (user/states/slot_N.state, user/states/A2DP-xx for Europe), to go back to later, also
 // in a later session.
 //
 // A state is taken and put back between two game frames, on the game's thread: melonDS's own
@@ -20,7 +20,8 @@ constexpr int kSlots = 8;
 
 // At start: where the states are, and what a state must have been made with to be loaded here
 // (the ROM, and the layout of this build's console: another build's states may not fit it).
-void Setup(const std::string& folder, const std::string& romSha1, const std::string& programVersion);
+void Setup(const std::string& folder, const std::string& romSha1, const std::string& programVersion,
+           const std::string& language = "");
 std::string SlotPath(int slot);   // slot 1 .. kSlots
 
 // What a slot holds, for the menu (read from its file's start: quick).

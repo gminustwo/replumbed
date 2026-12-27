@@ -1,0 +1,82 @@
+"""Check the launcher's Language selector and both menus with a hidden OpenGL window."""
+import argparse
+import hashlib
+from pathlib import Path
+import subprocess
+import tempfile
+
+from test_roms import LANGUAGES
+
+
+def run(exe, rom, profile, *options):
+    command = [exe, rom, '--hidden', '--launcher', '--user', profile, '--ui-shots', profile,
+               '--aspect', '16:9', '--scale', '3', *options]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+    log = result.stdout.decode(errors='replace')
+    if result.returncode or 'error:' in log:
+        raise RuntimeError(log[-2000:])
+    return log
+
+
+def profile_for(root, name, language):
+    profile = root / name
+    profile.mkdir()
+    (profile / 'settings.ini').write_text(
+        f'[game]\neu_language={language}\n[update]\ncheck=0\n[discord]\nstatus=0\n', encoding='ascii')
+    return profile
+
+
+def check_selector(exe, rom, profile, european):
+    # Settings opens on Gameplay. Move left to Prelaunch and down twice.
+    # On a single-language ROM this selects the folder button, which ignores Right.
+    script = '10:key Up,20:key Return,26:key Left,32:key Down,43:key Down'
+    for i in range(len(LANGUAGES)):
+        script += f',{60 + 20 * i}:key Right'
+    log = run(exe, rom, profile, '--ui-script', script + ',180:quit')
+    prefix = 'settings: changed in the launcher: game.eu_language -> '
+    changes = [line.split(prefix, 1)[1] for line in log.splitlines() if prefix in line]
+    expected = ['de', 'it', 'es', '(the default)', 'fr'] if european else []
+    if changes != expected:
+        raise RuntimeError(f'Unexpected language changes {changes}, expected {expected}')
+
+
+def check_pages(exe, rom, root):
+    seen = {}
+    for language in LANGUAGES:
+        profile = profile_for(root, language, language)
+        log = run(exe, rom, profile, '--ui-shot-at', '320', '--frames', '930')
+        if f'European ROM (A2DP), language {language}' not in log:
+            raise RuntimeError(f'Game did not start in {language}')
+        for menu, count in (('launcher', 11), ('menu', 9)):
+            for i in range(count):
+                page = f'{menu}_page{i}.png'
+                data = (profile / page).read_bytes()
+                if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+                    raise RuntimeError(f'Invalid screenshot {page}')
+                seen.setdefault(page, set()).add(hashlib.sha256(data).digest())
+    for page, captures in seen.items():
+        if len(captures) != len(LANGUAGES):
+            raise RuntimeError(f'Expected five distinct versions of {page}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('exe', type=Path)
+    parser.add_argument('--eu', type=Path)
+    parser.add_argument('--us', type=Path)
+    args = parser.parse_args()
+    if not (args.eu or args.us):
+        parser.error('Supply --eu, --us, or both')
+    with tempfile.TemporaryDirectory(prefix='replumbed-ui-') as folder:
+        root = Path(folder)
+        if args.eu:
+            check_selector(args.exe.resolve(), args.eu.resolve(), profile_for(root, 'eu', 'fr'), True)
+            check_pages(args.exe.resolve(), args.eu.resolve(), root)
+            print('European language selector and menu pages passed')
+        if args.us:
+            check_selector(args.exe.resolve(), args.us.resolve(), profile_for(root, 'us', 'fr'), False)
+            print('US menu ignored the saved European preference')
+
+
+if __name__ == '__main__':
+    main()

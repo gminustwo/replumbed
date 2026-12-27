@@ -215,21 +215,21 @@ uint32_t KeyBits(const std::set<SDL_Scancode>& held)
     return k;
 }
 
-std::string PadLabel(int action, SDL_GameController* pad)
+std::string PadLabel(int action, SDL_GameController* pad, ui::MenuText tr)
 {
-    const std::string s = Join(padOf[action], " or ", [&](int n) { return hotkeys::InputName(n, pad); });
-    return s.empty() ? "None" : s;
+    const std::string s = Join(padOf[action], tr(" or "), [&](int n) { return tr(hotkeys::InputName(n, pad)); });
+    return s.empty() ? tr("None") : s;
 }
 
-std::string KeyLabel(int action)
+std::string KeyLabel(int action, ui::MenuText tr)
 {
     // (the key's name on this computer's keyboard layout)
-    const std::string s = Join(keysOf[action], " or ", [](int n) -> std::string {
+    const std::string s = Join(keysOf[action], tr(" or "), [tr](int n) -> std::string {
         const SDL_Keycode k = SDL_GetKeyFromScancode((SDL_Scancode)n);
         const std::string name = k == SDLK_RETURN ? "Enter" : k ? SDL_GetKeyName(k) : SDL_GetScancodeName((SDL_Scancode)n);
-        return name.empty() ? "?" : name;
+        return name.empty() ? "?" : tr(name);
     });
-    return s.empty() ? "None" : s;
+    return s.empty() ? tr("None") : s;
 }
 
 void CaptureStart(int action, bool keyboard, double now)
