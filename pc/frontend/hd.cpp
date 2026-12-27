@@ -2,31 +2,21 @@
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hd.h"
+#include "child.h"
 #include "place.h"
 
 #include <algorithm>
 #include <atomic>
-#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
-#include <mutex>
-#include <thread>
 #include <vector>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#else
-#include <csignal>
-#include <fcntl.h>
-#ifdef __linux__
-#include <sys/prctl.h>
-#endif
-#include <sys/wait.h>
-#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -97,19 +87,13 @@ std::vector<fs::path> Logos(const std::string& userDir)
 
 // ---------------------------------------------------------------- the maker's process
 
-std::thread reader;
-std::atomic<bool> running{false}, ended{false}, stopped{false};
+Child maker;
+std::atomic<bool> ended{false};
 std::atomic<float> progress{0.0f};
-std::string trouble, name;              // (of the reader, until ended; the character's)
-bool character = false;
-#ifdef _WIN32
-HANDLE process = nullptr, job = nullptr, output = nullptr;
-#else
-pid_t process = 0;
-int output = -1;
-#endif
+std::string trouble, name;              // (of the maker's thread, until ended; the character's)
+bool character = false, done = false;
 
-void Line(std::string line, bool& done)
+void Line(std::string line)
 {
     while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
     if (line.compare(0, 9, "progress ") == 0)
@@ -123,40 +107,10 @@ void Line(std::string line, bool& done)
     if (!line.empty()) fprintf(stderr, "hd: %s\n", line.c_str());
 }
 
-void Read()
+void End()
 {
-    std::string held;
-    bool done = false;
-    char part[4096];
-    for (;;)
-    {
-#ifdef _WIN32
-        DWORD n = 0;
-        if (!ReadFile(output, part, sizeof part, &n, nullptr) || !n) break;
-#else
-        const ssize_t n = read(output, part, sizeof part);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-#endif
-        held.append(part, (size_t)n);
-        for (size_t end; (end = held.find('\n')) != std::string::npos; held.erase(0, end + 1)) Line(held.substr(0, end), done);
-    }
-    Line(held, done);
-#ifdef _WIN32
-    WaitForSingleObject(process, INFINITE);
-    CloseHandle(process);
-    CloseHandle(output);
-    CloseHandle(job);
-    process = job = output = nullptr;
-#else
-    waitpid(process, nullptr, 0);
-    close(output);
-    output = -1;
-#endif
     if (!done && trouble.empty()) trouble = "It ended early (the log has more).";
-    if (stopped) fprintf(stderr, "hd: stopped\n");
-    else ended = true;
-    running = false;
+    ended = true;
 }
 }
 
@@ -299,7 +253,7 @@ bool StartCharacter(const std::string& programDir, const std::string& rom, const
     character = true;
     name.clear();
     if (Kind(from) != ".nsmbcharacter") return Run({Maker(programDir), "--character", fs::u8path(rom), from, fs::u8path(userDir)});
-    if (reader.joinable()) reader.join();
+    maker.Join();
     name = from.stem().u8string();
     trouble.clear();
     std::error_code e;
@@ -315,109 +269,29 @@ const std::string& Character() { return name; }
 
 static bool Run(const std::vector<fs::path>& args)
 {
-    if (reader.joinable()) reader.join();
-    ended = stopped = false;
+    maker.Join();
+    ended = done = false;
     progress = 0;
     trouble.clear();
-#ifdef _WIN32
-    std::wstring command;
-    for (const fs::path& a : args) command += (command.empty() ? L"\"" : L" \"") + a.wstring() + L"\"";
-    SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
-    HANDLE in = nullptr, none = nullptr;
-    if (!CreatePipe(&output, &in, &inherit, 0)) return false;
-    SetHandleInformation(output, HANDLE_FLAG_INHERIT, 0);
-    none = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
-    STARTUPINFOW si{};
-    si.cb = sizeof si;
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = none;
-    si.hStdOutput = si.hStdError = in;
-    PROCESS_INFORMATION pi{};
-    // (all its processes end with this one)
-    job = CreateJobObjectW(nullptr, nullptr);
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
-    limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit, sizeof limit);
-    const bool ok = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED | BELOW_NORMAL_PRIORITY_CLASS,
-                                   nullptr, nullptr, &si, &pi);
-    const DWORD error = GetLastError();
-    CloseHandle(in);
-    CloseHandle(none);
-    if (!ok)
-    {
-        fprintf(stderr, "hd: error: the maker did not start (error %lu)\n", error);
-        CloseHandle(output);
-        CloseHandle(job);
-        output = job = nullptr;
-        return false;
-    }
-    AssignProcessToJobObject(job, pi.hProcess);
-    ResumeThread(pi.hThread);
-    CloseHandle(pi.hThread);
-    process = pi.hProcess;
-#else
-    std::vector<std::string> text;
-    for (const fs::path& a : args) text.push_back(a.string());
-    std::vector<char*> argv;
-    for (std::string& t : text) argv.push_back(t.data());
-    argv.push_back(nullptr);
-    int ends[2];
-    if (pipe(ends) != 0) return false;
-    for (int end : ends) fcntl(end, F_SETFD, FD_CLOEXEC);
-    process = fork();
-    if (process < 0)
-    {
-        close(ends[0]);
-        close(ends[1]);
-        return false;
-    }
-    if (process == 0)
-    {
-        // A group of its own, which ends with this program (the maker sees to the rest of it).
-        setpgid(0, 0);
-#ifdef __linux__
-        prctl(PR_SET_PDEATHSIG, SIGTERM);
-#endif
-        const int none = open("/dev/null", O_RDONLY);
-        dup2(none, 0);
-        dup2(ends[1], 1);
-        dup2(ends[1], 2);
-        signal(SIGPIPE, SIG_DFL);
-        unsetenv("LD_PRELOAD");                             // (Steam's overlay)
-        if (nice(5) == -1) {}
-        execv(argv[0], argv.data());
-        _exit(127);
-    }
-    setpgid(process, process);
-    close(ends[1]);
-    output = ends[0];
-#endif
-    running = true;
-    reader = std::thread(Read);
-    return true;
+    std::string why;
+    if (maker.Start(args, Line, End, why)) return true;
+    fprintf(stderr, "hd: error: the maker did not start (%s)\n", why.c_str());
+    return false;
 }
 
 void Stop()
 {
-    if (running)
-    {
-        stopped = true;
-#ifdef _WIN32
-        TerminateJobObject(job, 1);
-#else
-        kill(-process, SIGKILL);
-#endif
-    }
-    if (reader.joinable()) reader.join();
+    if (maker.Running()) fprintf(stderr, "hd: stopped\n");
+    maker.Stop();
 }
 
-bool Running() { return running || ended; }             // (until its end is taken)
+bool Running() { return maker.Running() || ended; }             // (until its end is taken)
 float Progress() { return progress; }
 
 bool Ended(std::string& problem)
 {
     if (!ended.exchange(false)) return false;
-    if (reader.joinable()) reader.join();
+    maker.Join();
     problem = trouble;
     return true;
 }

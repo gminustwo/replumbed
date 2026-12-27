@@ -8,6 +8,11 @@
 #include <climits>
 #include <cstdint>
 #include <cstdlib>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <filesystem>
+#endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #elif !defined(_WIN32)
@@ -22,7 +27,11 @@ std::string Program()
     char given[PATH_MAX], real[PATH_MAX];
     uint32_t size = sizeof given;
     return _NSGetExecutablePath(given, &size) == 0 && realpath(given, real) ? real : "";
-#elif defined(_WIN32) || defined(__ANDROID__)
+#elif defined(_WIN32)
+    wchar_t path[4096];
+    const DWORD n = GetModuleFileNameW(nullptr, path, 4096);
+    return n > 0 && n < 4096 ? std::filesystem::path(path).u8string() : "";
+#elif defined(__ANDROID__)
     return "";
 #else
     char path[PATH_MAX];

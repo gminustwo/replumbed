@@ -119,7 +119,8 @@ files.
 
 - **Mix and match.** With both games' packs, "Graphics" on the settings' Video page chooses for each part whose it is, Deluxe's, the Wii's
   or the DS's: the ground; the coins, blocks and items; the HUD and menus; the enemies; the backgrounds; and Mario, Luigi, Peach, Bowser and
-  Bowser Jr. one by one.
+  Bowser Jr. one by one. Pictures from the game beside the rows show what each choice looks like (not on Android): the program takes them
+  itself, in about ten seconds on a fast PC, the first time that the menu is open with new packs.
 - Crowbers, the springboard, the castles' keys and the cannon to another world are only in the Wii game. With its folder Deluxe's packs
   have them too; without it they stay the DS's.
 - A texture pack of New Super Mario Bros. Wii for the Dolphin emulator is optional: its folder with pictures named `tex1_...`
