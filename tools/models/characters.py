@@ -48,7 +48,8 @@ LUIGI = [
     (['mario_model_mg/6'], 'LuigiMdl', 'LB_model', '', {'scale': .5, 'still': ARMS, 'thicker': SLEEVES, 'head': ('LH_model', 'face_1', 1.2), 'hide': ['head polygon3']}),
 ]
 PEACH = [
-    (['peach'], 'peach', 'peach', 'spin=spine', {}),
+    # (her forearms are longer than the DS's and her upper arms shorter: with both at the DS's own joints, her hands are where the DS's are)
+    (['peach'], 'peach', 'peach', 'spin=spine arm_l2=@arm_l2 wrist_l1=@wrist_l1 arm_r2=@arm_r2 wrist_r1=@wrist_r1', {}),
     (['cursor_peach'], 'peach', 'peach', 'spin=spine hair=hair_1', {}),
 ]
 BOWSER = [
