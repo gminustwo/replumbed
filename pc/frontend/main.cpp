@@ -21,6 +21,7 @@
 #include <climits>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -66,6 +67,7 @@ extern "C" {
 #include "log.h"
 #include "game_host.h"
 #include "rom_info.h"
+#include "added.h"
 #include "mods.h"
 #include "droid.h"
 #include "gles.h"
@@ -2148,52 +2150,124 @@ int main(int argc, char** argv)
             ui::Toast(tr(good ? "Save file: ready" : "The save file could not be written."), good ? 3.5 : 6.0);
             packsOf(m);
         };
-        // A mod of the game: it is played from then on.
-        auto addMod = [&](const std::string& path) {
-            fprintf(stderr, "start: a mod chosen: %s\n", std::filesystem::u8path(path).filename().u8string().c_str());
-            std::vector<u8> rom, save;
-            std::vector<std::string> names;
-            if (!m.romProblem.empty() || !ReadFile(m.romPath, rom)) return ui::Toast(tr("Choose the game's ROM first."), 6.0);
-            if (const std::string why = mods::Add(path, modFolder, rom, names, save); !why.empty())
-            {
-                fprintf(stderr, "mods: not added: %s\n", why.c_str());
-                return ui::Toast(why, 6.0);
-            }
-            if (names.empty()) return importSave(save);
-            settings["game.mod"] = names[0];
-            saveSettings();
-            findPacks();
-            refreshRom();
-            ui::Toast(names[0] + ": " + tr("ready"), 3.5);
+        // What the player adds (added.h): patches of the game, packs, characters, a save file, or an archive with them, one file after the
+        // other. A large one takes its time to be unpacked, so that is done beside the picture. What is added is in use from then on.
+        struct Adding { std::string path; bool picked; };           // (picked: a copy of the program's own, which goes when it is done)
+        struct Opened { std::string path, work, why; std::vector<added::File> files; bool picked; };
+        static std::atomic<bool> stopAdding{false};
+        stopAdding = false;
+        std::deque<Adding> toAdd;
+        std::deque<std::pair<std::string, std::string>> models;     // that characters are to be made from: the file, the folder it was unpacked to
+        std::string modelWork;                                      // (the one that is being made is in it)
+        std::future<Opened> adding;
+        const std::string addingFolder = host::UserDir + "/.adding";
+        int addings = 0;
+        const auto removeAll = [](const std::string& folder) {
+            std::error_code e;
+            if (!folder.empty()) std::filesystem::remove_all(std::filesystem::u8path(folder), e);
         };
-#ifdef __ANDROID__
-        // A pack or a character that Replumbed has made on a PC or a Mac: it goes where its kind belongs.
-        auto addPack = [&](const std::string& from) {
-            const std::filesystem::path file = from;
-            const std::string kind = file.extension().string(), name = file.stem().string();
-            char magic[8] = {};
-            if (FILE* f = fopen(from.c_str(), "rb")) { if (fread(magic, 1, 8, f) != 8) magic[0] = 0; fclose(f); }
-            const auto is = [&](const char* ending, const char* start) { return kind == ending && !memcmp(magic, start, 8); };
-            const char* const to = is(".nsmbhd", "NSMBHD01") ? "textures" : is(".nsmbhd", "NSMBHD02") || is(".nsmbhd", "NSMBHD03") || is(".nsmbhd", "NSMBHD04") ? "elements"
-                                   : is(".nsmbmodels", "NSMBMODL") ? "models" : is(".nsmbscenes", "NSMBSCEN") ? "scenes" : is(".nsmbsounds", "NSMBSND1") ? "sounds"
-                                   : is(".nsmbcharacter", "NSMBMODL") ? "characters" : nullptr;
-            fprintf(stderr, "start: a file chosen: %s (%s)\n", file.filename().c_str(), to ? to : "not a pack");
-            if (!to)
-            {
-                remove(from.c_str());
-                ui::Toast(file.filename().string() + tr(hd::IsCharacter(from) ? ": add it on a PC or a Mac, then its .nsmbcharacter here" : " is not a pack"), 6.0);
-                return;
-            }
-            ui::UseElements("");
-            Placed(from, host::UserDir + "/" + to);
-            if (kind == ".nsmbcharacter") settings["game.player"] = name, saveSettings();
-            findPacks();
-            packsOf(m);
-            ui::UseElements(menuElements());
-            ui::Toast(name + ": " + tr("ready"), 3.5);
-        };
-#endif
+        removeAll(addingFolder);
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
+        auto addFile = [&](const std::string& path, bool picked = false) {
+            fprintf(stderr, "start: a file to add: %s\n", std::filesystem::u8path(path).filename().u8string().c_str());
+            if (!hd::IsCharacter(path)) toAdd.push_back({path, picked});
+            else if (canMakeHd && m.romProblem.empty()) addCharacter(path);
+            else
+            {
+                ui::Toast(std::filesystem::u8path(path).filename().u8string() + tr(": add it on a PC or a Mac, then its .nsmbcharacter here"), 6.0);
+                std::error_code e;
+                if (picked) std::filesystem::remove(std::filesystem::u8path(path), e);
+            }
+        };
+        auto addOpened = [&](const Opened& a) {
+            namespace fs = std::filesystem;
+            const auto has = [&](added::Kind kind) { return std::any_of(a.files.begin(), a.files.end(), [&](const added::File& f) { return f.kind == kind; }); };
+            std::vector<std::string> done;
+            const std::string called = fs::u8path(a.path).filename().u8string();
+            std::string trouble = a.why.empty() ? "" : (a.why[0] == ' ' || a.why[0] == ':' ? called : "") + tr(a.why);
+            std::error_code e;
+            if (trouble.empty() && has(added::Kind::Pack))
+            {
+                // (nothing may have the old ones open)
+                ui::UseElements("");
+                previews::Stop();
+                for (const added::File& f : a.files)
+                {
+                    const fs::path to = fs::u8path(host::UserDir) / f.folder / fs::u8path(f.name), from = fs::u8path(to.u8string() + ".new");
+                    if (f.kind != added::Kind::Pack || !fs::exists(from, e)) continue;
+                    fs::rename(from, to, e);
+                    fprintf(stderr, "start: %s %s in %s%s%s\n", e ? "error: could not put" : "added", f.name.c_str(), f.folder.c_str(), e ? ": " : "", e ? e.message().c_str() : "");
+                    if (e) { trouble = tr("The packs could not be put in their place."); fs::remove(from, e); continue; }
+                    const std::string name = to.stem().u8string();
+                    done.push_back(name);
+                    if (f.folder == "textures") settings["display.textures"] = name;
+                    if (f.folder == "characters") settings["game.player"] = name;
+                }
+                previews::Forget();
+            }
+            if (a.why.empty() && has(added::Kind::Patch))
+            {
+                std::vector<u8> rom;
+                std::vector<std::string> names;
+                if (!m.romProblem.empty() || !ReadFile(m.romPath, rom)) trouble = tr("Choose the game's ROM first.");
+                else if (const std::string why = mods::Add(a.files, called, modFolder, rom, names); !why.empty()) trouble = why;
+                if (!names.empty()) settings["game.mod"] = names[0], done.insert(done.end(), names.begin(), names.end());
+            }
+            bool keeps = false;             // (the unpacked files)
+            for (const added::File& f : a.files)
+                if (f.kind == added::Kind::Model && a.why.empty())
+                {
+                    if (canMakeHd && m.romProblem.empty()) models.push_back({f.path, a.work}), keeps = true;
+                    else trouble = f.name + tr(": add it on a PC or a Mac, then its .nsmbcharacter here");
+                }
+            if (!done.empty())
+            {
+                saveSettings();
+                findPacks();
+                refreshRom();
+            }
+            if (has(added::Kind::Pack)) ui::UseElements(menuElements());
+            std::vector<u8> save;
+            if (a.why.empty() && done.empty() && trouble.empty() && !keeps && has(added::Kind::Save))
+            {
+                const auto f = std::find_if(a.files.begin(), a.files.end(), [](const added::File& f) { return f.kind == added::Kind::Save; });
+                if (mods::ReadSave(f->path, save)) importSave(save);
+                else trouble = tr("The file could not be read.");
+            }
+            if (!keeps) removeAll(a.work);
+            if (a.picked) fs::remove(fs::u8path(a.path), e);
+            if (!trouble.empty()) fprintf(stderr, "start: not added: %s: %s\n", called.c_str(), trouble.c_str());
+            std::string names;
+            for (size_t i = 0; i < done.size() && i < 3; i++) names += (i ? ", " : "") + done[i];
+            if (done.size() > 3) names += ", +" + std::to_string(done.size() - 3);
+            if (!names.empty()) ui::Toast(names + ": " + tr("ready"), 3.5);
+            if (!trouble.empty()) ui::Toast(trouble, 6.0);
+        };
+        // Once for every picture of the start screen.
+        auto addNext = [&]() {
+            if (adding.valid() && adding.wait_for(std::chrono::seconds(0)) == std::future_status::ready) addOpened(adding.get());
+            if (!adding.valid() && !toAdd.empty())
+            {
+                const Adding next = toAdd.front();
+                toAdd.pop_front();
+                adding = std::async(std::launch::async, [next, work = addingFolder + "/" + std::to_string(++addings), user = host::UserDir] {
+                    Opened a{next.path, work, "", {}, next.picked};
+                    a.why = added::Open(a.path, a.work, a.files, stopAdding);
+                    if (a.why.empty()) a.why = added::Place(a.files, a.work, user);
+                    return a;
+                });
+            }
+            if (makesCharacter()) return;
+            // (the folder goes with its last one)
+            if (!modelWork.empty() && std::none_of(models.begin(), models.end(), [&](const auto& n) { return n.second == modelWork; })) removeAll(modelWork);
+            modelWork.clear();
+            if (models.empty()) return;
+            modelWork = models.front().second;
+            const std::string model = models.front().first;
+            models.pop_front();
+            addCharacter(model);
+        };
+        const auto adds = [&] { return adding.valid() || !toAdd.empty() || !models.empty(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
             return canMakeHd && m.romProblem.empty() && !(m.deluxe.empty() && m.wii.empty()) && !hd::Running() && !update::Busy() && hdProblem.empty()
@@ -2203,7 +2277,7 @@ int main(int argc, char** argv)
         if (uiPages) ui::ShowPage(0);
         discord::Show("Start screen", "");
         bool play = false, quitLauncher = false, updateAsked = opt.update;
-        while ((!play || makesCharacter()) && !quitLauncher && update::Now().state != update::State::Installed)
+        while ((!play || makesCharacter() || adds()) && !quitLauncher && update::Now().state != update::State::Installed)
         {
             SDL_Event e;
             {
@@ -2223,10 +2297,10 @@ int main(int argc, char** argv)
                 {
                     std::error_code none;
                     const bool nds = !SDL_strcasecmp(std::filesystem::u8path(e.drop.file).extension().u8string().c_str(), ".nds");
-                    if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addCharacter(e.drop.file);
+                    if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addFile(e.drop.file);
                     // Dropping the other supported release switches ROMs. A modified .nds is still a mod.
                     else if (nds && m.romProblem.empty() && romProblem(e.drop.file).empty()) selectRom(e.drop.file);
-                    else if (mods::IsMod(e.drop.file) && (m.romProblem.empty() || !nds)) addMod(e.drop.file);
+                    else if (added::IsPack(e.drop.file) || (mods::IsMod(e.drop.file) && (m.romProblem.empty() || !nds))) addFile(e.drop.file);
                     else if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
                     else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseHd("game.deluxe", m.deluxe, e.drop.file);
                     else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseHd("game.wii", m.wii, e.drop.file);
@@ -2269,10 +2343,12 @@ int main(int argc, char** argv)
                 packsOf(m);
                 ui::UseElements(menuElements());
             }
+            addNext();
             if (hdDue()) makeHd(m.romPath);
             makePreviews(m.romProblem.empty() ? m.romPath : "", !play);
             m.wiiTextures = setting("game.wii_textures");
             m.makesCharacter = makesCharacter();
+            m.adds = adds();
             m.hdProgress = hd::Running() && !m.makesCharacter ? hd::Progress() : -1.0f;
             m.hdProblem = hdProblem;
 #ifdef __ANDROID__
@@ -2280,12 +2356,8 @@ int main(int argc, char** argv)
             for (const droid::Picked& p : droid::TakePicked())
             {
                 if (!p.problem.empty()) ui::Toast(p.problem, 6.0);
-                else if (mods::IsMod(p.path) && (ui::AddsMods() || std::filesystem::path(p.path).extension() != ".nds"))
-                {
-                    addMod(p.path);
-                    remove(p.path.c_str());
-                }
-                else if (std::filesystem::path(p.path).extension() == ".nds")
+                else if (ui::AddsMods() || std::filesystem::path(p.path).extension() != ".nds") addFile(p.path, true);
+                else
                 {
                     // (one that is not the game does not stay)
                     if (const std::string why = romProblem(p.path); !why.empty())
@@ -2296,7 +2368,6 @@ int main(int argc, char** argv)
                     }
                     else chooseRom(Placed(p.path, host::UserDir));
                 }
-                else addPack(p.path);
             }
 #endif
             m.update = update::Now();
@@ -2323,8 +2394,11 @@ int main(int argc, char** argv)
                 case ui::Act::UseDeluxe: chooseHd("game.deluxe", m.deluxe, r.key); break;
                 case ui::Act::UseWii: chooseHd("game.wii", m.wii, r.key); break;
                 case ui::Act::UseWiiTextures: chooseHd("game.wii_textures", m.wiiTextures, r.key); break;
-                case ui::Act::AddCharacter: addCharacter(r.key); break;
-                case ui::Act::AddMod: addMod(r.key); break;
+                case ui::Act::AddFile: addFile(r.key); break;
+                case ui::Act::GetMods:
+                    fprintf(stderr, "start: the page with mods: %s\n", r.key.c_str());
+                    if (!opt.hidden && SDL_OpenURL(r.key.c_str()) != 0) ui::Toast(r.key, 8.0);      // (no browser: where it is)
+                    break;
                 case ui::Act::StopHd:
                     hd::Stop();
                     settings["game.hd_made"] = kHdStopped;          // (until a folder is chosen again)
@@ -2377,6 +2451,12 @@ int main(int argc, char** argv)
             SDL_GL_SwapWindow(window);
             if (!vsync) SDL_Delay(8);
         }
+        // (left while a file was being added: nothing of it stays)
+        stopAdding = true;
+        if (adding.valid())
+            for (const added::File& f : adding.get().files)
+                if (std::error_code e; f.kind == added::Kind::Pack) std::filesystem::remove(std::filesystem::u8path(host::UserDir) / f.folder / std::filesystem::u8path(f.name + ".new"), e);
+        removeAll(addingFolder);
         ui::Close();
         update::Finish();
         const bool updated = update::Now().state == update::State::Installed;

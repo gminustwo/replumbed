@@ -61,6 +61,7 @@ struct Model
     std::vector<std::string> soundPacks;     // in user/sounds
     std::vector<std::string> characters;     // in user/characters, by name
     bool makesCharacter = false;             // another one is being made
+    bool adds = false;                       // a file is being added
     std::vector<std::string> mods;           // of the game itself (mods.h), in user/mods, by name
     std::string saveFile;                    // of the game, or of the mod that is chosen ("": none yet)
     std::string mod;                         // the one that is played ("": none)
@@ -86,8 +87,8 @@ enum class Act
     LeaveCode,
     UseRom, UseDeluxe, UseWii, UseWiiTextures,  // key: the file, the folder
     PickFiles,        // (Android) with its own file picker; slot: 1 for more than one
-    AddCharacter,     // key: the file it is made from
-    AddMod,           // key: the patch, or an archive with it; or a save file
+    AddFile,          // key: what is added (added.h), or what a character is made from
+    GetMods,          // key: the page with mods, for the browser
     StopHd,
     Update, StopUpdate,             // to the newer version (in the game: back to the start screen for it)
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
