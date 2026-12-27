@@ -242,7 +242,7 @@ static std::string Kind(const fs::path& file)
 bool IsCharacter(const std::string& file)
 {
     const std::string kind = Kind(fs::u8path(file));
-    return kind == ".nsmbcharacter" || kind == ".glb" || kind == ".vrm" || kind == ".cue" || kind == ".bin" || kind == ".iso";
+    return kind == ".glb" || kind == ".vrm" || kind == ".cue" || kind == ".bin" || kind == ".iso";
 }
 
 bool StartCharacter(const std::string& programDir, const std::string& rom, const std::string& file, const std::string& userDir)
@@ -252,16 +252,7 @@ bool StartCharacter(const std::string& programDir, const std::string& rom, const
     const fs::path from = fs::u8path(file);
     character = true;
     name.clear();
-    if (Kind(from) != ".nsmbcharacter") return Run({Maker(programDir), "--character", fs::u8path(rom), from, fs::u8path(userDir)});
-    maker.Join();
-    name = from.stem().u8string();
-    trouble.clear();
-    std::error_code e;
-    const fs::path folder = fs::u8path(userDir) / "characters";
-    fs::create_directories(folder, e);
-    if (!fs::copy_file(from, folder / fs::u8path(name + ".nsmbcharacter.new"), fs::copy_options::overwrite_existing, e)) trouble = "The file could not be copied.";
-    ended = true;
-    return true;
+    return Run({Maker(programDir), "--character", fs::u8path(rom), from, fs::u8path(userDir)});
 }
 
 bool MakesCharacter() { return character; }

@@ -69,7 +69,7 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 - **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii, or a mix of both, which the
   program makes itself. L3 switches at once between them and the game's own graphics.
 - **[Music and sound effects](#music-and-sound-effects)** of the same games, if you like, each chosen on its own.
-- **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, and characters to play as,
+- **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, texture packs, and characters to play as,
   from a 3D model. Luigi can play the main game too: left and right on a file choose who plays it.
 - **[Mario vs. Luigi and Vs. Battle](#playing-together)** with other PCs, in the same network or online.
 - **All the minigames** for one player. They show both of the DS's screens, one above the other; the lower one is touched with the
@@ -151,7 +151,7 @@ for menus and messages. You can change the language without rebuilding the pack.
 - What neither game has a counterpart for stays the DS's, such as Dry Bowser and the blue shell.
 - On Android the packs aren't made but added: "Game files" there takes the ones that Replumbed has made on a PC or a Mac, from its folders
   `textures`, `elements`, `models`, `scenes` and `sounds`.
-- Texture packs of your own go into `user/textures`; the settings' Video page chooses one.
+- Texture packs of others or your own are added on the start screen's [Mods](#mods) page.
 
 [docs/graphics.md](docs/graphics.md) says what the packs hold, and how to make them, or a texture pack with an AI upscaler, by hand.
 
@@ -172,14 +172,18 @@ and whose sound effects are heard, each on its own: the DS's, which is how it st
 
 ## Mods
 
-Both kinds are on the start screen's "Mods" page. "Add" asks for the file, or it is dropped on the start screen. No mod is part of this
-repository: get them from who made them.
+Levels and games, characters and texture packs are on the start screen's "Mods" page. "Get mods" there opens
+[GameBanana's page for New Super Mario Bros.](https://gamebanana.com/games/6531) in the browser. "Add" asks for the file, or it is dropped on the
+start screen: a download as it is (`.zip`, `.7z`, `.rar`) or what is in it. All that an archive has for the game is added at once, and is in use
+from then on. No mod is part of this repository: get them from who made them.
+
+`.7z` and `.rar` are unpacked with the system's own tool, which Windows 11, macOS and SteamOS have. Elsewhere, and on Android, unpack them first.
 
 ### Levels and games
 
 Mods of the DS game come as a patch for its ROM, as [GameBanana](https://gamebanana.com/games/6531) and
-[Newer Super Mario Bros. DS](https://newerteam.com/ds/) have them. Add the download as it is (`.zip`, `.7z`, `.rar`) or the patch in it: xdelta
-(`.xdelta`, `.vcdiff`), `.bps`, `.ups`, `.ips`, `.ppf`, and the NSMB Editor's `.nmp`. Nothing has to be patched first, and your ROM stays as it is.
+[Newer Super Mario Bros. DS](https://newerteam.com/ds/) have them: xdelta (`.xdelta`, `.vcdiff`), `.bps`, `.ups`, `.ips`, `.ppf`, and the NSMB
+Editor's `.nmp`. Nothing has to be patched first, and your ROM stays as it is.
 "Play" chooses the mod that starts with the game, one at a time; the same button again goes back to the game itself. Every mod has a save file
 and save states of its own.
 
@@ -190,7 +194,6 @@ and save states of its own.
   and saving by itself don't.
 - Use a patch made for your ROM. A patch for the US release may not work with the European release, and vice versa.
 - Achievements are off in a mod. Online, everyone needs the same one, of the first kind.
-- `.7z` and `.rar` are unpacked with the system's own tool, which Windows 11, macOS and SteamOS have. Elsewhere, and on Android, unpack them first.
 
 "Save file" on the "Game files" page imports a save file (`.sav`, `.srm`, `.dsv`) from an emulator, a DS or the web, for the game or the chosen mod.
 The one that was there stays beside it in `user/saves`.
@@ -212,8 +215,13 @@ its flag goes up on the castles and at the levels' middle, and a level ends with
   Fire Flower, with that game's sounds in place of Mario's voice.
 
 A finished character is one file, `user/characters/NAME.nsmbcharacter`; those of others can be added the same way.
-On Android only finished ones can be added.
+On Android only finished ones can be added. To share one, put that file in a `.zip`, or the model with its other looks and its sounds beside it.
 `python tools/characters/make_character.py ROM FILE OUT` does the same without the program. No character is part of this repository.
+
+### Texture packs
+
+A pack is one file, `NAME.nsmbhd`, with larger pictures for the game's tiles, sprites and 3D textures. "Use" chooses the one that is shown, as does
+"Textures" on the settings' Video page. [docs/graphics.md](docs/graphics.md#texture-packs) says how one is made.
 
 ## Achievements
 

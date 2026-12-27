@@ -14,7 +14,8 @@ plays two of the game's levels for some seconds, changes the packs there and cut
 
 ## Texture packs
 
-A pack is one file, `user/textures/NAME.nsmbhd`; the settings' Video page chooses it. It has larger pictures for the tiles,
+A pack is one file, `user/textures/NAME.nsmbhd`, which "Add" on the start screen's Mods page puts there, also from an archive. That page or
+the settings' Video page chooses it. It has larger pictures for the tiles,
 sprites and 3D textures, found by what the game's own look like, so one picture serves every place that shows it, in every
 coloring. The program reads them as they are needed, or all at the start ("Textures in memory").
 

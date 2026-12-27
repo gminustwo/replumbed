@@ -4,7 +4,7 @@ project(replumbed LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.4")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "a")
+set(NSMB_PLAYTEST "b")
 
 if(MINGW)
     enable_language(RC)
@@ -181,6 +181,7 @@ target_sources(replumbed PRIVATE
     pc/frontend/place.cpp
     pc/frontend/droid.cpp
     pc/frontend/mods.cpp
+    pc/frontend/added.cpp
     pc/frontend/patch.cpp
     pc/frontend/touch.cpp
     pc/frontend/steam_pad.cpp

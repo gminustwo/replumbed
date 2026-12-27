@@ -54,6 +54,7 @@ namespace menu = look::menu;
 namespace start = look::start;
 
 const char* const kSupportUrl = "https://buymeacoffee.com/rengar";
+const char* const kModsUrl = "https://gamebanana.com/games/6531";     // (New Super Mario Bros. there)
 
 // The program's clock (main.cpp's Now()): seconds.
 double Clock() { return recordClock >= 0 ? recordClock : std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -1435,7 +1436,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemSave, ItemFolder, ItemBack, ItemAddMod, ItemAdd, ItemGameMod = 1000, ItemCharacter = 2000 };  // (the last two: the first of them)
+enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemSave, ItemFolder, ItemBack, ItemGetMods, ItemAddMod, ItemAdd, ItemAddTextures, ItemGameMod = 1000, ItemCharacter = 2000, ItemTextures = 3000 };  // (the last three: the first of them)
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1539,7 +1540,7 @@ const bool kAddsPacks = false;
 // folder that Deluxe's or the Wii game's files or its textures are in, which is marked where it is seen.
 namespace fs = std::filesystem;
 
-enum class Pick { Rom, Deluxe, Wii, WiiTextures, Character, Mod, Save };
+enum class Pick { Rom, Deluxe, Wii, WiiTextures, Character, Mod, Save, Textures };
 struct
 {
     const char* title;
@@ -1549,8 +1550,8 @@ struct
 } const kPicks[] = {{"New Super Mario Bros. (USA or Europe)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
                     {"New Super Mario Bros. Wii", hd::WiiFiles, Act::UseWii, ItemWii},
                     {"New Super Mario Bros. Wii: HD textures", hd::WiiTextures, Act::UseWiiTextures, ItemWiiTextures},
-                    {"Characters", nullptr, Act::AddCharacter, ItemAdd}, {"Levels and games", nullptr, Act::AddMod, ItemAddMod},
-                    {"Save file", nullptr, Act::AddMod, ItemSave}};
+                    {"Characters", nullptr, Act::AddFile, ItemAdd}, {"Levels and games", nullptr, Act::AddFile, ItemAddMod},
+                    {"Save file", nullptr, Act::AddFile, ItemSave}, {"Texture packs", nullptr, Act::AddFile, ItemAddTextures}};
 
 struct Browser
 {
@@ -1570,7 +1571,7 @@ struct Browser
     bool canMake = false;                   // (characters from other files)
 };
 Browser browser;
-std::string characterFrom, modFrom, saveFrom;         // the file the last one was made from
+std::string characterFrom, modFrom, saveFrom, texturesFrom;         // the file the last one was made from
 
 std::string Lower(std::string s)
 {
@@ -1629,7 +1630,18 @@ void Enter(const fs::path& to, const fs::path& on = {})
 #endif
         if (d.is_directory(e)) add(d.path(), name);
         const std::string kind = Lower(d.path().extension().u8string());
-        if (browser.what == Pick::Rom ? kind == ".nds" : browser.what == Pick::Mod ? mods::IsMod(name) && !d.is_directory(e) : browser.what == Pick::Save ? mods::IsSave(name) && !d.is_directory(e) : browser.what == Pick::Character && hd::IsCharacter(name) && (browser.canMake || kind == ".nsmbcharacter"))
+        const auto wanted = [&] {
+            switch (browser.what)
+            {
+            case Pick::Rom: return kind == ".nds";
+            case Pick::Mod: return mods::IsMod(name);
+            case Pick::Save: return mods::IsSave(name);
+            case Pick::Character: return kind == ".nsmbcharacter" || added::IsArchive(name) || (browser.canMake && hd::IsCharacter(name));
+            case Pick::Textures: return kind == ".nsmbhd" || added::IsArchive(name);
+            default: return false;
+            }
+        };
+        if (wanted() && !d.is_directory(e))
             list.push_back({name, d.path(), false, true});
     }
     // (a disc's tracks: the file that names them is enough)
@@ -1659,7 +1671,7 @@ void Browse(const Model& m, Pick what)
     screen = Screen::Browse;
     std::error_code e;
     browser.canMake = m.canMakeHd;
-    const std::string& had = what == Pick::Character ? characterFrom : what == Pick::Mod ? modFrom : what == Pick::Save ? saveFrom : what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : what == Pick::Wii ? m.wii : m.wiiTextures;
+    const std::string& had = what == Pick::Character ? characterFrom : what == Pick::Textures ? texturesFrom : what == Pick::Mod ? modFrom : what == Pick::Save ? saveFrom : what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : what == Pick::Wii ? m.wii : m.wiiTextures;
     std::string there = had;
     if (had.empty() && what == Pick::WiiTextures) there = hd::DolphinsTextures();
     if (there.empty() && kPicks[(int)what].files) there = hd::Nearby(m.programDir, kPicks[(int)what].files);
@@ -1737,6 +1749,7 @@ void DrawBrowser(ImDrawList* dl, const Model& m, ImVec2 size)
         requests.push_back({kPicks[(int)browser.what].use, 0, n.path.u8string()});
         if (browser.what == Pick::Character) characterFrom = n.path.u8string();
         if (browser.what == Pick::Mod) modFrom = n.path.u8string();
+        if (browser.what == Pick::Textures) texturesFrom = n.path.u8string();
         if (browser.what == Pick::Save) saveFrom = n.path.u8string();
         leave();
     }
@@ -1978,21 +1991,23 @@ void DrawUpdate(ImDrawList* dl, const Model& m, ImVec2 size)
         look::Text(dl, look::Regular, 15 * S, ImVec2(tx, y + 15 * S), C(start::kBad), look::Fit(look::Regular, 15 * S, tr(u.problem), x + w - tx).c_str());
 }
 
-// What is added to the game: patches of it (mods.h), one of which is played at a time, and characters that play in Mario's place.
+// What is added to the game: patches of it (mods.h), one of which is played at a time, characters that play in Mario's place, and packs of
+// larger textures.
 void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
 {
     struct Part { const char* name; int add, first; const std::vector<std::string>& names; const char* key; const char* on; const char* off; Pick pick; };
     const Part parts[] = {{"Levels and games", ItemAddMod, ItemGameMod, m.mods, "game.mod", "Playing", "Play", Pick::Mod},
-                          {"Characters", ItemAdd, ItemCharacter, m.characters, "game.player", "Playing", "Play as", Pick::Character}};
+                          {"Characters", ItemAdd, ItemCharacter, m.characters, "game.player", "Playing", "Play as", Pick::Character},
+                          {"Texture packs", ItemAddTextures, ItemTextures, m.texturePacks, "display.textures", "In use", "Use", Pick::Textures}};
     // (from the button to go back at the top down the page)
-    std::vector<int> order = {ItemBack};
+    std::vector<int> order = {ItemBack, ItemGetMods};
     for (const Part& p : parts)
     {
         order.push_back(p.add);
         for (size_t i = 0; i < p.names.size(); i++) order.push_back(p.first + (int)i);
     }
     auto at = std::find(order.begin(), order.end(), item);
-    if (at == order.end()) at = order.begin() + 1;
+    if (at == order.end()) at = order.begin() + 2;
     if (nav[Down] && at + 1 != order.end()) ++at;
     if (nav[Up] && at != order.begin()) --at;
     item = *at;
@@ -2006,13 +2021,17 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
     }
     const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2, cw = 120 * S, ch = 38 * S;
     look::Text(dl, look::Bold, 26 * S, ImVec2(x, 84 * S), C(start::kText), tr("Mods"));
+    const float gw = 170 * S;
+    if (DrawButton(dl, ItemGetMods, tr("Get mods"), ImVec2(x + w - 20 * S - gw, 80 * S), ImVec2(gw, ch), Kind::Secondary, look::Download, 15 * S)) requests.push_back({Act::GetMods, 0, kModsUrl});
 
     const float top = 132 * S, below = size.y - 24 * S, head = 54 * S, row = 62 * S, gap = 22 * S;
     const auto high = [&](const Part& p) { return head + (float)std::max<size_t>(1, p.names.size()) * row + gap; };
-    const float all = high(parts[0]) + high(parts[1]) - gap + 6 * S, most = std::max(0.0f, all - (below - top)), wheel = ImGui::GetIO().MouseWheel;
+    float all = 6 * S - gap;
+    for (const Part& p : parts) all += high(p);
+    const float most = std::max(0.0f, all - (below - top)), wheel = ImGui::GetIO().MouseWheel;
     static float scroll = 0, want = 0;
     if (wheel != 0 || drag != 0) want -= wheel * row + drag;
-    else if (cursor && item != ItemBack)
+    else if (cursor && item != ItemBack && item != ItemGetMods)
     {
         // (where the cursor is stays in sight)
         float y = 0;
@@ -2037,7 +2056,7 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
     float y = top - scroll;
     for (const Part& p : parts)
     {
-        const bool adds = p.pick == Pick::Character && m.makesCharacter;
+        const bool adds = m.adds || (p.pick == Pick::Character && m.makesCharacter), textures = p.pick == Pick::Textures;
         look::Text(dl, look::SemiBold, 17 * S, ImVec2(x, y + 15 * S), C(start::kText), tr(p.name));
         const bool add = button(p.add, adds ? tr("Adding...") : tr("Add"), ImVec2(x + w - 20 * S - cw, y + 6 * S));
         y += head;
@@ -2046,7 +2065,8 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
         dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
         dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
         if (!count) look::Text(dl, look::Regular, 15 * S, ImVec2(x + 20 * S, y + row / 2 - 9 * S), C(start::kTextDim), tr("None yet"));
-        const std::string plays = Get(p.key);
+        // (of the textures the first are in use until others are chosen)
+        const std::string want = Get(p.key, textures ? "auto" : ""), plays = textures && want == "auto" && count ? p.names[0] : want;
         for (int i = 0; i < count; i++, y += row)
         {
             if (y + row < top || y > below) continue;
@@ -2056,7 +2076,7 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
             if (i) dl->AddLine(ImVec2(x + 20 * S, y), ImVec2(b.x - 20 * S, y), C(start::kBorder), std::max(1.0f, S));
             look::DrawIcon(dl, on ? look::Check : look::Star, ImVec2(x + 20 * S + iz / 2, y + row / 2), iz * (on ? 0.8f : 1), C(on ? start::kGood : start::kTextDim));
             look::Text(dl, look::SemiBold, 16 * S, ImVec2(x + 36 * S + iz, y + row / 2 - 10 * S), C(start::kText), look::Fit(look::SemiBold, 16 * S, name, w - 100 * S - iz - cw).c_str());
-            if (button(p.first + i, tr(on ? p.on : p.off), ImVec2(b.x - 20 * S - cw, y + (row - ch) / 2))) Set(p.key, on ? "" : name, "");
+            if (button(p.first + i, tr(on ? p.on : p.off), ImVec2(b.x - 20 * S - cw, y + (row - ch) / 2))) Set(p.key, !on ? name : textures ? "off" : "", textures ? "auto" : "");
         }
         y = b.y + gap;
         if (add && !adds)
