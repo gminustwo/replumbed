@@ -188,6 +188,7 @@ private:
     int CurW[2] = {0, 0}, CurH = 0;   // (CurW by engine)
     float TopWide = 256.0f;
     float TopShift = 0.0f;    // (Frame::topShift)
+    bool Moved3D = false;     // a room in the middle: the 3D scene is drawn there
     bool EdgeUniform[2][2] = {{false, false}, {false, false}};   // (FillBar: by screen, side)
     // A level's terrain drawn from the whole level's map (Frame::level): chunk table, chunks, then the
     // tiles' BG entries, as u16; where the BG's own coordinates are in the level.

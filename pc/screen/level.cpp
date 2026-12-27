@@ -182,6 +182,38 @@ bool ReadLevelLayer(render::LevelLayer& out)
     return true;
 }
 
+void CarryOn(render::LevelLayer& l, int from, int to)
+{
+    l.from = from & ~15, l.to = (to + 15) & ~15;
+    memset(l.pipes, 0, sizeof l.pipes);
+    memset(l.bare, 0, sizeof l.bare);
+    if (l.bg < 0 || l.from < 0 || l.to > 32 * 256 || l.to - l.from < 32) return;
+    const auto tile = [&](int x, int row) { return l.chunks[(size_t)l.chunkTable[(row >> 4) * 32 + (x >> 8)] * 256 + (row & 15) * 16 + (x >> 4 & 15)]; };
+    for (int side = 0; side < 2; side++)
+        for (int row = 0; row < 256; row++)
+        {
+            // (one that goes up or down has another tile beside it)
+            const int x = side ? l.to - 16 : l.from;
+            const uint16_t t = tile(x, row);
+            if (t >= 0x70 && t < 0x100 && t == tile(side ? x - 16 : x + 16, row) && game::At<uint8_t>(Where().modelTiles + (t - 0x70)))
+                l.pipes[side][row >> 5] |= 1u << (row & 31);
+        }
+    // What only hangs in the air there, a palm's leaves, isn't repeated: rows of tiles that nothing stands on, with nothing above and
+    // below them (tile 0 or 1).
+    static const uint32_t symbol = game::Symbol("_ZN11StageLayout16tilesetBehaviorsE");
+    const uint32_t behaviors = symbol ? game::At<uint32_t>(symbol) : 0;
+    if (!InRam(behaviors, 0x500 * 4)) return;
+    for (int side = 0; side < 2; side++)
+        for (int row = 0; row < 256; row++)
+        {
+            const int x = side ? l.to - 16 : l.from, first = row;
+            const auto hangs = [&](uint16_t t) { return t >= 0x100 && t < 0x600 && !game::At<uint32_t>(behaviors + (t - 0x100) * 4); };
+            while (row < 256 && hangs(tile(x, row))) row++;
+            if (row == first || (first > 0 && tile(x, first - 1) > 1) || (row < 256 && tile(x, row) > 1)) continue;
+            for (int r = first; r < row; r++) l.bare[side][r >> 5] |= 1u << (r & 31);
+        }
+}
+
 bool ReadBackdrop(render::Backdrop& out)
 {
     out = {};

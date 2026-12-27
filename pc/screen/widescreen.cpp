@@ -86,6 +86,30 @@ float FrameGameWidth() { return frameGameWidth; }
 float FrameShift() { return frameShift; }
 uint32_t NarrowLayers() { return narrowLayers; }
 
+Room FindRoom()
+{
+    static const uint32_t player = game::Symbol("_ZN4Game13localPlayerIDE"), vsMode = game::Symbol("_ZN4Game6vsModeE"),
+                          sides = game::Symbol("_ZN5Stage9viewSidesE"), camera = game::Symbol("_ZN5Stage7cameraXE"),
+                          cameraWidth = game::Symbol("_ZN5Stage11cameraWidthE"), blocks = game::Symbol("_ZN5Stage11stageBlocksE");
+    Room room;
+    const float width = frameGameWidth;
+    if (width <= 256.0f || !player || !vsMode || !sides || !camera || !cameraWidth || !blocks || game::At<int32_t>(vsMode)) return room;
+    const uint32_t p = game::At<uint32_t>(player) & 1, area = game::At<uint32_t>(blocks);
+    if (area < 0x02000000u || area >= 0x02400000u || (game::At<uint16_t>(area + 2) & 0x20)) return room;     // (one that goes around)
+    const int32_t left = game::At<int32_t>(sides + p * 8), right = game::At<int32_t>(sides + p * 8 + 4);
+    const float zoom = game::At<int32_t>(cameraWidth + p * 4) / 4096.0f / width;
+    if (right - left < 0x100000 || zoom < 0.1f) return room;
+    const float across = (right - left) / 4096.0f / zoom, in = (game::At<int32_t>(camera + p * 4) - left) / 4096.0f / zoom;
+    if (across >= width - 1.0f || in < -0.5f) return room;
+    room.shift = std::max(0.0f, (width - across) / 2.0f + in);
+    if (std::fabs(zoom - 1.0f) < 0.001f) room.shift = std::floor(room.shift);
+    room.left = -in;
+    room.right = across - in;
+    room.from = left >> 12;
+    room.to = right >> 12;
+    return room;
+}
+
 void AfterFrame(const GameState& gs)
 {
     static const uint32_t vsMode = game::Symbol("_ZN4Game6vsModeE"), localPlayer = game::Symbol("_ZN4Game13localPlayerIDE"),
@@ -132,8 +156,11 @@ void AfterFrame(const GameState& gs)
     if (options) game::SetValue(PC_SPRITE_RIGHT_SUB, 256 + (uint32_t)std::ceil(frameShift));      // (they come from the right)
     // Sprites are kept up to the screen's right end (on the title, the picture is moved).
     game::SetValue(PC_SPRITE_RIGHT, (uint32_t)std::ceil(title ? width - frameShift : width));
-    game::SetValue(PC_TEXT_SHIFT, (drawn || map) && wide ? (uint32_t)std::lround((width - 256.0f) / 2.0f) : 0);
-    game::SetValue(PC_HUD_EXTRA, (drawn || map) && wide ? (uint32_t)std::lround(width - 256.0f) : 0);
+    // (in a room in the middle the texts are moved with it, and so are the game's own counters)
+    const Room room = drawn && wide && !options ? FindRoom() : Room();
+    game::SetValue(PC_TEXT_SHIFT, (drawn || map) && wide ? (uint32_t)std::lround((width - 256.0f) / 2.0f - room.shift) : 0);
+    const float counters = room.right > 0.0f && !game::GetValue(PC_HUD_PIECES) ? room.right - room.left : width;
+    game::SetValue(PC_HUD_EXTRA, (drawn || map) && wide ? (uint32_t)std::lround(counters - 256.0f) : 0);
 }
 
 // What a save state keeps of this file: what the frame on the screen was drawn for.

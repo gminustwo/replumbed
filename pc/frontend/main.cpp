@@ -2878,14 +2878,21 @@ int main(int argc, char** argv)
         if (!theCapture) return;
         theCapture->SetTopWidth(nsmb::FrameViewWidth());
         theCapture->SetGameWidth(nsmb::FrameGameWidth());
-        theCapture->SetTopShift(nsmb::FrameShift());
-        theCapture->SetNarrowLayers(nsmb::NarrowLayers());
         // In a level: its whole terrain for the renderer (screen/level.cpp).
         const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage && !gs.stopped && !ownProgram;
+        const nsmb::Room room = inLevel && opt.levelLayer && nsmb::FrameShift() == 0.0f ? nsmb::FindRoom() : nsmb::Room();
+        theCapture->SetTopShift(nsmb::FrameShift() + room.shift, room.left, room.right);
+        // (Fader::fadingMode, FadeMask::Mode: in the middle of the screen, or around who is in the room)
+        static const uint32_t fader = game::Symbol("_ZN4Game5faderE");
+        const uint32_t wipe = fader ? game::At<uint32_t>(fader + 0x5A8) : 0;
+        theCapture->SetWipeInMiddle(wipe <= 1);
+        theCapture->SetNarrowLayers(nsmb::NarrowLayers());
         const int wasBG = levelLayer.bg;
         static render::LevelLayer lastRead;
         if (opt.logTileChanges && levelLayer.bg >= 0) lastRead = levelLayer;
         if (!(opt.levelLayer && inLevel && nsmb::ReadLevelLayer(levelLayer))) levelLayer.bg = -1;
+        if (room.right > 0.0f) nsmb::CarryOn(levelLayer, room.from, room.to);
+        else nsmb::CarryOn(levelLayer, -0x10000, 0x10000);
         if (logs && opt.logTileChanges && levelLayer.bg >= 0 && lastRead.bg >= 0 &&
             lastRead.chunks.size() == levelLayer.chunks.size() &&
             !memcmp(lastRead.chunkTable, levelLayer.chunkTable, sizeof levelLayer.chunkTable))

@@ -135,6 +135,9 @@ struct Frame
     uint32_t narrowLayers = 0;  // of the moved screen: layers (bits 0-3) and sprites (bit 4) that aren't drawn beside the DS's 256 pixels,
                                 // layers (bits 8-11) whose first and last columns go on there, layers (16-19) that aren't drawn at all,
                                 // and in bits 24-31 the column that goes on instead of those two, if it isn't 0
+    // A level's room that is narrower than the screen: where its sides are in that picture, all of which is topShift further right. (0: none)
+    float roomLeft = 0.0f, roomRight = 0.0f;
+    bool wipeInMiddle = false;              // the shape the picture closes and opens through is in the middle of the screen, not at someone in the level
     // In a level: its whole terrain, to draw that BG from rather than from the DS's map (level_layer.h).
     LevelLayer level;
     Backdrop backdrop;
@@ -220,7 +223,8 @@ public:
     // frames completed after this.
     void SetTopWidth(float w) { TopWidth = w; }
     void SetGameWidth(float w) { GameWidth = w; }
-    void SetTopShift(float s) { TopShift = s; }
+    void SetTopShift(float s, float roomLeft = 0.0f, float roomRight = 0.0f) { TopShift = s, RoomLeft = roomLeft, RoomRight = roomRight; }
+    void SetWipeInMiddle(bool on) { WipeInMiddle = on; }
     void SetNarrowLayers(uint32_t mask) { NarrowLayers = mask; }
     // The level's terrain, for the frames completed after this (the game's thread, as the frames are).
     void SetLevelLayer(const LevelLayer& l) { Level = l; }
@@ -247,7 +251,8 @@ private:
     std::atomic<uint64_t> Seen[2] = {0, 0};
     std::atomic<float> TopWidth{256.0f};
     std::atomic<float> GameWidth{256.0f};
-    std::atomic<float> TopShift{0.0f};
+    std::atomic<float> TopShift{0.0f}, RoomLeft{0.0f}, RoomRight{0.0f};
+    std::atomic<bool> WipeInMiddle{false};
     std::atomic<uint32_t> NarrowLayers{0};
     LevelLayer Level;
     Backdrop Behind;

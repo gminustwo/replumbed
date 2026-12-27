@@ -297,6 +297,9 @@ void Capture::DrawScanline(u32 line, GPU2D::Unit* unit)
         Building.topWidth = TopWidth;
         Building.gameWidth = GameWidth;
         Building.topShift = TopShift;
+        Building.roomLeft = RoomLeft;
+        Building.roomRight = RoomRight;
+        Building.wipeInMiddle = WipeInMiddle;
         Building.narrowLayers = NarrowLayers;
         Building.level = Level;
         Building.backdrop = Behind;

@@ -56,12 +56,15 @@ uniform bool uHi3D;
 uniform float uWide;             // this screen's width in DS pixels (256, or a wide view's)
 uniform float u3DWide;           // the width the game's 3D covers (squeezed into 256 pixels by the game)
 uniform uint uNarrow;            // what of that picture ends where it does, or goes on beside it (Frame::narrowLayers)
+uniform vec2 uRoom;              // a level's room that is narrower than the screen: where its sides are in the picture (0, 0: none)
+uniform uint uPipes[16], uBare[16];  // LevelLayer::pipes, bare
 uniform float uShift;            // the 2D picture moved right by this (a 256-pixel picture in the middle of a wide screen)
 // A level's terrain BG drawn from the whole level's map (render/level_layer.h): uLevel holds the
 // chunk table (512), the chunks (256 tile numbers each) and, from uLevelEntries, 4 BG entries a tile.
 uniform usamplerBuffer uLevel;
 uniform int uLevelBG;            // the BG drawn so (-1: none)
 uniform ivec2 uLevelOrigin;      // the level's place of the BG's own (0, 0)
+uniform ivec2 uLevelSides;       // beside these the outermost tiles go on
 uniform int uLevelLoop;          // a level that loops: x masked so (0xFFFF: no)
 uniform int uLevelEntries;
 uniform uint uLevelChunkCount, uLevelTileCount;
@@ -176,8 +179,15 @@ uint bgAffine(int n, int line, float u, float v, uint dispCnt, uint bgcnt)
 
 // The BG map entry at a place of the level (pixels), from the whole level's map: its chunk, the tile
 // number there, the tile's entry for that 8x8 quarter. Outside the level: 0 (nothing drawn).
+int inRoom(int x) { return x < uLevelSides.x ? uLevelSides.x + (x & 15) : x >= uLevelSides.y ? uLevelSides.y - 16 + (x & 15) : x; }
+bool bareBeside(int x, int y)
+{
+    return (x < uLevelSides.x || x >= uLevelSides.y) && y >= 0 && y < 4096 && (uBare[(x < uLevelSides.x ? 0 : 8) + (y >> 9)] >> ((y >> 4) & 31) & 1u) != 0u;
+}
 uint levelEntry(int x, int y)
 {
+    if (bareBeside(x, y)) return 0u;
+    x = inRoom(x);
     if (uLevelLoop != 0xFFFF) x &= uLevelLoop;
     if (x < 0 || y < 0 || x >= 8192 || y >= 4096) return 0u;
     uint chunk = texelFetch(uLevel, ((y >> 8) << 5) + (x >> 8)).r;
@@ -235,6 +245,18 @@ uint bgExtended(int n, int line, float u, float v, uint dispCnt, uint bgcnt)
     return rgb6(color) | (0x01000000u << n);
 }
 
+// Beside a room, where a pipe goes on: the place in its last column, across the screen; else less than 0.
+float pipeBeside(int line)
+{
+    float u = gl_FragCoord.x / uScale.x - uShift;
+    if (uRoom.y <= 0.0 || uLevelBG < 2 || (u >= uRoom.x && u < uRoom.y)) return -1.0;
+    uint fX, fY;
+    affinePos(uLevelBG, line, u, 192.0 - (gl_FragCoord.y + 0.5) / uScale.y, fX, fY);
+    int row = ((int(fY) >> 8) + uLevelOrigin.y) >> 4;
+    if (row < 0 || row > 255 || (uPipes[(u < uRoom.x ? 0 : 8) + (row >> 5)] >> (row & 31) & 1u) == 0u) return -1.0;
+    return (u < uRoom.x ? uRoom.x + 0.5 : uRoom.y - 0.5) + uShift;
+}
+
 // The BG n's pixel in this mode (DrawScanlineBGMode, ...7): 0 when transparent or not drawn.
 uint drawBG(int n, uint mode, int line, int x, float u, float v, uint dispCnt, uint bgcnt)
 {
@@ -246,7 +268,8 @@ uint drawBG(int n, uint mode, int line, int x, float u, float v, uint dispCnt, u
         if (uHi3D)
         {
             // (a wide view's 3D is squeezed into 256 pixels by the game: stretched back here)
-            float sx = (gl_FragCoord.x / uScale.x - u3DShift) * (256.0 / u3DWide) + float(xoff);
+            float at = pipeBeside(line);
+            float sx = ((at < 0.0 ? gl_FragCoord.x / uScale.x : at) - u3DShift) * (256.0 / u3DWide) + float(xoff);
             if (sx < 0.0 || sx >= 256.0) return 0u;
             // (GL3D keeps the DS's orientation: its row 0 is the top line, as melonDS's compositor reads it)
             float sy = 192.0 - gl_FragCoord.y / uScale.y;
@@ -640,6 +663,8 @@ vec4 hdAffine(int n, int line, float u, float v, uint dispCnt, uint bgcnt, bool 
     if (extended && uEngine == 0 && n == uLevelBG)
     {
         ivec2 at = ivec2(int(fX) >> 8, int(fY) >> 8) + uLevelOrigin, block = (at >> 4) - uHdGroundAt.xy;
+        if (bareBeside(at.x, at.y)) return vec4(0.0);
+        block.x = (inRoom(at.x) >> 4) - uHdGroundAt.x;
         if (uHdPack && block.x >= 0 && block.y >= 0 && block.x < uHdGroundAt.z && block.y < uHdGroundAt.w)
         {
             uint e = texelFetch(uHdMap, 65536 + (block.y * uHdGroundAt.z + block.x) * 4 + ((at.y >> 3) & 1) * 2 + ((at.x >> 3) & 1)).r;
@@ -669,7 +694,8 @@ Px hdBG(int n, uint mode, int line, int x, float u, float v, uint dispCnt, uint 
         {
             uint xs = L(line, 21) >> 16;
             int xoff = (xs & 0x100u) != 0u ? int(xs) - 512 : int(xs);
-            float sx = (gl_FragCoord.x / uScale.x - u3DShift) * (256.0 / u3DWide) + float(xoff);
+            float at = pipeBeside(line);
+            float sx = ((at < 0.0 ? gl_FragCoord.x / uScale.x : at) - u3DShift) * (256.0 / u3DWide) + float(xoff);
             if (sx < 0.0 || sx >= 256.0) return p;
             float sy = 192.0 - gl_FragCoord.y / uScale.y;
             vec4 c = texelFetch(u3DHi, ivec2(int(floor(sx * u3DScale.x)), int(floor(sy * u3DScale.y))), 0);
@@ -1390,7 +1416,7 @@ void GLRenderer::FillMotion(int n, float alpha)
     // moved to the middle shows from -shift to the screen's width - shift: what is past its
     // right end counts as left of it.
     const bool wideHere = e.screen == WideScreen();
-    const float shift = wideHere ? TopShift : 0.0f;
+    const float shift = wideHere && !(Current && Current->roomRight > 0.0f) ? TopShift : 0.0f;       // (a room's picture is as wide as the screen)
     const int negX = shift > 0.0f ? (int)std::ceil(TopWide - shift) : 448;
     const float leftEnd = -shift, rightEnd = (wideHere ? TopWide : 256.0f) - shift;
     int pairs[128];
@@ -1489,7 +1515,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     Previous = &prev;
     Current = &cur;
     TopWide = std::max(256.0f, cur.topWidth);
-    TopShift = std::clamp(cur.topShift, 0.0f, (TopWide - 256.0f) / 2.0f);
+    TopShift = std::clamp(cur.topShift, 0.0f, cur.roomRight > 0.0f ? TopWide - 256.0f : (TopWide - 256.0f) / 2.0f);
     // Each screen's edges in melonDS's picture (the same as this renderer's at 1x): 16 columns of one
     // color on every line (FillBar).
     for (int s = 0; s < 2; s++)
@@ -1530,7 +1556,8 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
         if (std::fabs(ScrollX) > kMaxStep || std::fabs(ScrollY) > kMaxStep) ScrollX = ScrollY = 0.0f;
     }
     // (Fader's first member is its FadeMask: 4 bytes, then a Model of 0x90 for each shape, the last two of them the curtain)
-    if (const uint32_t fader = game::Symbol("_ZN4Game5faderE")) Scene.SetCurtain(fader + 4 + 8 * 0x90, fader + 4 + 10 * 0x90);
+    if (const uint32_t fader = game::Symbol("_ZN4Game5faderE"))
+        Scene.SetCurtain(fader + 4 + 8 * 0x90, fader + 4 + 10 * 0x90), Scene.SetMasks(fader + 4, fader + 4 + 10 * 0x90);
     Behind.Prepare(cur, follows);
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
@@ -1574,6 +1601,11 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
         const Frame3D& now = Current->three;
         constexpr int kLiquidFrames = 1920;     // until their motion starts again
         Hi3D->SetTime(((float)(Current->number % kLiquidFrames) + alpha) / kLiquidFrames);
+        // (a room in the middle: the scene is seen from further left, so that what is beside the room is there too)
+        const float gw = Current->gameWidth;
+        const bool room = Current->roomRight > 0.0f && Scene.Ready();
+        Moved3D = room;
+        Scene.Aside(room ? 2.0f * TopShift / gw : 0.0f, !Current->wipeInMiddle);
         if (Scene.Ready())
         {
             std::vector<Models*> others;
@@ -1583,14 +1615,15 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
                 Models* const m = i < kModelPacks ? &Others[i] : &Player;
                 if (!m->IsOpen()) continue;
                 others.push_back(m);
+                m->Aside(room ? 2.0f * TopShift / gw : 0.0f);
                 m->At(alpha);
                 for (size_t i = 0; i < std::min(HiddenByOthers.size(), m->Hidden().size()); i++) HiddenByOthers[i] |= m->Hidden()[i];
             }
             Scene.Hide(others.empty() ? nullptr : &HiddenByOthers);
             // (a picture for 256 pixels, seen wider: what goes across all of those, a fade, goes across the wide one)
-            const float gw = Current->gameWidth, side = (gw - 256.0f) / 2.0f;
+            const float side = (gw - 256.0f) / 2.0f;
             const bool wider = TopShift > 0.0f && gw > 256.5f;
-            Hi3D->Render(Scene.At(alpha, wider ? side * 256.0f / gw : 0.0f, wider ? (256.0f + side) * 256.0f / gw : 0.0f), now, HdActive() ? &Pack : nullptr, others);
+            Hi3D->Render(Scene.At(alpha, room ? TopShift * 256.0f / gw : wider ? side * 256.0f / gw : 0.0f, room ? 256.0f : wider ? (256.0f + side) * 256.0f / gw : 0.0f), now, HdActive() ? &Pack : nullptr, others);
         }
         else Hi3D->Render(now, now, HdActive() ? &Pack : nullptr);
     }
@@ -1766,9 +1799,13 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scal
     glUniform1ui(glGetUniformLocation(Drawing, "uLevelTileCount"), LevelTileCount);
     // (a moved 2D picture: the 3D layer centered on it)
     const float shift = e.screen == WideScreen() ? TopShift : 0.0f;
+    const bool room = e.screen == WideScreen() && Current && Current->roomRight > 0.0f;
+    glUniform2f(glGetUniformLocation(Drawing, "uRoom"), room ? Current->roomLeft : 0.0f, room ? Current->roomRight : 0.0f);
+    glUniform2i(glGetUniformLocation(Drawing, "uLevelSides"), room ? Current->level.from : -0x10000, room ? Current->level.to : 0x10000);
+    if (room) glUniform1uiv(glGetUniformLocation(Drawing, "uPipes"), 16, Current->level.pipes[0]), glUniform1uiv(glGetUniformLocation(Drawing, "uBare"), 16, Current->level.bare[0]);
     glUniform1f(glGetUniformLocation(Drawing, "uShift"), shift);
     glUniform1ui(glGetUniformLocation(Drawing, "uNarrow"), e.screen == Focus() && Current ? Current->narrowLayers | (Current->message == PC_MESSAGE_INTERRUPTED && HasHudSheet() ? 0x100000u : 0u) : 0u);    // (the program writes that one)
-    glUniform1f(glGetUniformLocation(Drawing, "u3DShift"), shift > 0.0f ? shift - (wide3D - 256.0f) / 2.0f : 0.0f);
+    glUniform1f(glGetUniformLocation(Drawing, "u3DShift"), shift > 0.0f ? shift - (room ? hi3d && Moved3D ? shift : 0.0f : (wide3D - 256.0f) / 2.0f) : 0.0f);
     glUniform1ui(glGetUniformLocation(Drawing, "uBGMask"), e.bgVramMask);
     glUniform1ui(glGetUniformLocation(Drawing, "uOBJMask"), e.objVramMask);
     glUniform1i(glGetUniformLocation(Drawing, "uHi3D"), hi3d ? 1 : 0);

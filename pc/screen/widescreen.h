@@ -29,4 +29,14 @@ float FrameGameWidth();
 // 256-pixel picture in the middle of the wide screen (0 elsewhere).
 float FrameShift();
 uint32_t NarrowLayers();     // (Frame::narrowLayers)
+
+// A level's place that is narrower than the wide view, with nothing at its sides: the game's camera starts at its left side. It is shown
+// in the middle (`shift` further right), and its walls go on to the view's sides.
+struct Room
+{
+    float shift = 0.0f;
+    float left = 0.0f, right = 0.0f;    // its sides in the game's picture (right 0: there is none)
+    int from = 0, to = 0;               // and in the level (pixels)
+};
+Room FindRoom();                        // of the frame just drawn
 }
