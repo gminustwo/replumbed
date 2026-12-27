@@ -1,4 +1,7 @@
 #include "Nitro/SndInternal.hpp"
+#ifdef NSMB_PC
+#include "PC/Sounds.hpp"
+#endif
 
 extern "C" {
 void NNSi_SndPlayerSetPriority(NNSSndSeqPlayer* sequence, s32 priority);
@@ -200,11 +203,17 @@ void NNSi_SndPlayerMain()
 {
     u32 playing = SND_GetPlayerStatus();
     NNSSndSeqPlayer* next;
+#ifdef NSMB_PC
+    PC_soundsBegin();
+#endif
     for (NNSSndSeqPlayer* sequence = getNext(&NNSi_SndPlayingSequences, NULL); sequence != NULL; sequence = next) {
         next = getNext(&NNSi_SndPlayingSequences, sequence);
         if (!sequence->isStarted && SND_IsFinishedCommandTag(sequence->commandTag))
             sequence->isStarted = true;
         if (sequence->isStarted && !(playing & 1 << sequence->playerNo)) {
+#ifdef NSMB_PC
+            PC_soundEnded(sequence);
+#endif
             NNSi_SndPlayerShutdown(sequence);           // it came to its end
             continue;
         }
@@ -217,6 +226,9 @@ void NNSi_SndPlayerMain()
             decibel = SND_DECIBEL_MIN;
         else if (decibel > 0)
             decibel = 0;
+#ifdef NSMB_PC
+        decibel = PC_soundPlays(sequence, decibel);
+#endif
         if (decibel != sequence->decibel) {
             SND_SetPlayerVolume(sequence->playerNo, decibel);
             sequence->decibel = decibel;
@@ -228,6 +240,9 @@ void NNSi_SndPlayerMain()
             sequence->isPrepared = false;
         }
     }
+#ifdef NSMB_PC
+    PC_soundsDone();
+#endif
 }
 
 void NNSi_SndPlayerInit()
@@ -251,6 +266,9 @@ void NNSi_SndPlayerInit()
 
 BOOL NNS_SndPlayerWriteGlobalVariable(s32 number, s16 value)
 {
+#ifdef NSMB_PC
+    PC_soundValue(number, value);
+#endif
     SND_SetPlayerGlobalVariable(number, value);
     return true;
 }
@@ -271,6 +289,10 @@ BOOL NNS_SndPlayerReadVariable(NNSSndHandle* handle, s32 number, s16* value)
         *value = -1;
         return true;
     }
+#ifdef NSMB_PC
+    if (number == PC_SOUND_BEAT_VARIABLE && PC_soundBeat(handle->player, value))
+        return true;
+#endif
     *value = SND_GetPlayerLocalVariable(handle->player->playerNo, number);
     return true;
 }
@@ -300,6 +322,10 @@ void NNS_SndPlayerSetTempoRatio(NNSSndHandle* handle, s32 ratio)
 
 void NNS_SndPlayerSetTrackPan(NNSSndHandle* handle, u32 tracks, s32 pan)
 {
+#ifdef NSMB_PC
+    if (handle->player != NULL)
+        PC_soundPan(handle->player, pan);
+#endif
     if (handle->player != NULL)
         SND_SetTrackPan(handle->player->playerNo, tracks, pan);
 }

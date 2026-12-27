@@ -1,4 +1,4 @@
-// Making the HD packs (hd.h).
+// Making the HD packs, and those of the sounds (hd.h).
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hd.h"
@@ -26,7 +26,7 @@ namespace hd
 namespace
 {
 // Each game's packs: the folder in the user folder, and how their names end.
-const std::pair<const char*, const char*> kPacks[] = {{"elements/", ".nsmbhd"}, {"models/", ".nsmbmodels"}, {"scenes/", ".nsmbscenes"}};
+const std::pair<const char*, const char*> kPacks[] = {{"elements/", ".nsmbhd"}, {"models/", ".nsmbmodels"}, {"scenes/", ".nsmbscenes"}, {"sounds/", ".nsmbsounds"}};
 std::vector<std::string> games;         // the names of those that are made
 
 bool Has(const fs::path& folder)
@@ -309,6 +309,7 @@ bool Take(const std::string& userDir)
         fs::path from = to;
         from += ".new";
         std::error_code e;
+        if (pack.compare(0, 7, "sounds/") == 0 && !fs::exists(from, e)) continue;       // (that game's folder has none)
         fs::rename(from, to, e);
         if (e)
         {

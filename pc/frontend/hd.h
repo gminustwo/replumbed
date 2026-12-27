@@ -1,7 +1,7 @@
 // The HD graphics from the player's own copy of New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii: the maker (tools/hd, a
 // program beside this one) takes what it needs from that game's files and the DS's ROM and makes the packs of user/elements, user/models
 // and user/scenes: with both games those of each, from which every part can be chosen. Deluxe's have what only the Wii game has from
-// there. With a texture pack of the Wii game for the Dolphin emulator, what that has larger is in both.
+// there. The packs of user/sounds, each game's music and sound effects (sounds.h), are made along with them. With a texture pack of the Wii game for the Dolphin emulator, what that has larger is in both.
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
@@ -10,7 +10,7 @@
 namespace hd
 {
 // What the packs of this version are made by: a new one makes them again.
-constexpr int kMaker = 9;
+constexpr int kMaker = 10;
 // The packs' names (as in tools/hd/nsmb_hd.py).
 constexpr const char *kDeluxeName = "NSMBU Deluxe", *kWiiName = "NSMB Wii";
 

@@ -90,6 +90,7 @@ extern "C" {
 #include "retro.h"
 #include "rewind.h"
 #include "savestate.h"
+#include "sounds.h"
 #include "steam_pad.h"
 #include "touch.h"
 #include "ui.h"
@@ -219,6 +220,8 @@ struct Options
     bool ownProgram = false;    // --own-program (tests): the mod's program on the emulated CPU, even if it is the game's
     std::string models;         // --models FILE|off: this model pack instead of the settings' (tests)
     std::string scenes;         // --scenes FILE|off: these backgrounds instead of the settings' (tests)
+    std::string music;          // --music FILE|off: the pack with the music, likewise
+    std::string effects;        // --effects FILE|off: the pack with the sound effects
     std::string record;         // --record COMMAND (tests): each picture of the window goes to its input (raw BGRA, from below)
     std::string size;           // --window WxH (tests): the window's size, in place of --scale's
     std::string soundOut;       // --sound-out FILE (tests): the game's sound, 16 bits, two channels, as made
@@ -1284,6 +1287,8 @@ int main(int argc, char** argv)
         else if (a == "--own-program") opt.ownProgram = true;
         else if (a == "--models") opt.models = next();
         else if (a == "--scenes") opt.scenes = next();
+        else if (a == "--music") opt.music = next();
+        else if (a == "--effects") opt.effects = next();
         else if (a == "--sound-out") opt.soundOut = next();
         else if (a == "--record") opt.record = next();
         else if (a == "--window") opt.size = next();
@@ -1507,6 +1512,7 @@ int main(int argc, char** argv)
     const bool aspectGiven = !opt.aspect.empty(), menuButtonsGiven = !opt.menuButtons.empty(), fullscreenGiven = opt.fullscreen;
     std::atomic<bool> soundMuted{false};   // audio.mute: the sound device stays open, silent
     std::atomic<int> soundVolume{100};     // audio.volume, percent
+    std::atomic<double> soundRate{48000.0};     // for a second of the console's
     bool vsyncWanted = true;               // display.vsync
     // (again after the launcher, whose settings the game starts with)
     auto applyTouch = [&]() { touch::Set(setting("touch.on", "1") == "1", std::clamp(atoi(setting("touch.size", "100").c_str()), 50, 200) / 100.0f); };
@@ -1546,6 +1552,7 @@ int main(int argc, char** argv)
     together::SetWay(opt.linkWay == "online" ? together::Way::Online : together::Way::Local);
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
         if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
+        if (event == PC_EVENT_SOUND) return sounds::FromGame(a, b, c, together::Together());
         if (replaying) return 0;        // (it did all of that the first time)
         if (event == PC_EVENT_ACHIEVEMENT) { if (!host::modPlays) achievements::FromGame(a); }
         else if (event == PC_EVENT_CHARACTER)
@@ -1726,8 +1733,8 @@ int main(int argc, char** argv)
         }
     }
     // The packs by name: the textures in user/textures, the elements (coins, blocks, items, the HUD) in user/elements, the models
-    // in user/models, the backgrounds in user/scenes. Those to play as in user/characters.
-    std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, characters, gameMods;
+    // in user/models, the backgrounds in user/scenes, music and sound effects in user/sounds. Those to play as in user/characters.
+    std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, soundPacks, characters, gameMods;
     std::vector<std::string> peoplePacks;       // (the models' that have the characters which are chosen one by one)
     const std::string modFolder = host::UserDir + "/mods", packsDir = opt.previews.empty() ? host::UserDir : opt.previews;
     auto findPacks = [&]() {
@@ -1747,6 +1754,7 @@ int main(int argc, char** argv)
         peoplePacks.clear();
         std::copy_if(modelPacks.begin(), modelPacks.end(), std::back_inserter(peoplePacks), [&](const std::string& p) { return render::HasPeople(packsDir + "/models/" + p + ".nsmbmodels"); });
         scenePacks = find("scenes", ".nsmbscenes");
+        soundPacks = find("sounds", ".nsmbsounds");
         characters = find("characters", ".nsmbcharacter");
         gameMods = mods::Find(modFolder);
         host::characterCount = (int)characters.size();
@@ -2019,6 +2027,7 @@ int main(int argc, char** argv)
             to.modelPacks = modelPacks;
             to.peoplePacks = peoplePacks;
             to.scenePacks = scenePacks;
+            to.soundPacks = soundPacks;
             to.characters = characters;
             to.mods = gameMods;
             const std::string save = chosenSave();
@@ -2166,7 +2175,8 @@ int main(int argc, char** argv)
             if (FILE* f = fopen(from.c_str(), "rb")) { if (fread(magic, 1, 8, f) != 8) magic[0] = 0; fclose(f); }
             const auto is = [&](const char* ending, const char* start) { return kind == ending && !memcmp(magic, start, 8); };
             const char* const to = is(".nsmbhd", "NSMBHD01") ? "textures" : is(".nsmbhd", "NSMBHD02") || is(".nsmbhd", "NSMBHD03") || is(".nsmbhd", "NSMBHD04") ? "elements"
-                                   : is(".nsmbmodels", "NSMBMODL") ? "models" : is(".nsmbscenes", "NSMBSCEN") ? "scenes" : is(".nsmbcharacter", "NSMBMODL") ? "characters" : nullptr;
+                                   : is(".nsmbmodels", "NSMBMODL") ? "models" : is(".nsmbscenes", "NSMBSCEN") ? "scenes" : is(".nsmbsounds", "NSMBSND1") ? "sounds"
+                                   : is(".nsmbcharacter", "NSMBMODL") ? "characters" : nullptr;
             fprintf(stderr, "start: a file chosen: %s (%s)\n", file.filename().c_str(), to ? to : "not a pack");
             if (!to)
             {
@@ -2671,7 +2681,7 @@ int main(int argc, char** argv)
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
             texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 384);
         }
-        if (presentsPerFrame) nds->SPU.SetOutputSampleRate(48000.0 * kDsFps / 60.0);
+        if (presentsPerFrame) nds->SPU.SetOutputSampleRate(soundRate = 48000.0 * kDsFps / 60.0);
     }
     SDL_AudioDeviceID audio = 0;
     if (!opt.mute)
@@ -2831,6 +2841,7 @@ int main(int argc, char** argv)
         }
         if (!nsmb::LoadExtra(modules))
             fprintf(stderr, "states: warning: slot %d: the game modules' records could not be read (they start over)\n", a.slot);
+        sounds::Reset();
         // What the program keeps about the game's memory: as the state has it now.
         lastState = nsmb::ReadState();
         if (!ownProgram)
@@ -3279,6 +3290,7 @@ int main(int argc, char** argv)
             {
                 int n = nds->SPU.ReadOutput(sound.data(), std::min(avail, (int)sound.size() / 2));
                 if (n <= 0) break;
+                sounds::Mix(sound.data(), n, soundRate);
                 if (soundOut)
                 {
                     fwrite(sound.data(), 4, (size_t)n, soundOut);
@@ -3457,6 +3469,7 @@ int main(int argc, char** argv)
                 lastState = playAgain(n);
                 if (past::Due(n)) past::Keep(*nds, n, nsmb::SaveExtra());
             }
+            sounds::Reset();
             if (!opt.rewindScript.empty())
             {
                 if (!opt.shotDir.empty() && pastSums[back.at] != memorySum())
@@ -3700,6 +3713,7 @@ int main(int argc, char** argv)
         const bool plays = playGL->Character().IsOpen();
         const character::Parts parts = plays ? character::Read(file) : character::Parts();
         nds->SPU.SetSwaps(parts.sounds);
+        sounds::SetOwnVoice(parts.sounds != nullptr);
         game::SetValue(PC_OWN_JUMP, parts.sounds && parts.jumps);
         const std::string called = !plays ? "" : who >= 2 && opt.character.empty() ? playerName(who) : std::filesystem::u8path(file).stem().u8string();
         if (!clearWords.Set(called, parts.color, why)) fprintf(stderr, "character: \"Mario Clear\" stays: %s\n", why.c_str());
@@ -3709,6 +3723,21 @@ int main(int argc, char** argv)
         lookChanged = true;
     };
     applyCharacter();
+    // The music and the sound effects (sounds.h): user/sounds/NAME.nsmbsounds. The DS's own until the player chooses others.
+    auto applySounds = [&](const std::string& only = "") {
+        const auto open = [&](const char* what, const char* key, const std::string& given, bool (*use)(const std::string&, std::string&), int (*count)()) {
+            if (!only.empty() && only != key) return;
+            const std::string pack = !given.empty() ? (given == "off" ? "" : given) : setting(key, "off") == "off" ? "" : chosenPack(key, soundPacks);
+            const std::string file = pack.empty() || !given.empty() ? pack : packsDir + "/sounds/" + pack + ".nsmbsounds";
+            std::string why;
+            if (ownProgram || file.empty()) use("", why), fprintf(stderr, "sounds: %s: the game's own\n", what);
+            else if (!use(file, why)) fprintf(stderr, "sounds: error: %s: \"%s\" is not used: %s\n", what, pack.c_str(), why.c_str());
+            else fprintf(stderr, "sounds: %s: \"%s\" (%d)\n", what, pack.c_str(), count());
+        };
+        open("music", "audio.music", opt.music, sounds::OpenMusic, sounds::MusicCount);
+        open("effects", "audio.effects", opt.effects, sounds::OpenEffects, sounds::EffectCount);
+    };
+    applySounds();
     // The backgrounds (render/scenery.h): user/scenes/NAME.nsmbscenes, likewise.
     auto applyScenes = [&]() {
         if (!playGL) return;
@@ -3799,6 +3828,7 @@ int main(int argc, char** argv)
             game::SetValue(PC_LUIGI, host::playerChosen == 1);
         }
         else if (key == "display.scenes") applyScenes();
+        else if (key == "audio.music" || key == "audio.effects") applySounds(key);
         else if (key == "display.hd") applyLook();
         else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
         else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
@@ -3815,6 +3845,7 @@ int main(int argc, char** argv)
     uiModel.modelPacks = modelPacks;
     uiModel.peoplePacks = peoplePacks;
     uiModel.scenePacks = scenePacks;
+    uiModel.soundPacks = soundPacks;
     uiModel.characters = characters;
     uiModel.mod = modName;
     uiModel.ownProgram = ownProgram;
@@ -4141,6 +4172,7 @@ int main(int argc, char** argv)
                 }
                 if (hdEnded([&] {
                         ui::UseElements("");
+                        sounds::Close();
                         if (!playGL) return;
                         SDL_GL_MakeCurrent(window, playContext);
                         playGL->Textures().Close();
@@ -4153,11 +4185,13 @@ int main(int argc, char** argv)
                     uiModel.modelPacks = modelPacks;
                     uiModel.peoplePacks = peoplePacks;
                     uiModel.scenePacks = scenePacks;
+                    uiModel.soundPacks = soundPacks;
                     uiModel.characters = characters;
                     applyTextures();
                     ui::UseElements(menuElements());
                     applyModels();
                     applyScenes();
+                    applySounds();
                     applyLook();
                 }
                 makePreviews(opt.rom, ui::IsOpen() && gamePaused.load());
@@ -4789,7 +4823,7 @@ int main(int argc, char** argv)
             {
                 fprintf(stderr, "display: V-Sync does not hold the pace (%.1f frames a second): a timer paces from here on\n", fps);
                 presentsPerFrame = 0;
-                nds->SPU.SetOutputSampleRate(48000.0);
+                nds->SPU.SetOutputSampleRate(soundRate = 48000.0);
                 next = Now();
             }
         }

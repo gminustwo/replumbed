@@ -6,6 +6,7 @@
 *.nsmbhd
 *.nsmbmodels
 *.nsmbscenes
+*.nsmbsounds
 *.nsmbcharacter
 # What is built
 /build/

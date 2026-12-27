@@ -68,6 +68,7 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
   59.83 a second, up to the display's refresh rate.
 - **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii, or a mix of both, which the
   program makes itself. L3 switches at once between them and the game's own graphics.
+- **[Music and sound effects](#music-and-sound-effects)** of the same games, if you like, each chosen on its own.
 - **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, and characters to play as,
   from a 3D model. Luigi can play the main game too: left and right on a file choose who plays it.
 - **[Mario vs. Luigi and Vs. Battle](#playing-together)** with other PCs, in the same network or online.
@@ -130,9 +131,9 @@ the program and of the ROM.
 - **New Super Mario Bros. Wii**: the folder with `Object` and `Stage` in it.
 
 The program makes its graphics packs from them, in two to three minutes for each game: enemies, characters, coins, blocks, pipes, the
-ground, the HUD and menus, and the levels' backgrounds. The game can be played meanwhile. It only reads those folders, which aren't needed
-afterwards. **None of these graphics are in this repository or in a download**: every player's program makes them from the player's own
-files.
+ground, the HUD and menus, and the levels' backgrounds; and a pack with the game's music and sound effects (below). The game can be played
+meanwhile. It only reads those folders, which aren't needed afterwards. **None of these graphics and sounds are in this repository or in a
+download**: every player's program makes them from the player's own files.
 
 With a European ROM, one pack covers all five languages. The generator enlarges the original translated lettering
 for menus and messages. You can change the language without rebuilding the pack.
@@ -149,10 +150,25 @@ for menus and messages. You can change the language without rebuilding the pack.
   program's shortcut in Steam) is used instead, if it is that logo.
 - What neither game has a counterpart for stays the DS's, such as Dry Bowser and the blue shell.
 - On Android the packs aren't made but added: "Game files" there takes the ones that Replumbed has made on a PC or a Mac, from its folders
-  `textures`, `elements`, `models` and `scenes`.
+  `textures`, `elements`, `models`, `scenes` and `sounds`.
 - Texture packs of your own go into `user/textures`; the settings' Video page chooses one.
 
 [docs/graphics.md](docs/graphics.md) says what the packs hold, and how to make them, or a texture pack with an AI upscaler, by hand.
+
+## Music and sound effects
+
+With the packs made from New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii (above), the settings' Audio page chooses whose music
+and whose sound effects are heard, each on its own: the DS's, which is how it starts, Deluxe's or the Wii's. A choice is heard at once.
+
+- It takes those games' sound files too: `Sound/Sound.bfsar` for Deluxe, `Sound/wii_mj2d_sound.brsar` and the `stream` folder beside it for
+  the Wii. If the folder doesn't have them, only the graphics are made.
+- The music speeds up when the time runs out, stops in the pause menu, and goes on from the right place after loading a save state or
+  rewinding. Enemies dance to the music that is heard (in Mario vs. Luigi and with others, always to the DS's).
+- What neither game has a counterpart for stays the DS's: the music of Mega Mario, of Mario vs. Luigi and the minigames, the opening and the
+  credits, and about 250 of the 450 sound effects, many of which are the same recordings in all three games anyway.
+- A character of your own with sounds of its own keeps them.
+
+[docs/sounds.md](docs/sounds.md) says what a pack holds and how to make one by hand.
 
 ## Mods
 
