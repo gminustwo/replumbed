@@ -31,7 +31,8 @@ constexpr double kShort = 20.0;                         // seconds: music that i
 constexpr size_t kLongKept = 5;                         // pieces of longer music, the last ones
 constexpr uint32_t kOverworld = 0x1A;                   // World 1-1's music,
 constexpr uint32_t kDsOverworld = 0xFFFF;               // and the DS's own in a pack, only for the menu
-constexpr float kLevelsVolume = 0.94f;                  // what the game plays it with
+constexpr uint32_t kOneUp[2] = {31, 52}, kDsOneUp[2] = {0xFFFF, 0};      // the same for the 1-Up: its group, and where it is in that
+constexpr float kOverworldVolume = 120 / 127.0f, kOneUpVolume = 90 / 127.0f;    // what the game plays them with
 
 // ---------------------------------------------------------------- the packs
 
@@ -433,7 +434,7 @@ std::vector<Voice> menuVoices;
 bool OpenMusic(const std::string& file, std::string& why) { return Use(music, effects, file, why); }
 bool OpenEffects(const std::string& file, std::string& why) { return Use(effects, music, file, why); }
 int MusicCount() { return music ? (int)music->music.size() - (music->Find(kDsOverworld) ? 1 : 0) : 0; }
-int EffectCount() { return effects ? (int)effects->effects.size() : 0; }
+int EffectCount() { return effects ? (int)effects->effects.size() - (effects->Find(kDsOneUp[0], kDsOneUp[1]) ? 1 : 0) : 0; }
 
 void SetOwnVoice(bool own)
 {
@@ -447,7 +448,7 @@ uint32_t FromGame(uint32_t call, uint32_t a, uint32_t b, bool linked)
     if (call == PC_SOUND_REPLACED)
     {
         if (a >> 16 == PC_SOUND_MUSIC) return music && (a & 0xFFFF) != kDsOverworld && music->Find(a & 0xFFFF);
-        const Effect* e = effects && a >> 16 == PC_SOUND_EFFECT ? effects->Find(a & 0xFFFF, b) : nullptr;
+        const Effect* e = effects && a >> 16 == PC_SOUND_EFFECT && (a & 0xFFFF) != kDsOneUp[0] ? effects->Find(a & 0xFFFF, b) : nullptr;
         return e && !(ownVoice && e->flags & kOwnVoice);
     }
     const PCSounds* t = Table();
@@ -534,30 +535,36 @@ void Mix(int16_t* out, int count, double rate)
     Into(out, count);
 }
 
-void Listen(const std::vector<std::string>& files, bool own)
+void Listen(const std::vector<std::string>& files, bool effect, bool own)
 {
     std::string what;
-    for (const std::string& f : files) what += (own ? "own " : "") + f + "\n";
+    for (const std::string& f : files) what += std::string(effect ? "effect " : "") + (own ? "own " : "") + f + "\n";
     if (what == menuPlays) return;
     menuPlays = what;
     PackRef pack;
-    const Music* m = nullptr;
-    std::string why = "there is no music of World 1-1 in it";
-    for (size_t i = 0; i < files.size() && !m; i++)
-        if ((pack = Read(files[i], why))) m = pack->Find(own ? kDsOverworld : kOverworld);
-    const std::string name = pack ? std::filesystem::u8path(pack->path).stem().u8string() : "";
-    if (m) fprintf(stderr, "sounds: the menu plays World 1-1's music: %s\n", own ? "the DS's" : name.c_str());
-    else if (!files.empty()) fprintf(stderr, "sounds: the menu can't play World 1-1's music%s: %s\n", own ? " of the DS" : "", why.c_str());
+    int recording = -1;
+    float gain = 0;
+    std::string why = "it isn't in the pack";
+    for (size_t i = 0; i < files.size() && recording < 0; i++)
+    {
+        if (!(pack = Read(files[i], why))) continue;
+        const uint32_t* one = own ? kDsOneUp : kOneUp;
+        if (const Effect* e = effect ? pack->Find(one[0], one[1]) : nullptr) recording = e->first, gain = e->gain * kOneUpVolume;
+        if (const Music* m = effect ? nullptr : pack->Find(own ? kDsOverworld : kOverworld)) recording = m->recording, gain = m->gain * kOverworldVolume;
+    }
+    const std::string name = own ? "the DS's" : pack ? std::filesystem::u8path(pack->path).stem().u8string() : "a pack's";
+    if (!files.empty()) fprintf(stderr, "sounds: the menu %s %s: %s%s%s\n", recording < 0 ? "can't play" : "plays", effect ? "the 1-Up" : "World 1-1's music", name.c_str(),
+                                recording < 0 ? ": " : "", recording < 0 ? why.c_str() : "");
     std::lock_guard<std::mutex> l(lock);
-    for (Voice& v : menuVoices) FadeOut(v, 0.15, 48000);
+    for (Voice& v : menuVoices) FadeOut(v, v.isMusic ? 0.15 : 0.05, 48000);
     Close(menuPack);
-    menuPack = m ? pack : nullptr;
-    if (!m) return;
+    menuPack = recording < 0 ? nullptr : pack;
+    if (recording < 0) return;
     Voice v;
-    v.sound = Get(pack, m->recording, true);
+    v.sound = Get(pack, recording, true);
     v.slot = 0;                                         // (until another one comes)
-    v.isMusic = true;
-    v.gain = v.toLeft = v.toRight = m->gain * kLevelsVolume;
+    v.isMusic = !effect;
+    v.gain = v.toLeft = v.toRight = gain;
     menuVoices.push_back(v);
 }
 

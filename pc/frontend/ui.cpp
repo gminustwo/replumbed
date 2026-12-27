@@ -244,7 +244,7 @@ struct Row
     std::string part;                 // Choice: of the packs, for this part of the game (previews.h),
     std::vector<std::string> packs;   // from these ("Original": the game's own),
     int at = 0;                       // this one
-    int listens = -1;                 // Choice: of the music, as Listens()
+    Listening listens;                // Choice: of the music or the effects
     bool enabled = true;
     std::function<void()> activate;   // accepted (or clicked)
     std::function<void(int)> step;    // left / right
@@ -261,7 +261,7 @@ int quitAsked = 0;                    // the Quit page: 1 to the start screen, 2
 double pageSince = 0;                 // when the page came (it slides in)
 double changedAt = 0;                 // when a value last changed (its plate pops)
 bool bringIntoView = true;
-int listens = -1;                     // Listens()
+Listening listens;                    // Listens()
 
 // The program has no Quit page before the game, and no Prelaunch page in it; the start screen has its own for the mods. A mod of the
 // game earns no achievements, and what has a program of its own doesn't have what this one's does.
@@ -492,11 +492,13 @@ std::vector<Row> AudioRows(const Model& m)
     std::vector<std::pair<std::string, std::string>> packs = {{"off", tr("Original")}};
     for (const std::string& name : m.soundPacks) packs.push_back({name, name});
     rows.push_back(Make(Row::Heading, tr("Music and sound effects")));
-    rows.push_back(ChoiceRow(tr("Music"), "audio.music", packs));
-    const std::string music = Get("audio.music", "off");
-    const auto it = std::find(m.soundPacks.begin(), m.soundPacks.end(), music);
-    rows.back().listens = it == m.soundPacks.end() ? 0 : (int)(it - m.soundPacks.begin()) + 1;
-    rows.push_back(ChoiceRow(tr("Sound effects"), "audio.effects", packs));
+    for (const bool effects : {false, true})
+    {
+        const char* key = effects ? "audio.effects" : "audio.music";
+        rows.push_back(ChoiceRow(tr(effects ? "Sound effects" : "Music"), key, packs));
+        const auto it = std::find(m.soundPacks.begin(), m.soundPacks.end(), Get(key, "off"));
+        rows.back().listens = {it == m.soundPacks.end() ? 0 : (int)(it - m.soundPacks.begin()) + 1, effects};
+    }
     return rows;
 }
 
@@ -2766,7 +2768,7 @@ void Frame(Model& m, int dw, int dh, double now)
         cursorShown = false;
     }
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    listens = -1;
+    listens = {};
     if (open)
     {
         ReadNav(m, now);
@@ -2818,7 +2820,7 @@ bool WantsMouse() { return open || Asks(); }
 int PageCount() { return launcher ? 3 + TabCount - 2 : TabCount - 1; }
 
 bool AddsMods() { return open && launcher && screen == Screen::Mods; }
-int Listens() { return listens; }
+Listening Listens() { return listens; }
 
 void ShowPage(int page)
 {
