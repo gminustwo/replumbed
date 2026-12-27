@@ -3,7 +3,7 @@ enemies.py. The player switches each of them on and off by itself."""
 
 # Of the DS's names, 'file:model' is one of several in a file. More options:
 # head: this model of the file too, on that bone and so much larger (some of the DS's have the two in one). limbs: what else is turned at first as arms are.
-# turn, at: how the root is turned, and where it is. eyes: a picture of eyes, and those for the DS's four: open, half open, closed, and
+# turn, at: how the root is turned, and where it is. cut: what the materials' pictures don't show isn't there (or 1: all of them). eyes: a picture of eyes, and those for the DS's four: open, half open, closed, and
 # those of a shout. shown: the DS's joint that a shape is seen with. thicker: how much the parts of these bones are.
 FIRE = {1: {'player_body.0': 'player_body.1', 'player_head.0': 'player_head.1'}}        # (the variants: PC_playerLook)
 EYES = {'player_eye.0': ('player_eye.0', 'player_eye.1', 'player_eye.2', 'player_eye.4')}
@@ -54,7 +54,7 @@ PEACH = [
 BOWSER = [
     (['koopa_new', 'end_kp'], 'koopa_model', 'koopa', 'skl_root=Hip1 leg_l1=LegL1 leg_l2=LegL2 ankle_l1=FootL1 leg_r1=LegR1 leg_r2=LegR2 ankle_r1=FootR1 '
      'spin=Spine arm_l1=ArmL1 arm_l2=ArmL2 wrist_l1=WristL arm_r1=ArmR1 arm_r2=ArmR2 wrist_r1=WristR face_1=Face mouth_1=Mouth1 tail_1=Tail1 tail_2=Tail2',
-     {'limbs': ('leg', 'tail')}),
+     {'limbs': ('leg', 'tail'), 'cut': ('mat_eyeA',)}),
 ]
 BOWSER_JR = [
     (['koopa_jr', 'koopajr_demo'], 'koopaJr', 'koopaJr', 'armL=arm_l1 handL=arm_l2 armR=arm_r1 handR=arm_r2 head=face_1 mouse=mouth_1 legL1=leg_l1 legL2=leg_l2 '
