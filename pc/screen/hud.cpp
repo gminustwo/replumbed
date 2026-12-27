@@ -452,36 +452,41 @@ MapState ReadMap(const render::Frame& frame)
 void MarkMapCounters(render::Frame& frame)
 {
     if (!frame.hud || !OnMapFrame(frame)) return;
-    // The game's pictures of them (WorldMapPictures), each with its palette, and about where it draws them. (Their tiles come after
-    // others': the circle's first is its 59th.)
-    const int kFound = 2 << 12 | 41, kMissing = 2 << 12 | 88, kCoin = 2 << 12 | 42, kTimes = 58, kSpent = 1 << 12 | 46;
-    const int kCircle = 59;
+    // OAM::setupFile has already added the first tile to each picture. Read the
+    // actual tile and palette from WorldMapPictures::all, including localized sheets.
+    const uint32_t table = game::Symbol("_ZN16WorldMapPictures3allE");
+    if (!table) return;
+    const auto& pictures = game::At<uint32_t[47]>(table);
+    const auto tile = [&](int picture, int sprite = 0) {
+        // Each eight-byte OAM entry stores the tile and palette in attribute 2.
+        return game::At<uint16_t>(pictures[picture] + 8 * sprite + 4) & 0xF3FF;
+    };
+    const int first = tile(0), found = tile(31), missing = tile(45), coin = tile(44);
+    const int times = tile(34, 4);   // after the two digits and their shadows
+    const int spent = tile(32, 1);   // part of the text in both layouts
     render::EngineState& e = frame.engine[0];
     MapSprite sprites[128];
-    int first = 0x400;
+    bool counter = true;
     for (int i = 0; i < 128; i++)
     {
         sprites[i] = ReadSprite((const uint16_t*)e.oam, i);
-        if (sprites[i].there && e.owners[i].owner == (PC_OWNER_HUD | PC_HUD_MAP_CIRCLE)) first = std::min(first, (sprites[i].tile & 0x3FF) - kCircle);
-    }
-    if (first < 0 || first == 0x400) return;
-    bool counter = true;                    // (else the words for "all of them are spent")
-    for (MapSprite& s : sprites)
-    {
-        s.tile -= first;
-        if (s.there && s.tile == kSpent) counter = false;
+        if (sprites[i].there && sprites[i].tile == spent) counter = false;
     }
     for (int i = 0; i < 128; i++)
     {
         const MapSprite& s = sprites[i];
         if (!s.there || e.owners[i].owner >= PC_OWNER_HUD) continue;
         int piece = 0;
-        if ((s.tile == kFound || s.tile == kMissing) && s.y < 40 && s.x < 70) piece = MapStar + std::clamp((int)std::lround((s.x - 25) / 15), 0, 2);
+        if ((s.tile == found || s.tile == missing) && s.y < 40 && s.x < 70) piece = MapStar + std::clamp((int)std::lround((s.x - 25) / 15), 0, 2);
         else if (!counter || s.y < 140 || s.x > 90) continue;
-        else if (s.tile == kCoin && s.w == 32) piece = MapCoin;
-        else if (s.tile == kTimes && s.w == 16) piece = MapTimes;
-        else if (s.tile >= 0 && s.tile <= 9 && s.w == 8 && s.h == 16) piece = MapDigits;
-        if (piece) e.owners[i] = {PC_OWNER_HUD | (uint32_t)piece, 0, 0, (uint32_t)s.tile};
+        else if (s.tile == coin && s.w == 32) piece = MapCoin;
+        else if (s.tile == times && s.w == 16) piece = MapTimes;
+        else if (s.tile >= first && s.tile < first + 10 && s.w == 8 && s.h == 16) piece = MapDigits;
+        if (piece)
+        {
+            const int picture = piece == MapDigits ? s.tile - first : s.tile == found;
+            e.owners[i] = {PC_OWNER_HUD | (uint32_t)piece, 0, 0, (uint32_t)picture};
+        }
     }
 }
 
@@ -515,7 +520,7 @@ std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame
         const MapSprite& s = now.star[i];
         if (!s.there) continue;
         const float across = 19.6f, x = 8 + across / 2 + i * (62 - across) / 2, y = 32.5f;
-        if (sheet) l.Picture((s.tile & 0x3FF) == 41 ? StarCoin : StarPlace, x / kUnit, y / kUnit, across / kUnit / kStarWidth);
+        if (sheet) l.Picture(s.tile ? StarCoin : StarPlace, x / kUnit, y / kUnit, across / kUnit / kStarWidth);
         else own(MapStar + i, s.x, s.y, s.w, s.h, x, y, across / 15);
     }
 
@@ -526,18 +531,27 @@ std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame
         if (sheet) l.Picture(StarCoin, x / kUnit, y / kUnit, 20.5f * now.coin.scale / kUnit / kStarWidth);
         else own(MapCoin, now.coin.x - 8, now.coin.y - 8, 48, 48, x, y, 1);
     }
-    const float k = 1.4f, y = now.coin.y + now.coin.h / 2 + 1, after = 31;
-    if (now.times.there)
+    const float after = 31;
+    if (sheet)
     {
-        const float x = after + 9.0f * k * kUnit;
-        if (sheet) l.Picture(Times, x / kUnit, y / kUnit, k * now.times.scale);
-        else own(MapTimes, now.times.x, now.times.y, 17, 17, x, y, 1);
+        const float k = 1.4f, y = now.coin.y + now.coin.h / 2 + 1;
+        if (now.times.there) l.Picture(Times, after / kUnit + 9.0f * k, y / kUnit, k * now.times.scale);
+        for (size_t i = 0; i < now.digits.size(); i++)
+        {
+            const float x = after / kUnit + (18.0f + kDigit * (i + 0.5f)) * k;
+            l.Picture(White + now.digits[i], x, y / kUnit, k * now.digitsScale);
+        }
     }
-    for (size_t i = 0; i < now.digits.size(); i++)
+    else
     {
-        const float x = after + (18.0f + kDigit * (i + 0.5f)) * k * kUnit;
-        if (sheet) l.Picture(White + now.digits[i], x / kUnit, y / kUnit, k * now.digitsScale);
-        else own(MapDigits, now.digitsX + 8.0f * i, now.digitsY, 9, 17, x, y, 1);
+        // The DS draws digits eight pixels apart with a one-pixel shadow. Keep them together
+        // so the shared column between two digits is sampled only once.
+        if (now.times.there) own(MapTimes, now.times.x, now.times.y, 17, 17, after + 8.5f, now.times.y + 8.5f, 1);
+        if (!now.digits.empty())
+        {
+            const float width = 8.0f * now.digits.size() + 1;
+            own(MapDigits, now.digitsX, now.digitsY, width, 17, after + 17 + width / 2, now.digitsY + 8.5f, 1);
+        }
     }
 
     // The stored item, 30% smaller than the DS's and as far from the corner. (The circle's sprites are 48 by 48 pixels, the circle
