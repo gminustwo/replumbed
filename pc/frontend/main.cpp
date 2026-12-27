@@ -1772,7 +1772,7 @@ int main(int argc, char** argv)
         else if (previews::Due() && !rom.empty()) previews::Start(rom);
     };
     // The pack that a part is from: its setting is a name, "auto" (none was chosen: the first there is) or "off" (""); a character's "1" or "0".
-    // World 1-1's music or the 1-Up of the version chosen, while the menu's cursor is on that (menu_sound.h).
+    // World 1-1's music or a switch's ticking of the version chosen, while the menu's cursor is on that (menu_sound.h).
     auto listenTo = [&](bool may) {
         const auto [which, effect] = may && setting("audio.mute") != "1" ? ui::Listens() : ui::Listening();
         std::vector<std::string> files;
