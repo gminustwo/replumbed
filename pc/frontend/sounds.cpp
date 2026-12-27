@@ -29,6 +29,9 @@ constexpr double kPictures = 33513982.0 / 560190.0;     // that a DS shows in a 
 constexpr double kFarOff = 0.25;                        // seconds: when music isn't where the game says, it goes there
 constexpr double kShort = 20.0;                         // seconds: music that is kept in memory
 constexpr size_t kLongKept = 5;                         // pieces of longer music, the last ones
+constexpr uint32_t kOverworld = 0x1A;                   // World 1-1's music,
+constexpr uint32_t kDsOverworld = 0xFFFF;               // and the DS's own in a pack, only for the menu
+constexpr float kLevelsVolume = 0.94f;                  // what the game plays it with
 
 // ---------------------------------------------------------------- the packs
 
@@ -198,7 +201,7 @@ Sound Get(const PackRef& pack, int number, bool first)
 {
     std::lock_guard<std::mutex> l(pack->lock);
     const Recording& r = pack->recordings[(size_t)number];
-    const bool isLong = r.kind == 1 && (double)r.count / r.rate > kShort;
+    const bool isLong = (double)r.count / r.rate > kShort;
     if (isLong)
     {
         const auto old = std::find(pack->longOnes.begin(), pack->longOnes.end(), number);
@@ -414,11 +417,22 @@ bool Use(PackRef& which, const PackRef& other, const std::string& file, std::str
                 if (r >= 0 && (double)pack->recordings[(size_t)r].count / pack->recordings[(size_t)r].rate <= kShort) Get(pack, r, false);
     return file.empty() || pack != nullptr;
 }
+
+void Into(int16_t* out, int count)
+{
+    for (int i = 0; i < count * 2; i++)
+        if (mix[(size_t)i] != 0) out[i] = (int16_t)std::clamp((int)std::lround(out[i] + mix[(size_t)i]), -32768, 32767);
+}
+
+// The menu's: what plays there, and what fades out.
+std::string menuPlays;
+PackRef menuPack;
+std::vector<Voice> menuVoices;
 }
 
 bool OpenMusic(const std::string& file, std::string& why) { return Use(music, effects, file, why); }
 bool OpenEffects(const std::string& file, std::string& why) { return Use(effects, music, file, why); }
-int MusicCount() { return music ? (int)music->music.size() : 0; }
+int MusicCount() { return music ? (int)music->music.size() - (music->Find(kDsOverworld) ? 1 : 0) : 0; }
 int EffectCount() { return effects ? (int)effects->effects.size() : 0; }
 
 void SetOwnVoice(bool own)
@@ -432,7 +446,7 @@ uint32_t FromGame(uint32_t call, uint32_t a, uint32_t b, bool linked)
     std::lock_guard<std::mutex> l(lock);
     if (call == PC_SOUND_REPLACED)
     {
-        if (a >> 16 == PC_SOUND_MUSIC) return music && music->Find(a & 0xFFFF);
+        if (a >> 16 == PC_SOUND_MUSIC) return music && (a & 0xFFFF) != kDsOverworld && music->Find(a & 0xFFFF);
         const Effect* e = effects && a >> 16 == PC_SOUND_EFFECT ? effects->Find(a & 0xFFFF, b) : nullptr;
         return e && !(ownVoice && e->flags & kOwnVoice);
     }
@@ -517,8 +531,44 @@ void Mix(int16_t* out, int count, double rate)
     }
     mix.assign((size_t)count * 2, 0.0f);
     voices.erase(std::remove_if(voices.begin(), voices.end(), [&](Voice& v) { return !Add(v, count, rate); }), voices.end());
-    for (int i = 0; i < count * 2; i++)
-        if (mix[(size_t)i] != 0) out[i] = (int16_t)std::clamp((int)std::lround(out[i] + mix[(size_t)i]), -32768, 32767);
+    Into(out, count);
+}
+
+void Listen(const std::vector<std::string>& files, bool own)
+{
+    std::string what;
+    for (const std::string& f : files) what += (own ? "own " : "") + f + "\n";
+    if (what == menuPlays) return;
+    menuPlays = what;
+    PackRef pack;
+    const Music* m = nullptr;
+    std::string why = "there is no music of World 1-1 in it";
+    for (size_t i = 0; i < files.size() && !m; i++)
+        if ((pack = Read(files[i], why))) m = pack->Find(own ? kDsOverworld : kOverworld);
+    const std::string name = pack ? std::filesystem::u8path(pack->path).stem().u8string() : "";
+    if (m) fprintf(stderr, "sounds: the menu plays World 1-1's music: %s\n", own ? "the DS's" : name.c_str());
+    else if (!files.empty()) fprintf(stderr, "sounds: the menu can't play World 1-1's music%s: %s\n", own ? " of the DS" : "", why.c_str());
+    std::lock_guard<std::mutex> l(lock);
+    for (Voice& v : menuVoices) FadeOut(v, 0.15, 48000);
+    Close(menuPack);
+    menuPack = m ? pack : nullptr;
+    if (!m) return;
+    Voice v;
+    v.sound = Get(pack, m->recording, true);
+    v.slot = 0;                                         // (until another one comes)
+    v.isMusic = true;
+    v.gain = v.toLeft = v.toRight = m->gain * kLevelsVolume;
+    menuVoices.push_back(v);
+}
+
+bool MixMenu(int16_t* out, int count, double rate)
+{
+    std::lock_guard<std::mutex> l(lock);
+    if (menuVoices.empty() || count <= 0) return false;
+    mix.assign((size_t)count * 2, 0.0f);
+    menuVoices.erase(std::remove_if(menuVoices.begin(), menuVoices.end(), [&](Voice& v) { return !Add(v, count, rate); }), menuVoices.end());
+    Into(out, count);
+    return true;
 }
 
 void Reset()

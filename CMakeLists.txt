@@ -4,7 +4,7 @@ project(replumbed LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.4")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "b")
+set(NSMB_PLAYTEST "c")
 
 if(MINGW)
     enable_language(RC)
@@ -200,6 +200,7 @@ target_sources(replumbed PRIVATE
     pc/frontend/discord.cpp
     pc/frontend/character.cpp
     pc/frontend/sounds.cpp
+    pc/frontend/menu_music.cpp
     pc/frontend/savestate.cpp
     pc/frontend/rewind.cpp
     pc/net/frames.cpp

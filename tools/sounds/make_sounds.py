@@ -11,7 +11,7 @@ The file (pc/frontend/sounds.cpp reads it), all little endian:
     recordings: where, bytes, samples a second, samples, where it goes back to at the end (-1: it ends), channels, kind (0: 16 bits, 1: DSP ADPCM,
                 one channel after the other), 2 x 16 coefficients
     music:      number, recording, the one for when time runs out (-1: none), 0, how loud; for both: from when to when the beats repeat (seconds), the first
-                beat, how many
+                beat, how many. Number 0xFFFF is the DS's own music of World 1-1: the menu plays it for who chooses that.
     effects:    group, number in it, the first recording, how many, flags (1: the game says which one, 2: the player's voice), how loud
     beats:      seconds from the start: enemies dance to them
 """
@@ -33,6 +33,7 @@ import voice  # noqa: E402
 CHOSEN, OWN_VOICE = 1, 2
 VARIANTS = 4                                                # of what has something left to chance
 MOST = 8.0                                                  # seconds of an effect
+OVERWORLD, DS_OVERWORLD = 0x1A, 0xFFFF                      # World 1-1's music, and the number that the DS's own has in the pack
 
 
 def one_note(v):
@@ -95,6 +96,18 @@ def alike(a, b):
     n = 1 << int(np.ceil(np.log2(len(a) + len(b))))
     c = np.fft.irfft(np.fft.rfft(a, n) * np.conj(np.fft.rfft(b, n)))
     return np.abs(c).max() / math.sqrt((a * a).sum() * (b * b).sum())
+
+
+def music_of_ds(ds, number):
+    """A piece of the DS's music, which is a sequence, as (two channels at score.RATE, where it repeats from)."""
+    since, until = score.read(ds, ds.music[number], most=400).loop
+    more = 1.0                                              # (it repeats from a little later on: what still sounds at the end is there too then)
+    a = score.render(score.read(ds, ds.music[number], most=until + more + 1, rounds=2), length=until + more, even=False)
+    first, last = round((since + more) * score.RATE), round((until + more) * score.RATE)
+    a, fade = a[:, :last], score.RATE // 50
+    w = np.linspace(0, 1, fade)
+    a[:, last - fade:] = a[:, last - fade:] * (1 - w) + a[:, first - fade:first] * w
+    return a, first
 
 
 def level(r, how_many=64):
@@ -236,6 +249,13 @@ def make(rom, files, out, of_wii):
         pack.music.append(entry)
         print('sounds: music %#x %s: %s, %.1f s, x%.2f, %d beats%s' % (number, ds.music[number].name, which[0], r.count / r.rate, gain, entry[8], ', and a fast one' if fast else ''))
 
+    a, loop = music_of_ds(ds, OVERWORLD)
+    most = np.abs(a).max()
+    gain = names.LEVELS[OVERWORLD] * most / .98 / math.sqrt((score.weighed(a, score.RATE) ** 2).mean() * 2)
+    pack.music.append([DS_OVERWORLD, len(pack.recordings), -1, 0, gain, *(0.0, 0.0, 0, 0) * 2])
+    pack.store(a / most, score.RATE, loop)
+    print('sounds: the DS\'s %s, %.1f s, x%.2f' % (ds.music[OVERWORLD].name, a.shape[1] / score.RATE, gain))
+
     his = {id(ds.recordings[sample]) for slot in voice.SLOTS.values() for sample in slot}
     same = without = 0
     for (group, index), sound in ds.effects.items():
@@ -281,7 +301,7 @@ def make(rom, files, out, of_wii):
             pack.store(a / most, rate, loop)
     pack.write(out)
     print('sounds: %d pieces of music, %d effects (%d more are the DS\'s own there too, %d have no counterpart), %.0f MB' %
-          (len(pack.music), len(pack.effects), same, without, pack.size / 1e6))
+          (len(pack.music) - 1, len(pack.effects), same, without, pack.size / 1e6))
 
 
 if __name__ == '__main__':

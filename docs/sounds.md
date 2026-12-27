@@ -11,7 +11,7 @@ python tools/sounds/make_sounds.py ROM --deluxe ROMFS "NSMBU Deluxe.nsmbsounds"
 python tools/sounds/make_sounds.py ROM --wii FILES_OF_NSMB_WII "NSMB Wii.nsmbsounds"
 ```
 
-It takes less than a minute. A pack has 34 pieces of music and about 180 effects, and is 150 to 200 MB large.
+It takes less than a minute. A pack has 34 pieces of music and about 180 effects, and is 160 to 200 MB large.
 
 ## How a pack is made
 
@@ -23,6 +23,8 @@ It takes less than a minute. A pack has 34 pieces of music and about 180 effects
 - Each one gets as loud as the DS's is. An effect that is the DS's own recording in the newer game too is left out.
 - The music's **beats**, at which enemies dance, come from the newer game's sequences.
 
+- **The DS's own music of World 1-1** is in it too, played into a recording from its sequence by `score.py`: the menu needs one.
+
 The file's layout is at the start of `tools/sounds/make_sounds.py`.
 
 ## How it is played
@@ -31,5 +33,8 @@ The game's own sequences go on in silence, with everything the game does by them
 since when it plays, how loud and where between left and right (`decomp/include/PC/Sounds.hpp`). `pc/frontend/sounds.cpp` plays the
 recordings along with that and adds them to the console's sound. The notes are in the DS's memory and so in the save states; that is how the
 music finds its place again.
+
+While the menu's cursor is on "Music", `pc/frontend/menu_music.cpp` plays World 1-1's music of the version chosen on a sound device of its own,
+as there is no game yet or it waits. The DS's comes from the first pack that has it.
 
 For tests, `--music FILE|off` and `--effects FILE|off` take a pack whatever the settings say.
