@@ -322,10 +322,20 @@ s32 WorldMapScene::onRender()
 
     if (WorldMap::starCoinCounter != WorldMap::COUNTER_HIDDEN) {
         const GXOamAttr* counter;
+#ifdef NSMB_PC
+        GXOamAttr germanSpent[11];
+#endif
         s32 place;
         if (Save::mainSave.completion & MainSave::ALL_STAR_COINS_SPENT) {
             place = PLACE_NO_STAR_COINS;
             counter = WorldMapPictures::starCoinsSpent;
+#ifdef NSMB_PC
+            // Only the compact list from GermanMap ends with the sixth sprite.
+            if (counter[5].attr3 & OAM::END_OF_LIST) {
+                WorldMapPictures::expandGermanMessage(germanSpent, counter);
+                counter = germanSpent;
+            }
+#endif
         }
         else if (shownStarCoins < 100) {
             counter = WorldMapPictures::starCoins2;

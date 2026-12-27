@@ -345,8 +345,8 @@ void GermanMap(const Program& program, const Bytes& overlay)
         memcpy(Destination(program, Get32(target + index * 4), sprites * 8), data, sprites * 8);
     };
 
-    // The PC list has room for seven sprites. Keep both words and the coin
-    // from the German list, omitting the five separate shadow sprites.
+    // Keep the seven-slot layout for save states. The coin ends the list at
+    // sprite six, so WorldMapScene can restore each word's shadow at draw time.
     const u8* spent = picture(32, 11);
     u8* out = Destination(program, Get32(target + 32 * 4), 6 * 8);
     for (int sprite : {0, 1, 2, 6, 7, 10})

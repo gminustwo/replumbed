@@ -34,6 +34,9 @@ extern GXOamAttr starCoin[];            // next to the counter: it swings
 extern GXOamAttr starCoins2[];          // the counter with two digits
 extern GXOamAttr starCoins3[];          // three
 extern GXOamAttr starCoinsSpent[];      // instead of the counter
+#ifdef NSMB_PC
+void expandGermanMessage(GXOamAttr (&out)[11], const GXOamAttr* picture);
+#endif
 
 extern GXOamAttr* all[47];              // as the file has them: first the digits
 inline GXOamAttr** digits() { return all; }
