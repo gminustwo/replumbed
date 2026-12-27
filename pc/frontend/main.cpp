@@ -4505,7 +4505,9 @@ int main(int argc, char** argv)
                 if (maker) pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [&](const render::HudPiece& p) { return !maker->Hud() || p.y > 96.0f; }), pieces.end());
                 playGL->SetHud(on, std::move(pieces));
             }
-            playGL->Draw(drawnScale, alpha);
+            // (the world's overview is the bottom screen's)
+            const bool panel = panelIn > 0.0 || nsmb::MapPanelOpen();
+            playGL->Draw(drawnScale, alpha, both ? 3 : focus ? 2 : panel ? 3 : 1);
             if (maker) maker->Take(*playGL), quit = maker->Done();
             glEndQuery(GL_TIME_ELAPSED);
             gpuQueryUsed[qi] = true;
