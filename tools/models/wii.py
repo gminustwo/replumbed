@@ -184,6 +184,9 @@ def as_texture(name, a):
 
 
 # ---- Models ----
+SOLID = 'mat_eyeB',                                      # Bowser's eyeballs, below his lids, which have holes for them
+
+
 class Reader:
     def __init__(self, d, at, pictures):
         self.d, self.at, self.pictures, self.clear = d, at, pictures, set()      # clear: the pictures that are see-through
@@ -254,10 +257,13 @@ class Reader:
         if len(own) < len(pictures):                    # (the light on it is as on Deluxe's)
             out.update(_a1='lm_01e', _a2='lm_02e')
         # (what doesn't show some of its picture; for the others the picture's alpha is where they shine)
-        clear = i(o + 0x10) < 0 or wii_tev.Settings(self.d, o).tested()
+        how = wii_tev.Settings(self.d, o)
+        clear = (how.see_through or how.cut() is not None) and name not in SOLID
         if clear:
             self.clear.update(p[0] for p in pictures)
-        return bfres.Material(name, out, {}, {'at': o, 'pictures': pictures}, wraps, {'see_through': clear})
+        sx, sy, turn, tx, ty = how.places[0]
+        params = {'texmtx0': (0, sx, sy, np.radians(turn), tx, ty)} if how.place(0).startswith('uv') else {}     # (or it is a reflection)
+        return bfres.Material(name, out, params, {'at': o, 'pictures': pictures}, wraps, {'see_through': clear})
 
     def array(self, o, wide):
         data, comps, form = o + self.i(o + 8), self.i(o + 0x14), self.i(o + 0x18)

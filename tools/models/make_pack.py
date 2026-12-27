@@ -19,6 +19,7 @@ import bfres  # noqa: E402
 import deluxe  # noqa: E402
 import dolphin  # noqa: E402
 import nsbmd  # noqa: E402
+import scenes  # noqa: E402
 import wii  # noqa: E402
 import wii_light  # noqa: E402
 import wii_names  # noqa: E402
@@ -70,7 +71,8 @@ class Pack:
         tint = m.params.get('tev_color0', (1, 1, 1, 1)) if m.name.startswith('mat_killer_mag') else (*options.get('light', (1, 1, 1)), 1)
         wrap = m.wraps.get('_a0', (0, 0))
         eyes = options.get('eyes', {}).get(slots[0])
-        flags = (CUT if options.get('cut') or m.options.get('see_through') else 0) | (EYES if eyes else 0)
+        cut = options.get('cut')
+        flags = (CUT if (m.name in cut if isinstance(cut, tuple) else cut) or m.options.get('see_through') else 0) | (EYES if eyes else 0)
         out = struct.pack('<4i2I4fI', find(slots[0]), *(find(s) if lit else -1 for s in slots[1:4]), *wrap, *tint, flags)
         if eyes:
             return out + struct.pack('<4i', *(find(e) for e in eyes))
@@ -88,6 +90,25 @@ class Pack:
             for own, key, model in self.bindings:
                 f.write(struct.pack('<3I', own, key, model))
         os.replace(path + '.new', path)
+
+
+REFLECTIONS = 'mat_star_coinB', 'mat_killerMagHou'         # materials whose picture isn't where the shapes put it
+
+
+def placed(file):
+    """A file whose models have their pictures where their materials put them (closer together, turned or moved)."""
+    if not getattr(file, 'placed', False):
+        for name, model in file.models.items():
+            shapes = []
+            for s in model.shapes:
+                m = model.materials[s.material]
+                how = (0, 1, 1, 0, 0, 0) if m.name.startswith(REFLECTIONS) else m.params.get('texmtx0', (0, 1, 1, 0, 0, 0))
+                if s.uv and tuple(how[1:]) != (1, 1, 0, 0, 0) and how[1] and how[2]:        # (0: until something moves it)
+                    s = s._replace(uv=[np.column_stack([s.uv[0], np.ones(len(s.uv[0]))]) @ scenes.srt(how).T, *s.uv[1:]])
+                shapes.append(s)
+            file.models[name] = model._replace(shapes=shapes)
+        file.placed = True
+    return file
 
 
 def mesh(shapes, colored=False):
@@ -384,7 +405,7 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
     ds_names, file_name, model_name, joints_spec, options = spec
     if file_name.startswith('wii:') and not game.wii:
         return []
-    file = game.model(file_name)
+    file = placed(game.model(file_name))
     for old, new in options.get('sharper', {}).items():
         file.textures[old] = tile(game, new)
     for new, old in options.get('red', {}).items():
@@ -484,7 +505,7 @@ def make_picture(pack, game, spec):
     looks = {1: {'nokonoko.1': 'nokonoko.2', 'nokonoko_shell.1': 'nokonoko_shell.2'}} if looks == 'koopa' else {}
     models, starts, bones, shapes, materials, places = [], [], [], [], [], []
     for part in parts:
-        file, model = game.model(part[0]), None
+        file, model = placed(game.model(part[0])), None
         model = file.models[part[1]]
         start, base = len(bones), len(materials)
         starts.append(start)
