@@ -3806,11 +3806,15 @@ int main(int argc, char** argv)
         const character::Parts parts = plays ? character::Read(file) : character::Parts();
         nds->SPU.SetSwaps(parts.sounds);
         sounds::SetOwnVoice(parts.sounds != nullptr);
+        const bool ownMusic = parts.musicSize != 0 && sounds::OpenOwnMusic(file, parts.musicAt, parts.musicSize, why);
+        if (!ownMusic) sounds::OpenOwnMusic("", 0, 0, why);
+        if (parts.musicSize && !ownMusic) fprintf(stderr, "character: error: its music is not used: %s\n", why.c_str());
         game::SetValue(PC_OWN_JUMP, parts.sounds && parts.jumps);
         const std::string called = !plays ? "" : who >= 2 && opt.character.empty() ? playerName(who) : std::filesystem::u8path(file).stem().u8string();
         if (!clearWords.Set(called, parts.color, why)) fprintf(stderr, "character: \"Mario Clear\" stays: %s\n", why.c_str());
         addClearWords();
-        if (plays) fprintf(stderr, "character: %s, %s\n", parts.sounds ? "sounds of its own" : "Mario's voice", playGL->Character().Flag() ? "a flag of its own" : "Mario's flag");
+        if (plays) fprintf(stderr, "character: %s, %s, %s\n", parts.sounds ? "sounds of its own" : "Mario's voice", playGL->Character().Flag() ? "a flag of its own" : "Mario's flag",
+                           ownMusic ? "clears levels to music of its own" : "Mario's music when a level is cleared");
         game::SetValue(PC_MODELS, playGL->ModelsForTheGame());
         lookChanged = true;
     };

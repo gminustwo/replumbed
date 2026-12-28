@@ -212,9 +212,11 @@ its flag goes up on the castles and at the levels' middle, and a level ends with
   `NAME_star.glb` while invincible. Without them it looks as always (and flashes while invincible). Sounds in place of Mario's voice are
   `NAME_jump.wav`, `NAME_triple_jump.wav`, `NAME_spin_jump.wav`, `NAME_throw.wav`, `NAME_cannon.wav`, `NAME_climb.wav`, `NAME_balance.wav`,
   `NAME_skid.wav`, `NAME_mega.wav`, `NAME_win.wav`, `NAME_burn.wav`, `NAME_eaten.wav`, `NAME_kiss.wav` and `NAME_opening.wav`: with one or
-  more of them the others are silent (but the game's jump and skid stay); with none Mario's voice stays.
+  more of them the others are silent (but the game's jump and skid stay); with none Mario's voice stays. `NAME_clear.wav` is the music that it
+  clears a level to; without it Mario's stays.
 - **Sonic R** for the Sega Saturn, your own disc (its `.cue`, or the first track's `.bin` or `.iso`): Sonic, who is Super Sonic with the
-  Fire Flower, with that game's sounds in place of Mario's voice.
+  Fire Flower, with that game's sounds in place of Mario's voice. He clears levels to its music for the end of a race, if the disc's other
+  tracks and its `.cue` are beside the first one. A Sonic made before version 0.0.5 gets the music when he is added again.
 
 A finished character is one file, `user/characters/NAME.nsmbcharacter`; those of others can be added the same way.
 On Android only finished ones can be added. To share one, put that file in a `.zip`, or the model with its other looks and its sounds beside it.
