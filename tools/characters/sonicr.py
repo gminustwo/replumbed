@@ -23,6 +23,9 @@ BANK = 0xea
 JUMP, RUSH, DASH, SKID, RING = 47, 54, 53, 37, 38
 VOICE = {'jump': JUMP, 'triple_jump': RUSH, 'spin_jump': RUSH, 'cannon': DASH, 'win': RING, 'skid': SKID}
 
+# The disc's music while the racers stand there with the places that they came in at.
+FINISH = 4
+
 Racer = namedtuple('Racer', 'parts pictures palettes light motion')
 
 # How a part's own x, y and z lie at rest (figure.py's axes).
@@ -51,6 +54,7 @@ RACERS = {'Sonic': SONIC, 'Super Sonic': SUPER_SONIC}
 
 class Game:
     def __init__(self, path):
+        self.path = path
         with saturn.Disc(path) as disc:
             files = disc.files()
             if 'MISC/PLAYERS.BIN' not in files or 'BEACH/TRACK1.BIN' not in files:
@@ -100,6 +104,11 @@ class Game:
         """For voice.pack."""
         found = {note: self.note(note) for note in set(VOICE.values())} if self.bank else {}
         return {slot: found[note] for slot, note in VOICE.items() if found}
+
+    def clear(self):
+        """For tune.pack. None: there is only the data track."""
+        a = saturn.music(self.path, FINISH)
+        return None if a is None else (a, saturn.CD_RATE)
 
 
 def rgb(c):

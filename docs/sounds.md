@@ -40,4 +40,8 @@ ticking while a switch's time runs out (a tick and one of the last ones, as far 
 no game yet or it waits. The DS's come from the first pack that has them. It is the ticking because few effects differ in all three games:
 of the 169 that both packs have, Deluxe's are mostly the Wii's, and some of both sound like the DS's (the 1-Up).
 
+A character's own music for a cleared level (`tools/characters/tune.py`) is a pack in the character's file, with only the three pieces that it
+takes the place of: at the flagpole, there with fireworks, and after the boss of a tower or a castle. It goes before the pack chosen, and is
+heard with the DS's own music as well. When it is longer than the game's, it goes on until the map's music begins.
+
 For tests, `--music FILE|off` and `--effects FILE|off` take a pack whatever the settings say.

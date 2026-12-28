@@ -18,6 +18,8 @@ int MusicCount();
 int EffectCount();
 // The player's character has a voice of its own (character.h): it is heard then, not the pack's Mario.
 void SetOwnVoice(bool own);
+// And music of its own, which goes before the pack's and the DS's: a pack that is a part of this file. "": none. false: why it isn't used.
+bool OpenOwnMusic(const std::string& file, uint64_t at, uint64_t size, std::string& why);
 
 // What the game asks (PC_EVENT_SOUND). linked: other consoles play along, and enemies have to dance to the same music on all of them.
 uint32_t FromGame(uint32_t call, uint32_t a, uint32_t b, bool linked);

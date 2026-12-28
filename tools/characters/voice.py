@@ -112,8 +112,8 @@ def resample(a, rate, to=RATE):
     return np.fft.irfft(f, m)[:int(len(a) * to / rate)] * m / n
 
 
-def read(path):
-    """A .wav file: its sound, one channel, -1 to 1, and its rate."""
+def read(path, both=False):
+    """A .wav file: its sound, -1 to 1, and its rate. One channel; both: 2 x samples."""
     try:
         with wave.open(path, 'rb') as w:
             channels, wide, rate, n, _, _ = w.getparams()
@@ -127,7 +127,8 @@ def read(path):
         a = ((b[:, 0] | b[:, 1] << 8 | b[:, 2] << 16) ^ 0x800000) / 0x800000 - 1
     else:
         a = np.frombuffer(d, '<i%d' % wide) / (1 << wide * 8 - 1)
-    return a[:len(a) // channels * channels].reshape(-1, channels).mean(1), rate
+    a = a[:len(a) // channels * channels].reshape(-1, channels)
+    return a[:, [0, min(channels, 2) - 1]].T if both else a.mean(1), rate
 
 
 def beside(path):

@@ -2,9 +2,9 @@
 """Makes a character for the PC build out of the player's own files:
 make_character.py NSMB.nds SOURCE OUT
 SOURCE: a .glb model with bones (gltf.py): beside NAME.glb, NAME_fire.glb is how it looks with the Fire Flower, NAME_star.glb while invincible,
-NAME_shell.glb with the blue shell; NAME_jump.wav and so on are its sounds (voice.py: SLOTS). Or the first track of a Sonic R disc (Sega
-Saturn; .bin, .iso or .cue): Sonic, and Super Sonic with the
-Fire Flower, with that game's sounds. OUT: a .nsmbcharacter file, or the folder it goes into by the character's name."""
+NAME_shell.glb with the blue shell; NAME_jump.wav and so on are its sounds (voice.py: SLOTS), NAME_clear.wav is the music that it clears a level to
+(tune.py). Or a Sonic R disc (Sega Saturn; its .cue, or its first track as .bin or .iso): Sonic, and Super Sonic with the Fire Flower, with that
+game's sounds, and its music for a race's end if the disc's other tracks are there too. OUT: a .nsmbcharacter file, or the folder it goes into by the character's name."""
 import os
 import struct
 import sys
@@ -14,6 +14,7 @@ import figure  # noqa: E402
 import flag  # noqa: E402
 import gltf  # noqa: E402
 import sonicr  # noqa: E402
+import tune  # noqa: E402
 import voice  # noqa: E402
 import make_pack  # noqa: E402 (figure.py says where it is)
 import nsbmd  # noqa: E402
@@ -40,16 +41,18 @@ def make(rom, source, out, ending=''):
     if kind.lower() in ('.glb', '.vrm'):
         looks = {figure.NORMAL: gltf.read(source)}
         looks.update({v: gltf.read(name + after + kind) for v, after in LOOKS.items() if os.path.exists(name + after + kind)})
-        sounds, name = voice.beside(source), os.path.basename(name)
+        sounds, clear, name = voice.beside(source), tune.beside(source), os.path.basename(name)
     else:
         game, name = sonicr.Game(source), 'Sonic'
         looks = {figure.NORMAL: sonicr.make(game, 'Sonic'), figure.FIRE: sonicr.make(game, 'Super Sonic')}
-        sounds = game.sounds()
+        sounds, clear = game.sounds(), game.clear()
+        if clear is None:
+            print('character: the disc\'s music is not there: Mario\'s stays', file=sys.stderr)
     path = (out if out.endswith(KIND) else os.path.join(out, name + KIND)) + ending
     files, pack, color = dict(nsbmd.files(rom)), make_pack.Pack(), flag.color(looks[figure.NORMAL])
     flag.add(pack, files, figure.add(pack, files, looks), color)
     pack.finish(path)
-    append(path, [(b'COLR', struct.pack('<3f', *color)), (b'SNDS', voice.pack(rom, sounds))])
+    append(path, [(b'COLR', struct.pack('<3f', *color)), (b'SNDS', voice.pack(rom, sounds)), (b'MUSC', tune.pack(rom, clear))])
     return name
 
 
