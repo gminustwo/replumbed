@@ -137,27 +137,6 @@ def picture(racer, face):
     return a if face[6] & 0x20 else a[::-1]
 
 
-def finer(a, times):
-    """The picture larger, each color with smooth edges."""
-    h, w = a.shape
-    y, x = (np.arange(h * times) + .5) / times - .5, (np.arange(w * times) + .5) / times - .5
-    best, out = np.full((h * times, w * times), -1.0), np.zeros((h * times, w * times), int)
-
-    def weights(at, n):                                 # (of a wide, soft brush: no steps are left)
-        d = at[:, None] - np.arange(-3, n + 3)[None]
-        k = np.exp(-d * d / (2 * .62 ** 2))
-        m = np.zeros((len(at), n))
-        for i in range(n + 6):
-            m[:, np.clip(i - 3, 0, n - 1)] += k[:, i]
-        return m / m.sum(1, keepdims=True)
-    across, down = weights(x, w), weights(y, h)
-    for color in np.unique(a):
-        much = down @ (a == color).astype(float) @ across.T
-        out = np.where(much > best, color, out)
-        best = np.maximum(much, best)
-    return out
-
-
 def smooth(corners, crease):
     """Normals at the faces' corners (n x 4 x 3): for the shape, one for each place; and for the light, with edges sharper than crease (degrees)."""
     n = np.cross(corners[:, 2] - corners[:, 0], corners[:, 3] - corners[:, 1])
@@ -281,7 +260,7 @@ def make(game, name, steps=6, rounder=.6, crease=70):
         if i not in spots:
             color[i] = (rgb(palette[p[0, 0]]) + lit[i] - 16) * white / 31
             continue
-        big = finer(p, times)
+        big = figure.finer(p, times)
         h, wide = big.shape
         u, v = np.meshgrid(np.clip((np.arange(-edge, wide + edge) + .5) / wide, 0, 1), np.clip((np.arange(-edge, h + edge) + .5) / h, 0, 1))
         on = np.stack([(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], -1) @ colors[i]

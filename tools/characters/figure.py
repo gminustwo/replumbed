@@ -52,6 +52,27 @@ def bones_of(figure, ds, size, first, sizes):
     return out
 
 
+def finer(a, times):
+    """A picture of numbers of colors larger, each color with smooth edges."""
+    h, w = a.shape
+    y, x = (np.arange(h * times) + .5) / times - .5, (np.arange(w * times) + .5) / times - .5
+    best, out = np.full((h * times, w * times), -1.0), np.zeros((h * times, w * times), int)
+
+    def weights(at, n):                                 # (of a wide, soft brush: no steps are left)
+        d = at[:, None] - np.arange(-3, n + 3)[None]
+        k = np.exp(-d * d / (2 * .62 ** 2))
+        m = np.zeros((len(at), n))
+        for i in range(n + 6):
+            m[:, np.clip(i - 3, 0, n - 1)] += k[:, i]
+        return m / m.sum(1, keepdims=True)
+    across, down = weights(x, w), weights(y, h)
+    for color in np.unique(a):
+        much = down @ (a == color).astype(float) @ across.T
+        out = np.where(much > best, color, out)
+        best = np.maximum(much, best)
+    return out
+
+
 def daylight(across=64):
     """What comes from each side, on the half of a ball that is seen: from above and a little from the left."""
     x, y = np.meshgrid(*[(np.arange(across) + .5) / across * 2 - 1] * 2)
