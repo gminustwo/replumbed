@@ -204,7 +204,7 @@ The one that was there stays beside it in `user/saves`.
 
 They play in Mario's place, and the settings over the game list them too. The arrows beside the game's files then go through Mario, Luigi and
 those there are. A character does all that Mario does and is as tall and as fast as he is; its face is in the HUD and beside the file,
-its flag goes up on the castles and at the levels' middle, and a level ends with "NAME Clear" in its color. Two kinds of files work:
+its flag goes up on the castles and at the levels' middle, and a level ends with "NAME Clear" in its color. Three kinds of files work:
 
 - **A model with bones** (`.glb`, or a `.vrm` avatar), as Blender and most other 3D programs export it, of someone with a head, two arms and
   two legs. The bones are found by their names, as Mixamo, Rigify, 3ds Max's Biped, Unreal and VRoid give them; the arms may hang down.
@@ -217,6 +217,9 @@ its flag goes up on the castles and at the levels' middle, and a level ends with
 - **Sonic R** for the Sega Saturn, your own disc (its `.cue`, or the first track's `.bin` or `.iso`): Sonic, who is Super Sonic with the
   Fire Flower, with that game's sounds in place of Mario's voice. He clears levels to its music for the end of a race, if the disc's other
   tracks and its `.cue` are beside the first one. A Sonic made before version 0.0.5 gets the music when he is added again.
+- **Final Fantasy VII** for the PlayStation, your own disc (the first one; its `.cue`, `.bin` or `.iso`): Cloud as he walks through its places,
+  blocky as he is there. He clears levels to the fanfare after its battles, which is played from the disc's notes and instruments. He never
+  speaks in that game, so Mario's voice stays.
 
 A finished character is one file, `user/characters/NAME.nsmbcharacter`; those of others can be added the same way.
 On Android only finished ones can be added. To share one, put that file in a `.zip`, or the model with its other looks and its sounds beside it.
