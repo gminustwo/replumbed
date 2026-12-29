@@ -3065,6 +3065,7 @@ int main(int argc, char** argv)
         backdropShown = backdrop;
         levelLayerShown = levelLayer;
         theCapture->SetBottomFocus(gs.bottomMenu);
+        if (opt.testPlace && gs.scene == (uint16_t)nsmb::Scene::Stage) game::SetValue(PC_TEST_PLACE, opt.testPlace = 0);     // (the pipes in it lead where they do)
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
         theCapture->SetHud(ownProgram ? false : inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.scene == (uint16_t)nsmb::Scene::StageIntro || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
     };

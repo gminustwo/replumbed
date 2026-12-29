@@ -6,11 +6,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <thread>
 
 #include <zstd.h>
 
@@ -51,6 +54,30 @@ std::string KeyOf(const std::string& folder, const Packs& packs)
 
 std::string NameOf(const std::string& part, const std::string& pack) { return part + "/" + pack; }
 
+// The file: whose it is (the key; of one that isn't complete, "part SCENE LOOK COUNT" before it: what comes next, and how many of the
+// pictures are new), then what is in it.
+struct Listed { std::string name; uint32_t w, h, size; uint64_t at; };
+bool ReadList(std::ifstream& f, std::string& key, std::vector<Listed>& list)
+{
+    char magic[8];
+    uint32_t count = 0;
+    const auto number = [&](auto& v) { return (bool)f.read((char*)&v, sizeof v); };
+    const auto text = [&](std::string& s) {
+        uint32_t size = 0;
+        if (!number(size) || size > 1 << 20) return false;
+        s.resize(size);
+        return (bool)f.read(s.data(), size);
+    };
+    if (!f.read(magic, 8) || memcmp(magic, kMagic, 8) || !text(key) || !number(count) || count > 10000) return false;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        Listed l{};
+        if (!text(l.name) || !number(l.w) || !number(l.h) || !number(l.at) || !number(l.size) || !l.w || !l.h || l.w > 4096 || l.h > 4096 || l.size > 1 << 26) return false;
+        list.push_back(l);
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------- the menu's
 
 struct Entry { int w, h; uint64_t at; uint32_t size; Picture picture; bool tried = false; };
@@ -60,6 +87,7 @@ bool havePacks = false, failed = false;
 Child child;
 std::atomic<bool> ended{false};
 std::atomic<bool> done{false};
+std::atomic<bool> more{false};          // there are some more in the file
 
 void Drop()
 {
@@ -73,25 +101,14 @@ void Open()
 {
     Drop();
     std::ifstream f(fs::u8path(FileOf(dir)), std::ios::binary);
-    char magic[8];
-    uint32_t count = 0;
-    const auto number = [&](auto& v) { return (bool)f.read((char*)&v, sizeof v); };
-    const auto text = [&](std::string& s) {
-        uint32_t size = 0;
-        if (!number(size) || size > 1 << 20) return false;
-        s.resize(size);
-        return (bool)f.read(s.data(), size);
-    };
     std::string key;
-    if (!f.read(magic, 8) || memcmp(magic, kMagic, 8) || !text(key) || !number(count) || count > 10000) return;
-    for (uint32_t i = 0; i < count; i++)
+    std::vector<Listed> list;
+    if (!ReadList(f, key, list)) return;
+    for (const Listed& l : list)
     {
-        std::string name;
         Entry e{};
-        uint32_t w = 0, h = 0;
-        if (!text(name) || !number(w) || !number(h) || !number(e.at) || !number(e.size) || !w || !h || w > 4096 || h > 4096) return Drop();
-        e.w = (int)w, e.h = (int)h;
-        entries[name] = e;
+        e.w = (int)l.w, e.h = (int)l.h, e.at = l.at, e.size = l.size;
+        entries[l.name] = e;
     }
     there = key;
 }
@@ -149,6 +166,7 @@ void Start(const std::string& rom)
         while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
         if (l.compare(0, 10, "previews: ") == 0 || l.find("error") != std::string::npos) fprintf(stderr, "%s%s\n", l.compare(0, 10, "previews: ") ? "previews: " : "", l.c_str());
         if (l.compare(0, 14, "previews: done") == 0) done = true;
+        else if (l.compare(0, 16, "previews: so far") == 0) more = true;
     };
     if (child.Start(args, line, [] { ended = true; }, why)) return;
     fprintf(stderr, "previews: error: the program that makes them did not start (%s)\n", why.c_str());
@@ -166,6 +184,7 @@ void Stop()
 
 void Update()
 {
+    if (more.exchange(false)) Open();
     if (!ended) return;
     child.Join();
     ended = false;
@@ -277,6 +296,31 @@ Maker::Maker(std::string folder, const Packs& packs) : folder(std::move(folder))
         const std::string models = nth(packs.models, i);
         looks.push_back({"", nth(packs.elements, i), models, nth(packs.scenes, i), std::find(packs.people.begin(), packs.people.end(), models) != packs.people.end()});
     }
+    Load();
+}
+
+// What is in the file already: of these packs, if it wasn't complete, it goes on from there.
+void Maker::Load()
+{
+    std::ifstream f(fs::u8path(FileOf(folder)), std::ios::binary);
+    std::string whose;
+    std::vector<Listed> list;
+    if (!ReadList(f, whose, list)) return;
+    for (const Listed& l : list)
+    {
+        Made m{l.name, (int)l.w, (int)l.h, std::vector<char>(l.size)};
+        if (!f.seekg((std::streamoff)l.at) || !f.read(m.packed.data(), (std::streamsize)l.size)) { old.clear(); return; }
+        old.push_back(std::move(m));
+    }
+    int s = 0, b = 0;
+    unsigned n = 0;
+    const size_t line = whose.find('\n');
+    if (sscanf(whose.c_str(), "part %d %d %u", &s, &b, &n) != 3 || whose.compare(line + 1, std::string::npos, key)) return;
+    if (s < 0 || s >= (int)std::size(kScenes) || b < 0 || b >= (int)looks.size() || n > old.size()) return;
+    scene = s, begins = b;
+    made.assign(std::make_move_iterator(old.begin()), std::make_move_iterator(old.begin() + n));
+    old.erase(old.begin(), old.begin() + n);
+    fprintf(stderr, "previews: %u were made before\n", n);
 }
 
 bool Maker::At(long frame, int& take, int& look, int& step) const
@@ -371,37 +415,39 @@ void Maker::Take(render::GLRenderer& gl)
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         for (int r = 0; r < ch; r++) memcpy(&rows[(size_t)r * cw * 4], &px[(size_t)(ch - 1 - r) * cw * 4], (size_t)cw * 4);
         const int nw = std::min(cw, kWide), nh = std::min(ch, kHigh);
-        made.push_back({NameOf(shot.part, own && shot.kind != Textures && !l.textures.empty() ? "/" + l.textures : pack), nw, nh, Smaller(rows, cw, ch, nw, nh)});
+        const std::vector<uint8_t> small = Smaller(rows, cw, ch, nw, nh);
+        std::vector<char> packed(ZSTD_compressBound(small.size()));
+        packed.resize(ZSTD_compress(packed.data(), packed.size(), small.data(), small.size(), 6));
+        made.push_back({NameOf(shot.part, own && shot.kind != Textures && !l.textures.empty() ? "/" + l.textures : pack), nw, nh, std::move(packed)});
     }
     const int ends = std::min((int)looks.size(), begins + kLooks);
     if (hud || look + 1 < ends || take + 1 < (int)s.takes.size()) return;
     next = true;
     if (ends < (int)looks.size()) begins = ends;
     else if (scene + 1 < (int)std::size(kScenes)) scene++, begins = 0;
-    else Save();
+    else finished = true;
+    Save(finished);
 }
 
-void Maker::Save()
+void Maker::Save(bool all)
 {
-    finished = true;
-    std::vector<std::vector<char>> packed;
+    std::vector<const Made*> list;
+    for (const Made& m : made) list.push_back(&m);
+    if (!all)
+        for (const Made& o : old)
+            if (std::none_of(made.begin(), made.end(), [&](const Made& m) { return m.name == o.name; })) list.push_back(&o);
     std::string head(kMagic, 8);
     const auto number = [&](auto v) { head.append((const char*)&v, sizeof v); };
     const auto text = [&](const std::string& s) { number((uint32_t)s.size()), head += s; };
-    text(key);
-    number((uint32_t)made.size());
+    text((all ? "" : "part " + std::to_string(scene) + " " + std::to_string(begins) + " " + std::to_string(made.size()) + "\n") + key);
+    number((uint32_t)list.size());
     uint64_t at = head.size();
-    for (const Made& m : made)
+    for (const Made* m : list) at += 4 + m->name.size() + 4 + 4 + 8 + 4;
+    for (const Made* m : list)
     {
-        packed.emplace_back(ZSTD_compressBound(m.rgba.size()));
-        packed.back().resize(ZSTD_compress(packed.back().data(), packed.back().size(), m.rgba.data(), m.rgba.size(), 6));
-        at += 4 + m.name.size() + 4 + 4 + 8 + 4;
-    }
-    for (size_t i = 0; i < made.size(); i++)
-    {
-        text(made[i].name);
-        number((uint32_t)made[i].w), number((uint32_t)made[i].h), number(at), number((uint32_t)packed[i].size());
-        at += packed[i].size();
+        text(m->name);
+        number((uint32_t)m->w), number((uint32_t)m->h), number(at), number((uint32_t)m->packed.size());
+        at += m->packed.size();
     }
     const fs::path to = fs::u8path(FileOf(folder));
     fs::path part = to;
@@ -409,12 +455,18 @@ void Maker::Save()
     {
         std::ofstream f(part, std::ios::binary);
         f.write(head.data(), (std::streamsize)head.size());
-        for (const auto& p : packed) f.write(p.data(), (std::streamsize)p.size());
+        for (const Made* m : list) f.write(m->packed.data(), (std::streamsize)m->packed.size());
         if (!f.flush()) { fprintf(stderr, "previews: error: they can't be saved\n"); return; }
     }
     std::error_code e;
-    fs::rename(part, to, e);
+    for (int i = 0; i < 40; i++)                // (the menu may be reading the one before)
+    {
+        fs::rename(part, to, e);
+        if (!e) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
     if (e) fprintf(stderr, "previews: error: they can't be saved: %s\n", e.message().c_str());
+    else if (!all) fprintf(stderr, "previews: so far %zu pictures\n", made.size());
     else fprintf(stderr, "previews: done, %zu pictures, %.1f MB\n", made.size(), at / 1e6);
 }
 }
