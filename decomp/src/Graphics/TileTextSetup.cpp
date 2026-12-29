@@ -1,6 +1,9 @@
 #include "Graphics/TileText.hpp"
 #include "Nitro/Mi.hpp"
 #include "System/FS.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 namespace TileText {
 
@@ -77,6 +80,10 @@ void initialize()
     upperTiles = (u32*)Memory::allocate(lineWidth * 2 * TILE_SIZE);
     lowerTiles = upperTiles + lineWidth * 8;
     characterWidths = widths;
+#ifdef NSMB_PC
+    if (PC_value(PC_TILE_WIDTHS))
+        characterWidths = (const u8*)PC_value(PC_TILE_WIDTHS);
+#endif
     setFontFile(FS::loadExtFile(FONT_FILE));
     setMessageFile(FS::loadExtFile(MESSAGE_FILE));
 }

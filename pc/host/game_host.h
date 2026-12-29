@@ -15,7 +15,7 @@ namespace game
 // Takes the addresses the game needs. To be called first thing in main(), before anything else gets them.
 bool Reserve(std::string& why);
 // The program (an ELF file, or the one inside the exe when path is empty) and the ROM its pictures and tables come from.
-// Pass a language index only for a verified European ROM. Its in-memory file table is adapted for the PC program.
+// Check regional ROMs before loading. Only Europe takes a language index. The host adapts file tables in memory.
 bool Load(const std::string& path, std::vector<uint8_t>& rom, std::string& why, int euLanguage = -1,
           const uint8_t* like = nullptr);
 bool Loaded();

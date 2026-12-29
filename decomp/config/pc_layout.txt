@@ -133,6 +133,14 @@ decomp/src/Nitro/NnsSndPlayer.cpp NNSi_SndPlayerMain 0x206
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerSetTrackPan 0x12
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerReadVariable 0x30
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerWriteGlobalVariable 0xd
+decomp/src/Title/TitleLogo.cpp _ZN9TitleLogo6renderEv 0x26b
+decomp/src/Minigame/Games/OnePlayerGame.cpp _ZN8Minigame13OnePlayerGame15openPauseScreenEv 0x1c3
+decomp/src/Graphics/TileTextSetup.cpp _ZN8TileText10initializeEv 0x84
+decomp/src/Graphics/TileTextDrawing.cpp _ZN8TileText13drawCharacterEth 0x150
+decomp/src/Nitro/TpInit.cpp TP_GetUserInfo 0xe5
+decomp/src/Minigame/Banner.cpp _ZN8Minigame6Banner5setupEllllls 0x9b3
+decomp/src/Minigame/BannerMotions.cpp _ZN8Minigame6Banner11drawWinnersEv 0x1fe
+decomp/src/Minigame/Games/GameResults.cpp _ZN8Minigame13OnePlayerGame10drawRecordEl 0x55
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

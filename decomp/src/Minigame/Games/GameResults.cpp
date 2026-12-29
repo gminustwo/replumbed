@@ -362,8 +362,16 @@ const s32 maxPoints[7] = { 0, 9, 99, 999, 9999, 99999, 999999 };       // by the
 
 void OnePlayerGame::drawRecord(s32 points)
 {
-    drawPictureOnUpper(pictures[RECORD], 32, 12, OWN_PALETTE, OWN_PRIORITY);
-    drawSmallNumber(72, 12, points, ON_UPPER, OWN_PRIORITY, LEFT_ALIGNED, WHITE_SMALL_DIGITS);
+    s32 center = 32;
+#ifdef NSMB_PC
+    // Each localized label starts at a negative, 9-bit sprite offset.
+    // Leave room for the full French label before drawing the first digit.
+    s32 halfWidth = 512 - pictures[RECORD][0].x;
+    if (halfWidth > center)
+        center = halfWidth + 2;
+#endif
+    drawPictureOnUpper(pictures[RECORD], center, 12, OWN_PALETTE, OWN_PRIORITY);
+    drawSmallNumber(center * 2 + 8, 12, points, ON_UPPER, OWN_PRIORITY, LEFT_ALIGNED, WHITE_SMALL_DIGITS);
 }
 
 void OnePlayerGame::drawPoints(s32 points, s32 digitCount)

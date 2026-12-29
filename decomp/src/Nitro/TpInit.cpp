@@ -45,8 +45,15 @@ BOOL TP_GetUserInfo(TPCalibrateParam* calibration)
         || TP_CalcCalibrateParam(calibration, rawX1, rawY1, x1, y1, rawX2, rawY2, x2, y2) != 0) {
         calibration->x0 = 0;
         calibration->y0 = 0;
+#ifdef NSMB_PC
+        // A2DC can leave the calibration area blank. The PC touchscreen reports
+        // 16 raw units per pixel on both axes, with no offset (8 fractional bits).
+        calibration->xDotSize = 16 << 8;
+        calibration->yDotSize = 16 << 8;
+#else
         calibration->xDotSize = 0;
         calibration->yDotSize = 0;
+#endif
     }
     return true;
 }

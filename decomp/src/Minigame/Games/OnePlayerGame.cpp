@@ -15,6 +15,9 @@
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 #include "System/Touch.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 namespace Minigame {
 
@@ -223,7 +226,12 @@ void OnePlayerGame::openPauseScreen()
     MIi_CpuClear16(0, (void*)GX_PLTT, 2);           // black behind it
     MIi_CpuClear16(0, (void*)GXS_PLTT, 2);
     MIi_CpuCopy32((void*)GX_VRAM_OBJ, tiles, PAUSE_TILES_SIZE);
-    MI_UncompressLZ16(pauseOBJTiles, (void*)GX_VRAM_OBJ);
+    const u8* sheet = pauseOBJTiles;
+#ifdef NSMB_PC
+    if (PC_value(PC_PAUSE_TILES))
+        sheet = (const u8*)PC_value(PC_PAUSE_TILES);
+#endif
+    MI_UncompressLZ16(sheet, (void*)GX_VRAM_OBJ);
     Game::flushDataCache(tiles, PAUSE_TILES_SIZE);
     Game::flushDataCache(palette, sizeof(palette) + sizeof(paletteSub));
     visiblePlanes = GX_PLANE_BG1 | GX_PLANE_OBJ;

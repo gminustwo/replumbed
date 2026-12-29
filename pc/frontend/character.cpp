@@ -2,6 +2,7 @@
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "character.h"
+#include "rom_info.h"
 
 #include <algorithm>
 #include <cmath>
@@ -64,12 +65,12 @@ bool FindFile(const uint8_t* rom, size_t size, const std::string& name, uint32_t
     if (size < 0x200) return false;
     const uint32_t names = Get32(rom + 0x40), namesSize = Get32(rom + 0x44), places = Get32(rom + 0x48), placesSize = Get32(rom + 0x4C);
     if ((uint64_t)names + namesSize > size || (uint64_t)places + placesSize > size || namesSize < 8) return false;
-    // In the verified European build the selected translation has already
-    // been mapped by external ID, including the language-specific suffix.
-    if (!memcmp(rom + 12, "A2DP", 4))
+    // Remapped cartridges use the PC external IDs, independent of regional filenames.
+    const std::string_view code(reinterpret_cast<const char*>(rom + 12), 4);
+    if (cartridge::NeedsMapping(code))
     {
         const uint32_t ext = name == "UI_O_1P_game_in_o_ud_ncl.bin" ? 0x787 : name == "A_text_marioclear_ncg.bin" ? 0x692 : 0;
-        const uint32_t pos = (135 + ext) * 8;
+        const uint32_t pos = ((code == "A2DP" ? 135 : 131) + ext) * 8;
         if (!ext || pos + 8 > placesSize) return false;
         first = Get32(rom + places + pos);
         end = Get32(rom + places + pos + 4);

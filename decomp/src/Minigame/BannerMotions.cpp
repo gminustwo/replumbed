@@ -140,7 +140,7 @@ void Banner::drawWinners()
             nameX -= 32;
         }
     }
-    if (App::region != 'J')
+    if (hasWinnerSeparators())
         nameX -= 8;
 
     s16 next = spriteCount;
@@ -151,7 +151,7 @@ void Banner::drawWinners()
         drawPictureOn(&sprites[next], x + nameX, y - 16, side, priority);
         named++;
         next += nameSpriteCounts[i];
-        if (App::region != 'J') {
+        if (hasWinnerSeparators()) {
             if (named == winnerCount - 1) {
                 drawPictureOn(&sprites[next], x + nameX + 41, y - 16, side, priority);
                 nameX += 16;

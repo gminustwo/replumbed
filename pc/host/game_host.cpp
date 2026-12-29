@@ -1,4 +1,5 @@
 #include "game_host.h"
+#include "asia.h"
 #include "europe.h"
 
 #include <algorithm>
@@ -6,6 +7,7 @@
 #include <cstring>
 #include <map>
 #include <exception>
+#include <stdexcept>
 #include <unordered_map>
 
 #ifdef _WIN32
@@ -204,7 +206,7 @@ constexpr u32 kHardware = 0x04000000, kHardwareEnd = 0x0A000000;
 constexpr u32 kArena = 0x021901E0;              // the game's own memory starts here; below it the program's variables
 constexpr u32 kStacks = 0x0C000000, kStackSize = 0x40000, kStackCount = 32, kScratch = 0x80000;
 constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize = 0x2000;      // the variables of pc/game (tools/pc/build.py: WATCH_SIZE)
-constexpr u32 kStackRegion = kStackSize * kStackCount + kScratch + kWatchSize + europe::kArchiveSpace + europe::kBannerSpace;
+constexpr u32 kStackRegion = kStackSize * kStackCount + kScratch + kWatchSize + resources::kResourceSpace;
 constexpr u32 kCode = 0x10000000, kCodeSize = 0x800000;
 constexpr u32 kBios = 0xFFFF0000;               // the Nintendo logo is read there
 
@@ -1056,12 +1058,14 @@ try
     constants = Symbol("PC_rodata");
     constantsEnd = Symbol("PC_rodataEnd");
 
+    const auto* region = asia::Identify(like ? like : rom);
     // The pictures and tables that are only in the ROM.
     for (u32 at = assets - kMain; Get32(&image[at + 8]) != 0; at += 16)
     {
         u32 kind = Get32(&image[at]), place = Get32(&image[at + 4]);
         const u32 size = Get32(&image[at + 8]), to = Get32(&image[at + 12]);
         if (euLanguage >= 0 && !europe::Relocate(kind, place)) continue;
+        if (region && !asia::Relocate(*region, kind, place)) continue;
         std::vector<u8> overlay;
         const std::vector<u8>* from = nullptr;
         u32 base = 0;
@@ -1083,13 +1087,24 @@ try
         memcpy(&image[to - kMain], from->data() + (place - base), size);
     }
 
-    if (euLanguage >= 0)
+    const resources::Program program{image, kMain, kWatch + kWatchSize};
+    if (region)
+    {
+        if (blocks.front().ram != kMain) throw std::runtime_error("missing regional ARM9 data");
+        asia::Prepare(*region, cartridge, blocks.front().data, program);
+        asia::Graphics(*region, program, {overlays.at(9).ram, ReadOverlay(rom, overlays.at(9))},
+                       {overlays.at(127).ram, ReadOverlay(rom, overlays.at(127))},
+                       {overlays.at(128).ram, ReadOverlay(rom, overlays.at(128))},
+                                 {overlays.at(130).ram, ReadOverlay(rom, overlays.at(130))});
+    }
+    else if (euLanguage >= 0)
     {
         const auto archives = std::find_if(blocks.begin(), blocks.end(), [](const Block& b) { return b.ram == europe::kArchiveBase; });
         if (blocks.front().ram != kMain || archives == blocks.end()) { why = "missing European ARM9 data"; return false; }
-        const europe::Program program{image, kMain, kWatch + kWatchSize};
         europe::Banners(program, euLanguage, ReadOverlay(rom, overlays.at(127)), ReadOverlay(rom, overlays.at(128)),
                         ReadOverlay(rom, overlays.at(134)));
+        europe::MinigameSprites(program, euLanguage, {overlays.at(129).ram, ReadOverlay(rom, overlays.at(129))},
+                                {overlays.at(130).ram, ReadOverlay(rom, overlays.at(130))});
         europe::Prepare(cartridge, euLanguage, blocks.front().data, archives->data, program);
     }
     void* const functions[] = { (void*)Read8, (void*)Read16, (void*)Read32, (void*)Write8, (void*)Write16, (void*)Write32, (void*)Copy,
@@ -1118,10 +1133,12 @@ bool SameProgram(const u8* rom, size_t romSize, const u8* other, size_t otherSiz
     // What Load takes from the ROM may be other pictures: they don't count.
     struct Range { u32 kind, start, end; };
     std::vector<Range> tables;
+    const auto* region = asia::Identify(rom);
     for (u32 at = Symbol("PC_assets") - kMain; Get32(&image[at + 8]) != 0; at += 16)
     {
         u32 kind = Get32(&image[at]), address = Get32(&image[at + 4]);
         if (european && !europe::Relocate(kind, address)) continue;
+        if (region && !asia::Relocate(*region, kind, address)) continue;
         tables.push_back({ kind >= 3 ? kind - 2 : 0, address, address + Get32(&image[at + 8]) });
     }
     // (where the packed part of the main program ends: a tool that unpacks it writes 0 there)

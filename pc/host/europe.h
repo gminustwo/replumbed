@@ -1,26 +1,17 @@
 // Resource layout of the European cartridge. Used only for the verified A2DP revision 0.
 #pragma once
 
-#include <cstdint>
-#include <vector>
+#include "resources.h"
 
 namespace europe
 {
-// The common archives grow when the language-specific resources are merged. Their contents
-// are rebuilt at launch, outside the mutable memory saved in a snapshot.
-constexpr uint32_t kArchiveSpace = 0x12000;
+using resources::Program;
 constexpr uint32_t kArchiveBase = 0x02074E40;
-constexpr uint32_t kBannerSpace = 0x31000; // Unpacked overlays 128 and 134, following the archives.
-
-struct Program
-{
-    std::vector<uint8_t>& image;
-    uint32_t base;
-    uint32_t archiveSpace;
-};
 
 // Translate a PC asset to its European address. False means it is handled separately.
 bool Relocate(uint32_t& kind, uint32_t& address);
+
+void MinigameSprites(const Program& program, int language, resources::Overlay buttons, resources::Overlay letters);
 
 void Banners(const Program& program, int language, const std::vector<uint8_t>& tables,
              const std::vector<uint8_t>& graphics, const std::vector<uint8_t>& buttons);

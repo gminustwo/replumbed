@@ -13,12 +13,15 @@ All of the game runs from it: nothing is recompiled from the ROM's machine code.
 sound, the graphics hardware) comes from the [melonDS](https://github.com/melonDS-emu/melonDS) core.
 
 **Replumbed does not include any copyrighted assets.** It reads graphics, sounds and levels from your own Nintendo DS
-`.nds` file. The launcher recognizes these two releases.
+`.nds` file. The launcher recognizes the following releases.
 
 | Release | Game code | SHA-1 |
 | --- | --- | --- |
-| USA | `A2DE` | `a22713711b5cd58dfbafc9688dadea66c59888ce` |
+| USA, revision 0 | `A2DE` | `a22713711b5cd58dfbafc9688dadea66c59888ce` |
 | Europe, revision 0 | `A2DP` | `b0f7886720e842ed922569e1bb5c39c0fa090331` |
+| Japan, revision 0 | `A2DJ` | `2b1d4c6aeafdd163af34a7b1281caece834a8f57` |
+| Korea, revision 0 | `A2DK` | `dcb195f10fc08e028004301af1b0b59f535192e6` |
+| China, revision 0 | `A2DC` | `e58635ad76e8e6b225438eb19eb7a97c90817553` |
 
 **Settings → Prelaunch → Language** appears only for ROMs with more than one language, currently the European release.
 Choose English (the default), French, German, Italian or Spanish. The launcher switches immediately.
@@ -27,6 +30,11 @@ If you normally skip the launcher, start Replumbed with `--launcher` to see it a
 
 Switching languages keeps your progress in `user/saves/A2DP.sav`. Each language has its own save state slots under
 `user/states`, for example `A2DP-fr` for French. The US version keeps its existing saves and slots.
+
+The launcher, in-game menus and achievements automatically follow the ROM language for the US, Japanese, Korean
+and Simplified Chinese releases. Each release has its own save file and state folder, for example `user/saves/A2DJ.sav`
+and `user/states/A2DJ`.
+You only need the ROM you want to play.
 
 > Status: the whole game is playable on Windows and Linux (the Steam Deck too), with the minigames and Mario vs. Luigi. The versions for
 > macOS and Android are new.
@@ -267,13 +275,17 @@ the Android SDK; the first lines of both say what they need. Save states fit onl
 `replumbed --help` lists the options, among them those for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).
 
 To check a build, run `python tools/pc/test_roms.py build/host/replumbed.exe --eu path/to/europe.nds`.
-Use `--us path/to/usa.nds` for the US release, or supply both. The script runs without a window and uses temporary
-profiles. It checks the file menu, World 1-1, save states, minigame menus and the result of Snowball Slalom. Add `--levels` to load the first
-area of each level. Only use your own local copies and keep them out of the repository.
+Use `--us`, `--jp`, `--kr` or `--cn` followed by a ROM path for the other releases. You can combine these options. The script runs without a window and uses temporary
+profiles. It checks the file menu, World 1-1, save states, minigame menus and the pause and result screens in Snowball Slalom. Add `--levels` to load the first
+area of each level or `--minigames` to open all 18 solo instruction screens and start each game.
+With Pillow installed, the minigame test also checks the high score and score labels during play.
+Only use your own local copies and keep them out of the repository.
 
 With OpenGL available, `python tools/pc/test_menus.py build/host/replumbed.exe --eu path/to/europe.nds`
 cycles through the languages and captures the launcher and in-game menu in a hidden window.
-Pass `--us path/to/usa.nds` to check that the US version ignores the European setting.
+Use the same ROM options to check that single-language releases ignore the European setting.
+After editing the Japanese, Korean or Chinese translations, run `python tools/pc/menu_fonts.py` with FontTools
+installed to check character coverage. The script also explains how to rebuild the three font subsets.
 
 With the HD maker's Python dependencies installed, `python tools/hd/test_europe.py path/to/europe.nds` checks the
 European boot images and translated text without needing Deluxe files.
@@ -339,6 +351,8 @@ To work on the game's code, see [`decomp/`](decomp): its README has the tools th
 - [lud-berthe](https://github.com/lud-berthe) made the European version and its five languages work.
 - The names and addresses in `decomp/config/symbols.txt` were found by the NSMB modding community
   ([NSMB-Code-Reference](https://github.com/MammaMiaTeam/NSMB-Code-Reference)).
+- [Noto Sans CJK](https://github.com/notofonts/noto-cjk) supplies the Japanese, Korean and Simplified Chinese menu
+  characters. The three subsets share the [SIL Open Font License](pc/third_party/fonts/NotoSans/OFL.txt).
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT) and [Inter](https://github.com/rsms/inter) (OFL 1.1) draw the start screen and the
   settings; [SDL](https://libsdl.org) (Zlib) has the window, sound and controllers (the Steam Controller of 2026 is read as in SDL 3); [zstd](https://github.com/facebook/zstd) (BSD) reads
   the packs; [XZ Embedded](https://github.com/tukaani-project/xz-embedded) (0BSD) what is packed in a mod's patch; [bcdec](https://github.com/iOrange/bcdec) (MIT) unpacks their pictures for graphics chips that can't.

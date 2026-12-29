@@ -1,4 +1,4 @@
-// What the program's screens need inside the exe (look.cpp): its icon and Inter's three weights. (Paths from pc/.)
+// What the program's screens need inside the exe (look.cpp): its icon and the menu fonts. (Paths from pc/.)
 #if defined(_WIN32)
     .section .rdata,"dr"
 #elif defined(__APPLE__)
@@ -32,3 +32,6 @@ _\name\()_end:
     file look_inter_regular, "third_party/fonts/Inter/Inter-Regular.ttf"
     file look_inter_semibold, "third_party/fonts/Inter/Inter-SemiBold.ttf"
     file look_inter_bold, "third_party/fonts/Inter/Inter-Bold.ttf"
+    file look_noto_jp, "third_party/fonts/NotoSans/MenuJP.ttf"
+    file look_noto_kr, "third_party/fonts/NotoSans/MenuKR.ttf"
+    file look_noto_sc, "third_party/fonts/NotoSans/MenuSC.ttf"

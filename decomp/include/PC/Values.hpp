@@ -51,6 +51,8 @@ enum PCValue {
     PC_HUD_METER_DROP,          // how many pixels further down Mega Mario's meter is, below what else is at the top (0: nothing is in its way)
     PC_CURSOR_MOVED,            // for one frame: the program moved a cursor of its own over the lower screen, and its sound is to be heard
     PC_OWN_JUMP,                // Mario's jumps sound like Mini Mario's: the program has a character's own sound in place of that one
+    PC_PAUSE_TILES,             // alternate minigame pause sheet, if larger than the US buffer
+    PC_TILE_WIDTHS,             // regional minigame font metrics, or zero for the standard table
     PC_VALUE_COUNT
 };
 

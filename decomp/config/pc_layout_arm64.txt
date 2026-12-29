@@ -6,4 +6,5 @@ decomp/src/Nitro/NnsSndPlayer.cpp NNSi_SndPlayerMain 0x210
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerSetTrackPan 0x1c
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerReadVariable 0x4c
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerWriteGlobalVariable 0x14
+decomp/src/Minigame/Games/GameResults.cpp _ZN8Minigame13OnePlayerGame10drawRecordEl 0x58
 added pc/game/Sounds.cpp

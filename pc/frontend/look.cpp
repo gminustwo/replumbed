@@ -22,6 +22,8 @@ extern "C"
 extern const unsigned char look_icon[], look_icon_end[];
 extern const unsigned char look_inter_regular[], look_inter_regular_end[], look_inter_semibold[], look_inter_semibold_end[],
     look_inter_bold[], look_inter_bold_end[];
+extern const unsigned char look_noto_jp[], look_noto_jp_end[], look_noto_kr[], look_noto_kr_end[],
+    look_noto_sc[], look_noto_sc_end[];
 }
 
 namespace look
@@ -320,12 +322,21 @@ void UseLettering(const std::string& pack)
     fprintf(stderr, "menu: its lettering %s\n", ok ? "from the elements pack" : letters.empty() ? "Inter's: the elements pack has none" : "as before: this elements pack has none");
 }
 
-void BuildFonts(float scale)
+void BuildFonts(float scale, cartridge::Locale locale)
 {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
     faces.clear();
-    const struct { const unsigned char *data, *end; } files[] = {
+    struct File { const unsigned char *data, *end; };
+    File extra{};
+    switch (locale)
+    {
+        case cartridge::Locale::Japanese: extra = {look_noto_jp, look_noto_jp_end}; break;
+        case cartridge::Locale::Korean: extra = {look_noto_kr, look_noto_kr_end}; break;
+        case cartridge::Locale::Chinese: extra = {look_noto_sc, look_noto_sc_end}; break;
+        default: break;
+    }
+    const File files[] = {
         {look_inter_regular, look_inter_regular_end}, {look_inter_semibold, look_inter_semibold_end}, {look_inter_bold, look_inter_bold_end}};
     static const ImWchar kRanges[] = {0x20, 0x17F, 0x2013, 0x2026, 0};
     const auto add = [&](Weight weight, float px) {
@@ -334,8 +345,19 @@ void BuildFonts(float scale)
         cfg.OversampleH = 2;
         cfg.OversampleV = 1;
         const auto& f = files[weight];
-        ImFont* font = io.Fonts->AddFontFromMemoryTTF((void*)f.data, (int)(f.end - f.data), std::max(6.0f, px * scale), &cfg, kRanges);
-        if (font) faces.push_back({weight, px, font});
+        const float size = std::max(6.0f, px * scale);
+        ImFont* font = io.Fonts->AddFontFromMemoryTTF((void*)f.data, (int)(f.end - f.data), size, &cfg, kRanges);
+        if (!font) return;
+        faces.push_back({weight, px, font});
+        if (extra.data)
+        {
+            // The regional subsets only contain characters used in the menus.
+            // Noto has taller line metrics than Inter at the same nominal size.
+            static const ImWchar ranges[] = {0x3000, 0xFFEF, 0};
+            cfg.MergeMode = true;
+            cfg.OversampleH = 1;
+            io.Fonts->AddFontFromMemoryTTF((void*)extra.data, (int)(extra.end - extra.data), size * 1.25f, &cfg, ranges);
+        }
     };
     for (float px : {12.5f, 13.0f, 15.0f}) add(Regular, px);
     for (float px : {12.5f, 13.5f, 15.0f, 17.0f}) add(SemiBold, px);

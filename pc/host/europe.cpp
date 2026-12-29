@@ -16,87 +16,14 @@ namespace europe
 {
 namespace
 {
-using u8 = uint8_t;
-using u16 = uint16_t;
-using u32 = uint32_t;
-using Bytes = std::vector<u8>;
-using Parts = std::vector<Bytes>;
+using namespace resources;
 
+constexpr u32 kArchiveSpace = 0x12000;
+constexpr u32 kBannerSpace = kArchiveAndBannerSpace - kArchiveSpace;
 constexpr int kFileCount = 2449;
 constexpr int kExternalBase = 135; // The PC program opens external file N as file 135 + N.
 constexpr int kFirstArchive = 139;
 constexpr int kMenuArchive = 186;
-
-u32 Get32(const u8* p)
-{
-    u32 value;
-    memcpy(&value, p, sizeof value);
-    return value;
-}
-
-void Put(u8* p, u32 v)
-{
-    memcpy(p, &v, 4);
-}
-
-void Append32(Bytes& data, u32 v)
-{
-    data.resize(data.size() + 4);
-    Put(&data[data.size() - 4], v);
-}
-
-void Tag(Bytes& data, const char* s)
-{
-    data.insert(data.end(), s, s + 4);
-}
-
-Parts Split(const u8* a, size_t limit)
-{
-    if (limit < 52 || memcmp(a, "NARC", 4) || memcmp(a + 16, "BTAF", 4)) throw std::runtime_error("invalid EU archive");
-    const size_t size = Get32(a + 8), names = size_t(16) + Get32(a + 20), count = Get32(a + 24);
-    if (size > limit || names + 8 > size || names < 28 + 8 * count || memcmp(a + names, "BTNF", 4))
-        throw std::runtime_error("invalid EU file list");
-    const size_t off = names + Get32(a + names + 4) + 8;
-    if (off > size || memcmp(a + off - 8, "GMIF", 4)) throw std::runtime_error("invalid EU data block");
-    Parts items;
-    for (size_t i = 0; i < count; i++)
-    {
-        const size_t first = Get32(a + 28 + i * 8), last = Get32(a + 32 + i * 8);
-        if (last < first || off + last > size) throw std::runtime_error("invalid EU file bounds");
-        items.emplace_back(a + off + first, a + off + last);
-    }
-    return items;
-}
-
-// These archives are accessed by index. Keep a single unnamed root directory.
-Bytes Join(const Parts& items)
-{
-    Bytes result, data;
-    Tag(result, "NARC");
-    Append32(result, 0x0100FFFE); // Little endian, version 1.0
-    Append32(result, 0);
-    Append32(result, 0x30010); // 16-byte header, three sections
-    Tag(result, "BTAF");
-    Append32(result, 12 + 8 * items.size());
-    Append32(result, items.size());
-    for (const Bytes& part : items)
-    {
-        Append32(result, data.size());
-        data.insert(data.end(), part.begin(), part.end());
-        Append32(result, data.size());
-        while (data.size() % 4) data.push_back(0xFF);
-    }
-    Tag(result, "BTNF");
-    Append32(result, 20);
-    Append32(result, 8);
-    Append32(result, 0x10000);
-    Append32(result, 0);
-    Tag(result, "GMIF");
-    Append32(result, 8 + data.size());
-    result.insert(result.end(), data.begin(), data.end());
-    Put(result.data() + 8, result.size());
-    return result;
-}
 
 Parts Combine(Parts a, const Parts& b)
 {
@@ -239,15 +166,6 @@ void MapExternalFiles(u8* fat, const Bytes& old, int lang)
     if (src != kFileCount) throw std::runtime_error("EU menu table mismatch");
 }
 
-// Translate an address in the PC program to its initial RAM image, before the console starts.
-u8* Destination(const Program& program, u32 address, size_t length)
-{
-    const size_t offset = address - program.base;
-    if (address < program.base || offset > program.image.size() || length > program.image.size() - offset)
-        throw std::runtime_error("European resource outside the game image");
-    return program.image.data() + offset;
-}
-
 void Common(const Program& program, const Bytes& block, int lang, Parts menuFiles)
 {
     auto get = [&](u32 address) {
@@ -272,19 +190,7 @@ void Common(const Program& program, const Bytes& block, int lang, Parts menuFile
     fonts.insert(fonts.begin() + 2, text.at(0));
     fonts.push_back(text.at(1));
     const Bytes msg = Join(fonts);
-    const u32 menu = game::Symbol("_ZN2FS7Archive16menuCommonBinaryE");
-    const u32 messages = game::Symbol("_ZN2FS7Archive19messageCommonBinaryE");
-    const u32 table = game::Symbol("_ZN2FS7Archive8archivesE");
-    const u32 delta = (ui.size() + 31) & ~31u;
-    if (delta + msg.size() > kArchiveSpace || !table || !menu || !messages) throw std::runtime_error("EU menu allocation mismatch");
-    // FS::Archive::archives has 24-byte entries, with the binary pointer at byte 20.
-    u8* menuSlot = Destination(program, table + 8 * 24 + 20, 4);
-    u8* messageSlot = Destination(program, table + 10 * 24 + 20, 4);
-    if (Get32(menuSlot) != menu || Get32(messageSlot) != messages) throw std::runtime_error("unexpected archive pointer");
-    memcpy(&game::At<u8>(program.archiveSpace), ui.data(), ui.size());
-    memcpy(&game::At<u8>(program.archiveSpace + delta), msg.data(), msg.size());
-    Put(menuSlot, program.archiveSpace);
-    Put(messageSlot, program.archiveSpace + delta);
+    InstallCommon(program, ui, msg, kArchiveSpace);
 }
 
 // Overlay 9 moves the file number and its shadow to fit the translated label.
@@ -304,27 +210,21 @@ void FileNumbers(const Program& program, int language)
     }
 }
 
-// The PC menu indexes 230 arrays of DS sprite descriptors. The EU sheet
-// has different tile numbers and positions. Copy the matching descriptors
-// into the now-unused old menu buffer and rebase its data pointers.
-void Sprites(const Program& program, const Bytes& arm9)
-{
-    constexpr u32 first = 0x202D118, end = 0x2032370, count = 230;
-    static_assert(end - first <= 47516); // size of FS::Archive::menuCommonBinary
-    const u32 menu = game::Symbol("_ZN2FS7Archive16menuCommonBinaryE");
-    const u32 pointers = game::Symbol("_ZN8Minigame11menuSpritesE");
-    if (first < program.base || arm9.size() < end - program.base + count * 4)
-        throw std::runtime_error("missing minigame menu layout");
-    memcpy(Destination(program, menu, end - first), arm9.data() + (first - program.base), end - first);
-    u8* table = Destination(program, pointers, count * 4);
-    for (unsigned i = 0; i < count; ++i)
-    {
-        const u32 address = Get32(arm9.data() + (end - program.base) + i * 4);
-        if (address < first || address >= end || address % 4) throw std::runtime_error("invalid EU sprite list");
-        Put(table + i * 4, menu + (address - first));
-    }
-}
 } // namespace
+
+// Overlay 130 holds the five common sprite tables and localized pause titles.
+// Overlay 129 supplies the buttons and selects the title for each language.
+void MinigameSprites(const Program& program, int language, Overlay buttons, Overlay letters)
+{
+    if (language < 0 || language >= 5) throw std::runtime_error("invalid minigame language");
+    const u32 tiles = buttons.Read(0x21364F4 + language * 4);
+    const u32 title = buttons.Read(0x2136508 + language * 4);
+    if (letters.Read(tiles) != 0xEA010) throw std::runtime_error("invalid European pause tiles");
+    const size_t size = language < 3 ? 952 : 868;
+    memcpy(Destination(program, game::Symbol("_ZN8Minigame13pauseOBJTilesE"), size), letters.At(tiles, size), size);
+    constexpr u32 pictures[] = {0x213E918, 0x213EA70, 0x213EBC0, 0x213ED10, 0x213EE70};
+    MinigamePictures(program, letters, pictures[language], buttons, 0x2139190, letters.Read(title));
+}
 
 // Overlay 127 has parallel tables for the compressed tiles and the sprite lists
 // that place them. Each row points to five translations. Their sizes vary, so
@@ -408,7 +308,7 @@ void Prepare(Bytes& rom, int language, const Bytes& arm9, const Bytes& archives,
     const Bytes original(fat, fat + fatSize);
     Common(program, archives, language, ReadArchive(rom, original.data(), kMenuArchive + 1 + language));
     FileNumbers(program, language);
-    Sprites(program, arm9);
+    Sprites(program, arm9, 0x202D118, 0x2032370);
     MapArchives(rom, language, original, fat, rom.data() + fntOffset);
     MapExternalFiles(fat, original, language);
 }
@@ -420,7 +320,7 @@ bool Relocate(u32& kind, u32& address)
     // Common menu and messages are assembled from separate archives in Prepare.
     if (address == 0x2026CE0 || address == 0x203267C) return false;
     // The translated minigame banners and replay buttons are selected together in Banners.
-    if (kind == 3 + 127 || address == 0x21391CC) return false;
+    if (kind == 3 + 127 || address == 0x20FE000 || address == 0x21391CC) return false;
 
     struct Resource { u32 us, eu; int overlay; };
     constexpr Resource locations[] = {
@@ -434,7 +334,6 @@ bool Relocate(u32& kind, u32& address)
         {0x20EA478, 0x20FC92C, 8},  // credits
         {0x20EAA10, 0x20FCEEC, 8},
         {0x20FDFC0, 0x21366FC, 129}, // pause menu
-        {0x20FE000, 0x213EEC8, 130},
         {0x21387C8, 0x21722A8, 133},
     };
     for (const auto& resource : locations)
