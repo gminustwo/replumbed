@@ -184,6 +184,7 @@ private:
     bool HudOn = false;                     // (SetHud)
     std::vector<HudPiece> HudPieces;
     unsigned HudProgram = 0, HudItems = 0, HudItemsTex = 0;
+    size_t HudItemsRoom = 16 * 1024;        // (bytes, of 80 a piece)
     unsigned ScreenByScreen[2] = {0, 0};    // by screen (top, bottom)
     int CurW[2] = {0, 0}, CurH = 0;   // (CurW by engine)
     float TopWide = 256.0f;
@@ -193,6 +194,7 @@ private:
     // A level's terrain drawn from the whole level's map (Frame::level): chunk table, chunks, then the
     // tiles' BG entries, as u16; where the BG's own coordinates are in the level.
     unsigned LevelBuf = 0, LevelTex = 0;
+    size_t LevelRoom = 128 * 1024;          // (bytes; 1-1 has 26 KB)
     int LevelBG = -1, LevelOriginX = 0, LevelOriginY = 0, LevelLoop = 0xFFFF;
     unsigned LevelEntries = 0, LevelChunkCount = 0, LevelTileCount = 0;
     std::vector<uint16_t> LevelStaging;

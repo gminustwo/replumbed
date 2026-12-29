@@ -1068,6 +1068,24 @@ void Fill(unsigned buf, const void* data, size_t bytes)
     glBufferSubData(GL_TEXTURE_BUFFER, 0, (GLsizeiptr)bytes, data);
 }
 
+// The same for what is not always as much. The buffer's size stays as it was made, and when there is more than that, a larger one takes
+// its place, with a texture of its own: Intel's driver for the HD Graphics 4000 goes on reading only as much as there was in it when
+// the texture was made (issue #11: levels without their ground).
+void FillUpTo(unsigned& buf, unsigned& tex, size_t& room, GLenum format, const void* data, size_t bytes)
+{
+    if (bytes > room)
+    {
+        glDeleteTextures(1, &tex);
+        glDeleteBuffers(1, &buf);
+        room = std::max(bytes, room * 2);
+        glActiveTexture(GL_TEXTURE0);
+        MakeTBO(buf, tex, format, room);
+    }
+    glBindBuffer(GL_TEXTURE_BUFFER, buf);
+    glBufferData(GL_TEXTURE_BUFFER, (GLsizeiptr)room, nullptr, GL_STREAM_DRAW);
+    glBufferSubData(GL_TEXTURE_BUFFER, 0, (GLsizeiptr)bytes, data);
+}
+
 unsigned BlitProgram = 0;
 }
 
@@ -1124,7 +1142,7 @@ bool GLRenderer::Init(std::string& why)
     if (!BlitProgram) return false;
     HudProgram = Compile(kHudVertex, kFragment, why, kHudFragment);
     if (!HudProgram) return false;
-    MakeTBO(HudItems, HudItemsTex, GL_RGBA32F, 1024);
+    MakeTBO(HudItems, HudItemsTex, GL_RGBA32F, HudItemsRoom);
     glGenVertexArrays(1, &Vao);
     for (int n = 0; n < 2; n++)
     {
@@ -1142,7 +1160,7 @@ bool GLRenderer::Init(std::string& why)
         glGenFramebuffers(1, &e.fbo);
     }
     MakeTBO(LinesBuf, LinesTex, GL_R32UI, sizeof Lines);
-    MakeTBO(LevelBuf, LevelTex, GL_R16UI, 1024);
+    MakeTBO(LevelBuf, LevelTex, GL_R16UI, LevelRoom);
     glGenTextures(2, ScreenTex);
     glGenTextures(2, SoftTex);
     for (int s = 0; s < 2; s++)
@@ -1506,7 +1524,7 @@ void GLRenderer::UploadLevel(const Frame& f)
     for (int i = 0; i < 512; i++) LevelStaging[i] = l.chunkTable[i];
     std::copy(l.chunks.begin(), l.chunks.end(), LevelStaging.begin() + 512);
     std::copy(l.entries.begin(), l.entries.end(), LevelStaging.begin() + LevelEntries);
-    Fill(LevelBuf, LevelStaging.data(), LevelStaging.size() * 2);
+    FillUpTo(LevelBuf, LevelTex, LevelRoom, GL_R16UI, LevelStaging.data(), LevelStaging.size() * 2);
     LevelBG = l.bg;
 }
 
@@ -1693,7 +1711,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         color(p.edge, p.kind == HudPiece::Arrow ? (p.up ? 1.0f : 0.0f) : p.light);
         items.insert(items.end(), {(float)p.kind, p.radius, p.border, p.rim});
     }
-    Fill(HudItems, items.data(), items.size() * sizeof(float));
+    FillUpTo(HudItems, HudItemsTex, HudItemsRoom, GL_RGBA32F, items.data(), items.size() * sizeof(float));
 
     glBindFramebuffer(GL_FRAMEBUFFER, E[top].fbo);
     glViewport(0, 0, w, h);
