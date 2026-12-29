@@ -22,6 +22,10 @@ struct Program
 // Translate a PC asset to its European address. False means it is handled separately.
 bool Relocate(uint32_t& kind, uint32_t& address);
 
+// Overlay 8 holds a separate world map sprite list for the German sheet.
+constexpr int kGerman = 2;
+void GermanMap(const Program& program, const std::vector<uint8_t>& overlay);
+
 void Banners(const Program& program, int language, const std::vector<uint8_t>& tables,
              const std::vector<uint8_t>& graphics, const std::vector<uint8_t>& buttons);
 
