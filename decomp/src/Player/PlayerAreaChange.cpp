@@ -215,7 +215,11 @@ bool Player::viewTransitState(void* arg)
                 if (!comesBack)
                     SND::playStageBGM(Entrance::getSpawnMusic(playerID));
             }
+#ifdef NSMB_PC
+            GX_SetDispSelect(true);         // there is one screen: the level stays on it
+#else
             GX_SetDispSelect(!(Entrance::spawnEntrance[playerID]->flags & ENTRANCE_SUB_SCREEN));
+#endif
         }
         break;
 
