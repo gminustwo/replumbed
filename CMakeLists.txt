@@ -182,6 +182,7 @@ else()
 endif()
 target_sources(replumbed PRIVATE
     pc/frontend/main.cpp
+    pc/frontend/window_mode.cpp
     pc/frontend/platform.cpp
     pc/frontend/place.cpp
     pc/frontend/droid.cpp
