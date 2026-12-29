@@ -272,7 +272,7 @@ class Switch:
         info, self.data = blocks[0x2001] + 8, blocks[0x2002] + 8
         tables = [self.table(info + self.ref(info + 8 * i)[1]) for i in range(7)]
         self.banks_at, self.wave_archives, self.files = tables[2], tables[3], tables[6]
-        self.voices, self.recordings, self.grouped = Lazy(self._voice), Lazy(self._recording), Lazy(self._group)
+        self.voices, self.recordings = Lazy(self._voice), Lazy(self._recording)
         self.sounds = {}
         for o in tables[0]:
             file, _, volume = self.unpack_from('IIB', d, o)
@@ -428,6 +428,10 @@ class Switch:
 class WiiU(Switch):
     """The same the other way round. folder: what wiiu.Files opens."""
     big, order = True, '>'
+
+    def __init__(self, folder):
+        self.grouped = Lazy(self._group)
+        super().__init__(folder)
 
     def opened(self, folder):
         return wiiu.Files(folder).read(wiiu.SOUNDS)
