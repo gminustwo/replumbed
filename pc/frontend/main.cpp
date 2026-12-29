@@ -236,6 +236,7 @@ struct Options
     // --input: from each frame on, these DS keys are held (tests). Empty: the player's input.
     std::vector<std::pair<long, u32>> script;
     bool launcher = false;      // --launcher: the launcher, even when it is set to be skipped
+    bool asStarted = false;     // --as-started (tests): the launcher, unless it is set to be skipped
     bool update = false;        // --update: the launcher, which installs the newest version if there is a newer one
     bool play = false;          // --play: the game at once, without the launcher
     int loadState = 0;          // --load-state N: the game starts from save state slot N
@@ -445,6 +446,7 @@ void Usage()
         "  --no-game-thread   drawing between frames, run the game on the main thread (it has a\n"
         "                     thread of its own otherwise)\n"
         "  --launcher         show the launcher (also when it is set to be skipped)\n"
+        "  --as-started       (tests) show the launcher as a start without options does: not when it is set to be skipped\n"
         "  --play             start the game at once, without the launcher\n"
         "  --load-state N     start the game from save state slot N (1-8)\n"
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
@@ -1382,6 +1384,7 @@ int main(int argc, char** argv)
             if (!ParseScript(next(), opt.script)) { fprintf(stderr, "--input: could not read the script\n"); return 2; }
         }
         else if (a == "--launcher") opt.launcher = true;
+        else if (a == "--as-started") opt.asStarted = true;
         else if (a == "--update") opt.launcher = opt.update = true;
         else if (a == "--ui-shots") opt.uiShots = next();
         else if (a == "--ui-script")
@@ -1862,15 +1865,19 @@ int main(int argc, char** argv)
     const std::string kHdStopped = "stopped " + kHdMade;
     std::string hdProblem = setting("game.hd_made") == kHdFailed ? "The HD graphics could not be made." : setting("game.hd_made") == kHdStopped ? "Stopped." : "";
     const bool canMakeHd = !testRun || !opt.uiScript.empty() ? hd::CanMake(ProgramDir()) : false;
-    auto makeHd = [&](const std::string& rom) {
+    auto hdSources = [&]() {
         const auto of = [&](const char* name, hd::Finder files) { return setting(name).empty() ? std::string() : files(setting(name)); };
         hd::Sources from;
         from.deluxe = of("game.deluxe", hd::GameFiles);
         from.wiiu = of("game.wiiu", hd::WiiUFiles);
         from.wii = of("game.wii", hd::WiiFiles);
+        from.wiiTextures = of("game.wii_textures", hd::WiiTextures);
+        return from;
+    };
+    auto makeHd = [&](const std::string& rom) {
         if (setting("game.wii_textures").empty())               // (none was chosen: the one that Dolphin uses)
             if (const std::string own = hd::DolphinsTextures(); !own.empty()) settings["game.wii_textures"] = own;
-        from.wiiTextures = of("game.wii_textures", hd::WiiTextures);
+        const hd::Sources from = hdSources();
         // (a folder that was moved doesn't keep the other game's from being made)
         hdProblem = from.None() ? "The files are not there." : hd::Start(ProgramDir(), rom, from, host::UserDir) ? "" : "They could not be made.";
         if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s, %s, %s)\n", hdProblem.c_str(), setting("game.deluxe", "-").c_str(), setting("game.wiiu", "-").c_str(),
@@ -1904,7 +1911,7 @@ int main(int argc, char** argv)
         return true;
     };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
-    bool showLauncher = ui::Ready() && (opt.launcher || (!testRun && !opt.play)) && !opt.glTest;
+    bool showLauncher = ui::Ready() && (opt.launcher || opt.asStarted || (!testRun && !opt.play)) && !opt.glTest;
     long uiPass = 0;
     std::vector<std::pair<long, Options::UiStep>> uiHeld;   // (until which pass)
     if (!opt.uiScript.empty() && SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0) < 0)
@@ -2029,9 +2036,14 @@ int main(int argc, char** argv)
     const bool uiPages = !opt.uiShots.empty() && opt.uiScript.empty();
     if (uiPages) showLauncher = ui::Ready();   // (tests: the launcher's pages, then the game or the end)
     int uiShotPass = 0;
+    // (packs that another version made are made again on the start screen: it isn't skipped until they are, or the player stops it. Not
+    // when the games they are made from are no longer there: it would be back at every start.)
+    bool hdAgain = false;
     if (showLauncher && !opt.launcher && setting("launcher.skip") == "1")
     {
-        if (romProblem(opt.rom).empty())
+        hdAgain = canMakeHd && hdProblem.empty() && setting("game.hd_made") != kHdMade && romProblem(opt.rom).empty() && !hdSources().None();
+        if (hdAgain) fprintf(stderr, "start: the launcher is set to be skipped, but this version makes the HD graphics again: the launcher\n");
+        else if (romProblem(opt.rom).empty())
         {
             showLauncher = false;
             fprintf(stderr, "start: the launcher is skipped (launcher.skip): the game starts at once\n");
@@ -2302,6 +2314,7 @@ int main(int argc, char** argv)
                 && setting("game.hd_made") != kHdMade;
         };
         ui::Open(true);
+        if (hdAgain) ui::Toast(tr("The HD graphics are made again for this version. You can play meanwhile."), 8.0);
         if (uiPages) ui::ShowPage(0);
         discord::Show("Start screen", "");
         bool play = false, quitLauncher = false, updateAsked = opt.update;
