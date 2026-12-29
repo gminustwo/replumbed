@@ -148,6 +148,10 @@ class Deluxe:
             self.cache[layout] = {k.split('^')[0]: v for d in files.values() if d[:4] == b'BNTX' for k, v in bfres.bntx(d).items()}
         return picture(self.cache[layout][name])
 
+    def logo(self):
+        """The title's, RGBA."""
+        return self.icon('TitleMarioPlusLuigi', 'NewSuperMarioUDeluxeLogo_00')
+
     def tiles(self, name):
         """A tileset's pictures by name (not to be changed: the next one who asks gets the same)."""
         if ('tiles', name) not in self.cache:

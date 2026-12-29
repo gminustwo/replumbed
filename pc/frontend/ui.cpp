@@ -477,6 +477,20 @@ std::vector<Row> VideoRows(const Model& m)
         rows.push_back(packRow("Coins", tr("Coins, blocks and items"), "display.elements", m.elementPacks));
         rows.push_back(packRow("HUD", tr("HUD and menus"), "display.hud", m.elementPacks));
     }
+    if (!m.logoPacks.empty())
+    {
+        // (the DS's until another is chosen)
+        std::vector<std::pair<std::string, std::string>> logos = {{"off", tr("Original")}};
+        for (const std::string& name : m.logoPacks) logos.push_back({name, name});
+        Row r = ChoiceRow(tr("Title logo"), "display.logo", logos);
+        r.part = "Logo";
+        for (const auto& l : logos)
+        {
+            if (l.first == Get("display.logo", "off")) r.at = (int)r.packs.size();
+            r.packs.push_back(l.first == "off" ? "Original" : l.second);
+        }
+        rows.push_back(r);
+    }
     if (!m.modelPacks.empty()) rows.push_back(packRow("Enemies", tr("Enemies"), "display.models", m.modelPacks));
     if (!m.scenePacks.empty()) rows.push_back(packRow("Backgrounds", tr("Backgrounds"), "display.scenes", m.scenePacks));
     if (m.peoplePacks.empty()) return rows;

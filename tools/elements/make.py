@@ -45,6 +45,7 @@ S = 8                                   # new pixels to a DS pixel
 HUD_SHEET = 1                           # pc/render/hdtex.cpp: kHudKey
 COIN, QUESTION, BRICK, PLAYER = 1, 2, 3, 4  # the loops: pc/render/capture.h, Frame::loops; PLAYER: Mario's picture, Luigi's
 COIN_FRAMES = 32
+LOGO = 3                                # the part of the pack that the title's logo of the game it is from is (0: blocks, 1: the HUD, 2: the ground)
 
 GAME = 'UI_O_1P_game_in_o_ud_ncl.bin'
 SELECT = 'UI_O_1P_course_select_o_ud_ncl.bin'
@@ -166,6 +167,7 @@ class Maker:
                     self.files[name] = decoded
         self.d = opened(romfs, textures)
         self.items = collections.OrderedDict()              # (key, kind, w, h, loop) -> [(colors, its pictures)]
+        self.logo = collections.OrderedDict()               # (the same for the title with the logo of the game that the pack is from)
         self.part = {}                                      # (key, kind) -> 1: of the HUD, the title and the menus, 2: of the ground
         self.cut = {}
         self.shown = []                                     # for the sheet
@@ -665,9 +667,9 @@ class Maker:
             pictures.append(same[r])
         with open(path + '.part', 'wb') as o:
             o.write(b'NSMBHD04' + bytes(16))
-            for (key, kind, w, h, loop, frames, numbers), variants in self.items.items():
+            for (key, kind, w, h, loop, frames, numbers), variants, part in [(k, v, self.part.get(k[:2], 0)) for k, v in self.items.items()] + [(k, v, LOGO) for k, v in self.logo.items()]:
                 size = next(iter(variants.values()))[0].shape[1] if kind == 3 else 256
-                index += struct.pack('<QBBHHHHBB', key, kind | self.part.get((key, kind), 0) << 4, size.bit_length() - 9, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
+                index += struct.pack('<QBBHHHHBB', key, kind | part << 4, size.bit_length() - 9, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
                 for colors, tiles in variants.items():
                     raw = tuple(t.tobytes() for t in tiles)
                     if raw not in groups:
@@ -693,9 +695,11 @@ class Maker:
                 for colors, look in variants.items():
                     index += colors + struct.pack('<I', look)
             head = struct.pack('<I', len(pictures)) + b''.join(struct.pack('<QI', *p) for p in pictures) + struct.pack('<I', count) + bytes(looks) + \
-                struct.pack('<I', len(self.items) + len(self.blocks_))
+                struct.pack('<I', len(self.items) + len(self.logo) + len(self.blocks_))
             at, index = o.tell(), z.compress(head + bytes(index))
             o.write(index)
+            if self.logo:
+                o.write(b'NSMBLOGO')                    # (so that the menu knows without reading the index)
             menu.append(o, self.d)
             o.seek(8)
             o.write(struct.pack('<QQ', at, len(index)))
@@ -726,7 +730,7 @@ def start(rom_path, romfs, logos, textures):
     """The pictures up to the file select: they need nothing of the others, so they are made beside them."""
     m = Maker(rom_path, romfs, False, textures)
     title.add(m, rom_path, logos)
-    return m.items, m.shown, m.warnings, m.part
+    return m.items, m.shown, m.warnings, m.part, m.logo
 
 
 def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, textures=None):
@@ -760,7 +764,7 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, 
         said('flats')
         m.add_ground([g.result() for g in grounds])
         said('ground')
-        items, shown, warnings, parts = others.result()
+        items, shown, warnings, parts, m.logo = others.result()
         said('title')
     for key, variants in items.items():
         if key not in m.items:

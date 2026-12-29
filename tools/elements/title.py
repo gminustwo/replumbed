@@ -3,8 +3,10 @@ of the file select in Deluxe's Mario font.
 
 Deluxe has no Nintendo logo (the Switch shows its own), so that one is drawn from the DS's: a shape of two colors whose edges
 are where the DS's many shades say they are. The title's logo is cut from a large picture of it that the player has; without
-one it is drawn from the DS's too.
+one it is drawn from the DS's too. Beside that there is the logo of the game that the pack is from, without that one's "Wii", "U" or
+"U Deluxe" (logos.py): the program's menu chooses.
 """
+import collections
 import json
 import os
 import re
@@ -20,6 +22,7 @@ import common
 import crisp
 import ground
 import ground_things as things
+import logos
 import ndsrom
 import nintendo
 import rom
@@ -28,6 +31,7 @@ S = 8                                   # new pixels to a DS pixel (make.py)
 OUTLINE = 32                            # of the title's letters, in the pixels of a logo 2408 wide
 LOGO, TILTED, LOGO_COLORS, LOGO_LAYOUT = ('UI_O_menu_title_logo_o_u_ncg.bin', 'd_2d_UI_O_menu_title_logo2_o_u_ncg.bin',
                                           'd_2d_UI_O_menu_title_logo_o_u_ncl.bin', 'UI_O_menu_title_logo_u.bncl')
+ON_SCREEN = {'marioBros': (0, -13), 'super': (1, -1), 'new': (2, 3), 'logo': (5, 3)}      # which of the layout's places each has, how far to the right of it
 FILES, FILES_COLORS = 'UI_O_menu_select_o_d_ncg.bin', 'd_2d_UI_O_menu_select_o_d_ncl.bin'
 MODES = 'UI_O_menu_title_o_d_ncg.bin'
 NEAR = 'd_2d_I_M_tikei_demo_castle_%s.bin'  # what is before the castle: its characters, map and colors
@@ -588,6 +592,107 @@ class Title:
             print('%s: %.2f x %.2f, turned %.2f degrees, off by %.4f' % (name, r[0], r[1], np.degrees(r[2]), e / ds[..., 0].size))
             self.put(name, file, 4, straight(place(np.dstack([mask, mask, mask, dark]), matrix(r) @ fine, ds.shape[1] * S, ds.shape[0] * S)), LOGO_COLORS)
 
+    def tilted(self, name, mask, picture, k):
+        """A line as the DS's hangs there: turned as much, its middle where that one's is. k: its pixels to one of the DS's."""
+        ds, _ = self.canvas(name, TILTED, 4)
+        want = (ds[..., :3].min(-1) > 128) & (ds[..., 3] > 0)
+        ys, xs = np.nonzero(want)
+        feet = [(x, ys[xs == x].max()) for x in np.unique(xs)]
+        m = matrix((k, k, float(np.arctan(np.polyfit(*zip(*feet), 1)[0])), 0, 0))
+        middle = lambda v: np.array([v.min() + v.max() + 1]) / 2
+        sy, sx = np.nonzero(mask > .5)
+        m[:, 2] = np.concatenate([middle(sx), middle(sy)]) - m[:, :2] @ np.concatenate([middle(xs), middle(ys)])
+        self.put(name, TILTED, 4, straight(place(picture, m @ np.diag([1 / S, 1 / S, 1]), ds.shape[1] * S, ds.shape[0] * S)), LOGO_COLORS)
+
+    def spot(self, name):
+        """Where the title has the middle of a picture on the screen."""
+        at, right = ON_SCREEN[name]
+        return self.places()[at].astype(int) + (right, 0)
+
+    def room_for(self, logo):
+        """The later games' logos are laid out otherwise (SUPER is farther to the right), and only where the DS has sprites can anything
+        be seen: the largest size at which all of it has room, near the DS's place. -> (what gives the matrix for a picture whose
+        corner is at a place of the screen, how far the lines are from their places in the whole logo while they are alone)."""
+        def room(*names):
+            out = np.zeros((260, 340), bool)                    # (from 40 pixels beside the screen on)
+            for name in names:
+                spot = self.spot(name) + 40
+                for x, y, w, h, tile, _ in self.lists[name]:
+                    if self.m.sprite_px(LOGO, tile * 4, w, h, True).any():
+                        out[spot[1] + y:spot[1] + y + h, spot[0] + x:spot[0] + x + w] = True
+            return out
+
+        def edge(a, off=(0, 0)):
+            m = np.pad(a[..., 3] > .5, 1)
+            inner = m[1:-1, 1:-1] & m[:-2, 1:-1] & m[2:, 1:-1] & m[1:-1, :-2] & m[1:-1, 2:]
+            ys, xs = np.nonzero(m[1:-1, 1:-1] & ~inner)
+            pick = slice(None, None, max(len(xs) // 1500, 1))
+            return np.stack([xs[pick], ys[pick]], -1) + .5 + off
+
+        def cut(points, k, at, where):
+            x, y = np.floor(points.T / k + np.reshape(at, (2, 1)) + 40).astype(int)
+            good = (x >= 0) & (y >= 0) & (x < where.shape[1]) & (y < where.shape[0])
+            return len(x) - np.count_nonzero(where[y[good], x[good]])
+        # The DS's letters: MARIO BROS. as wide as there is the size to begin with.
+        ds, corner = self.canvas('logo', LOGO, 4)
+        light = (ds[..., :3].min(-1) > 128) & (ds[..., 3] > 0)
+        light[:, self.lists['logo'][0][0] - corner[0]:] = False                 # (the TM)
+        xs, sx = np.nonzero(light[ds.shape[0] // 2:])[1], np.nonzero(logo.lower > .5)[1]
+        size = (np.ptp(sx) + 1) / (np.ptp(xs) + 1)
+        whole, star = edge(logo.whole), edge(logo.new, logo.new_at)
+        everywhere, alone = room('logo', 'new'), room('new')
+        ys, xs = np.nonzero(alone)
+        found, top, left = None, ys.min() - 40, np.nonzero(everywhere)[1].min() - 40
+        for small in np.arange(1, .8, -.01):                    # (as far down as it goes: the DS's is lower than most that fit)
+            k = size / small
+            for x, y in sorted(((x, y) for x in np.arange(0, 12, .5) for y in np.arange(0, 12, .5)), key=lambda v: v[0] - v[1]):
+                at = np.array([left + x, top + y]) - np.array([whole[:, 0].min(), star[:, 1].min()]) / k
+                if cut(star, k, at, alone) <= len(star) // 100 and cut(whole, k, at, everywhere) == 0:
+                    found = k, at, small
+                    break
+            if found:
+                break
+        if not found:
+            raise ValueError('it has no room')
+        k, at, small = found
+        moved = {}
+        for name, line in zip(('super', 'marioBros'), logo.lines):
+            points, where = edge(line), room(name)
+            moved[name] = min(((x, y) for x in range(-9, 10) for y in range(-4, 5)), key=lambda d: (cut(points, k, np.add(at, d), where), abs(d[0]) + abs(d[1])))
+            print('%s: %d of %d points of its edge cut off, moved by %s' % (name, cut(points, k, np.add(at, moved[name]), where), len(points), moved[name]))
+        print('the game\'s logo: %.0f%% as large as the DS\'s, at %.1f, %.1f' % (small * 100, *at))
+
+        def matrix_at(corner):
+            return np.array([[k, 0, (corner[0] - at[0]) * k], [0, k, (corner[1] - at[1]) * k]])
+        return matrix_at, {name: np.array(d) for name, d in moved.items()}
+
+    def game_logo(self):
+        """The logo of the game that the pack is from, as pictures of its own (make.Maker.logo)."""
+        held, shown, self.m.items = self.m.items, len(self.m.shown), collections.OrderedDict()
+        try:
+            star = crisp.enlarge(self.canvas('new', LOGO, 4)[0].astype(np.float32), 6)
+            star = ~flood(~((star[..., 3] > 128) & (star[..., 0] > 128)), 0, 0)
+            logo = logos.Logo(self.d.logo(), np.array(around(burst(star))))
+            place_, moved = self.room_for(logo)
+            for name, picture in (('logo', logo.whole), ('new', logo.new), ('super', logo.lines[0]), ('marioBros', logo.lines[1])):
+                ds, corner = self.canvas(name, LOGO, 4)
+                m = place_(np.array(corner) + self.spot(name) - moved.get(name, 0)) @ np.diag([1 / S, 1 / S, 1])
+                if name == 'new':
+                    m[:, 2] -= logo.new_at
+                whole = straight(place(picture, m, ds.shape[1] * S, ds.shape[0] * S))
+                if name == 'logo':
+                    ys, xs = np.nonzero(whole[..., 3] > 128)
+                    self.trademark(whole, ds, (xs.max() / S + 2, ys.max() / S))
+                self.put(name, LOGO, 4, whole, LOGO_COLORS)
+            k = place_((0, 0))[0, 0]
+            for name, mask, picture in (('superTilted', logo.upper, logo.lines[0]), ('marioBrosTilted', logo.lower, logo.lines[1])):
+                self.tilted(name, mask, picture, k)
+            self.m.logo = self.m.items
+        except (IndexError, KeyError, ValueError, OSError) as e:
+            print('the game\'s logo is not used: %s: %s' % (type(e).__name__, e))
+            del self.m.shown[shown:]
+        self.m.items = held
+
     @staticmethod
     def whole_a(lower):
         """The A of MARIO, into which "New" reaches: a letter that is the same on both sides."""
@@ -615,11 +720,13 @@ class Title:
         color = np.pad(np.where(inside[..., None], a[..., :3], 1), ((room, room), (room, room), (0, 0)), constant_values=1)
         return np.dstack([color * light, dark]), room
 
-    def trademark(self, whole, ds):
-        """The TM beside the logo."""
+    def trademark(self, whole, ds, corner=None):
+        """The TM beside the logo. (corner: where its lower left one is, if not where the DS has it.)"""
         x0 = self.lists['logo'][0][0] - min(p[0] for p in self.lists['logo']) + 8
         ys, xs = np.nonzero(ds[:, x0:, 3] * (ds[:, x0:, :3].max(-1) > 128))
         box = x0 + xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
+        if corner is not None:
+            box = int(np.ceil(corner[0])), int(corner[1]) + 1 - box[3], *box[2:]
         whole[:, (box[0] - 1) * S:] = 0
         a = self.line('TM', 'MessageFontOutline_42', (0, 0, 0), (255, 255, 255), 97 * 2)
         a = self.m.fit(a, ds.shape[1::-1], box, fill=True)
@@ -939,6 +1046,7 @@ def add(m, rom_path, logos=()):
     t.boot()
     t.copyright()
     t.title_logo()
+    t.game_logo()
     t.dialogs()
     t.back()
     t.files()

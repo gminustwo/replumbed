@@ -131,6 +131,16 @@ class Wii(deluxe.Deluxe):
             return f.read()
 
     # -- the menus --
+    def logo(self):
+        """The title's, RGBA: in the folder of the game's region."""
+        for region in ('US', 'EU', 'JP', 'KR', 'TW', ''):
+            path = os.path.join(self.romfs, region, 'Layout', 'openingTitle', 'openingTitle.arc')
+            if os.path.isfile(path):
+                for name, d in wii.archive(self.read(path)).items():
+                    if name.endswith('.tpl') and 'logo' in name.lower():
+                        return np.asarray(wii.tpl(d))
+        raise KeyError('no logo')
+
     def icon(self, layout, name):
         if name == '1UPKinoko_00':                      # (the common one, turned green)
             a = self.icon(layout, 'Kinoko_00')

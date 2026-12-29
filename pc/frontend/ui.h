@@ -55,6 +55,7 @@ struct Model
     std::vector<SDL_GameController*> pads;
     std::vector<std::string> texturePacks;   // in user/textures, by name
     std::vector<std::string> elementPacks;   // in user/elements
+    std::vector<std::string> logoPacks;      // those of them that have a logo for the title
     std::vector<std::string> modelPacks;     // in user/models, by name
     std::vector<std::string> peoplePacks;    // those of them that have kPeople
     std::vector<std::string> scenePacks;     // in user/scenes, by name

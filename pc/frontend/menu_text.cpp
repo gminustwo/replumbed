@@ -89,6 +89,7 @@ const char* MenuText::operator()(const char* english) const
         {"Coins, blocks and items", {"Pièces, blocs et objets", "Münzen, Blöcke und Items", "Monete, blocchi e oggetti", "Monedas, bloques y objetos"}},
         {"HUD", {"HUD", "HUD", "HUD", "HUD"}},
         {"HUD and menus", {"HUD et menus", "HUD und Menüs", "HUD e menu", "HUD y menús"}},
+        {"Title logo", {"Logo du titre", "Titellogo", "Logo del titolo", "Logotipo del título"}},
         {"Enemies", {"Ennemis", "Gegner", "Nemici", "Enemigos"}},
         {"Backgrounds", {"Arrière-plans", "Hintergründe", "Sfondi", "Fondos"}},
         {"Sound", {"Son", "Ton", "Suono", "Sonido"}},

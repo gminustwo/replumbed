@@ -19,7 +19,8 @@
 // are its characters' plus 256 for each character before.
 //
 // "NSMBHD04" has in the upper four bits of an item's kind which part it is of: 0 the coins, blocks and items, 1 the HUD, the title
-// and the menus, 2 the ground. (Kind 4 is always the HUD's, kind 5 always the ground's.)
+// and the menus, 2 the ground, 3 the title's logo of the game that the pack is from (which has the same keys as the one in 1). (Kind 4
+// is always the HUD's, kind 5 always the ground's.) With a logo "NSMBLOGO" comes after the index.
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hdtex.h"
@@ -33,6 +34,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -123,6 +126,7 @@ struct HdTextures::Impl
     struct Item
     {
         uint8_t kind = 0, cls = 0, loop = 0, frames = 1;
+        bool logo = false;               // OfLogo
         uint16_t w = 0, h = 0, colors = 0;
         uint32_t numbers = 0;            // (in Colors)
         std::vector<Variant> variants;
@@ -152,9 +156,9 @@ struct HdTextures::Impl
 #else
         int file = -1;
 #endif
-    } Packs[5];                          // the textures, up to three of elements, AddSprite's (in memory)
-    static constexpr int kSprites = 4;
-    enum Part { OfBlocks, OfHud, OfGround };
+    } Packs[6];                          // the textures, up to four of elements, AddSprite's (in memory)
+    static constexpr int kSprites = 5;
+    enum Part { OfBlocks, OfHud, OfGround, OfLogo };
     bool HasBlocks = false;
     std::vector<Picture> Pictures;
     std::vector<Item> Items;
@@ -426,6 +430,9 @@ struct HdTextures::Impl
                 it.variants.push_back(va);
             }
             if (it.variants.empty() || !(parts >> part & 1)) continue;
+            it.logo = part == OfLogo;
+            // (the logo that was chosen goes before the HUD's, whichever pack is read first)
+            if (const auto had = ByKey.find(key); !it.logo && had != ByKey.end() && Items[(size_t)had->second].logo) continue;
             ByKey[key] = (int32_t)Items.size();
             Items.push_back(std::move(it));
         }
@@ -442,13 +449,13 @@ struct HdTextures::Impl
 
     bool OpenPacks(const std::string& path, const Elements& elements, bool inMemory, std::string& why)
     {
-        if (!path.empty() && !ReadPack(0, path, ~0u, inMemory, why)) return false;
-        const std::string* const from[] = {&elements.blocks, &elements.hud, &elements.ground};
+        if (!path.empty() && !ReadPack(0, path, ~(1u << OfLogo), inMemory, why)) return false;
+        const std::string* const from[] = {&elements.blocks, &elements.hud, &elements.ground, &elements.logo};
         int number = 1;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
             uint32_t parts = 0;
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < 4; k++)
                 if (*from[k] == *from[i]) parts |= 1u << k;
             if (from[i]->empty() || parts & ((1u << i) - 1)) continue;                  // (it was read for another part)
             if (!ReadPack(number++, *from[i], parts, true, why)) return false;          // (small)
@@ -1474,5 +1481,17 @@ std::string HdTextures::Report()
     i.Loaded = i.LoadedTex = i.NoRoom = 0;
     i.LoadMs = i.WorstMs = 0;
     return b;
+}
+
+bool HasLogo(const std::string& path)
+{
+#ifdef _WIN32
+    std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+#else
+    std::ifstream in(path, std::ios::binary);
+#endif
+    char magic[8] = {}, after[8] = {};
+    uint64_t at[2] = {};
+    return in.read(magic, 8) && !memcmp(magic, "NSMBHD0", 7) && in.read((char*)at, 16) && in.seekg((std::streamoff)(at[0] + at[1])) && in.read(after, 8) && !memcmp(after, "NSMBLOGO", 8);
 }
 }

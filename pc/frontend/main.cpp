@@ -1740,6 +1740,7 @@ int main(int argc, char** argv)
     // in user/models, the backgrounds in user/scenes, music and sound effects in user/sounds. Those to play as in user/characters.
     std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, soundPacks, characters, gameMods;
     std::vector<std::string> peoplePacks;       // (the models' that have the characters which are chosen one by one)
+    std::vector<std::string> logoPacks;         // (the elements' that have a logo for the title)
     const std::string modFolder = host::UserDir + "/mods", packsDir = opt.previews.empty() ? host::UserDir : opt.previews;
     auto findPacks = [&]() {
         const auto find = [&](const char* folder, const char* kind) {
@@ -1754,6 +1755,8 @@ int main(int argc, char** argv)
         };
         texturePacks = find("textures", ".nsmbhd");
         elementPacks = find("elements", ".nsmbhd");
+        logoPacks.clear();
+        std::copy_if(elementPacks.begin(), elementPacks.end(), std::back_inserter(logoPacks), [&](const std::string& p) { return render::HasLogo(packsDir + "/elements/" + p + ".nsmbhd"); });
         modelPacks = find("models", ".nsmbmodels");
         peoplePacks.clear();
         std::copy_if(modelPacks.begin(), modelPacks.end(), std::back_inserter(peoplePacks), [&](const std::string& p) { return render::HasPeople(packsDir + "/models/" + p + ".nsmbmodels"); });
@@ -2038,6 +2041,7 @@ int main(int argc, char** argv)
             to.elementPacks = elementPacks;
             to.modelPacks = modelPacks;
             to.peoplePacks = peoplePacks;
+            to.logoPacks = logoPacks;
             to.scenePacks = scenePacks;
             to.soundPacks = soundPacks;
             to.characters = characters;
@@ -3703,6 +3707,12 @@ int main(int argc, char** argv)
         // The elements' pictures go before the textures', or before the game's own: user/elements/NAME.nsmbhd, likewise, each part's.
         render::HdTextures::Elements elements{opt.elements, opt.elements, opt.elements};
         std::string elementsName;
+        if (opt.elements.empty() && setting("display.logo", "off") != "off")
+            if (const std::string pack = chosenPack("display.logo", logoPacks); !pack.empty())
+            {
+                elements.logo = packsDir + "/elements/" + pack + ".nsmbhd";
+                elementsName = "the title's logo: \"" + pack + "\"";
+            }
         const std::tuple<const char*, const char*, std::string*> parts[] = {{"the coins, blocks and items", "display.elements", &elements.blocks},
                                                                            {"the HUD and menus", "display.hud", &elements.hud}, {"the ground", "display.ground", &elements.ground}};
         for (const auto& [what, key, file] : parts)
@@ -3908,7 +3918,7 @@ int main(int argc, char** argv)
             soundMuted = setting("audio.mute") == "1";
             if (soundMuted && audio) SDL_ClearQueuedAudio(audio);
         }
-        else if (key == "display.textures" || key == "display.textures_in_memory" || key == "display.elements" || key == "display.hud" || key == "display.ground")
+        else if (key == "display.textures" || key == "display.textures_in_memory" || key == "display.elements" || key == "display.hud" || key == "display.ground" || key == "display.logo")
         {
             const bool had = playGL && playGL->Textures().HasBlocks();
             applyTextures();
@@ -3940,6 +3950,7 @@ int main(int argc, char** argv)
     uiModel.elementPacks = elementPacks;
     uiModel.modelPacks = modelPacks;
     uiModel.peoplePacks = peoplePacks;
+    uiModel.logoPacks = logoPacks;
     uiModel.scenePacks = scenePacks;
     uiModel.soundPacks = soundPacks;
     uiModel.characters = characters;
@@ -4281,6 +4292,7 @@ int main(int argc, char** argv)
                     uiModel.elementPacks = elementPacks;
                     uiModel.modelPacks = modelPacks;
                     uiModel.peoplePacks = peoplePacks;
+                    uiModel.logoPacks = logoPacks;
                     uiModel.scenePacks = scenePacks;
                     uiModel.soundPacks = soundPacks;
                     uiModel.characters = characters;
