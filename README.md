@@ -63,7 +63,7 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
   world's overview (Select), where the d-pad and A, or the mouse, go to another world.
 - **Wide.** The view is as wide as the window, up to 21:9, in levels, on the world map, in the menus, on the title screen and in the intro.
   The camera keeps the player near its middle and stops where the level ends. A room that is narrower than that is in the middle of the
-  screen, and its walls go on to both sides.
+  screen, and its walls go on to both sides, or there are black bars beside it ("Small rooms" on the settings' Video page).
 - **Smooth.** Drawn by the GPU at the window's size, or at a resolution of your choice (480p to 4K), with pictures between the game's
   59.83 a second, up to the display's refresh rate.
 - **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe, New Super Mario Bros. U or New Super Mario Bros. Wii, or a

@@ -72,12 +72,16 @@ s32 MegaMeter::onDestroy()
 #ifdef NSMB_PC
 #define FRAME_FROM_MIDDLE 4         // the frame's middle, from the DS's screen's
 
-// In the middle of the screen, whatever shape that had when the level began or a state was saved. Where it is further down than on
+// In the middle of the screen, whatever shape that had when the level began or a state was saved: of a room that is narrower, whose
+// picture is moved there with all that is in it (PC_TEXT_SHIFT), in the middle of that. Where it is further down than on
 // the DS, it has a longer way from above the picture.
 static inline void placeMeter(MegaMeter& meter)
 {
     s32 drop = PC_value(PC_HUD_METER_DROP);
     s32 left = PC_value(PC_HUD_EXTRA) != 0 ? FRAME_FROM_MIDDLE : 0;
+    s32 moved = PC_value(PC_HUD_EXTRA) / 2 - PC_value(PC_TEXT_SHIFT);
+    if (moved > 1)              // (1: the two are rounded differently)
+        left += moved;
     MegaMeter::Position place;
     UI::getObjectPosition(&place.x, UI_FRAME);
     meter.framePosition.x = place.x - left;
