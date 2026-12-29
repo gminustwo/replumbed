@@ -4635,7 +4635,7 @@ int main(int argc, char** argv)
                 fingerMap = map;
                 if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
                 else if (card && on) pieces = nsmb::LayoutStartCard(*playGL->Shown());
-                else if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet());
+                else if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet(), hudSettings.mapApart);
                 else if (on)
                 {
                     nsmb::HudState now = nsmb::ReadHudState(playGL->ShownBefore(), *playGL->Shown(), alpha);

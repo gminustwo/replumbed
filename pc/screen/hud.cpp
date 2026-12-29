@@ -312,6 +312,7 @@ HudSettings ReadHudSettings(const std::map<std::string, std::string>& settings)
     HudSettings s;
     s.show = Get(settings, "show", "1") == "1";
     s.within169 = Get(settings, "within_16_9", "0") == "1";
+    s.mapApart = Get(settings, "map_spacing", "close") == "ds";
     s.scale = std::clamp(atoi(Get(settings, "size", "100").c_str()), 50, 200) / 100.0f;
     s.opacity = std::clamp(atoi(Get(settings, "opacity", "100").c_str()), 10, 100) / 100.0f;
     for (int i = 0; i < PC_HUD_PIECE_COUNT; i++)
@@ -490,7 +491,7 @@ void MarkMapCounters(render::Frame& frame)
     }
 }
 
-std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame& frame, float alpha, bool sheet)
+std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame& frame, float alpha, bool sheet, bool apart)
 {
     const HudState none;
     Layout l{none, kUnit, 1.0f, {}};
@@ -524,33 +525,29 @@ std::vector<HudPiece> LayoutMap(const render::Frame* before, const render::Frame
         else own(MapStar + i, s.x, s.y, s.w, s.h, x, y, across / 15);
     }
 
-    // How many there are to spend: close together as a level's counters are.
+    // How many there are to spend: close together as a level's counters are, or spaced as on the DS.
     if (now.coin.there)
     {
         const float x = 19, y = now.coin.y + now.coin.h / 2;
         if (sheet) l.Picture(StarCoin, x / kUnit, y / kUnit, 20.5f * now.coin.scale / kUnit / kStarWidth);
         else own(MapCoin, now.coin.x - 8, now.coin.y - 8, 48, 48, x, y, 1);
     }
-    const float after = 31;
+    const float times = apart ? 31.0f : 26.0f, number = apart ? 48.0f : 38.0f;      // where the sign and the digits begin
     if (sheet)
     {
-        const float k = 1.4f, y = now.coin.y + now.coin.h / 2 + 1;
-        if (now.times.there) l.Picture(Times, after / kUnit + 9.0f * k, y / kUnit, k * now.times.scale);
-        for (size_t i = 0; i < now.digits.size(); i++)
-        {
-            const float x = after / kUnit + (18.0f + kDigit * (i + 0.5f)) * k;
-            l.Picture(White + now.digits[i], x, y / kUnit, k * now.digitsScale);
-        }
+        const float k = 1.4f, y = now.coin.y + now.coin.h / 2 + 1, first = (number + 4.5f) / kUnit;
+        if (now.times.there) l.Picture(Times, (times + 8.36f) / kUnit, y / kUnit, k * now.times.scale);
+        for (size_t i = 0; i < now.digits.size(); i++) l.Picture(White + now.digits[i], first + kDigit * k * i, y / kUnit, k * now.digitsScale);
     }
     else
     {
         // The DS draws digits eight pixels apart with a one-pixel shadow. Keep them together
         // so the shared column between two digits is sampled only once.
-        if (now.times.there) own(MapTimes, now.times.x, now.times.y, 17, 17, after + 8.5f, now.times.y + 8.5f, 1);
+        if (now.times.there) own(MapTimes, now.times.x, now.times.y, 17, 17, times + 8.5f, now.times.y + 8.5f, 1);
         if (!now.digits.empty())
         {
             const float width = 8.0f * now.digits.size() + 1;
-            own(MapDigits, now.digitsX, now.digitsY, width, 17, after + 17 + width / 2, now.digitsY + 8.5f, 1);
+            own(MapDigits, now.digitsX, now.digitsY, width, 17, number + width / 2, now.digitsY + 8.5f, 1);
         }
     }
 

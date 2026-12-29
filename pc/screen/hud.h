@@ -23,6 +23,7 @@ struct HudSettings
     int place[PC_HUD_PIECE_COUNT];          // PCHudPiece -> HudPlace
     float scale = 1.0f, opacity = 1.0f;
     bool within169 = false;                 // on a wider screen, no further out than on a 16:9 one
+    bool mapApart = false;                  // the world map's Star Coin counter is spaced as on the DS, not close together
     float left = 0.0f, right = 0.0f;        // the bottom's corners are further in by this (DS pixels): the touch controls are there
     HudSettings();
 };
@@ -62,7 +63,7 @@ void GiveFace(std::vector<render::HudPiece>& pieces);
 // name, and how many are left to spend; MarkMapCounters gives the sprites of those two their owner (render::Capture::SetFinish).
 bool OnMapFrame(const render::Frame& frame);
 void MarkMapCounters(render::Frame& frame);
-std::vector<render::HudPiece> LayoutMap(const render::Frame* before, const render::Frame& frame, float alpha, bool sheet);
+std::vector<render::HudPiece> LayoutMap(const render::Frame* before, const render::Frame& frame, float alpha, bool sheet, bool apart);
 
 // A level's start card: how many lives there are, in digits all of one height (the DS's are 8 pixels wide, of which a pack's letters
 // but the 1 need more). MarkStartCard gives those sprites their owner.
