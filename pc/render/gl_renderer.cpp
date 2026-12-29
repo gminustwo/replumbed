@@ -1586,6 +1586,13 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
                 "longer, the game's frame %llu\n", Scene.Held(), (unsigned long long)Current->number);
 }
 
+GLRenderer::PlayArea GLRenderer::VisibleArea() const
+{
+    if (!Pillarbox || !Current || Current->roomRight <= 0.0f || Focus() || Both()) return {0, TopWide};
+    // FindRoom gives the edges before the picture is moved to the middle.
+    return {std::max(0.0f, TopShift + Current->roomLeft), std::min(TopWide, TopShift + Current->roomRight)};
+}
+
 void GLRenderer::Draw(float scale, float alpha, int screens)
 {
     alpha = std::clamp(alpha, 0.0f, 1.0f);
@@ -1683,6 +1690,22 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
     {
         const int top = E[0].screen == Focus() ? 0 : 1;
         DrawHud(top, ew[top] / wide[top], h / 192.0f, ew[top], h, hi3d, wide);
+    }
+    // Mask the completed picture so the same edges apply to sprites, 3D and HD backgrounds.
+    const PlayArea area = VisibleArea();
+    if ((screens & 1) && (area.left > 0.0f || area.right < TopWide))
+    {
+        const int w = Width(0);
+        const int left = (int)std::lround(area.left * w / TopWide);
+        const int right = (int)std::lround(area.right * w / TopWide);
+        const float black[] = {0, 0, 0, 1};
+        glBindFramebuffer(GL_FRAMEBUFFER, ScreenFbo(0));
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, 0, left, h);
+        glClearBufferfv(GL_COLOR, 0, black);
+        glScissor(right, 0, w - right, h);
+        glClearBufferfv(GL_COLOR, 0, black);
+        glDisable(GL_SCISSOR_TEST);
     }
     glActiveTexture(GL_TEXTURE0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
