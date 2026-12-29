@@ -2737,6 +2737,8 @@ int main(int argc, char** argv)
     render::Rect panelRect;
     bool panelTouch = false;
     nsmb::MinigamePointer pointer;     // (screen/minigames.h)
+    int screenInUse = 0;               // of a mod with a program of its own, where only one is shown
+    bool otherScreen = false;          // (Tab) until the game goes to the other by itself
     bool rightMouse = false;
     std::string layoutShown;           // the last layout line logged
     double pictureClock = 0;           // the time the picture being drawn is shown at (see the main loop)
@@ -4161,6 +4163,7 @@ int main(int argc, char** argv)
                         break;
                     }
                     if (menuTook || ui::IsOpen() || ui::Asks()) break;
+                    if (ownProgram && press && sc == SDL_SCANCODE_TAB && !ui::IsOpen() && !ui::Asks() && !controls::KeyBits({SDL_SCANCODE_TAB})) otherScreen = !otherScreen;
                     if (e.key.keysym.scancode == SDL_SCANCODE_F8 && e.type == SDL_KEYDOWN && !e.key.repeat && !opt.hidden)
                     {
                         // A marker for bug reports: the moment and where the game was.
@@ -4610,7 +4613,12 @@ int main(int argc, char** argv)
             {
                 const std::string way = setting("display.screens", "auto");
                 const bool play = lastState.scene == (uint16_t)nsmb::Scene::Stage || lastState.scene == (uint16_t)nsmb::Scene::Worldmap;
-                two = nsmb::PlaceScreens(dw, dh, way == "same" || (way == "auto" && !play) ? -1 : playGL->Shown() && !playGL->Shown()->engineAOnTop ? 1 : 0, way == "above");
+                const int main = playGL->Shown() && !playGL->Shown()->engineAOnTop ? 1 : 0;
+                // (only one: the one with the game's menu, or the other after Tab; the lower one while the right stick points there)
+                const int inUse = lastState.lowerInUse ? 1 : main;
+                if (inUse != screenInUse) screenInUse = inUse, otherScreen = false;
+                if (way == "one" && !lastState.minigames) two = nsmb::PlaceOneScreen(dw, dh, pointer.Used(Now()) ? 1 : otherScreen ? 1 - inUse : inUse);
+                else two = nsmb::PlaceScreens(dw, dh, way == "same" || (way != "above" && !play) ? -1 : main, way == "above");
             }
             const float scale = ownProgram ? std::max(0.25f, std::max(two.h[0], two.h[1]) / 192.0f)
                                            : std::max(0.25f, std::min(dw / (focus || both ? 256.0f : playGL->TopWidth()), dh / (both ? 384.0f : 192.0f)));

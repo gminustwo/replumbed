@@ -18,6 +18,7 @@ public:
     void Update(bool on, bool back, double now, uint32_t& keys, float x, float y);
     void Hide() { shownUntil = 0; }         // the mouse is in use
     bool Touches() const { return down || goesBack; }
+    bool Used(double now) const;            // now or a moment ago
     int X() const { return goesBack ? 236 : (int)px; }      // on the lower screen
     int Y() const { return goesBack ? 171 : (int)py; }
     bool Blows() const { return blows; }
@@ -35,6 +36,8 @@ private:
 // above the other; so it is too in a window that isn't wider than it is high.
 struct TwoScreens { int x[2], y[2], w[2], h[2]; };
 TwoScreens PlaceScreens(int w, int h, int large, bool above);
+// Or only this one, as large as it can be. (The other one is far outside.)
+TwoScreens PlaceOneScreen(int w, int h, int which);
 // What such a mod gets of the buttons and the touch screen (0x80000000 | x << 8 | y): Select touches the stored item in a level.
 struct GameState;
 uint32_t OwnKeys(const GameState& last, uint32_t keys, uint32_t& touch);
