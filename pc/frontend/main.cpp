@@ -3691,6 +3691,10 @@ int main(int argc, char** argv)
     };
     // The HUD of a level (screen/hud.h): in pieces on the one screen (--ds-hud, a test: as the game has it).
     nsmb::HudSettings hudSettings = nsmb::ReadHudSettings(settings);
+    auto applySmallRooms = [&]() {
+        if (playGL) playGL->SetPillarbox(setting("display.small_rooms") == "pillarbox");
+    };
+    applySmallRooms();
     const bool hudApart = !opt.dsHud && playGL && !ownProgram;
     game::SetValue(PC_HUD_PIECES, hudApart ? 1 : 0);
     game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
@@ -3941,6 +3945,7 @@ int main(int argc, char** argv)
             nsmb::Enable(a != "4:3" && !ownProgram);
             if (AspectWidth(a) > 0.0f) nsmb::SetViewWidth(AspectWidth(a));
         }
+        else if (key == "display.small_rooms") applySmallRooms();
         else if (key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
         else if (key == "discord.status") discord::SetOn(setting("discord.status", "1") == "1");
         else if (key == "audio.volume") soundVolume = std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100);
@@ -4635,12 +4640,14 @@ int main(int argc, char** argv)
                 const bool card = playGL->HudFrame() && nsmb::OnStartCard(*playGL->Shown());
                 const bool on = card ? playGL->HasHudSheet() : hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
+                const auto area = playGL->VisibleArea();
                 // The touch controls are in the bottom's corners: what is there goes beside them.
                 const float dot = (float)screenLayout.h / 192.0f;
                 if (touch::Here())
                 {
-                    const float width = playGL->TopWidth(), left = dot > 0 ? touch::Left() / dot : 0, right = dot > 0 ? touch::Right() / dot : 0;
-                    const bool room = width - left - right > 110.0f;
+                    const float left = dot > 0 ? std::max(0.0f, touch::Left() / dot - area.left) : 0;
+                    const float right = dot > 0 ? std::max(0.0f, touch::Right() / dot - (playGL->TopWidth() - area.right)) : 0;
+                    const bool room = area.Width() - left - right > 110.0f;
                     hudSettings.left = room ? left : 0, hudSettings.right = room ? right : 0;
                 }
                 const bool face = playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
@@ -4656,9 +4663,11 @@ int main(int argc, char** argv)
                     now.sheet = playGL->HasHudSheet();
                     now.face = face;
                     now.ownFlag = face && playGL->Character().Flag();
+                    // The source sprites still use the full view. Only their destinations move.
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
-                    pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
-                    game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, playGL->TopWidth()));
+                    pieces = nsmb::LayoutHud(hudSettings, now, area.Width(), playGL->HudAway(alpha));
+                    for (auto& piece : pieces) piece.x += area.left;
+                    game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, area.Width()));
                 }
                 if (map)
                     for (render::HudPiece& p : pieces)
