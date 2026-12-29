@@ -135,7 +135,8 @@ the program and of the ROM.
 
 The program makes its graphics packs from them, in two to three minutes for each game: enemies, characters, coins, blocks, pipes, the
 ground, the HUD and menus, and the levels' backgrounds; and a pack with the game's music and sound effects (below). The game can be played
-meanwhile. It only reads those files, which aren't needed afterwards; a `.zip` or `.7z` takes about
+meanwhile. It only reads those files. They are needed again only when an update makes better packs: the start screen then makes them anew, and
+comes up for it even if it is set to be skipped. A `.zip` or `.7z` takes about
 1.5 GB more on the disk until its packs are made. **None of these graphics and sounds are in this repository or in a
 download**: every player's program makes them from the player's own files.
 
