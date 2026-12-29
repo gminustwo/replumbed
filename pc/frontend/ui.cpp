@@ -563,6 +563,7 @@ std::vector<Row> HudRows(const Model&)
     rows.push_back(PercentRow(tr("Size"), "hud.size", 50, 200, 10, 100));
     rows.push_back(PercentRow(tr("Opacity"), "hud.opacity", 10, 100, 10, 100));
     rows.push_back(SwitchRow(tr("Within 16:9"), "hud.within_16_9", false));
+    rows.push_back(ChoiceRow(tr("Star Coins on the map"), "hud.map_spacing", {{"close", tr("Close together")}, {"ds", tr("Spaced as on the DS")}}));
     rows.push_back(Make(Row::Heading, tr("Places")));
     rows.push_back(Action(tr("Move the pieces"), [] { grid.active = true; grid.carrying = false; }));
     rows.push_back(Action(tr("Standard places"), [] {

@@ -134,7 +134,9 @@ decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerSetTrackPan 0x12
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerReadVariable 0x30
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerWriteGlobalVariable 0xd
 decomp/src/Player/PlayerAreaChange.cpp _ZN6Player16viewTransitStateEPv 0x69e
+decomp/src/WorldMap/WorldMapScene.cpp _ZN13WorldMapScene8onRenderEv 0x4ee
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp
 added pc/game/Sounds.cpp
+added pc/game/WorldMap.cpp
