@@ -452,7 +452,11 @@ std::vector<Row> VideoRows(const Model& m)
     };
     std::vector<Row> rows = {Make(Row::Heading, tr("Display"))};
     if (m.ownProgram) rows.push_back(ChoiceRow(tr("Screens"), "display.screens", {{"auto", tr("One large")}, {"same", tr("Same size")}, {"above", tr("One above the other")}}));
-    else rows.push_back(ChoiceRow(tr("Aspect ratio"), "display.aspect", {{"auto", tr("Window")}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", tr("4:3 (original)")}}));
+    else
+    {
+        rows.push_back(ChoiceRow(tr("Aspect ratio"), "display.aspect", {{"auto", tr("Window")}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", tr("4:3 (original)")}}));
+        rows.push_back(ChoiceRow(tr("Small rooms"), "display.small_rooms", {{"extend", tr("Extend walls")}, {"pillarbox", tr("Pillarbox")}}));
+    }
 #ifndef __ANDROID__
     rows.push_back(SwitchRow(tr("Fullscreen"), "display.fullscreen", false));
 #endif

@@ -1,4 +1,4 @@
-"""Check the launcher's Language selector and both menus with a hidden OpenGL window."""
+"""Check launcher settings and both menus with a hidden OpenGL window."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -40,6 +40,16 @@ def check_selector(exe, rom, profile, european):
         raise RuntimeError(f'Unexpected language changes {changes}, expected {expected}')
 
 
+def check_small_rooms(exe, rom, profile):
+    # Open Video, move past Aspect ratio and switch to Pillarbox. Reopen the
+    # launcher to check that the choice sticks and can be reset to Extend walls.
+    script = '10:key Up,20:key Return,26:key Right,32:key Right,40:key Down,50:key Down'
+    for key, value in (('Right', 'pillarbox'), ('Left', '(the default)')):
+        log = run(exe, rom, profile, '--ui-script', f'{script},60:key {key},80:quit')
+        if f'settings: changed in the launcher: display.small_rooms -> {value}' not in log:
+            raise RuntimeError(f'Could not set Small rooms to {value}')
+
+
 def check_pages(exe, rom, root):
     seen = {}
     for language in LANGUAGES:
@@ -69,6 +79,8 @@ def main():
         parser.error('Supply --eu, --us, or both')
     with tempfile.TemporaryDirectory(prefix='replumbed-ui-') as folder:
         root = Path(folder)
+        check_small_rooms(args.exe.resolve(), (args.eu or args.us).resolve(), profile_for(root, 'rooms', 'en'))
+        print('Small rooms selector passed')
         if args.eu:
             check_selector(args.exe.resolve(), args.eu.resolve(), profile_for(root, 'eu', 'fr'), True)
             check_pages(args.exe.resolve(), args.eu.resolve(), root)
