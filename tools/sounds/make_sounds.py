@@ -30,6 +30,7 @@ import archives  # noqa: E402
 import names  # noqa: E402
 import score  # noqa: E402
 import voice  # noqa: E402
+from archives import wiiu  # noqa: E402
 
 CHOSEN, OWN_VOICE = 1, 2
 VARIANTS = 4                                                # of what has something left to chance
@@ -157,7 +158,8 @@ class Pack:
         one = np.abs(a[0].astype(int) - a[1]).max() < 130   # (both sides the same)
         self.add(rate, a.shape[1], loop, 1 if one else 2, 0, [], b''.join(c.tobytes() for c in (a[:1] if one else a)))
 
-    def write(self, path):
+    def whole(self):
+        """The file, in parts."""
         tables = [b'NSMBSND1' + struct.pack('<4I', len(self.recordings), len(self.music), len(self.effects), len(self.beats))]
         start = 24 + 88 * len(self.recordings) + 44 * len(self.music) + 14 * len(self.effects) + 4 * len(self.beats)
         start += -start % 16
@@ -166,9 +168,11 @@ class Pack:
         tables += [struct.pack('<HHHHHf', *e) for e in self.effects]
         tables.append(struct.pack('<%df' % len(self.beats), *self.beats))
         head = b''.join(tables)
+        return [head + b'\0' * (start - len(head)), *self.data]
+
+    def write(self, path):
         with open(path + '.new', 'wb') as f:
-            f.write(head + b'\0' * (start - len(head)))
-            for d in self.data:
+            for d in self.whole():
                 f.write(d)
         os.replace(path + '.new', path)
 
@@ -225,12 +229,14 @@ class Songs:
 
 def there(files, of_wii):
     """Whether the folder has that game's sounds."""
+    if not of_wii and wiiu.there(files):
+        return wiiu.Files(files).has(wiiu.SOUNDS)
     return os.path.exists(os.path.join(files, 'Sound', 'wii_mj2d_sound.brsar' if of_wii else 'Sound.bfsar'))
 
 
 def make(rom, files, out, of_wii):
     ds = archives.Ds(rom)
-    game = archives.Wii(files) if of_wii else archives.Switch(files)
+    game = (archives.Wii if of_wii else archives.WiiU if wiiu.there(files) else archives.Switch)(files)
     rate = 32000 if of_wii else 48000
     pack, songs = Pack(), Songs(game)
 

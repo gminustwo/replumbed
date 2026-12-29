@@ -10,7 +10,7 @@
 
 namespace added
 {
-enum class Kind { Patch, Save, Pack, Model };
+enum class Kind { Patch, Save, Pack, Model, Game };       // Game: New Super Mario Bros. U (hd.h), of which nothing more is taken here
 struct File
 {
     Kind kind;

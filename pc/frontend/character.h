@@ -1,4 +1,4 @@
-// What comes with a character that plays in Mario's place, beside its models (render/models.h): its sounds, and its name in the
+// What comes with a character that plays in Mario's place, beside its models (render/models.h): its sounds, its music, and its name in the
 // words that a level is won with ("Sonic Clear"). A character's file is tools/characters/make_character.py's.
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
@@ -18,6 +18,8 @@ struct Parts
     std::array<float, 3> color = {1.0f, 0.1f, 0.0f};        // the character's own, 0 to 1
     std::shared_ptr<const melonDS::SoundSwaps> sounds;      // null: none, Mario's voice stays
     bool jumps = false;                                     // a jump is among them
+    uint64_t musicAt = 0;                                   // where the file has the music that it clears a level to (sounds.h: OpenOwnMusic),
+    uint32_t musicSize = 0;                                 // 0: none, Mario's stays
 };
 Parts Read(const std::string& path);
 

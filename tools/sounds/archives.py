@@ -12,6 +12,9 @@ import numpy as np
 
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'characters'))
 import voice  # noqa: E402  (the DS's ADPCM)
+if not getattr(sys, 'frozen', False):
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'models'))
+import wiiu  # noqa: E402
 
 SEQUENCE, STREAM, WAVE = 'sequence', 'stream', 'wave'
 
@@ -253,19 +256,18 @@ class Wii:
 # ---------------------------------------------------------------- the Switch's
 
 class Switch:
-    big = False
+    big, order = False, '<'
 
     def __init__(self, folder):
-        self.f = open(os.path.join(folder, 'Sound', 'Sound.bfsar'), 'rb')
-        d = self.d = mmap.mmap(self.f.fileno(), 0, access=mmap.ACCESS_READ)
+        d = self.d = self.opened(folder)
         if d[:4] != b'FSAR':
-            raise ValueError('Deluxe has other sounds than expected')
+            raise ValueError('the game has other sounds than expected')
         blocks = self.blocks(0)
         text = blocks[0x2000] + 8
         text += self.ref(text)[1]
         self.names = []
         for i in range(self.u32(text)):
-            _, o, size = struct.unpack_from('<HxxII', d, text + 4 + 12 * i)
+            _, o, size = self.unpack_from('HxxII', d, text + 4 + 12 * i)
             self.names.append(d[text + o:text + o + size].rstrip(b'\0').decode())
         info, self.data = blocks[0x2001] + 8, blocks[0x2002] + 8
         tables = [self.table(info + self.ref(info + 8 * i)[1]) for i in range(7)]
@@ -273,41 +275,48 @@ class Switch:
         self.voices, self.recordings = Lazy(self._voice), Lazy(self._recording)
         self.sounds = {}
         for o in tables[0]:
-            file, _, volume = struct.unpack_from('<IIB', d, o)
+            file, _, volume = self.unpack_from('IIB', d, o)
             kind, detail = self.ref(o + 12)
-            flags, name = struct.unpack_from('<II', d, o + 20)
+            flags, name = self.unpack_from('II', d, o + 20)
             if not flags & 1:
                 continue
             detail += o
             s = Sound(self.names[name], {0x2201: STREAM, 0x2202: WAVE, 0x2203: SEQUENCE}[kind], volume, file=file)
             if s.kind == SEQUENCE:
                 s.banks = [b & 0xFFFFFF for b in self.numbers(detail + self.ref(detail)[1])]
-                s.tracks, more = struct.unpack_from('<II', d, detail + 8)
+                s.tracks, more = self.unpack_from('II', d, detail + 8)
                 s.start = self.u32(detail + 16) if more & 1 else 0
             elif s.kind == WAVE:
                 s.index = self.u32(detail)
             self.sounds[s.name] = s
 
+    def opened(self, folder):
+        self.f = open(os.path.join(folder, 'Sound', 'Sound.bfsar'), 'rb')
+        return mmap.mmap(self.f.fileno(), 0, access=mmap.ACCESS_READ)
+
+    def unpack_from(self, form, d, o):
+        return struct.unpack_from(self.order + form, d, o)
+
     def u32(self, o):
-        return struct.unpack_from('<I', self.d, o)[0]
+        return self.unpack_from('I', self.d, o)[0]
 
     def ref(self, o):
-        return struct.unpack_from('<HxxI', self.d, o)
+        return self.unpack_from('HxxI', self.d, o)
 
     def table(self, o):
         return [o + self.ref(o + 4 + 8 * i)[1] for i in range(self.u32(o))]
 
     def numbers(self, o):
         n = self.u32(o)
-        return struct.unpack_from('<%dI' % n, self.d, o + 4)
+        return self.unpack_from('%dI' % n, self.d, o + 4)
 
     def blocks(self, at):
-        n, = struct.unpack_from('<H', self.d, at + 16)
-        return {kind: at + o for kind, o in (struct.unpack_from('<HxxI', self.d, at + 20 + 12 * i) for i in range(n))}
+        n, = self.unpack_from('H', self.d, at + 16)
+        return {kind: at + o for kind, o in (self.unpack_from('HxxI', self.d, at + 20 + 12 * i) for i in range(n))}
 
     def file(self, number):
         o = self.files[number]
-        _, offset, size = struct.unpack_from('<HxxII', self.d, o + self.ref(o)[1])
+        _, offset, size = self.unpack_from('HxxII', self.d, o + self.ref(o)[1])
         return self.data + offset, size
 
     def options(self, o):
@@ -323,10 +332,10 @@ class Switch:
         if 9 not in more:
             return 127, 127, 127, 0, 127
         o += more[9]
-        return struct.unpack_from('5B', self.d, o + self.ref(o)[1])
+        return self.unpack_from('5B', self.d, o + self.ref(o)[1])
 
     def number(self, places, bit, other):
-        return struct.unpack_from('<f', self.d, places[bit])[0] if bit in places else other
+        return self.unpack_from('f', self.d, places[bit])[0] if bit in places else other
 
     def notes(self, sound):
         at, size = self.file(sound.file)
@@ -337,7 +346,7 @@ class Switch:
         at, _ = self.file(self.u32(self.banks_at[bank]))
         info = self.blocks(at)[0x5800] + 8
         waves = info + self.ref(info)[1]
-        return [struct.unpack_from('<II', self.d, waves + 4 + 8 * i) for i in range(self.u32(waves))], info + self.ref(info + 8)[1]
+        return [self.unpack_from('II', self.d, waves + 4 + 8 * i) for i in range(self.u32(waves))], info + self.ref(info + 8)[1]
 
     def _voice(self, bank, program, key, velocity):
         waves, table = self._bank(bank)
@@ -386,7 +395,7 @@ class Switch:
         n = first + self.ref(first + 4)[1]
         more, own = self.options(n + 4)
         attack, decay, sustain, hold, release = self.envelope(n, more) if 9 in more else self.envelope(w + self.ref(w)[1], all_)
-        archive, number = struct.unpack_from('<II', self.d, waves + 4 + 8 * self.u32(n))
+        archive, number = self.unpack_from('II', self.d, waves + 4 + 8 * self.u32(n))
         pan = (all_.get(0, 64) & 127) + (more.get(2, 64) & 127) - 64
         return Voice(self.recordings[archive & 0xFFFFFF, number], more.get(0, 60) & 127, more.get(1, 127) & 255, pan,
                      self.number(places, 1, 1.0) * self.number(own, 3, 1.0), attack, decay, sustain, hold, release)
@@ -395,25 +404,61 @@ class Switch:
         d = self.d
         at, _ = self.file(self.u32(self.wave_archives[archive]))
         blocks = self.blocks(at)
-        _, o, _ = struct.unpack_from('<HxxII', d, blocks[0x6800] + 12 + 12 * number)
+        _, o, _ = self.unpack_from('HxxII', d, blocks[0x6800] + 12 + 12 * number)
         w = blocks[0x6801] + 8 + o
         if d[w:w + 4] != b'FWAV':
-            raise ValueError('Deluxe has other recordings than expected')
+            raise ValueError('the game has other recordings than expected')
         blocks = self.blocks(w)
         info, data = blocks[0x7000] + 8, blocks[0x7001] + 8
-        codec, loops, rate, first, count, _ = struct.unpack_from('<BBxxIIII', d, info)
+        codec, loops, rate, first, count, _ = self.unpack_from('BBxxIIII', d, info)
         out = []
         for i in self.table(info + 20):
             start = data + self.ref(i)[1]
             if codec == 2:
-                coefs = struct.unpack_from('<16h', d, i + self.ref(i + 8)[1])
+                coefs = self.unpack_from('16h', d, i + self.ref(i + 8)[1])
                 out.append(Dsp(d[start:start + (count + 13) // 14 * 8], coefs, count))
             elif codec in (0, 1):
                 size = (1, 2)[codec] * count
-                out.append(np.frombuffer(d[start:start + size], ('i1', '<i2')[codec]).astype('f4') / (128, 32768)[codec])
+                out.append(np.frombuffer(d[start:start + size], ('i1', self.order + 'i2')[codec]).astype('f4') / (128, 32768)[codec])
             else:
-                raise ValueError('Deluxe has other recordings than expected')
+                raise ValueError('the game has other recordings than expected')
         return Recording(rate, first if loops else None, out, count)
+
+
+class WiiU(Switch):
+    """The same the other way round. folder: what wiiu.Files opens."""
+    big, order = True, '>'
+
+    def __init__(self, folder):
+        self.grouped = Lazy(self._group)
+        super().__init__(folder)
+
+    def opened(self, folder):
+        return wiiu.Files(folder).read(wiiu.SOUNDS)
+
+    def file(self, number):
+        """(some are only in a group's file, which has several)"""
+        o = self.files[number]
+        o += self.ref(o)[1]
+        _, offset, size = self.unpack_from('HxxII', self.d, o)
+        if offset != 0xFFFFFFFF:
+            return self.data + offset, size
+        for group in self.numbers(o + self.ref(o + 12)[1]):
+            found = self.grouped[group & 0xFFFFFF].get(number)
+            if found:
+                return found
+        raise ValueError('the game has other sounds than expected')
+
+    def _group(self, number):
+        """file -> (where, size)"""
+        info = self.blocks(0)[0x2001] + 8
+        at, _ = self.file(self.u32(self.table(info + self.ref(info + 8 * 4)[1])[number]))
+        blocks, out = self.blocks(at), {}
+        for o in self.table(blocks[0x7800] + 8):
+            kind, start = self.ref(o + 4)
+            if start != 0xFFFFFFFF:
+                out[self.u32(o)] = blocks[0x7801] + 8 + start, self.u32(o + 12)
+        return out
 
 
 # ---------------------------------------------------------------- the DS's

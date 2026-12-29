@@ -23,6 +23,9 @@ BANK = 0xea
 JUMP, RUSH, DASH, SKID, RING = 47, 54, 53, 37, 38
 VOICE = {'jump': JUMP, 'triple_jump': RUSH, 'spin_jump': RUSH, 'cannon': DASH, 'win': RING, 'skid': SKID}
 
+# The disc's music while the racers stand there with the places that they came in at.
+FINISH = 4
+
 Racer = namedtuple('Racer', 'parts pictures palettes light motion')
 
 # How a part's own x, y and z lie at rest (figure.py's axes).
@@ -51,6 +54,7 @@ RACERS = {'Sonic': SONIC, 'Super Sonic': SUPER_SONIC}
 
 class Game:
     def __init__(self, path):
+        self.path = path
         with saturn.Disc(path) as disc:
             files = disc.files()
             if 'MISC/PLAYERS.BIN' not in files or 'BEACH/TRACK1.BIN' not in files:
@@ -101,6 +105,11 @@ class Game:
         found = {note: self.note(note) for note in set(VOICE.values())} if self.bank else {}
         return {slot: found[note] for slot, note in VOICE.items() if found}
 
+    def clear(self):
+        """For tune.pack. None: there is only the data track."""
+        a = saturn.music(self.path, FINISH)
+        return None if a is None else (a, saturn.CD_RATE)
+
 
 def rgb(c):
     c = np.asarray(c).astype(int)
@@ -126,27 +135,6 @@ def picture(racer, face):
     if face[6] & 0x10:
         a = a[:, ::-1]
     return a if face[6] & 0x20 else a[::-1]
-
-
-def finer(a, times):
-    """The picture larger, each color with smooth edges."""
-    h, w = a.shape
-    y, x = (np.arange(h * times) + .5) / times - .5, (np.arange(w * times) + .5) / times - .5
-    best, out = np.full((h * times, w * times), -1.0), np.zeros((h * times, w * times), int)
-
-    def weights(at, n):                                 # (of a wide, soft brush: no steps are left)
-        d = at[:, None] - np.arange(-3, n + 3)[None]
-        k = np.exp(-d * d / (2 * .62 ** 2))
-        m = np.zeros((len(at), n))
-        for i in range(n + 6):
-            m[:, np.clip(i - 3, 0, n - 1)] += k[:, i]
-        return m / m.sum(1, keepdims=True)
-    across, down = weights(x, w), weights(y, h)
-    for color in np.unique(a):
-        much = down @ (a == color).astype(float) @ across.T
-        out = np.where(much > best, color, out)
-        best = np.maximum(much, best)
-    return out
 
 
 def smooth(corners, crease):
@@ -272,7 +260,7 @@ def make(game, name, steps=6, rounder=.6, crease=70):
         if i not in spots:
             color[i] = (rgb(palette[p[0, 0]]) + lit[i] - 16) * white / 31
             continue
-        big = finer(p, times)
+        big = figure.finer(p, times)
         h, wide = big.shape
         u, v = np.meshgrid(np.clip((np.arange(-edge, wide + edge) + .5) / wide, 0, 1), np.clip((np.arange(-edge, h + edge) + .5) / h, 0, 1))
         on = np.stack([(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], -1) @ colors[i]

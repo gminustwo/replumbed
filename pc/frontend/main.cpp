@@ -236,6 +236,7 @@ struct Options
     // --input: from each frame on, these DS keys are held (tests). Empty: the player's input.
     std::vector<std::pair<long, u32>> script;
     bool launcher = false;      // --launcher: the launcher, even when it is set to be skipped
+    bool asStarted = false;     // --as-started (tests): the launcher, unless it is set to be skipped
     bool update = false;        // --update: the launcher, which installs the newest version if there is a newer one
     bool play = false;          // --play: the game at once, without the launcher
     int loadState = 0;          // --load-state N: the game starts from save state slot N
@@ -445,6 +446,7 @@ void Usage()
         "  --no-game-thread   drawing between frames, run the game on the main thread (it has a\n"
         "                     thread of its own otherwise)\n"
         "  --launcher         show the launcher (also when it is set to be skipped)\n"
+        "  --as-started       (tests) show the launcher as a start without options does: not when it is set to be skipped\n"
         "  --play             start the game at once, without the launcher\n"
         "  --load-state N     start the game from save state slot N (1-8)\n"
         "  --state-script S   (tests) \"F:save:N,F:load:N\": save or load slot N before frame F\n"
@@ -602,7 +604,7 @@ std::string AbsolutePath(const std::string& p)
 // The files and folders that were chosen: one in the program's folder is kept from there on, so that the folder can be moved.
 bool IsPlace(const std::string& setting)
 {
-    return setting == "game.rom" || setting == "game.deluxe" || setting == "game.wii" || setting == "game.wii_textures";
+    return setting == "game.rom" || setting == "game.deluxe" || setting == "game.wiiu" || setting == "game.wii" || setting == "game.wii_textures";
 }
 
 std::string KeptPlace(const std::string& path)
@@ -1382,6 +1384,7 @@ int main(int argc, char** argv)
             if (!ParseScript(next(), opt.script)) { fprintf(stderr, "--input: could not read the script\n"); return 2; }
         }
         else if (a == "--launcher") opt.launcher = true;
+        else if (a == "--as-started") opt.asStarted = true;
         else if (a == "--update") opt.launcher = opt.update = true;
         else if (a == "--ui-shots") opt.uiShots = next();
         else if (a == "--ui-script")
@@ -1740,6 +1743,7 @@ int main(int argc, char** argv)
     // in user/models, the backgrounds in user/scenes, music and sound effects in user/sounds. Those to play as in user/characters.
     std::vector<std::string> texturePacks, elementPacks, modelPacks, scenePacks, soundPacks, characters, gameMods;
     std::vector<std::string> peoplePacks;       // (the models' that have the characters which are chosen one by one)
+    std::vector<std::string> logoPacks;         // (the elements' that have a logo for the title)
     const std::string modFolder = host::UserDir + "/mods", packsDir = opt.previews.empty() ? host::UserDir : opt.previews;
     auto findPacks = [&]() {
         const auto find = [&](const char* folder, const char* kind) {
@@ -1749,11 +1753,14 @@ int main(int argc, char** argv)
                 if (e.path().extension() == kind) names.push_back(e.path().stem().u8string());
             std::sort(names.begin(), names.end());
             // (the first is the one in use until another is chosen)
-            std::stable_partition(names.begin(), names.end(), [](const std::string& n) { return n != hd::kWiiName; });
+            for (const char* last : {hd::kWiiUName, hd::kWiiName})
+                std::stable_partition(names.begin(), names.end(), [&](const std::string& n) { return n != last; });
             return names;
         };
         texturePacks = find("textures", ".nsmbhd");
         elementPacks = find("elements", ".nsmbhd");
+        logoPacks.clear();
+        std::copy_if(elementPacks.begin(), elementPacks.end(), std::back_inserter(logoPacks), [&](const std::string& p) { return render::HasLogo(packsDir + "/elements/" + p + ".nsmbhd"); });
         modelPacks = find("models", ".nsmbmodels");
         peoplePacks.clear();
         std::copy_if(modelPacks.begin(), modelPacks.end(), std::back_inserter(peoplePacks), [&](const std::string& p) { return render::HasPeople(packsDir + "/models/" + p + ".nsmbmodels"); });
@@ -1856,20 +1863,29 @@ int main(int argc, char** argv)
         for (char& ch : c) if (ch && (ch < 32 || ch > 126)) ch = '?';
         return std::string("Expected New Super Mario Bros. (USA, Europe, Japan, Korea or China), got ") + t + " (" + c + "), SHA-1 " + sha + ".";
     };
-    // The HD graphics from Deluxe (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
+    // The HD graphics from the other games (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
     // have the old ones open until they have their place.
     const std::string kHdMade = std::to_string(hd::kMaker), kHdFailed = "failed " + kHdMade;
     const std::string kHdStopped = "stopped " + kHdMade;
     std::string hdProblem = setting("game.hd_made") == kHdFailed ? "The HD graphics could not be made." : setting("game.hd_made") == kHdStopped ? "Stopped." : "";
     const bool canMakeHd = !testRun || !opt.uiScript.empty() ? hd::CanMake(ProgramDir()) : false;
+    auto hdSources = [&]() {
+        const auto of = [&](const char* name, hd::Finder files) { return setting(name).empty() ? std::string() : files(setting(name)); };
+        hd::Sources from;
+        from.deluxe = of("game.deluxe", hd::GameFiles);
+        from.wiiu = of("game.wiiu", hd::WiiUFiles);
+        from.wii = of("game.wii", hd::WiiFiles);
+        from.wiiTextures = of("game.wii_textures", hd::WiiTextures);
+        return from;
+    };
     auto makeHd = [&](const std::string& rom) {
-        const std::string deluxe = setting("game.deluxe").empty() ? "" : hd::GameFiles(setting("game.deluxe")), wii = setting("game.wii").empty() ? "" : hd::WiiFiles(setting("game.wii"));
         if (setting("game.wii_textures").empty())               // (none was chosen: the one that Dolphin uses)
             if (const std::string own = hd::DolphinsTextures(); !own.empty()) settings["game.wii_textures"] = own;
-        const std::string pack = setting("game.wii_textures").empty() ? "" : hd::WiiTextures(setting("game.wii_textures"));
+        const hd::Sources from = hdSources();
         // (a folder that was moved doesn't keep the other game's from being made)
-        hdProblem = deluxe.empty() && wii.empty() ? "The files are not there." : hd::Start(ProgramDir(), rom, deluxe, wii, pack, host::UserDir) ? "" : "They could not be made.";
-        if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s, %s)\n", hdProblem.c_str(), setting("game.deluxe", "-").c_str(), setting("game.wii", "-").c_str());
+        hdProblem = from.None() ? "The files are not there." : hd::Start(ProgramDir(), rom, from, host::UserDir) ? "" : "They could not be made.";
+        if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s, %s, %s)\n", hdProblem.c_str(), setting("game.deluxe", "-").c_str(), setting("game.wiiu", "-").c_str(),
+                                         setting("game.wii", "-").c_str());
     };
     auto hdEnded = [&](const std::function<void()>& close) {
         std::string problem;
@@ -1899,7 +1915,7 @@ int main(int argc, char** argv)
         return true;
     };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
-    bool showLauncher = ui::Ready() && (opt.launcher || (!testRun && !opt.play)) && !opt.glTest;
+    bool showLauncher = ui::Ready() && (opt.launcher || opt.asStarted || (!testRun && !opt.play)) && !opt.glTest;
     long uiPass = 0;
     std::vector<std::pair<long, Options::UiStep>> uiHeld;   // (until which pass)
     if (!opt.uiScript.empty() && SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0) < 0)
@@ -2024,9 +2040,14 @@ int main(int argc, char** argv)
     const bool uiPages = !opt.uiShots.empty() && opt.uiScript.empty();
     if (uiPages) showLauncher = ui::Ready();   // (tests: the launcher's pages, then the game or the end)
     int uiShotPass = 0;
+    // (packs that another version made are made again on the start screen: it isn't skipped until they are, or the player stops it. Not
+    // when the games they are made from are no longer there: it would be back at every start.)
+    bool hdAgain = false;
     if (showLauncher && !opt.launcher && setting("launcher.skip") == "1")
     {
-        if (romProblem(opt.rom).empty())
+        hdAgain = canMakeHd && hdProblem.empty() && setting("game.hd_made") != kHdMade && romProblem(opt.rom).empty() && !hdSources().None();
+        if (hdAgain) fprintf(stderr, "start: the launcher is set to be skipped, but this version makes the HD graphics again: the launcher\n");
+        else if (romProblem(opt.rom).empty())
         {
             showLauncher = false;
             fprintf(stderr, "start: the launcher is skipped (launcher.skip): the game starts at once\n");
@@ -2042,6 +2063,7 @@ int main(int argc, char** argv)
             to.elementPacks = elementPacks;
             to.modelPacks = modelPacks;
             to.peoplePacks = peoplePacks;
+            to.logoPacks = logoPacks;
             to.scenePacks = scenePacks;
             to.soundPacks = soundPacks;
             to.characters = characters;
@@ -2053,6 +2075,7 @@ int main(int argc, char** argv)
         m.updates = updates;
         m.programDir = ProgramDir();
         m.deluxe = setting("game.deluxe");
+        m.wiiu = setting("game.wiiu");
         m.wii = setting("game.wii");
         m.wiiTextures = setting("game.wii_textures");
         m.settings = &settings;
@@ -2131,7 +2154,7 @@ int main(int argc, char** argv)
             if (!why.empty()) return ui::Toast(why, 6.0);
             selectRom(path);
         };
-        // (Deluxe's, the Wii game's or its textures')
+        // (Deluxe's, the Wii U's, the Wii game's or its textures')
         auto chooseHd = [&](const char* name, std::string& shown, const std::string& path) {
             fprintf(stderr, "start: a folder chosen for %s: %s\n", name, path.c_str());
             hd::Stop();
@@ -2182,6 +2205,7 @@ int main(int argc, char** argv)
             if (!folder.empty()) std::filesystem::remove_all(std::filesystem::u8path(folder), e);
         };
         removeAll(addingFolder);
+        if (!hd::Running()) removeAll(host::UserDir + "/.unpacked");        // (the maker's, if the program was ended meanwhile)
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         auto addFile = [&](const std::string& path, bool picked = false) {
             fprintf(stderr, "start: a file to add: %s\n", std::filesystem::u8path(path).filename().u8string().c_str());
@@ -2228,6 +2252,12 @@ int main(int argc, char** argv)
                 else if (const std::string why = mods::Add(a.files, called, modFolder, rom, names); !why.empty()) trouble = why;
                 if (!names.empty()) settings["game.mod"] = names[0], done.insert(done.end(), names.begin(), names.end());
             }
+            // (the maker unpacks it again, only what it needs, and it stays where the player has it)
+            if (a.why.empty() && has(added::Kind::Game))
+            {
+                if (canMakeHd && !a.picked) chooseHd("game.wiiu", m.wiiu, a.path);
+                else trouble = called + tr(" has nothing for the game in it.");
+            }
             bool keeps = false;             // (the unpacked files)
             for (const added::File& f : a.files)
                 if (f.kind == added::Kind::Model && a.why.empty())
@@ -2243,7 +2273,7 @@ int main(int argc, char** argv)
             }
             if (has(added::Kind::Pack)) ui::UseElements(menuElements());
             std::vector<u8> save;
-            if (a.why.empty() && done.empty() && trouble.empty() && !keeps && has(added::Kind::Save))
+            if (a.why.empty() && done.empty() && trouble.empty() && !keeps && !has(added::Kind::Game) && has(added::Kind::Save))
             {
                 const auto f = std::find_if(a.files.begin(), a.files.end(), [](const added::File& f) { return f.kind == added::Kind::Save; });
                 if (mods::ReadSave(f->path, save)) importSave(save);
@@ -2285,10 +2315,11 @@ int main(int argc, char** argv)
         const auto adds = [&] { return adding.valid() || !toAdd.empty() || !models.empty(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
-            return canMakeHd && m.romProblem.empty() && !(m.deluxe.empty() && m.wii.empty()) && !hd::Running() && !update::Busy() && hdProblem.empty()
+            return canMakeHd && m.romProblem.empty() && !(m.deluxe.empty() && m.wiiu.empty() && m.wii.empty()) && !hd::Running() && !update::Busy() && hdProblem.empty()
                 && setting("game.hd_made") != kHdMade;
         };
         ui::Open(true);
+        if (hdAgain) ui::Toast(tr("The HD graphics are made again for this version. You can play meanwhile."), 8.0);
         if (uiPages) ui::ShowPage(0);
         discord::Show("Start screen", "");
         bool play = false, quitLauncher = false, updateAsked = opt.update;
@@ -2312,12 +2343,14 @@ int main(int argc, char** argv)
                 {
                     std::error_code none;
                     const bool nds = !SDL_strcasecmp(std::filesystem::u8path(e.drop.file).extension().u8string().c_str(), ".nds");
-                    if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addFile(e.drop.file);
+                    if (canMakeHd && hd::HasWiiU(e.drop.file)) chooseHd("game.wiiu", m.wiiu, e.drop.file);
+                    else if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addFile(e.drop.file);
                     // Dropping the other supported release switches ROMs. A modified .nds is still a mod.
                     else if (nds && m.romProblem.empty() && romProblem(e.drop.file).empty()) selectRom(e.drop.file);
                     else if (added::IsPack(e.drop.file) || (mods::IsMod(e.drop.file) && (m.romProblem.empty() || !nds))) addFile(e.drop.file);
                     else if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
                     else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseHd("game.deluxe", m.deluxe, e.drop.file);
+                    else if (canMakeHd && !hd::WiiUFiles(e.drop.file).empty()) chooseHd("game.wiiu", m.wiiu, e.drop.file);
                     else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseHd("game.wii", m.wii, e.drop.file);
                     else if (canMakeHd && !hd::WiiTextures(e.drop.file).empty()) chooseHd("game.wii_textures", m.wiiTextures, e.drop.file);
                     SDL_free(e.drop.file);
@@ -2408,6 +2441,7 @@ int main(int argc, char** argv)
                 case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
 #endif
                 case ui::Act::UseDeluxe: chooseHd("game.deluxe", m.deluxe, r.key); break;
+                case ui::Act::UseWiiU: chooseHd("game.wiiu", m.wiiu, r.key); break;
                 case ui::Act::UseWii: chooseHd("game.wii", m.wii, r.key); break;
                 case ui::Act::UseWiiTextures: chooseHd("game.wii_textures", m.wiiTextures, r.key); break;
                 case ui::Act::AddFile: addFile(r.key); break;
@@ -2709,6 +2743,8 @@ int main(int argc, char** argv)
     render::Rect panelRect;
     bool panelTouch = false;
     nsmb::MinigamePointer pointer;     // (screen/minigames.h)
+    int screenInUse = 0;               // of a mod with a program of its own, where only one is shown
+    bool otherScreen = false;          // (Tab) until the game goes to the other by itself
     bool rightMouse = false;
     std::string layoutShown;           // the last layout line logged
     double pictureClock = 0;           // the time the picture being drawn is shown at (see the main loop)
@@ -3050,6 +3086,7 @@ int main(int argc, char** argv)
         backdropShown = backdrop;
         levelLayerShown = levelLayer;
         theCapture->SetBottomFocus(gs.bottomMenu);
+        if (opt.testPlace && gs.scene == (uint16_t)nsmb::Scene::Stage) game::SetValue(PC_TEST_PLACE, opt.testPlace = 0);     // (the pipes in it lead where they do)
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
         theCapture->SetHud(ownProgram ? false : inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.scene == (uint16_t)nsmb::Scene::StageIntro || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
     };
@@ -3662,6 +3699,10 @@ int main(int argc, char** argv)
     };
     // The HUD of a level (screen/hud.h): in pieces on the one screen (--ds-hud, a test: as the game has it).
     nsmb::HudSettings hudSettings = nsmb::ReadHudSettings(settings);
+    auto applySmallRooms = [&]() {
+        if (playGL) playGL->SetPillarbox(setting("display.small_rooms") == "pillarbox");
+    };
+    applySmallRooms();
     const bool hudApart = !opt.dsHud && playGL && !ownProgram;
     game::SetValue(PC_HUD_PIECES, hudApart ? 1 : 0);
     game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
@@ -3709,6 +3750,12 @@ int main(int argc, char** argv)
         // The elements' pictures go before the textures', or before the game's own: user/elements/NAME.nsmbhd, likewise, each part's.
         render::HdTextures::Elements elements{opt.elements, opt.elements, opt.elements};
         std::string elementsName;
+        if (opt.elements.empty() && setting("display.logo", "off") != "off")
+            if (const std::string pack = chosenPack("display.logo", logoPacks); !pack.empty())
+            {
+                elements.logo = packsDir + "/elements/" + pack + ".nsmbhd";
+                elementsName = "the title's logo: \"" + pack + "\"";
+            }
         const std::tuple<const char*, const char*, std::string*> parts[] = {{"the coins, blocks and items", "display.elements", &elements.blocks},
                                                                            {"the HUD and menus", "display.hud", &elements.hud}, {"the ground", "display.ground", &elements.ground}};
         for (const auto& [what, key, file] : parts)
@@ -3812,11 +3859,15 @@ int main(int argc, char** argv)
         const character::Parts parts = plays ? character::Read(file) : character::Parts();
         nds->SPU.SetSwaps(parts.sounds);
         sounds::SetOwnVoice(parts.sounds != nullptr);
+        const bool ownMusic = parts.musicSize != 0 && sounds::OpenOwnMusic(file, parts.musicAt, parts.musicSize, why);
+        if (!ownMusic) sounds::OpenOwnMusic("", 0, 0, why);
+        if (parts.musicSize && !ownMusic) fprintf(stderr, "character: error: its music is not used: %s\n", why.c_str());
         game::SetValue(PC_OWN_JUMP, parts.sounds && parts.jumps);
         const std::string called = !plays ? "" : who >= 2 && opt.character.empty() ? playerName(who) : std::filesystem::u8path(file).stem().u8string();
         if (!clearWords.Set(called, parts.color, why)) fprintf(stderr, "character: \"Mario Clear\" stays: %s\n", why.c_str());
         addClearWords();
-        if (plays) fprintf(stderr, "character: %s, %s\n", parts.sounds ? "sounds of its own" : "Mario's voice", playGL->Character().Flag() ? "a flag of its own" : "Mario's flag");
+        if (plays) fprintf(stderr, "character: %s, %s, %s\n", parts.sounds ? "sounds of its own" : "Mario's voice", playGL->Character().Flag() ? "a flag of its own" : "Mario's flag",
+                           ownMusic ? "clears levels to music of its own" : "Mario's music when a level is cleared");
         game::SetValue(PC_MODELS, playGL->ModelsForTheGame());
         lookChanged = true;
     };
@@ -3902,6 +3953,7 @@ int main(int argc, char** argv)
             nsmb::Enable(a != "4:3" && !ownProgram);
             if (AspectWidth(a) > 0.0f) nsmb::SetViewWidth(AspectWidth(a));
         }
+        else if (key == "display.small_rooms") applySmallRooms();
         else if (key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
         else if (key == "discord.status") discord::SetOn(setting("discord.status", "1") == "1");
         else if (key == "audio.volume") soundVolume = std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100);
@@ -3910,7 +3962,7 @@ int main(int argc, char** argv)
             soundMuted = setting("audio.mute") == "1";
             if (soundMuted && audio) SDL_ClearQueuedAudio(audio);
         }
-        else if (key == "display.textures" || key == "display.textures_in_memory" || key == "display.elements" || key == "display.hud" || key == "display.ground")
+        else if (key == "display.textures" || key == "display.textures_in_memory" || key == "display.elements" || key == "display.hud" || key == "display.ground" || key == "display.logo")
         {
             const bool had = playGL && playGL->Textures().HasBlocks();
             applyTextures();
@@ -3929,6 +3981,7 @@ int main(int argc, char** argv)
         else if (key == "audio.music" || key == "audio.effects") applySounds(key);
         else if (key == "display.hd") applyLook();
         else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
+        else if (key == "game.mod") fprintf(stderr, "mods: from the next start on: %s\n", setting("game.mod").empty() ? "the game itself" : setting("game.mod").c_str());
         else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
@@ -3942,9 +3995,11 @@ int main(int argc, char** argv)
     uiModel.elementPacks = elementPacks;
     uiModel.modelPacks = modelPacks;
     uiModel.peoplePacks = peoplePacks;
+    uiModel.logoPacks = logoPacks;
     uiModel.scenePacks = scenePacks;
     uiModel.soundPacks = soundPacks;
     uiModel.characters = characters;
+    uiModel.mods = gameMods;
     uiModel.mod = modName;
     uiModel.ownProgram = ownProgram;
     uiModel.settings = &settings;
@@ -4116,6 +4171,7 @@ int main(int argc, char** argv)
                         break;
                     }
                     if (menuTook || ui::IsOpen() || ui::Asks()) break;
+                    if (ownProgram && press && sc == SDL_SCANCODE_TAB && !ui::IsOpen() && !ui::Asks() && !controls::KeyBits({SDL_SCANCODE_TAB})) otherScreen = !otherScreen;
                     if (e.key.keysym.scancode == SDL_SCANCODE_F8 && e.type == SDL_KEYDOWN && !e.key.repeat && !opt.hidden)
                     {
                         // A marker for bug reports: the moment and where the game was.
@@ -4283,6 +4339,7 @@ int main(int argc, char** argv)
                     uiModel.elementPacks = elementPacks;
                     uiModel.modelPacks = modelPacks;
                     uiModel.peoplePacks = peoplePacks;
+                    uiModel.logoPacks = logoPacks;
                     uiModel.scenePacks = scenePacks;
                     uiModel.soundPacks = soundPacks;
                     uiModel.characters = characters;
@@ -4564,7 +4621,12 @@ int main(int argc, char** argv)
             {
                 const std::string way = setting("display.screens", "auto");
                 const bool play = lastState.scene == (uint16_t)nsmb::Scene::Stage || lastState.scene == (uint16_t)nsmb::Scene::Worldmap;
-                two = nsmb::PlaceScreens(dw, dh, way == "same" || (way == "auto" && !play) ? -1 : playGL->Shown() && !playGL->Shown()->engineAOnTop ? 1 : 0, way == "above");
+                const int main = playGL->Shown() && !playGL->Shown()->engineAOnTop ? 1 : 0;
+                // (only one: the one with the game's menu, or the other after Tab; the lower one while the right stick points there)
+                const int inUse = lastState.lowerInUse ? 1 : main;
+                if (inUse != screenInUse) screenInUse = inUse, otherScreen = false;
+                if (way == "one" && !lastState.minigames) two = nsmb::PlaceOneScreen(dw, dh, pointer.Used(Now()) ? 1 : otherScreen ? 1 - inUse : inUse);
+                else two = nsmb::PlaceScreens(dw, dh, way == "same" || (way != "above" && !play) ? -1 : main, way == "above");
             }
             const float scale = ownProgram ? std::max(0.25f, std::max(two.h[0], two.h[1]) / 192.0f)
                                            : std::max(0.25f, std::min(dw / (focus || both ? 256.0f : playGL->TopWidth()), dh / (both ? 384.0f : 192.0f)));
@@ -4594,12 +4656,14 @@ int main(int argc, char** argv)
                 const bool card = playGL->HudFrame() && nsmb::OnStartCard(*playGL->Shown());
                 const bool on = card ? playGL->HasHudSheet() : hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
+                const auto area = playGL->VisibleArea();
                 // The touch controls are in the bottom's corners: what is there goes beside them.
                 const float dot = (float)screenLayout.h / 192.0f;
                 if (touch::Here())
                 {
-                    const float width = playGL->TopWidth(), left = dot > 0 ? touch::Left() / dot : 0, right = dot > 0 ? touch::Right() / dot : 0;
-                    const bool room = width - left - right > 110.0f;
+                    const float left = dot > 0 ? std::max(0.0f, touch::Left() / dot - area.left) : 0;
+                    const float right = dot > 0 ? std::max(0.0f, touch::Right() / dot - (playGL->TopWidth() - area.right)) : 0;
+                    const bool room = area.Width() - left - right > 110.0f;
                     hudSettings.left = room ? left : 0, hudSettings.right = room ? right : 0;
                 }
                 const bool face = playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
@@ -4607,7 +4671,7 @@ int main(int argc, char** argv)
                 fingerMap = map;
                 if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
                 else if (card && on) pieces = nsmb::LayoutStartCard(*playGL->Shown());
-                else if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet());
+                else if (map) pieces = nsmb::LayoutMap(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->HasHudSheet(), hudSettings.mapApart);
                 else if (on)
                 {
                     nsmb::HudState now = nsmb::ReadHudState(playGL->ShownBefore(), *playGL->Shown(), alpha);
@@ -4615,9 +4679,11 @@ int main(int argc, char** argv)
                     now.sheet = playGL->HasHudSheet();
                     now.face = face;
                     now.ownFlag = face && playGL->Character().Flag();
+                    // The source sprites still use the full view. Only their destinations move.
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
-                    pieces = nsmb::LayoutHud(hudSettings, now, playGL->TopWidth(), playGL->HudAway(alpha));
-                    game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, playGL->TopWidth()));
+                    pieces = nsmb::LayoutHud(hudSettings, now, area.Width(), playGL->HudAway(alpha));
+                    for (auto& piece : pieces) piece.x += area.left;
+                    game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, area.Width()));
                 }
                 if (map)
                     for (render::HudPiece& p : pieces)

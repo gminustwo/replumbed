@@ -9,7 +9,7 @@
 //
 // The pack is made from the player's own game by tools/textures (its files are described there). A second one can go before
 // it: other pictures for the coins, the blocks, the levels' ground, the items and the HUD (tools/elements), some of which move.
-// Each of its three parts may be from a pack of its own.
+// Each of its three parts may be from a pack of its own, and so may the title's logo.
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
@@ -34,7 +34,8 @@ public:
     struct Elements
     {
         std::string blocks, hud, ground;        // blocks: with the coins and the items; hud: with the title and the menus
-        bool Any() const { return !blocks.empty() || !hud.empty() || !ground.empty(); }
+        std::string logo;                       // the title's logo of the game that the pack is from, in place of the one in hud
+        bool Any() const { return !blocks.empty() || !hud.empty() || !ground.empty() || !logo.empty(); }
     };
     // Opens a pack, the elements' or both ("": none; needs the OpenGL context). inMemory: the whole first file is read now rather
     // than each picture when it is first drawn.
@@ -82,4 +83,7 @@ private:
     struct Impl;
     std::unique_ptr<Impl> I;
 };
+
+// Whether a pack of elements has a logo for the title of its own.
+bool HasLogo(const std::string& path);
 }

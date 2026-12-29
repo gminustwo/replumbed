@@ -19,6 +19,7 @@ enum : uint32_t
 const float kStickSpeed = 330.0f, kPadSpeed = 170.0f;       // DS pixels a second
 const float kDeadZone = 0.12f;
 const double kShown = 10.0;                                 // seconds after it was last used
+const double kUsed = 2.5;                                   // (Used)
 }
 
 void MinigamePointer::Update(bool isOn, bool back, double now, uint32_t& keys, float x, float y)
@@ -52,6 +53,16 @@ void MinigamePointer::Update(bool isOn, bool back, double now, uint32_t& keys, f
     goesBack = back && !down && (keys & kB);
     if (speed > 0.0f || down) shownUntil = now + kShown;
     keys &= ~(kA | kDirections | kBlow);
+}
+
+bool MinigamePointer::Used(double now) const { return on && now < shownUntil - kShown + kUsed; }
+
+TwoScreens PlaceOneScreen(int w, int h, int which)
+{
+    TwoScreens t{};
+    const int wide = std::min(w, h * 4 / 3), high = wide * 3 / 4;
+    for (int s = 0; s < 2; s++) t.w[s] = wide, t.h[s] = high, t.x[s] = s == which ? (w - wide) / 2 : -1000000, t.y[s] = s == which ? (h - high) / 2 : -1000000;
+    return t;
 }
 
 TwoScreens PlaceScreens(int w, int h, int large, bool above)

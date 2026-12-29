@@ -1068,6 +1068,24 @@ void Fill(unsigned buf, const void* data, size_t bytes)
     glBufferSubData(GL_TEXTURE_BUFFER, 0, (GLsizeiptr)bytes, data);
 }
 
+// The same for what is not always as much. The buffer's size stays as it was made, and when there is more than that, a larger one takes
+// its place, with a texture of its own: Intel's driver for the HD Graphics 4000 goes on reading only as much as there was in it when
+// the texture was made (issue #11: levels without their ground).
+void FillUpTo(unsigned& buf, unsigned& tex, size_t& room, GLenum format, const void* data, size_t bytes)
+{
+    if (bytes > room)
+    {
+        glDeleteTextures(1, &tex);
+        glDeleteBuffers(1, &buf);
+        room = std::max(bytes, room * 2);
+        glActiveTexture(GL_TEXTURE0);
+        MakeTBO(buf, tex, format, room);
+    }
+    glBindBuffer(GL_TEXTURE_BUFFER, buf);
+    glBufferData(GL_TEXTURE_BUFFER, (GLsizeiptr)room, nullptr, GL_STREAM_DRAW);
+    glBufferSubData(GL_TEXTURE_BUFFER, 0, (GLsizeiptr)bytes, data);
+}
+
 unsigned BlitProgram = 0;
 }
 
@@ -1124,7 +1142,7 @@ bool GLRenderer::Init(std::string& why)
     if (!BlitProgram) return false;
     HudProgram = Compile(kHudVertex, kFragment, why, kHudFragment);
     if (!HudProgram) return false;
-    MakeTBO(HudItems, HudItemsTex, GL_RGBA32F, 1024);
+    MakeTBO(HudItems, HudItemsTex, GL_RGBA32F, HudItemsRoom);
     glGenVertexArrays(1, &Vao);
     for (int n = 0; n < 2; n++)
     {
@@ -1142,7 +1160,7 @@ bool GLRenderer::Init(std::string& why)
         glGenFramebuffers(1, &e.fbo);
     }
     MakeTBO(LinesBuf, LinesTex, GL_R32UI, sizeof Lines);
-    MakeTBO(LevelBuf, LevelTex, GL_R16UI, 1024);
+    MakeTBO(LevelBuf, LevelTex, GL_R16UI, LevelRoom);
     glGenTextures(2, ScreenTex);
     glGenTextures(2, SoftTex);
     for (int s = 0; s < 2; s++)
@@ -1506,7 +1524,7 @@ void GLRenderer::UploadLevel(const Frame& f)
     for (int i = 0; i < 512; i++) LevelStaging[i] = l.chunkTable[i];
     std::copy(l.chunks.begin(), l.chunks.end(), LevelStaging.begin() + 512);
     std::copy(l.entries.begin(), l.entries.end(), LevelStaging.begin() + LevelEntries);
-    Fill(LevelBuf, LevelStaging.data(), LevelStaging.size() * 2);
+    FillUpTo(LevelBuf, LevelTex, LevelRoom, GL_R16UI, LevelStaging.data(), LevelStaging.size() * 2);
     LevelBG = l.bg;
 }
 
@@ -1566,6 +1584,13 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     if (Scene.Held() && (++Held3DEvents <= 3 || Hold3DLogAll))
         fprintf(stderr, "render: %d 3D terrain tiles the game stopped drawing a frame before what replaces them drawn one frame "
                 "longer, the game's frame %llu\n", Scene.Held(), (unsigned long long)Current->number);
+}
+
+GLRenderer::PlayArea GLRenderer::VisibleArea() const
+{
+    if (!Pillarbox || !Current || Current->roomRight <= 0.0f || Focus() || Both()) return {0, TopWide};
+    // FindRoom gives the edges before the picture is moved to the middle.
+    return {std::max(0.0f, TopShift + Current->roomLeft), std::min(TopWide, TopShift + Current->roomRight)};
 }
 
 void GLRenderer::Draw(float scale, float alpha, int screens)
@@ -1666,6 +1691,22 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
         const int top = E[0].screen == Focus() ? 0 : 1;
         DrawHud(top, ew[top] / wide[top], h / 192.0f, ew[top], h, hi3d, wide);
     }
+    // Mask the completed picture so the same edges apply to sprites, 3D and HD backgrounds.
+    const PlayArea area = VisibleArea();
+    if ((screens & 1) && (area.left > 0.0f || area.right < TopWide))
+    {
+        const int w = Width(0);
+        const int left = (int)std::lround(area.left * w / TopWide);
+        const int right = (int)std::lround(area.right * w / TopWide);
+        const float black[] = {0, 0, 0, 1};
+        glBindFramebuffer(GL_FRAMEBUFFER, ScreenFbo(0));
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, 0, left, h);
+        glClearBufferfv(GL_COLOR, 0, black);
+        glScissor(right, 0, w - right, h);
+        glClearBufferfv(GL_COLOR, 0, black);
+        glDisable(GL_SCISSOR_TEST);
+    }
     glActiveTexture(GL_TEXTURE0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     // Screen() gives the texture of the engine on each screen.
@@ -1693,7 +1734,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         color(p.edge, p.kind == HudPiece::Arrow ? (p.up ? 1.0f : 0.0f) : p.light);
         items.insert(items.end(), {(float)p.kind, p.radius, p.border, p.rim});
     }
-    Fill(HudItems, items.data(), items.size() * sizeof(float));
+    FillUpTo(HudItems, HudItemsTex, HudItemsRoom, GL_RGBA32F, items.data(), items.size() * sizeof(float));
 
     glBindFramebuffer(GL_FRAMEBUFFER, E[top].fbo);
     glViewport(0, 0, w, h);

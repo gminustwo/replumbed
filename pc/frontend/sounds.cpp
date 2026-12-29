@@ -80,6 +80,7 @@ using Sound = std::shared_ptr<Samples>;
 struct Pack
 {
     std::string path;
+    uint64_t start = 0;                                 // where it is in that file
     std::vector<Recording> recordings;
     std::vector<Music> music;
     std::vector<Effect> effects;
@@ -174,7 +175,7 @@ struct Reader
             }
             const Recording& r = pack->recordings[(size_t)what.first];
             std::vector<uint8_t> raw(r.size);
-            if (!f || fseek(f, (long)r.at, SEEK_SET) != 0 || fread(raw.data(), 1, raw.size(), f) != raw.size())
+            if (!f || fseek(f, (long)(pack->start + r.at), SEEK_SET) != 0 || fread(raw.data(), 1, raw.size(), f) != raw.size())
             {
                 fprintf(stderr, "sounds: error: recording %d of %s could not be read\n", what.first, std::filesystem::u8path(pack->path).filename().u8string().c_str());
                 continue;
@@ -227,10 +228,12 @@ Sound Get(const PackRef& pack, int number, bool first)
     return s;
 }
 
-PackRef Read(const std::string& path, std::string& why)
+// part: how much of the file it is, from start on. 0: all.
+PackRef Read(const std::string& path, std::string& why, uint64_t start = 0, uint64_t part = 0)
 {
     auto pack = std::make_shared<Pack>();
     pack->path = path;
+    pack->start = start;
 #ifdef _WIN32
     FILE* f = _wfopen(std::filesystem::u8path(path).c_str(), L"rb");
 #else
@@ -238,10 +241,10 @@ PackRef Read(const std::string& path, std::string& why)
 #endif
     if (!f) { why = "it can't be opened"; return nullptr; }
     std::error_code e;
-    const uint64_t size = std::filesystem::file_size(std::filesystem::u8path(path), e);
+    const uint64_t size = part ? part : std::filesystem::file_size(std::filesystem::u8path(path), e);
     char sign[8];
     uint32_t counts[4];
-    bool good = fread(sign, 8, 1, f) == 1 && memcmp(sign, "NSMBSND1", 8) == 0 && fread(counts, 16, 1, f) == 1 && counts[0] < 20000 && counts[1] < 1000 &&
+    bool good = fseek(f, (long)start, SEEK_SET) == 0 && fread(sign, 8, 1, f) == 1 && memcmp(sign, "NSMBSND1", 8) == 0 && fread(counts, 16, 1, f) == 1 && counts[0] < 20000 && counts[1] < 1000 &&
                 counts[2] < 10000 && counts[3] < 100000;
     const auto table = [&](auto& v, uint32_t n) {
         if (!good) return;
@@ -274,6 +277,7 @@ struct Voice
     int slot = -1;                      // PCSounds::of: the sequence that it is for; -1: that one is over, this goes on without it
     uint32_t start = 0;
     bool isMusic = false, isFast = false, isPaused = false;
+    bool isOwn = false;                 // the character's music
     float gain = 1;                     // the pack's
     double at = 0;                      // samples from its start, without going back (less than 0: it comes later)
     float left = 0, right = 0;          // what it is heard with now ...
@@ -284,12 +288,16 @@ struct Voice
 
 std::mutex lock;                        // of all below
 PackRef music, effects;
+PackRef own;                            // the character's music
 bool ownVoice = false;
 std::vector<Voice> voices;
 uint32_t seen[PC_SOUND_COUNT];          // the last start of each that was dealt with
 std::vector<float> mix, one[2];
 std::minstd_rand chance{1};
 uint32_t table = 0;                     // where the game has it
+
+// The pack that has this piece of music: the character's goes first.
+const PackRef& MusicFor(uint32_t number) { return own && own->Find(number) ? own : music; }
 
 const PCSounds* Table()
 {
@@ -394,6 +402,14 @@ bool Close(const PackRef& pack)
     return pack != nullptr;
 }
 
+// What is short is read right away, so that it is there when it is wanted.
+void GetShort(const PackRef& pack)
+{
+    for (const Music& m : pack->music)
+        for (int r : {(int)m.recording, (int)m.fast})
+            if (r >= 0 && (double)pack->recordings[(size_t)r].count / pack->recordings[(size_t)r].rate <= kShort) Get(pack, r, false);
+}
+
 bool Use(PackRef& which, const PackRef& other, const std::string& file, std::string& why)
 {
     PackRef pack;
@@ -415,10 +431,7 @@ bool Use(PackRef& which, const PackRef& other, const std::string& file, std::str
     if (pack && &which == &effects)
         for (const Effect& e : pack->effects)
             for (int i = 0; i < e.count; i++) Get(pack, e.first + i, false);
-    if (pack && &which == &music)
-        for (const Music& m : pack->music)
-            for (int r : {(int)m.recording, (int)m.fast})
-                if (r >= 0 && (double)pack->recordings[(size_t)r].count / pack->recordings[(size_t)r].rate <= kShort) Get(pack, r, false);
+    if (pack && &which == &music) GetShort(pack);
     return file.empty() || pack != nullptr;
 }
 
@@ -445,25 +458,42 @@ void SetOwnVoice(bool own)
     ownVoice = own;
 }
 
+bool OpenOwnMusic(const std::string& file, uint64_t at, uint64_t size, std::string& why)
+{
+    const PackRef pack = file.empty() ? nullptr : Read(file, why, at, size);
+    std::lock_guard<std::mutex> l(lock);
+    for (Voice& v : voices)
+        if (v.isOwn) FadeOut(v, 0.03, 48000);
+    Close(own);
+    own = pack;
+    if (own) GetShort(own);
+    return file.empty() || own != nullptr;
+}
+
 uint32_t FromGame(uint32_t call, uint32_t a, uint32_t b, bool linked)
 {
     std::lock_guard<std::mutex> l(lock);
     if (call == PC_SOUND_REPLACED)
     {
-        if (a >> 16 == PC_SOUND_MUSIC) return music && (a & 0xFFFF) != kDsOverworld && music->Find(a & 0xFFFF);
+        if (a >> 16 == PC_SOUND_MUSIC)
+        {
+            const PackRef& pack = MusicFor(a & 0xFFFF);
+            return pack && (a & 0xFFFF) != kDsOverworld && pack->Find(a & 0xFFFF);
+        }
         const Effect* e = effects && a >> 16 == PC_SOUND_EFFECT && (a & 0xFFFF) != kDsTicks ? effects->Find(a & 0xFFFF, b) : nullptr;
         return e && !(ownVoice && e->flags & kOwnVoice);
     }
     const PCSounds* t = Table();
     if (call != PC_SOUND_BEAT || linked || !t || a >= PC_SOUND_COUNT) return PC_SOUND_ASK_SEQUENCE;
     const PCSound& s = t->of[a];
-    const Music* m = music ? music->Find(s.number) : nullptr;
+    const PackRef& pack = MusicFor(s.number);
+    const Music* m = pack ? pack->Find(s.number) : nullptr;
     if (!m) return PC_SOUND_ASK_SEQUENCE;
-    const double ratio = Ratio(music, *m), now = (s.time + s.fastTime * ratio) / kPictures, before = now - s.step * ratio / kPictures;
+    const double ratio = Ratio(pack, *m), now = (s.time + s.fastTime * ratio) / kPictures, before = now - s.step * ratio / kPictures;
     const double repeats = (double)m->beats.to - m->beats.from;
     for (uint32_t i = 0; i < m->beats.count; i++)
     {
-        double beat = music->beats[m->beats.first + i];
+        double beat = pack->beats[m->beats.first + i];
         if (repeats > 0.1 && beat >= m->beats.from - 0.01 && now > beat) beat += std::floor((now - beat) / repeats) * repeats;
         if (beat > before && beat <= now) return PC_SOUND_ON_BEAT;
     }
@@ -474,7 +504,7 @@ void Mix(int16_t* out, int count, double rate)
 {
     std::lock_guard<std::mutex> l(lock);
     const PCSounds* t = Table();
-    if (!t || count <= 0 || (!music && !effects && voices.empty())) return;
+    if (!t || count <= 0 || (!music && !effects && !own && voices.empty())) return;
     // What goes on without its sequence, and what ends with it.
     for (Voice& v : voices)
     {
@@ -487,9 +517,16 @@ void Mix(int16_t* out, int count, double rate)
     for (int i = 0; i < PC_SOUND_COUNT; i++)
     {
         const PCSound& s = t->of[i];
-        if (s.state != PC_SOUND_PLAYS || !s.isReplaced) continue;
+        if (s.state != PC_SOUND_PLAYS) continue;
         const bool isMusic = s.kind == PC_SOUND_MUSIC;
-        const PackRef& pack = isMusic ? music : effects;
+        if (!s.isReplaced)
+        {
+            if (isMusic && s.decibel > -723)            // (the DS's own music comes after a tune that is longer than its sequence)
+                for (Voice& v : voices)
+                    if (v.isMusic && v.slot < 0 && s.start > v.start) FadeOut(v, 0.2, rate);
+            continue;
+        }
+        const PackRef& pack = isMusic ? MusicFor(s.number) : effects;
         const Music* m = pack && isMusic ? pack->Find(s.number) : nullptr;
         const Effect* e = pack && !isMusic ? pack->Find(s.number, s.index) : nullptr;
         if (!m && !e) continue;
@@ -518,6 +555,7 @@ void Mix(int16_t* out, int count, double rate)
             n.start = s.start;
             n.isMusic = isMusic;
             n.isFast = fast;
+            n.isOwn = m && pack == own;
             n.gain = m ? m->gain : e->gain;
             if (where > 0.1) n.at = where * n.sound->rate;
             if (n.sound->loop < 0 && n.at >= n.sound->count) continue;
@@ -597,6 +635,8 @@ void Close()
     voices.clear();
     Close(music);
     Close(effects);
+    Close(own);
+    own.reset();
     music.reset();
     effects.reset();
 }

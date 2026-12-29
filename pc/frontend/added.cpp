@@ -218,6 +218,11 @@ bool Know(const fs::path& path, File& f)
             f.folder = p.folder;
             return true;
         }
+    if (f.ending == ".wua" || (f.name == "1-1.szs" && path.parent_path().filename() == "course_res_pack"))
+    {
+        f.kind = Kind::Game;
+        return true;
+    }
     if (f.ending == ".glb" || f.ending == ".vrm")
     {
         f.kind = Kind::Model;

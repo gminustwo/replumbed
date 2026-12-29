@@ -1,16 +1,18 @@
 # Graphics packs
 
 What the program's graphics are made of, and how to make the packs by hand. For playing nothing of this is needed: the start
-screen makes the HD graphics from your own copy of New Super Mario Bros. U Deluxe or of New Super Mario Bros. Wii (see
-[the README](../README.md#hd-graphics)). What is said of Deluxe below goes for the Wii game too, unless it says otherwise: every tool takes
-the files of either (for the Wii game the folder with `Object` and `Stage` in it), and the last section has what is different.
+screen makes the HD graphics from your own copy of New Super Mario Bros. U Deluxe, New Super Mario Bros. U or New Super Mario Bros. Wii (see
+[the README](../README.md#hd-graphics)). What is said of Deluxe below goes for the other two as well, unless it says otherwise: every tool
+takes the files of any (for the Wii U game a `.wua` or the folder with `content` in it, for the Wii game the folder with `Object` and `Stage`
+in it), and the last two sections have what is different.
 
 With several packs in `user/elements`, `user/models` and `user/scenes`, the settings' Video page chooses for each part which one it is from:
 the ground; the coins, blocks and items; the HUD and menus; the enemies; each of the five characters; the backgrounds.
 
 The pictures beside those rows are taken by the program itself (`pc/frontend/previews.cpp`): while the menu is open, another one of it, unseen,
 plays two of the game's levels for some seconds, changes the packs there and cuts a picture out for each part. They are kept in
-`user/previews.bin` and taken again when there are other packs in the user folder, or when that file is deleted.
+`user/previews.bin` and taken again when there are other packs in the user folder, or when that file is deleted. Those taken so far
+are in it after each run of a scene: the menu shows them at once, and when it is closed before the last, the next time goes on from there.
 
 ## Texture packs
 
@@ -98,7 +100,8 @@ The pack also has that game's lettering: for "1UP" (red for Mario, green for Lui
 (`tools/elements/menu.py`) and for the port's settings, which use Inter without a pack. The title's logo and the "© 2006
 Nintendo" under it (`tools/elements/title.py`) and the Nintendo logo at the start (`tools/elements/nintendo.py`), which Deluxe
 doesn't have, are drawn anew, sharp, in the DS's places and colors. So is the file select's button to go back, with Deluxe's
-arrow.
+arrow. Deluxe's own logo is in the pack as well, for the setting "Title logo": `tools/elements/logos.py` takes the "U Deluxe" ("U", "Wii")
+away and completes what was behind it.
 
 Mega Mushrooms, Blue Shells and the blocks with faces have no counterpart and keep their looks, as does most of the world map.
 
@@ -128,6 +131,17 @@ As with the models, no pack is part of this repository. To make one:
 ```sh
 python tools/models/make_scenes.py ROMFS NAME.nsmbscenes [DOLPHIN_TEXTURES]
 ```
+
+## From New Super Mario Bros. U
+
+The commands are Deluxe's, with the `.wua` or the folder in the place of `ROMFS`. Deluxe was made from this game, so its files have nearly
+the same names, and the tables of what becomes what are Deluxe's.
+
+- `tools/models/wua.py` reads Cemu's archive of a game (`.wua`), and `unpack.py` takes one, or the game's folder, out of a `.zip` or `.7z`.
+- `tools/models/wiiu.py` has the game's files in the place of Deluxe's, `fres3.py` reads its models (FRES 3) and `gx2.py` its pictures, whose
+  pixels are in the order that the console's GPU has them in.
+- `tools/elements/wiiu_source.py` has its icons, effects and logo under Deluxe's names. The effects' pictures have no names in this game: they
+  are known by the emitter that shows them. `wiiu_fonts.py` makes the fonts that only Deluxe has from the title's.
 
 ## From New Super Mario Bros. Wii alone
 

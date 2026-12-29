@@ -355,6 +355,12 @@ Parts Read(const std::string& path)
         const uint32_t size = Get32(t + 4);
         const uint64_t at = Get32(t + 8) | (uint64_t)Get32(t + 12) << 32;
         if (at > (uint64_t)whole || size > (uint64_t)whole - at) break;
+        if (!memcmp(t, "MUSC", 4))                              // (tools/characters/tune.py; read when it is played)
+        {
+            out.musicAt = at;
+            out.musicSize = size;
+            continue;
+        }
         std::vector<uint8_t> d(size);
         in.seekg((std::streamoff)at);
         if (!in.read((char*)d.data(), (std::streamsize)size)) break;

@@ -212,6 +212,40 @@ void FileNumbers(const Program& program, int language)
 
 } // namespace
 
+// The German sheet puts the longer "all spent" message before the coin. The coin,
+// multiplication sign, item frame and everything after it have different tile numbers.
+void GermanMap(const Program& program, const Bytes& overlay)
+{
+    constexpr u32 base = 0x020DE360, table = 0x020FBED0, count = 47;
+    if (overlay.size() < table - base + count * 4) throw std::runtime_error("missing German map pictures");
+    const u8* source = overlay.data() + (table - base);
+    const u8* target = Destination(program, game::Symbol("_ZN16WorldMapPictures3allE"), count * 4);
+    auto picture = [&](int index, size_t sprites) {
+        const u32 offset = Get32(source + index * 4) - base;
+        if (offset > overlay.size() || sprites * 8 > overlay.size() - offset)
+            throw std::runtime_error("invalid German map picture");
+        return overlay.data() + offset;
+    };
+    auto copy = [&](int index, size_t sprites) {
+        const u8* data = picture(index, sprites);
+        memcpy(Destination(program, Get32(target + index * 4), sprites * 8), data, sprites * 8);
+    };
+
+    // Keep the seven-slot layout for save states. The coin ends the list at
+    // sprite six, so WorldMapScene can restore each word's shadow at draw time.
+    const u8* spent = picture(32, 11);
+    u8* out = Destination(program, Get32(target + 32 * 4), 6 * 8);
+    for (int sprite : {0, 1, 2, 6, 7, 10})
+    {
+        memcpy(out, spent + sprite * 8, 8);
+        out += 8;
+    }
+    copy(33, 8); // three digits, their shadows and the times sign with its shadow
+    copy(34, 6); // two digits
+    copy(35, 4); // item frame
+    for (int i = 36; i < int(count); ++i) copy(i, 1);
+}
+
 // Overlay 130 holds the five common sprite tables and localized pause titles.
 // Overlay 129 supplies the buttons and selects the title for each language.
 void MinigameSprites(const Program& program, int language, Overlay buttons, Overlay letters)

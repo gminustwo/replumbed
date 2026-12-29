@@ -11,6 +11,10 @@ constexpr uint32_t kArchiveBase = 0x02074E40;
 // Translate a PC asset to its European address. False means it is handled separately.
 bool Relocate(uint32_t& kind, uint32_t& address);
 
+// Overlay 8 holds a separate world map sprite list for the German sheet.
+constexpr int kGerman = 2;
+void GermanMap(const Program& program, const std::vector<uint8_t>& overlay);
+
 void MinigameSprites(const Program& program, int language, resources::Overlay buttons, resources::Overlay letters);
 
 void Banners(const Program& program, int language, const std::vector<uint8_t>& tables,

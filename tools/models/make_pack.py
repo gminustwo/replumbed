@@ -23,6 +23,7 @@ import scenes  # noqa: E402
 import wii  # noqa: E402
 import wii_light  # noqa: E402
 import wii_names  # noqa: E402
+import wiiu  # noqa: E402
 from characters import PEOPLE  # noqa: E402
 from enemies import MODELS, PICTURES  # noqa: E402
 from objects import OBJECTS  # noqa: E402
@@ -325,14 +326,10 @@ def shown_with(ds, model, shown):
 
 def tile(game, name):
     """The first picture of a loop in the common tileset, as a texture."""
-    for d in bfres.sarc(bfres.yaz0(open(game.folder + '/Unit/Pa0_jyotyu.szs', 'rb').read())).values():
-        at = d.find(b'BNTX\0\0\0\0')
-        found = bfres.bntx(d[at:]) if at >= 0 else {}
-        if name in found:
-            a = deluxe.picture(found[name])[:found[name].width]
-            own = name == 'hatena_anime_L' and game.pictures.question('', 256, a)
-            return texture(name, own[0] if own else a)
-    raise KeyError(name)
+    t = game.blocks('Pa0_jyotyu')[name]
+    a = deluxe.picture(t)[:t.width]
+    own = name == 'hatena_anime_L' and game.pictures.question('', 256, a)
+    return texture(name, own[0] if own else a)
 
 
 def texture(name, a):
@@ -373,7 +370,7 @@ def stamped(game, letter):
         ys, xs = np.nonzero(show > .02)
         show = show[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     else:
-        show = deluxe.Font(bfres.sarc(bfres.yaz0(open(game.folder + '/Font/BmpFont_US.szs', 'rb').read()))['redpro_MarioFontSolid_86.bffnt']).glyph(letter)[1]
+        show = game.font('MarioFontSolid_86').glyph(letter)[1]
     show = Image.fromarray(np.round(show * 255).astype(np.uint8))
     size = round(show.width * 224 / show.height), 224
     a = np.zeros((256, 256), np.float32)
@@ -578,7 +575,7 @@ def make(rom, romfs, target, wii_files=None, textures=None):
     files = ds_models(rom)
     pictures, pack = dolphin.Pack(textures), Pack(small=not romfs)
     if romfs:
-        game = bfres.Game(romfs, pictures)
+        game = wiiu.opened(romfs, pictures)
         game.wii = wii.Game(wii_files, pictures) if wii_files else None
         pack.lights = {n: t for n, t in game.model('kuribo').textures.items() if n in ('lm_01e', 'lm_02e')}
     else:

@@ -1,13 +1,14 @@
 # Music and sound effects
 
-A pack of `user/sounds`, `NAME.nsmbsounds`, has the music and the sound effects of New Super Mario Bros. Wii or New Super Mario Bros. U Deluxe
-in the place of the DS's. The settings' Audio page chooses a pack for the music and one for the effects (`audio.music` and `audio.effects`:
+A pack of `user/sounds`, `NAME.nsmbsounds`, has the music and the sound effects of New Super Mario Bros. Wii, New Super Mario Bros. U or New
+Super Mario Bros. U Deluxe in the place of the DS's. The settings' Audio page chooses a pack for the music and one for the effects (`audio.music` and `audio.effects`:
 the pack's name, or `off`).
 
 The HD maker makes them with the graphics. By hand, with Python, NumPy and zstandard:
 
 ```
 python tools/sounds/make_sounds.py ROM --deluxe ROMFS "NSMBU Deluxe.nsmbsounds"
+python tools/sounds/make_sounds.py ROM --deluxe GAME.wua "NSMB U.nsmbsounds"
 python tools/sounds/make_sounds.py ROM --wii FILES_OF_NSMB_WII "NSMB Wii.nsmbsounds"
 ```
 
@@ -15,10 +16,10 @@ It takes less than a minute. A pack has 34 pieces of music and about 180 effects
 
 ## How a pack is made
 
-- `tools/sounds/archives.py` reads the three games' sound archives: the DS's SDAT, the Wii's BRSAR, the Switch's BFSAR.
-- `tools/sounds/names.py` says which piece of music is which. The effects have the same names in all three games; it lists the exceptions.
+- `tools/sounds/archives.py` reads the games' sound archives: the DS's SDAT, the Wii's BRSAR, the Wii U's and the Switch's BFSAR.
+- `tools/sounds/names.py` says which piece of music is which. The effects have the same names in all the games; it lists the exceptions.
 - **Music** is copied as it is recorded, along with the version for when the time runs out.
-- **Effects** aren't recordings but short sequences of notes, in all three games. `tools/sounds/score.py` plays them. An effect that sounds
+- **Effects** aren't recordings but short sequences of notes, in all the games. `tools/sounds/score.py` plays them. An effect that sounds
   different each time gets four versions, from which the game takes one by chance.
 - Each one gets as loud as the DS's is. An effect that is the DS's own recording in the newer game too is left out.
 - The music's **beats**, at which enemies dance, come from the newer game's sequences.
@@ -39,5 +40,11 @@ While the menu's cursor is on "Music", `pc/frontend/menu_sound.cpp` plays World 
 ticking while a switch's time runs out (a tick and one of the last ones, as far apart as in the game), on a sound device of its own, as there is
 no game yet or it waits. The DS's come from the first pack that has them. It is the ticking because few effects differ in all three games:
 of the 169 that both packs have, Deluxe's are mostly the Wii's, and some of both sound like the DS's (the 1-Up).
+
+A character's own music for a cleared level (`tools/characters/tune.py`) is a pack in the character's file, with only the three pieces that it
+takes the place of: at the flagpole, there with fireworks, and after the boss of a tower or a castle. It goes before the pack chosen, and is
+heard with the DS's own music as well. When it is longer than the game's, it goes on until the map's music begins.
+Final Fantasy VII has its fanfare as notes for the PlayStation's sound chip and not as a recording, so `tools/characters/akao.py` plays them
+the way that game does, with the disc's own instruments, the chip's envelopes and its echo.
 
 For tests, `--music FILE|off` and `--effects FILE|off` take a pack whatever the settings say.

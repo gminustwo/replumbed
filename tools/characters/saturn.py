@@ -1,8 +1,13 @@
-"""The data track of a Sega Saturn disc as an image (.bin with raw sectors, .iso, or the .cue beside them), and RNC, the packing that
-Sonic R has its files in."""
+"""The data track of a Sega Saturn disc as an image (.bin with raw sectors, .iso, or the .cue beside them), its music (the tracks after that
+one), and RNC, the packing that Sonic R has its files in."""
 import os
 import re
 import struct
+
+import numpy as np
+
+CD_RATE = 44100
+SECTOR = 2352                                           # bytes of music, 75 times a second
 
 
 class Disc:
@@ -58,6 +63,47 @@ class Disc:
             raise ValueError('the disc has no files')
         folder(struct.unpack_from('<I', root, 158)[0], struct.unpack_from('<I', root, 166)[0], '')
         return found
+
+
+def cue_tracks(path):
+    """What a .cue file has: {track: (its file, that file's kind, the sector in it where the track begins)}."""
+    found, file, kind, track = {}, None, '', 0
+    for line in open(path, encoding='utf-8', errors='replace'):
+        if m := re.match(r'\s*FILE\s+"([^"]+)"\s+(\S+)', line):
+            file, kind = os.path.join(os.path.dirname(path), m[1]), m[2].upper()
+        elif m := re.match(r'\s*TRACK\s+(\d+)', line):
+            track = int(m[1])
+        elif (m := re.match(r'\s*INDEX\s+01\s+(\d+):(\d+):(\d+)', line)) and file and track:
+            minutes, seconds, sectors = map(int, m.groups())
+            found[track] = file, kind, (minutes * 60 + seconds) * 75 + sectors
+    return found
+
+
+def cue_beside(path):
+    """The .cue file that names this image, or None."""
+    if path.lower().endswith('.cue'):
+        return path
+    folder, name = os.path.split(path)
+    for other in sorted(os.listdir(folder or '.')):
+        if other.lower().endswith('.cue'):
+            cue = os.path.join(folder, other)
+            if any(os.path.basename(file).lower() == name.lower() for file, _, _ in cue_tracks(cue).values()):
+                return cue
+    return None
+
+
+def music(path, track):
+    """One of the disc's pieces of music, as (2 x samples, -1 to 1): of the disc that this .cue or image is of. None: it isn't there."""
+    cue = cue_beside(path)
+    tracks = cue_tracks(cue) if cue else {}
+    if track not in tracks or tracks[track][1] != 'BINARY' or not os.path.exists(tracks[track][0]):
+        return None
+    file, _, first = tracks[track]
+    after = [at for other, _, at in tracks.values() if other == file and at > first]
+    with open(file, 'rb') as f:
+        f.seek(first * SECTOR)
+        d = f.read((min(after) - first) * SECTOR if after else -1)
+    return np.frombuffer(d[:len(d) // 4 * 4], '<i2').reshape(-1, 2).T / 32768
 
 
 def unpack(d, at=0):

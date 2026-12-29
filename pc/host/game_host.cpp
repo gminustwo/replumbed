@@ -1095,12 +1095,13 @@ try
         asia::Graphics(*region, program, {overlays.at(9).ram, ReadOverlay(rom, overlays.at(9))},
                        {overlays.at(127).ram, ReadOverlay(rom, overlays.at(127))},
                        {overlays.at(128).ram, ReadOverlay(rom, overlays.at(128))},
-                                 {overlays.at(130).ram, ReadOverlay(rom, overlays.at(130))});
+                       {overlays.at(130).ram, ReadOverlay(rom, overlays.at(130))});
     }
     else if (euLanguage >= 0)
     {
         const auto archives = std::find_if(blocks.begin(), blocks.end(), [](const Block& b) { return b.ram == europe::kArchiveBase; });
         if (blocks.front().ram != kMain || archives == blocks.end()) { why = "missing European ARM9 data"; return false; }
+        if (euLanguage == europe::kGerman) europe::GermanMap(program, ReadOverlay(rom, overlays.at(8)));
         europe::Banners(program, euLanguage, ReadOverlay(rom, overlays.at(127)), ReadOverlay(rom, overlays.at(128)),
                         ReadOverlay(rom, overlays.at(134)));
         europe::MinigameSprites(program, euLanguage, {overlays.at(129).ram, ReadOverlay(rom, overlays.at(129))},

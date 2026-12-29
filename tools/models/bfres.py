@@ -259,11 +259,21 @@ class File:
             form, n, whole = ATTRIBUTES[kind]
             x = np.ndarray((count, n), form, self.d, start, (stride, np.dtype(form).itemsize))
             a[self.s(self.q(e))] = x / whole if whole else x.astype(float if 'f' in form else int)
-        position, normal = a['_p0'][:, :3].astype(float), a['_n0'][:, :3].astype(float)
-        rigid = self.d[p + 0x66]
+        m = self.q(p + 0x20)
+        form = {0: 'u1', 1: '<u2', 2: '<u4'}[self.w(m + 0x28)]
+        index = np.frombuffer(self.d, form, self.w(m + 0x2C), self.data + self.w(m + 0x20)).astype(int) + self.w(m + 0x30)
+        if self.w(m + 0x24) != 3:
+            raise ValueError('its faces are not triangles')
+        return self.formed(self.s(self.q(p + 0x10)), self.h(p + 0x5E), a, self.d[p + 0x66], self.h(p + 0x60), index, bones, list_)
+
+    @staticmethod
+    def formed(name, material, a, rigid, bone, index, bones, list_):
+        """A shape of what its corners have (a); rigid: with how many joints each goes, 0: all with this one."""
+        count, position = len(a['_p0']), a['_p0'][:, :3].astype(float)
+        normal = a['_n0'][:, :3].astype(float) if '_n0' in a else np.tile([0.0, 0.0, 1.0], (count, 1))
         joints, weights = np.zeros((count, 4), int), np.zeros((count, 4))
         if rigid == 0:
-            joints[:, 0] = self.h(p + 0x60)
+            joints[:, 0] = bone
             weights[:, 0] = 1
         else:
             i = np.concatenate([a[k] for k in ('_i0', '_i1') if k in a], 1)[:, :4]
@@ -283,12 +293,7 @@ class File:
         normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-6)
         uv = [a[k][:, :2].astype(float) for k in ('_u0', '_u1', '_u2') if k in a]
         color = a['_c0'].astype(float) if '_c0' in a else None
-        m = self.q(p + 0x20)
-        form = {0: 'u1', 1: '<u2', 2: '<u4'}[self.w(m + 0x28)]
-        index = np.frombuffer(self.d, form, self.w(m + 0x2C), self.data + self.w(m + 0x20)).astype(int) + self.w(m + 0x30)
-        if self.w(m + 0x24) != 3:
-            raise ValueError('its faces are not triangles')
-        return Shape(self.s(self.q(p + 0x10)), self.h(p + 0x5E), position, normal, uv, color, joints, weights, index.reshape(-1, 3))
+        return Shape(name, material, position, normal, uv, color, joints, weights, index.reshape(-1, 3))
 
 
 def pose(model, motion, frame):
@@ -360,3 +365,37 @@ class Game:
             if short in self.packs[pack]:
                 return load(self.packs[pack][short])
         raise KeyError(name)
+
+    def read(self, path):
+        with open(self.folder + '/' + path, 'rb') as f:
+            return f.read()
+
+    def blocks(self, sheet):
+        """A tileset's pictures by name."""
+        out = {}
+        for d in sarc(yaz0(self.read('Unit/' + sheet + '.szs'))).values():
+            at = d.find(b'BNTX\0\0\0\0')
+            if at >= 0:
+                out.update(bntx(d[at:]))
+        return out
+
+    def scene(self, name):
+        """A background, and the files beside it."""
+        files = sarc(yaz0(self.read('Model/' + name + '.Nin_NX_NVN.szs')))
+        return File(files['output.bfres']), files
+
+    def opening(self, name):
+        """A model of the opening."""
+        if 'opening' not in self.packs:
+            self.packs['opening'] = sarc(yaz0(self.read('Demo/Opening.szs')))
+        return File(sarc(self.packs['opening'][name + '.sarc'])['output.bfres'])
+
+    def letters(self, name):
+        """A font: what deluxe.Font reads."""
+        if 'letters' not in self.packs:
+            self.packs['letters'] = sarc(yaz0(self.read('Font/BmpFont_US.szs')))
+        return self.packs['letters']['redpro_' + name + '.bffnt']
+
+    def font(self, name):
+        import deluxe
+        return deluxe.Font(self.letters(name))

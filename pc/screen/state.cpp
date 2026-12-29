@@ -31,10 +31,21 @@ GameState ReadOwn()
     s.bothScreens = true;
     s.scene = (uint16_t)Scene::Invalid;
     if (!ownUsa) return s;
+    if (OwnAt<uint32_t>(0x02085990) == kBootMinigames)      // App::bootTarget
+    {
+        s.minigames = s.menu = true;
+        return s;
+    }
     s.scene = OwnAt<uint16_t>(0x0203BD34);                  // Scene::currentSceneID
     const Scene scene = (Scene)s.scene;
     s.paused = scene == Scene::Stage && (OwnAt<uint8_t>(0x020CA850) & 0x80) != 0;       // Stage::actorFreezeFlag
     s.menu = s.paused || (scene != Scene::Stage && scene != Scene::Ending);
+    // (as ReadState finds the game's own)
+    const uint16_t left = OwnAt<uint16_t>(0x020876EC);      // OAM::objSlotsLeftSub
+    const uint8_t options = s.paused || scene == Scene::Worldmap ? OwnAt<uint8_t>(0x020CC2C0) : 0;      // OptionsMenu::step
+    s.subSprites = left <= 128 ? 128 - (int)left : 0;
+    s.lowerInUse = scene == Scene::VSConnect || scene == Scene::VSMenu || (options > (s.paused ? 1 : 2) && options < 10) ||
+                   (s.subSprites > 0 && (scene == Scene::TitleScreen || scene == Scene::Save || scene == Scene::CorruptedSave || scene == Scene::SoundTest));
     return s;
 }
 
