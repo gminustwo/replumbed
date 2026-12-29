@@ -190,6 +190,8 @@ const char* MenuText::operator()(const char* english) const
 
         // Launcher and game files
         {"Levels and games", {"Niveaux et jeux", "Level und Spiele", "Livelli e giochi", "Niveles y juegos"}},
+        {"Turning one on or off requires a restart", {"Tout changement nécessite un redémarrage", "Eine Änderung erfordert einen Neustart", "Ogni modifica richiede un riavvio", "Cualquier cambio requiere reiniciar"}},
+        {"Restart required", {"Redémarrage requis", "Neustart erforderlich", "Riavvio richiesto", "Hay que reiniciar"}},
         {"Get mods", {"Obtenir des mods", "Mods holen", "Scarica mod", "Obtener mods"}},
         {"Texture packs", {"Packs de textures", "Texturpakete", "Pacchetti di texture", "Paquetes de texturas"}},
         {"In use", {"Utilisé", "Aktiv", "In uso", "En uso"}},
