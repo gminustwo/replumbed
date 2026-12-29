@@ -264,12 +264,12 @@ bool bringIntoView = true;
 Listening listens;                    // Listens()
 
 // The program has no Quit page before the game, and no Prelaunch page in it; the start screen has its own for the mods. A mod of the
-// game earns no achievements, and what has a program of its own doesn't have what this one's does.
+// game earns no achievements, and what has a program of its own doesn't have this one's HUD.
 bool modded = false, ownProgram = false;
 bool Shows(int t)
 {
     if (launcher) return t != TabQuit && t != TabMods;
-    return t != TabPrelaunch && !(modded && t == TabAwards) && !(ownProgram && (t == TabHud || t == TabMods));
+    return t != TabPrelaunch && !(modded && t == TabAwards) && !(ownProgram && t == TabHud);
 }
 
 // The save state slots: what each holds, its picture as a texture.
@@ -962,19 +962,26 @@ void Medal(ImDrawList* dl, ImVec2 c, float r, bool earned)
     dl->AddConvexPolyFilled(inner, 5, color);
 }
 
-// The characters that play in Mario's place: one or none.
+// The mods of the game, which start with it, and the characters that play in Mario's place (a mod's own program has none): one or none
+// of each.
 std::vector<Row> ModRows(const Model& m)
 {
-    std::vector<Row> r = {Make(Row::Heading, tr("Characters"))};
-    if (m.characters.empty()) r.push_back(Make(Row::Info, tr("None yet")));
-    for (const std::string& name : m.characters)
-    {
-        Row c = Make(Row::Switch, name);
-        c.on = Get("game.player") == name;
-        c.activate = [name, on = c.on] { Set("game.player", on ? "" : name, ""); };
-        c.step = [name, on = c.on](int d) { if ((d > 0) != on) Set("game.player", d > 0 ? name : "", ""); };
-        r.push_back(std::move(c));
-    }
+    std::vector<Row> r;
+    const auto list = [&r](const char* title, const std::vector<std::string>& names, const char* key) {
+        r.push_back(Make(Row::Heading, title));
+        if (names.empty()) r.push_back(Make(Row::Info, tr("None yet")));
+        for (const std::string& name : names)
+        {
+            Row c = Make(Row::Switch, name);
+            c.on = Get(key) == name;
+            c.activate = [key, name, on = c.on] { Set(key, on ? "" : name, ""); };
+            c.step = [key, name, on = c.on](int d) { if ((d > 0) != on) Set(key, d > 0 ? name : "", ""); };
+            r.push_back(std::move(c));
+        }
+    };
+    list(tr("Levels and games"), m.mods, "game.mod");
+    if (!m.mods.empty()) r.push_back(Make(Row::Info, tr("Turning one on or off requires a restart"), Get("game.mod") != m.mod ? tr("Restart required") : ""));
+    if (!m.ownProgram) list(tr("Characters"), m.characters, "game.player");
     return r;
 }
 

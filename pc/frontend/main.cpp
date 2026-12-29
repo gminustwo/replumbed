@@ -3975,6 +3975,7 @@ int main(int argc, char** argv)
         else if (key == "audio.music" || key == "audio.effects") applySounds(key);
         else if (key == "display.hd") applyLook();
         else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
+        else if (key == "game.mod") fprintf(stderr, "mods: from the next start on: %s\n", setting("game.mod").empty() ? "the game itself" : setting("game.mod").c_str());
         else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
         else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
@@ -3992,6 +3993,7 @@ int main(int argc, char** argv)
     uiModel.scenePacks = scenePacks;
     uiModel.soundPacks = soundPacks;
     uiModel.characters = characters;
+    uiModel.mods = gameMods;
     uiModel.mod = modName;
     uiModel.ownProgram = ownProgram;
     uiModel.settings = &settings;
