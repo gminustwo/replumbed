@@ -1,12 +1,14 @@
 """Makes the HD packs from the player's own games: what the port's start screen runs (pc/frontend/hd.cpp).
 
-    nsmb-hd ROM USER [--deluxe ROMFS] [--wii FILES] [--wii-textures FOLDER] [--logo PNG]...
+    nsmb-hd ROM USER [--deluxe ROMFS] [--wiiu GAME] [--wii FILES] [--wii-textures FOLDER] [--logo PNG]...
     nsmb-hd --character ROM SOURCE USER
 
 ROM: New Super Mario Bros. (USA or Europe revision 0) for the DS. USER: the port's user folder; the packs go into its "elements", "models",
 "scenes" and "sounds", with ".new" after their names: the port puts them in their places. ROMFS: the files of New Super Mario Bros. U Deluxe
-(a folder with Pack, Model, ...). FILES: those of New Super Mario Bros. Wii (a folder with Object, Stage, ...). One of the two is enough; with both there are packs from
-each, and Deluxe's have from the Wii game what only that has. FOLDER: a texture pack of the Wii game for the Dolphin emulator
+(a folder with Pack, Model, ...). GAME: New Super Mario Bros. U for the Wii U: a folder with its "content", a .wua, or a .zip or .7z with one of
+them in it, which is unpacked into USER's ".unpacked" while the packs are made. FILES: those of New Super Mario Bros. Wii (a folder with
+Object, Stage, ...). One of the three is enough; with more there are packs from each, and the first two's have from the Wii game what only that
+has. FOLDER: a texture pack of the Wii game for the Dolphin emulator
 (Load/Textures/SMN...), for what it has larger. --logo: a large picture of the DS game's logo, for the title (the first one that is that logo
 is taken; without one it is drawn from the DS's).
 
@@ -16,6 +18,7 @@ after its name too, and says "name NAME".
 It says how far it is on its output: "progress 0.42", then "done", or "error: ..." and exit code 1. All else goes to stderr.
 """
 import os
+import shutil
 import signal
 import sys
 import threading
@@ -33,9 +36,11 @@ import make_character  # noqa: E402
 import make_pack  # noqa: E402
 import make_scenes  # noqa: E402
 import make_sounds  # noqa: E402
+import unpack  # noqa: E402
 import wii_scenes  # noqa: E402
+import wua  # noqa: E402
 
-DELUXE, WII = 'NSMBU Deluxe', 'NSMB Wii'                   # the packs' names (as in pc/frontend/hd.h)
+DELUXE, WIIU, WII = 'NSMBU Deluxe', 'NSMB U', 'NSMB Wii'  # the packs' names (as in pc/frontend/hd.h)
 # When each part is ready, as a share of the time (measured).
 PARTS = {'coins': .09, 'blocks': .33, 'things': .4, 'counters': .41, 'signs': .415, 'hud': .42, 'pipes': .44, 'flats': .8, 'ground': .81,
          'title': .82, 'elements': 1.0}
@@ -74,14 +79,14 @@ def character(rom, source, user):
 def main():
     if sys.argv[1:2] == ['--character'] and len(sys.argv) == 5:
         return character(*sys.argv[2:])
-    args, more = sys.argv[1:], {'--logo': [], '--deluxe': [], '--wii': [], '--wii-textures': []}
+    args, more = sys.argv[1:], {'--logo': [], '--deluxe': [], '--wiiu': [], '--wii': [], '--wii-textures': []}
     for option, values in more.items():
         while option in args:
             i = args.index(option)
             values.append(args[i + 1])
             del args[i:i + 2]
-    logos, deluxe, wii, textures = more['--logo'], *((more[k] or [None])[-1] for k in ('--deluxe', '--wii', '--wii-textures'))
-    games = [(name, files) for name, files in ((DELUXE, deluxe), (WII, wii)) if files]
+    logos, deluxe, wiiu, wii, textures = more['--logo'], *((more[k] or [None])[-1] for k in ('--deluxe', '--wiiu', '--wii', '--wii-textures'))
+    games = [(name, files) for name, files in ((DELUXE, deluxe), (WIIU, wiiu), (WII, wii)) if files]
     if len(args) != 2 or not games:
         sys.exit(__doc__)
     rom, user = args
@@ -117,10 +122,15 @@ def main():
     teller.start()
     targets = [[os.path.join(user, *p) for p in (('elements', name + '.nsmbhd'), ('models', name + '.nsmbmodels'), ('scenes', name + '.nsmbscenes'),
                                                     ('sounds', name + '.nsmbsounds'))] for name, _ in games]
+    unpacked = os.path.join(user, '.unpacked')
     try:
         for t in targets[0]:
             os.makedirs(os.path.dirname(t), exist_ok=True)
         for (name, files), (elements, model, scene, sound) in zip(games, targets):
+            if name == WIIU and unpack.is_archive(files):
+                shutil.rmtree(unpacked, ignore_errors=True)
+                files = unpack.unpack(files, unpacked)
+                print('%.1f s: unpacked' % (time.time() - start), file=sys.stderr, flush=True)
             print('%.1f s: %s from %s' % (time.time() - start, name, files), file=sys.stderr, flush=True)
             with ProcessPoolExecutor(3) as ex:
                 others = [ex.submit(models, rom, None if name == WII else files, model + '.new', wii, textures),
@@ -141,6 +151,10 @@ def main():
                     os.remove(name)
         say('error: %s' % (' '.join(str(e).split()) or type(e).__name__))
         sys.exit(1)
+    finally:
+        for f in wua.OPEN:
+            f.close()
+        shutil.rmtree(unpacked, ignore_errors=True)
     say('done')
 
 

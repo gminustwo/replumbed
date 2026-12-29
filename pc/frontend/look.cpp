@@ -61,11 +61,11 @@ const Letters* For(float px, const char* text)
 {
     if (letters.empty()) return nullptr;
     const auto& face = letters.size() > 1 && px > letters[0].line * 1.15f ? letters[1] : letters[0];
-    // Measure and draw with the same fallback when a pack lacks an accented character.
+    // Measure and draw with the same fallback when a pack lacks a character.
     for (const char* p = text; *p;)
     {
         const auto c = NextCharacter(p);
-        if (c >= 128 && !face.glyphs.count(c)) return nullptr;
+        if (c > 32 && !face.glyphs.count(c)) return nullptr;
     }
     return &face;
 }

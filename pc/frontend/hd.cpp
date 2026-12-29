@@ -12,6 +12,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <vector>
 
 #ifdef _WIN32
@@ -35,6 +36,13 @@ bool Has(const fs::path& folder)
     for (const char* file : {"Pack/Layout.pack", "Pack/cobPack.pack", "Pack/jyotyuActorPack.pack", "Font/BmpFont_US.szs", "Unit/Pa0_jyotyu.szs"})
         if (!fs::is_regular_file(folder / file, e)) return false;
     return true;
+}
+
+std::string Kind(const fs::path& file)
+{
+    std::string kind = file.extension().u8string();
+    for (char& c : kind) c = (char)tolower((unsigned char)c);
+    return kind;
 }
 
 fs::path Maker(const std::string& programDir)
@@ -92,6 +100,7 @@ std::atomic<bool> ended{false};
 std::atomic<float> progress{0.0f};
 std::string trouble, name;              // (of the maker's thread, until ended; the character's)
 bool character = false, done = false;
+fs::path unpacked;                      // where the maker has a game out of its archive meanwhile (it is large)
 
 void Line(std::string line)
 {
@@ -124,6 +133,37 @@ std::string GameFiles(const std::string& folder)
         for (const auto& inside : fs::directory_iterator(at, fs::directory_options::skip_permission_denied, e))
             if (Has(inside.path() / "romfs")) return (inside.path() / "romfs").u8string();
     return {};
+}
+
+bool IsWiiUFile(const std::string& name)
+{
+    const std::string kind = Kind(fs::u8path(name));
+    return kind == ".wua" || kind == ".zip" || kind == ".7z";
+}
+
+std::string WiiUFiles(const std::string& folder)
+{
+    const fs::path f = fs::u8path(folder);
+    std::error_code e;
+    if (fs::is_regular_file(f, e)) return IsWiiUFile(folder) ? folder : std::string();
+    for (const fs::path& at : {f, f / "content", f / "game" / "content"})
+        if (fs::is_regular_file(at / "Common" / "actor" / "cobPack.szs", e) && fs::is_regular_file(at / "Common" / "layout" / "Title.szs", e)
+            && fs::is_regular_file(at / "Common" / "course_res_pack" / "1-1.szs", e)) return at.u8string();
+    return {};
+}
+
+bool HasWiiU(const std::string& file)
+{
+    const std::string kind = Kind(fs::u8path(file));
+    if (kind == ".wua") return true;
+    std::error_code e;
+    const uint64_t size = fs::file_size(fs::u8path(file), e);
+    std::ifstream in(fs::u8path(file), std::ios::binary);
+    if (kind != ".zip" || e || !in || size < 64 << 20) return false;
+    // (the list of a .zip's files is at its end)
+    std::string end((size_t)std::min<uint64_t>(size, 4 << 20), '\0');
+    in.seekg((std::streamoff)(size - end.size()));
+    return in.read(end.data(), (std::streamsize)end.size()) && (end.find(".wua") != std::string::npos || end.find("Common/course_res_pack/1-1.szs") != std::string::npos);
 }
 
 std::string WiiFiles(const std::string& folder)
@@ -215,28 +255,26 @@ bool CanMake(const std::string& programDir)
 
 static bool Run(const std::vector<fs::path>& args);
 
-bool Start(const std::string& programDir, const std::string& rom, const std::string& deluxe, const std::string& wii, const std::string& wiiTextures,
-           const std::string& userDir)
+bool Start(const std::string& programDir, const std::string& rom, const Sources& from, const std::string& userDir)
 {
     if (Running()) return false;
     std::vector<fs::path> args = {Maker(programDir), fs::u8path(rom), fs::u8path(userDir)};
     games.clear();
-    if (!deluxe.empty()) args.push_back("--deluxe"), args.push_back(fs::u8path(deluxe)), games.push_back(kDeluxeName);
-    if (!wii.empty()) args.push_back("--wii"), args.push_back(fs::u8path(wii)), games.push_back(kWiiName);
-    if (!wiiTextures.empty()) args.push_back("--wii-textures"), args.push_back(fs::u8path(wiiTextures));
+    std::string all;
+    for (const auto& [option, source, pack] : {std::tuple{"--deluxe", &from.deluxe, kDeluxeName}, {"--wiiu", &from.wiiu, kWiiUName}, {"--wii", &from.wii, kWiiName}})
+        if (!source->empty())
+        {
+            args.push_back(option), args.push_back(fs::u8path(*source)), games.push_back(pack);
+            all += (all.empty() ? "" : " and ") + *source;
+        }
+    if (!from.wiiTextures.empty()) args.push_back("--wii-textures"), args.push_back(fs::u8path(from.wiiTextures));
     const std::vector<fs::path> logos = Logos(userDir);
     for (const fs::path& logo : logos) args.push_back("--logo"), args.push_back(logo);
-    fprintf(stderr, "hd: making the packs from %s%s%s%s%s%s\n", deluxe.c_str(), wii.empty() || deluxe.empty() ? "" : " and ", wii.c_str(),
-            wiiTextures.empty() ? "" : ", with the textures of ", wiiTextures.c_str(), logos.empty() ? "" : ", with a picture of the logo");
+    fprintf(stderr, "hd: making the packs from %s%s%s%s\n", all.c_str(), from.wiiTextures.empty() ? "" : ", with the textures of ", from.wiiTextures.c_str(),
+            logos.empty() ? "" : ", with a picture of the logo");
+    unpacked = fs::u8path(userDir) / ".unpacked";
     character = false;
     return Run(args);
-}
-
-static std::string Kind(const fs::path& file)
-{
-    std::string kind = file.extension().u8string();
-    for (char& c : kind) c = (char)tolower((unsigned char)c);
-    return kind;
 }
 
 bool IsCharacter(const std::string& file)
@@ -270,10 +308,19 @@ static bool Run(const std::vector<fs::path>& args)
     return false;
 }
 
+// (the maker does it too, if it is not stopped)
+static void Clean()
+{
+    std::error_code e;
+    if (!unpacked.empty()) fs::remove_all(unpacked, e);
+    unpacked.clear();
+}
+
 void Stop()
 {
     if (maker.Running()) fprintf(stderr, "hd: stopped\n");
     maker.Stop();
+    Clean();
 }
 
 bool Running() { return maker.Running() || ended; }             // (until its end is taken)
@@ -283,6 +330,7 @@ bool Ended(std::string& problem)
 {
     if (!ended.exchange(false)) return false;
     maker.Join();
+    Clean();
     problem = trouble;
     return true;
 }

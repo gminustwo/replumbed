@@ -40,9 +40,10 @@ struct Model
     std::string userDir;
     bool updates = false;           // the program looks for newer versions of itself
     update::View update;            // the newer one
-    // the HD graphics from Deluxe and the Wii game (hd.h)
+    // the HD graphics from Deluxe, the Wii U's game and the Wii's (hd.h)
     bool canMakeHd = false;         // the maker is there
     std::string deluxe;             // the folder of New Super Mario Bros. U Deluxe that was chosen ("" none)
+    std::string wiiu;               // that of New Super Mario Bros. U, or the file it is in
     std::string wii;                // that of New Super Mario Bros. Wii
     std::string hdProblem;          // why there are no packs from them
     std::string wiiTextures;        // a texture pack of it for Dolphin ("" none)
@@ -86,7 +87,7 @@ enum class Act
     PlayTogether,     // slot: 0 not after all, 1 on the local network, 2 online
     EnterCode,        // key: the room's
     LeaveCode,
-    UseRom, UseDeluxe, UseWii, UseWiiTextures,  // key: the file, the folder
+    UseRom, UseDeluxe, UseWiiU, UseWii, UseWiiTextures,  // key: the file, the folder
     PickFiles,        // (Android) with its own file picker; slot: 1 for more than one
     AddFile,          // key: what is added (added.h), or what a character is made from
     GetMods,          // key: the page with mods, for the browser

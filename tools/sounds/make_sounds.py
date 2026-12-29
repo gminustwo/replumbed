@@ -30,6 +30,7 @@ import archives  # noqa: E402
 import names  # noqa: E402
 import score  # noqa: E402
 import voice  # noqa: E402
+from archives import wiiu  # noqa: E402
 
 CHOSEN, OWN_VOICE = 1, 2
 VARIANTS = 4                                                # of what has something left to chance
@@ -228,12 +229,14 @@ class Songs:
 
 def there(files, of_wii):
     """Whether the folder has that game's sounds."""
+    if not of_wii and wiiu.there(files):
+        return wiiu.Files(files).has(wiiu.SOUNDS)
     return os.path.exists(os.path.join(files, 'Sound', 'wii_mj2d_sound.brsar' if of_wii else 'Sound.bfsar'))
 
 
 def make(rom, files, out, of_wii):
     ds = archives.Ds(rom)
-    game = archives.Wii(files) if of_wii else archives.Switch(files)
+    game = (archives.Wii if of_wii else archives.WiiU if wiiu.there(files) else archives.Switch)(files)
     rate = 32000 if of_wii else 48000
     pack, songs = Pack(), Songs(game)
 

@@ -602,7 +602,7 @@ std::string AbsolutePath(const std::string& p)
 // The files and folders that were chosen: one in the program's folder is kept from there on, so that the folder can be moved.
 bool IsPlace(const std::string& setting)
 {
-    return setting == "game.rom" || setting == "game.deluxe" || setting == "game.wii" || setting == "game.wii_textures";
+    return setting == "game.rom" || setting == "game.deluxe" || setting == "game.wiiu" || setting == "game.wii" || setting == "game.wii_textures";
 }
 
 std::string KeptPlace(const std::string& path)
@@ -1750,7 +1750,8 @@ int main(int argc, char** argv)
                 if (e.path().extension() == kind) names.push_back(e.path().stem().u8string());
             std::sort(names.begin(), names.end());
             // (the first is the one in use until another is chosen)
-            std::stable_partition(names.begin(), names.end(), [](const std::string& n) { return n != hd::kWiiName; });
+            for (const char* last : {hd::kWiiUName, hd::kWiiName})
+                std::stable_partition(names.begin(), names.end(), [&](const std::string& n) { return n != last; });
             return names;
         };
         texturePacks = find("textures", ".nsmbhd");
@@ -1855,20 +1856,25 @@ int main(int argc, char** argv)
         for (char& ch : c) if (ch && (ch < 32 || ch > 126)) ch = '?';
         return std::string("Expected New Super Mario Bros. (USA or Europe), got ") + t + " (" + c + "), SHA-1 " + sha + ".";
     };
-    // The HD graphics from Deluxe (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
+    // The HD graphics from the other games (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
     // have the old ones open until they have their place.
     const std::string kHdMade = std::to_string(hd::kMaker), kHdFailed = "failed " + kHdMade;
     const std::string kHdStopped = "stopped " + kHdMade;
     std::string hdProblem = setting("game.hd_made") == kHdFailed ? "The HD graphics could not be made." : setting("game.hd_made") == kHdStopped ? "Stopped." : "";
     const bool canMakeHd = !testRun || !opt.uiScript.empty() ? hd::CanMake(ProgramDir()) : false;
     auto makeHd = [&](const std::string& rom) {
-        const std::string deluxe = setting("game.deluxe").empty() ? "" : hd::GameFiles(setting("game.deluxe")), wii = setting("game.wii").empty() ? "" : hd::WiiFiles(setting("game.wii"));
+        const auto of = [&](const char* name, hd::Finder files) { return setting(name).empty() ? std::string() : files(setting(name)); };
+        hd::Sources from;
+        from.deluxe = of("game.deluxe", hd::GameFiles);
+        from.wiiu = of("game.wiiu", hd::WiiUFiles);
+        from.wii = of("game.wii", hd::WiiFiles);
         if (setting("game.wii_textures").empty())               // (none was chosen: the one that Dolphin uses)
             if (const std::string own = hd::DolphinsTextures(); !own.empty()) settings["game.wii_textures"] = own;
-        const std::string pack = setting("game.wii_textures").empty() ? "" : hd::WiiTextures(setting("game.wii_textures"));
+        from.wiiTextures = of("game.wii_textures", hd::WiiTextures);
         // (a folder that was moved doesn't keep the other game's from being made)
-        hdProblem = deluxe.empty() && wii.empty() ? "The files are not there." : hd::Start(ProgramDir(), rom, deluxe, wii, pack, host::UserDir) ? "" : "They could not be made.";
-        if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s, %s)\n", hdProblem.c_str(), setting("game.deluxe", "-").c_str(), setting("game.wii", "-").c_str());
+        hdProblem = from.None() ? "The files are not there." : hd::Start(ProgramDir(), rom, from, host::UserDir) ? "" : "They could not be made.";
+        if (!hdProblem.empty()) fprintf(stderr, "hd: error: %s (%s, %s, %s)\n", hdProblem.c_str(), setting("game.deluxe", "-").c_str(), setting("game.wiiu", "-").c_str(),
+                                         setting("game.wii", "-").c_str());
     };
     auto hdEnded = [&](const std::function<void()>& close) {
         std::string problem;
@@ -2053,6 +2059,7 @@ int main(int argc, char** argv)
         m.updates = updates;
         m.programDir = ProgramDir();
         m.deluxe = setting("game.deluxe");
+        m.wiiu = setting("game.wiiu");
         m.wii = setting("game.wii");
         m.wiiTextures = setting("game.wii_textures");
         m.settings = &settings;
@@ -2130,7 +2137,7 @@ int main(int argc, char** argv)
             if (!why.empty()) return ui::Toast(why, 6.0);
             selectRom(path);
         };
-        // (Deluxe's, the Wii game's or its textures')
+        // (Deluxe's, the Wii U's, the Wii game's or its textures')
         auto chooseHd = [&](const char* name, std::string& shown, const std::string& path) {
             fprintf(stderr, "start: a folder chosen for %s: %s\n", name, path.c_str());
             hd::Stop();
@@ -2181,6 +2188,7 @@ int main(int argc, char** argv)
             if (!folder.empty()) std::filesystem::remove_all(std::filesystem::u8path(folder), e);
         };
         removeAll(addingFolder);
+        if (!hd::Running()) removeAll(host::UserDir + "/.unpacked");        // (the maker's, if the program was ended meanwhile)
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         auto addFile = [&](const std::string& path, bool picked = false) {
             fprintf(stderr, "start: a file to add: %s\n", std::filesystem::u8path(path).filename().u8string().c_str());
@@ -2227,6 +2235,12 @@ int main(int argc, char** argv)
                 else if (const std::string why = mods::Add(a.files, called, modFolder, rom, names); !why.empty()) trouble = why;
                 if (!names.empty()) settings["game.mod"] = names[0], done.insert(done.end(), names.begin(), names.end());
             }
+            // (the maker unpacks it again, only what it needs, and it stays where the player has it)
+            if (a.why.empty() && has(added::Kind::Game))
+            {
+                if (canMakeHd && !a.picked) chooseHd("game.wiiu", m.wiiu, a.path);
+                else trouble = called + tr(" has nothing for the game in it.");
+            }
             bool keeps = false;             // (the unpacked files)
             for (const added::File& f : a.files)
                 if (f.kind == added::Kind::Model && a.why.empty())
@@ -2242,7 +2256,7 @@ int main(int argc, char** argv)
             }
             if (has(added::Kind::Pack)) ui::UseElements(menuElements());
             std::vector<u8> save;
-            if (a.why.empty() && done.empty() && trouble.empty() && !keeps && has(added::Kind::Save))
+            if (a.why.empty() && done.empty() && trouble.empty() && !keeps && !has(added::Kind::Game) && has(added::Kind::Save))
             {
                 const auto f = std::find_if(a.files.begin(), a.files.end(), [](const added::File& f) { return f.kind == added::Kind::Save; });
                 if (mods::ReadSave(f->path, save)) importSave(save);
@@ -2284,7 +2298,7 @@ int main(int argc, char** argv)
         const auto adds = [&] { return adding.valid() || !toAdd.empty() || !models.empty(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
-            return canMakeHd && m.romProblem.empty() && !(m.deluxe.empty() && m.wii.empty()) && !hd::Running() && !update::Busy() && hdProblem.empty()
+            return canMakeHd && m.romProblem.empty() && !(m.deluxe.empty() && m.wiiu.empty() && m.wii.empty()) && !hd::Running() && !update::Busy() && hdProblem.empty()
                 && setting("game.hd_made") != kHdMade;
         };
         ui::Open(true);
@@ -2311,12 +2325,14 @@ int main(int argc, char** argv)
                 {
                     std::error_code none;
                     const bool nds = !SDL_strcasecmp(std::filesystem::u8path(e.drop.file).extension().u8string().c_str(), ".nds");
-                    if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addFile(e.drop.file);
+                    if (canMakeHd && hd::HasWiiU(e.drop.file)) chooseHd("game.wiiu", m.wiiu, e.drop.file);
+                    else if (hd::IsCharacter(e.drop.file) && canMakeHd && m.romProblem.empty()) addFile(e.drop.file);
                     // Dropping the other supported release switches ROMs. A modified .nds is still a mod.
                     else if (nds && m.romProblem.empty() && romProblem(e.drop.file).empty()) selectRom(e.drop.file);
                     else if (added::IsPack(e.drop.file) || (mods::IsMod(e.drop.file) && (m.romProblem.empty() || !nds))) addFile(e.drop.file);
                     else if (!std::filesystem::is_directory(std::filesystem::u8path(e.drop.file), none)) chooseRom(e.drop.file);
                     else if (canMakeHd && !hd::GameFiles(e.drop.file).empty()) chooseHd("game.deluxe", m.deluxe, e.drop.file);
+                    else if (canMakeHd && !hd::WiiUFiles(e.drop.file).empty()) chooseHd("game.wiiu", m.wiiu, e.drop.file);
                     else if (canMakeHd && !hd::WiiFiles(e.drop.file).empty()) chooseHd("game.wii", m.wii, e.drop.file);
                     else if (canMakeHd && !hd::WiiTextures(e.drop.file).empty()) chooseHd("game.wii_textures", m.wiiTextures, e.drop.file);
                     SDL_free(e.drop.file);
@@ -2407,6 +2423,7 @@ int main(int argc, char** argv)
                 case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
 #endif
                 case ui::Act::UseDeluxe: chooseHd("game.deluxe", m.deluxe, r.key); break;
+                case ui::Act::UseWiiU: chooseHd("game.wiiu", m.wiiu, r.key); break;
                 case ui::Act::UseWii: chooseHd("game.wii", m.wii, r.key); break;
                 case ui::Act::UseWiiTextures: chooseHd("game.wii_textures", m.wiiTextures, r.key); break;
                 case ui::Act::AddFile: addFile(r.key); break;

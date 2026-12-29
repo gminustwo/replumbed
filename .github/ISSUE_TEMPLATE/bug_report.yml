@@ -39,6 +39,7 @@ body:
       description: Which graphics were on. If the problem is something you see, press L3 (or Shift + F1) to switch, and say whether it is there in both.
       options:
         - HD graphics
+        - HD graphics with New Super Mario Bros. U's (Wii U) files
         - HD graphics with New Super Mario Bros. Wii's files or a texture pack
         - The game's own graphics
         - It happens with both

@@ -1458,7 +1458,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWii, ItemWiiTextures, ItemSave, ItemFolder, ItemBack, ItemGetMods, ItemAddMod, ItemAdd, ItemAddTextures, ItemGameMod = 1000, ItemCharacter = 2000, ItemTextures = 3000 };  // (the last three: the first of them)
+enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWiiU, ItemWii, ItemWiiTextures, ItemSave, ItemFolder, ItemBack, ItemGetMods, ItemAddMod, ItemAdd, ItemAddTextures, ItemGameMod = 1000, ItemCharacter = 2000, ItemTextures = 3000 };  // (the last three: the first of them)
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1559,10 +1559,10 @@ const bool kAddsPacks = false;
 #endif
 
 // Folder by folder, so that it works with a controller and over a game's full screen: for the DS's game (its .nds file), a character or the
-// folder that Deluxe's or the Wii game's files or its textures are in, which is marked where it is seen.
+// folder that Deluxe's, the Wii U's or the Wii game's files or its textures are in, which is marked where it is seen.
 namespace fs = std::filesystem;
 
-enum class Pick { Rom, Deluxe, Wii, WiiTextures, Character, Mod, Save, Textures };
+enum class Pick { Rom, Deluxe, WiiU, Wii, WiiTextures, Character, Mod, Save, Textures };
 struct
 {
     const char* title;
@@ -1570,7 +1570,7 @@ struct
     Act use;
     Item item;                              // on the page with the files
 } const kPicks[] = {{"New Super Mario Bros. (USA or Europe)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
-                    {"New Super Mario Bros. Wii", hd::WiiFiles, Act::UseWii, ItemWii},
+                    {"New Super Mario Bros. U (Wii U)", hd::WiiUFiles, Act::UseWiiU, ItemWiiU}, {"New Super Mario Bros. Wii", hd::WiiFiles, Act::UseWii, ItemWii},
                     {"New Super Mario Bros. Wii: HD textures", hd::WiiTextures, Act::UseWiiTextures, ItemWiiTextures},
                     {"Characters", nullptr, Act::AddFile, ItemAdd}, {"Levels and games", nullptr, Act::AddFile, ItemAddMod},
                     {"Save file", nullptr, Act::AddFile, ItemSave}, {"Texture packs", nullptr, Act::AddFile, ItemAddTextures}};
@@ -1660,6 +1660,7 @@ void Enter(const fs::path& to, const fs::path& on = {})
             case Pick::Save: return mods::IsSave(name);
             case Pick::Character: return kind == ".nsmbcharacter" || added::IsArchive(name) || (browser.canMake && hd::IsCharacter(name));
             case Pick::Textures: return kind == ".nsmbhd" || added::IsArchive(name);
+            case Pick::WiiU: return hd::IsWiiUFile(name);
             default: return false;
             }
         };
@@ -1693,7 +1694,7 @@ void Browse(const Model& m, Pick what)
     screen = Screen::Browse;
     std::error_code e;
     browser.canMake = m.canMakeHd;
-    const std::string& had = what == Pick::Character ? characterFrom : what == Pick::Textures ? texturesFrom : what == Pick::Mod ? modFrom : what == Pick::Save ? saveFrom : what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : what == Pick::Wii ? m.wii : m.wiiTextures;
+    const std::string& had = what == Pick::Character ? characterFrom : what == Pick::Textures ? texturesFrom : what == Pick::Mod ? modFrom : what == Pick::Save ? saveFrom : what == Pick::Rom ? m.romPath : what == Pick::Deluxe ? m.deluxe : what == Pick::WiiU ? m.wiiu : what == Pick::Wii ? m.wii : m.wiiTextures;
     std::string there = had;
     if (had.empty() && what == Pick::WiiTextures) there = hd::DolphinsTextures();
     if (there.empty() && kPicks[(int)what].files) there = hd::Nearby(m.programDir, kPicks[(int)what].files);
@@ -1882,7 +1883,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     // (from the button to go back at the top down the list)
     const auto next = [&](int i, bool down) {
         do i = down ? (i == ItemBack ? ItemRom : std::min(i + 1, (int)ItemFolder)) : i == ItemBack || i == ItemRom ? ItemBack : i - 1;
-        while ((!m.canMakeHd && ((i == ItemDeluxe && !kAddsPacks) || i == ItemWii || i == ItemWiiTextures)) || (i == ItemSave && !game));
+        while ((!m.canMakeHd && ((i == ItemDeluxe && !kAddsPacks) || i == ItemWiiU || i == ItemWii || i == ItemWiiTextures)) || (i == ItemSave && !game));
         return i;
     };
     if (nav[Down]) item = next(item, true);
@@ -1899,22 +1900,25 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     float y = 92 * S;
     look::Text(dl, look::Bold, 26 * S, ImVec2(x, y), C(start::kText), tr("Your game files"));
     y += 54 * S;
+    // (all of them are on the page: they are lower where it has less room, on a small screen)
+    const int cards = 2 + (m.canMakeHd ? 4 : 0) + (kAddsPacks ? 1 : 0) + (game ? 1 : 0);
+    const float step = std::clamp((size.y - y - 14 * S) / (float)cards, 46 * S, 78 * S), h = step - std::min(10 * S, step * 0.13f);
     const auto card = [&](int id, look::Icon icon, const char* name, const std::string& line, bool good, const char* button) {
-        const float h = 68 * S, cw = 120 * S, ch = 38 * S, iz = 24 * S, tx = x + 20 * S + iz + 16 * S;
+        const float cw = 120 * S, ch = std::min(38 * S, h - 8 * S), iz = 24 * S, tx = x + 20 * S + iz + 16 * S, mid = y + h / 2;
         const ImVec2 a(x, y), b(x + w, y + h);
         dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
         dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
         look::DrawIcon(dl, icon, ImVec2(x + 20 * S + iz / 2, y + h / 2), iz, C(start::kTextDim));
-        look::Text(dl, look::SemiBold, 15 * S, ImVec2(tx, y + 14 * S), C(start::kText), name);
+        look::Text(dl, look::SemiBold, 15 * S, ImVec2(tx, mid - 20 * S), C(start::kText), name);
         float lx = tx, lw = b.x - 20 * S - cw - 16 * S - tx;
         if (good)
         {
-            look::DrawIcon(dl, look::Check, ImVec2(lx + 7 * S, y + 44 * S), 15 * S, C(start::kGood));
+            look::DrawIcon(dl, look::Check, ImVec2(lx + 7 * S, mid + 10 * S), 15 * S, C(start::kGood));
             lx += 20 * S;
             lw -= 20 * S;
         }
-        look::Text(dl, look::Regular, 13 * S, ImVec2(lx, y + 36 * S), C(good ? start::kText : start::kTextDim), look::Fit(look::Regular, 13 * S, line, lw).c_str());
-        y += h + 10 * S;
+        look::Text(dl, look::Regular, 13 * S, ImVec2(lx, mid + 2 * S), C(good ? start::kText : start::kTextDim), look::Fit(look::Regular, 13 * S, line, lw).c_str());
+        y += step;
         return DrawButton(dl, id, button, ImVec2(b.x - 20 * S - cw, a.y + (h - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S);
     };
     const char* label = !game ? tr("New Super Mario Bros. (USA or Europe)") :
@@ -1927,6 +1931,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         const bool making = m.hdProgress >= 0;
         const std::tuple<int, Pick, const char*, const std::string*, const char*> games[] = {
             {ItemDeluxe, Pick::Deluxe, tr("New Super Mario Bros. U Deluxe (optional)"), &m.deluxe, hd::kDeluxeName},
+            {ItemWiiU, Pick::WiiU, tr("New Super Mario Bros. U, Wii U (optional)"), &m.wiiu, hd::kWiiUName},
             {ItemWii, Pick::Wii, tr("New Super Mario Bros. Wii (optional)"), &m.wii, hd::kWiiName}};
         bool first = true;
         for (const auto& [id, pick, title, folder, pack] : games)
@@ -1937,7 +1942,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
             if (shows) first = false;
             const bool hit = card(id, look::Box, title, makes ? tr("HD graphics: ") + std::to_string((int)(m.hdProgress * 100)) + "%" : fails ? tr(m.hdProblem) : !folder->empty() ? *folder
                                   : made ? tr("HD graphics: ready.") : tr("Not chosen yet."), made && !makes && !fails, makes ? tr("Stop") : folder->empty() ? tr("Choose") : tr("Change"));
-            if (makes) Bar(dl, ImVec2(x + 60 * S, at + 57 * S), w - 60 * S - 156 * S, m.hdProgress);
+            if (makes) Bar(dl, ImVec2(x + 60 * S, at + h - 11 * S), w - 60 * S - 156 * S, m.hdProgress);
             if (hit && !makes) return Browse(m, pick);
             if (hit) requests.push_back({Act::StopHd});
         }
@@ -1955,7 +1960,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
             if (!packs->empty()) there += (there.empty() ? "" : ", ") + std::string(name);
         const std::string line = adds ? tr("Adding: ") + std::to_string((int)(m.hdProgress * 100)) + "%" : there.empty() ? tr("None yet.") : there;
         const bool hit = card(ItemDeluxe, look::Box, tr("HD graphics (packs)"), line, !there.empty() && !adds, tr("Add"));
-        if (adds) Bar(dl, ImVec2(x + 60 * S, at + 57 * S), w - 60 * S - 156 * S, m.hdProgress);
+        if (adds) Bar(dl, ImVec2(x + 60 * S, at + h - 11 * S), w - 60 * S - 156 * S, m.hdProgress);
         if (hit && !adds) return Browse(m, Pick::Deluxe);
     }
 #endif
