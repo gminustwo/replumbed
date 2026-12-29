@@ -11,7 +11,8 @@ the ground; the coins, blocks and items; the HUD and menus; the enemies; each of
 
 The pictures beside those rows are taken by the program itself (`pc/frontend/previews.cpp`): while the menu is open, another one of it, unseen,
 plays two of the game's levels for some seconds, changes the packs there and cuts a picture out for each part. They are kept in
-`user/previews.bin` and taken again when there are other packs in the user folder, or when that file is deleted.
+`user/previews.bin` and taken again when there are other packs in the user folder, or when that file is deleted. Those taken so far
+are in it after each run of a scene: the menu shows them at once, and when it is closed before the last, the next time goes on from there.
 
 ## Texture packs
 
