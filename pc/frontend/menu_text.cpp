@@ -64,6 +64,7 @@ const char* MenuText::operator()(const char* english) const
         // Display, sound and HUD
         {"Screens", {"Écrans", "Bildschirme", "Schermi", "Pantallas"}},
         {"One large", {"Un écran agrandi", "Ein großer Bildschirm", "Uno schermo grande", "Una pantalla grande"}},
+        {"Only the one in use", {"Seulement celui utilisé", "Nur der benutzte", "Solo quello in uso", "Solo la que se usa"}},
         {"Same size", {"Même taille", "Gleich groß", "Stesse dimensioni", "Mismo tamaño"}},
         {"One above the other", {"Superposés", "Übereinander", "Uno sopra l'altro", "Una encima de otra"}},
         {"Resolution", {"Résolution", "Auflösung", "Risoluzione", "Resolución"}},

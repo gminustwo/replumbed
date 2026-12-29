@@ -451,7 +451,14 @@ std::vector<Row> VideoRows(const Model& m)
         return r;
     };
     std::vector<Row> rows = {Make(Row::Heading, tr("Display"))};
-    if (m.ownProgram) rows.push_back(ChoiceRow(tr("Screens"), "display.screens", {{"auto", tr("One large")}, {"same", tr("Same size")}, {"above", tr("One above the other")}}));
+    if (m.ownProgram)
+    {
+        std::vector<std::pair<std::string, std::string>> ways = {{"auto", tr("One large")}, {"same", tr("Same size")}, {"above", tr("One above the other")}};
+#ifndef __ANDROID__         // (nothing there would bring the other one)
+        ways.insert(ways.begin() + 1, {"one", tr("Only the one in use")});
+#endif
+        rows.push_back(ChoiceRow(tr("Screens"), "display.screens", ways));
+    }
     else
     {
         rows.push_back(ChoiceRow(tr("Aspect ratio"), "display.aspect", {{"auto", tr("Window")}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", tr("4:3 (original)")}}));

@@ -26,6 +26,8 @@ struct GameState
     bool hudLate = false;     // in a level, the next frame has only a part of the HUD
     bool paused = false;       // in a level, the pause menu is open (on the top screen)
     bool menu = false;         // the game is in a menu (A accepts, B goes back) rather than in play
+    bool lowerInUse = false;   // of a mod with a program of its own: a menu is on its lower screen
+    bool minigames = false;    // or its minigames, which need both
     int subSprites = 0;        // sprites the game drew on the bottom screen this frame
     // On the title screen, its menu on the bottom screen: -1 none (the new game's intro), 0 the first
     // menu (Mario Game, Mario vs. Luigi, Minigames, Options), 1 the file select, 4 Options; and its
