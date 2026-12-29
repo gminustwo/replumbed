@@ -36,7 +36,29 @@ def aamp(d):
                     q, kind = p + (where & 0xFFFFFF) * 4, where >> 24
                     v[want[key]] = struct.unpack_from('<4f', d, q) if kind == 6 else struct.unpack_from('<f' if kind == 1 else '<I', d, q)[0]
             out[names[name]] = (bool(v.get('enable')), v.get('Start', 0), v.get('End', 1), v.get('Color', (0, 0, 0, 1))[:3])
-    walk(0x30 + struct.unpack_from('<I', d, 0x14)[0])
+
+    def walk_first(at):                                     # (version 1, the Wii U's: everything one after the other, each with its size)
+        _, _, lists, objects = struct.unpack_from('<4I', d, at)
+        at += 16
+        for _ in range(lists):
+            walk_first(at)
+            at += struct.unpack_from('<I', d, at)[0]
+        for _ in range(objects):
+            size, count, name = struct.unpack_from('<3I', d, at)
+            v, p = {}, at + 16
+            for _ in range(count):
+                n, kind, key = struct.unpack_from('<3I', d, p)
+                if key in want:
+                    v[want[key]] = struct.unpack_from('<4f', d, p + 12) if kind == 6 else struct.unpack_from('<f', d, p + 12)[0] if kind == 1 else d[p + 12]
+                p += n
+            if name in names:
+                out[names[name]] = (bool(v.get('enable')), v.get('Start', 0), v.get('End', 1), v.get('Color', (0, 0, 0, 1))[:3])
+            at += size
+    version, = struct.unpack_from('<I', d, 4)
+    if version == 1:
+        walk_first(0x18 + struct.unpack_from('<I', d, 0x14)[0])
+    else:
+        walk(0x30 + struct.unpack_from('<I', d, 0x14)[0])
     return out
 
 
@@ -78,6 +100,8 @@ def value(curve, frame):
 
 def material_motions(f):
     """What moves in the materials: (frames, {material: {parameter: ([(offset, value)], [curve])}}) of each motion."""
+    if hasattr(f, 'material_motions'):                      # (fres3.File's)
+        return f.material_motions()
     out = []
     for i in range(f.h(0xC0)):
         p = f.q(0x48) + i * 0x78
@@ -110,8 +134,8 @@ class Scene:
 
     def __init__(self, game, name):
         self.name = name
-        files = bfres.sarc(bfres.yaz0(open('%s/Model/%s.Nin_NX_NVN.szs' % (game.folder, name), 'rb').read()))
-        self.file = f = game.pictures.into(name, bfres.File(files['output.bfres']))
+        f, files = game.scene(name)
+        self.file = f = game.pictures.into(name, f)
         self.camera = camera(files.get(name + '.camera', b''))
         env = [v for k, v in files.items() if k.endswith('.baglenv')]
         self.fogs = aamp(env[0]) if env else {}
@@ -127,11 +151,10 @@ class Opening(Scene):
 
     def __init__(self, game, scale, start):
         self.name, self.scale, self.start = 'Opening', scale, start
-        files = bfres.sarc(bfres.yaz0(open(game.folder + '/Demo/Opening.szs', 'rb').read()))
         self.file, self.models, self.motions, self.moves = SimpleNamespace(textures={}), [], [], []
         self.camera, self.fogs, self.looks = {}, {}, {}
         for name in ('DV_CastleforOutside', 'CastleOutside'):
-            f = bfres.File(bfres.sarc(files[name + '.sarc'])['output.bfres'])
+            f = game.opening(name)
             model, = f.models.values()
             self.file.textures.update({name + '/' + k: t for k, t in f.textures.items()})
             materials = []
@@ -229,7 +252,7 @@ def build(scene):
             where[m.name] = len(materials)
             materials.append(dict(name=m.name, look=look, textures=ids, wraps=[m.wraps.get('_a%d' % k, (0, 0)) for k in range(6)], blend=blend,
                                   write=I['gsys_depth_test_write'][0] == 'true', test=I['gsys_depth_test_enable'][0] == 'true', face=face,
-                                  cut=I['gsys_render_state_mode'][0] == 'mask', priority=I['priority'][0], numbers=params(m)))
+                                  cut=I['gsys_render_state_mode'][0] == 'mask', priority=I.get('priority', (-128,))[0], numbers=params(m)))
         own = {b.name for b in model.bones}
         moving = [mv for mv in scene.moves if any(c[3] and n in own for n, c in mv.joints.items())]
         world = {}

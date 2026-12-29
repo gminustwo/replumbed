@@ -11,11 +11,11 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import bfres  # noqa: E402
 import dolphin  # noqa: E402
 from make_pack import FORMATS  # noqa: E402
 from scene_looks import LOOKS  # noqa: E402
 from scenes import Opening, Scene, build  # noqa: E402
+import wiiu  # noqa: E402
 
 VERSION = 2
 
@@ -163,7 +163,7 @@ def packed(o, b, textures, fogs, looks):
 
 def make(romfs, target, say=print, textures=None):
     """textures: a folder with a pack for Dolphin (dolphin.py), or None."""
-    game = bfres.Game(romfs, dolphin.Pack(textures))
+    game = wiiu.opened(romfs, dolphin.Pack(textures))
     names = list(dict.fromkeys(p[3] for p in PLACES))
     looks, parts = {}, []
     for n in names:

@@ -66,8 +66,8 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
   screen, and its walls go on to both sides.
 - **Smooth.** Drawn by the GPU at the window's size, or at a resolution of your choice (480p to 4K), with pictures between the game's
   59.83 a second, up to the display's refresh rate.
-- **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii, or a mix of both, which the
-  program makes itself. L3 switches at once between them and the game's own graphics.
+- **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe, New Super Mario Bros. U or New Super Mario Bros. Wii, or a
+  mix of them, which the program makes itself. L3 switches at once between them and the game's own graphics.
 - **[Music and sound effects](#music-and-sound-effects)** of the same games, if you like, each chosen on its own.
 - **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, texture packs, and characters to play as,
   from a 3D model. Luigi can play the main game too: left and right on a file choose who plays it.
@@ -124,31 +124,36 @@ the program and of the ROM.
 
 ## HD graphics
 
-"HD graphics" on the start screen, or "Game files", asks for the folder of one of these games, or of both: your own copy, extracted.
+"HD graphics" on the start screen, or "Game files", asks for one of these games, or for several: your own copy.
 
 - **New Super Mario Bros. U Deluxe**: the folder with `Model` and `Pack` in it, or that of a port that has extracted it, such as
   [Reluxe](https://github.com/gminustwo/reluxe).
+- **New Super Mario Bros. U** (Wii U), decrypted: a `.wua` file, a `.zip` or `.7z` with one in it, just as it is, or the extracted folder with
+  `content` in it. (Deluxe was made from this game: most of it looks the same, with smaller pictures for the menus.)
 - **New Super Mario Bros. Wii**: the folder with `Object` and `Stage` in it.
 
 The program makes its graphics packs from them, in two to three minutes for each game: enemies, characters, coins, blocks, pipes, the
 ground, the HUD and menus, and the levels' backgrounds; and a pack with the game's music and sound effects (below). The game can be played
-meanwhile. It only reads those folders, which aren't needed afterwards. **None of these graphics and sounds are in this repository or in a
+meanwhile. It only reads those files, which aren't needed afterwards; a `.zip` or `.7z` takes about
+1.5 GB more on the disk until its packs are made. **None of these graphics and sounds are in this repository or in a
 download**: every player's program makes them from the player's own files.
 
 With a European ROM, one pack covers all five languages. The generator enlarges the original translated lettering
 for menus and messages. You can change the language without rebuilding the pack.
 
-- **Mix and match.** With both games' packs, "Graphics" on the settings' Video page chooses for each part whose it is, Deluxe's, the Wii's
-  or the DS's: the ground; the coins, blocks and items; the HUD and menus; the enemies; the backgrounds; and Mario, Luigi, Peach, Bowser and
+- **Mix and match.** With the packs of several games, "Graphics" on the settings' Video page chooses for each part whose it is, Deluxe's, U's,
+  the Wii's or the DS's: the ground; the coins, blocks and items; the HUD and menus; the enemies; the backgrounds; and Mario, Luigi, Peach, Bowser and
   Bowser Jr. one by one. Pictures from the game beside the rows show what each choice looks like (not on Android): the program takes them
   itself, in about ten seconds on a fast PC, the first time that the menu is open with new packs.
-- Crowbers, the springboard, the castles' keys and the cannon to another world are only in the Wii game. With its folder Deluxe's packs
-  have them too; without it they stay the DS's.
+- Crowbers, the springboard, the castles' keys and the cannon to another world are only in the Wii game. With its folder Deluxe's
+  and U's packs have them too; without it they stay the DS's.
 - A texture pack of New Super Mario Bros. Wii for the Dolphin emulator is optional: its folder with pictures named `tex1_...`
-  (`Load/Textures/SMN...`). The one in Dolphin's own folder is found by itself. What it has larger is taken from it, for both games' packs.
-- The title's logo is drawn from the DS's. A large picture of the logo (`user/logo.png`, or the one that you gave the
+  (`Load/Textures/SMN...`). The one in Dolphin's own folder is found by itself. What it has larger is taken from it, for all the packs.
+- **The title's logo** is chosen on its own, with "Title logo" on the Video page: the DS game's, or the "New Super Mario Bros." of any of the
+  games whose packs you have, without its "Wii", "U" or "U Deluxe".
+- The DS game's logo is drawn from the DS's own. A large picture of the logo (`user/logo.png`, or the one that you gave the
   program's shortcut in Steam) is used instead, if it is that logo.
-- What neither game has a counterpart for stays the DS's, such as Dry Bowser and the blue shell.
+- What none of the games has a counterpart for stays the DS's, such as Dry Bowser and the blue shell.
 - On Android the packs aren't made but added: "Game files" there takes the ones that Replumbed has made on a PC or a Mac, from its folders
   `textures`, `elements`, `models`, `scenes` and `sounds`.
 - Texture packs of others or your own are added on the start screen's [Mods](#mods) page.
@@ -157,17 +162,17 @@ for menus and messages. You can change the language without rebuilding the pack.
 
 ## Music and sound effects
 
-With the packs made from New Super Mario Bros. U Deluxe or New Super Mario Bros. Wii (above), the settings' Audio page chooses whose music
-and whose sound effects are heard, each on its own: the DS's, which is how it starts, Deluxe's or the Wii's. A choice is heard at once: while
+With the packs made from New Super Mario Bros. U Deluxe, New Super Mario Bros. U or New Super Mario Bros. Wii (above), the settings' Audio
+page chooses whose music and whose sound effects are heard, each on its own: the DS's, which is how it starts, Deluxe's, U's or the Wii's. A choice is heard at once: while
 the cursor is on "Music", World 1-1's music of the version chosen plays, and on "Sound effects" the ticking of its switches as their time runs
-out, on the start screen too. (Not every effect is different: Deluxe has most of its own from the Wii's, and some are the DS's in all three.)
+out, on the start screen too. (Not every effect is different: Deluxe has most of its own from the Wii's, and some are the DS's in all of them.)
 
-- It takes those games' sound files too: `Sound/Sound.bfsar` for Deluxe, `Sound/wii_mj2d_sound.brsar` and the `stream` folder beside it for
-  the Wii. If the folder doesn't have them, only the graphics are made.
+- It takes those games' sound files too: `Sound/Sound.bfsar` for Deluxe, the `CAFE/sound` folder for U, `Sound/wii_mj2d_sound.brsar` and the
+  `stream` folder beside it for the Wii. If the folder doesn't have them, only the graphics are made.
 - The music speeds up when the time runs out, stops in the pause menu, and goes on from the right place after loading a save state or
   rewinding. Enemies dance to the music that is heard (in Mario vs. Luigi and with others, always to the DS's).
-- What neither game has a counterpart for stays the DS's: the music of Mega Mario, of Mario vs. Luigi and the minigames, the opening and the
-  credits, and about 250 of the 450 sound effects, many of which are the same recordings in all three games anyway.
+- What none of the games has a counterpart for stays the DS's: the music of Mega Mario, of Mario vs. Luigi and the minigames, the opening and the
+  credits, and about 250 of the 450 sound effects, many of which are the same recordings in all the games anyway.
 - A character of your own with sounds of its own keeps them.
 
 [docs/sounds.md](docs/sounds.md) says what a pack holds and how to make one by hand.

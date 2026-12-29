@@ -28,7 +28,7 @@ namespace previews
 namespace
 {
 constexpr char kMagic[9] = "NSMBPIC1";
-constexpr int kVersion = 1;             // of the pictures: another one has them made again
+constexpr int kVersion = 2;             // of the pictures: another one has them made again
 constexpr int kWide = 480, kHigh = 270; // at most
 
 std::string FileOf(const std::string& folder) { return folder + "/previews.bin"; }
@@ -218,12 +218,14 @@ struct Shot { const char* part; Kind kind; float x, y, w; bool hud = false; };
 struct Take_ { long at; std::vector<Shot> shots; };         // frames after the level came
 struct Scene
 {
-    int area, group, stage, act;        // (Stage::getAreaID)
+    int area, group, stage, act;        // (Stage::getAreaID; an area of -1: the title)
     int x, y;                           // where the player begins
     int character;
     std::vector<Take_> takes;
 };
 const Scene kScenes[] = {
+    // the title screen, which begins with the logo in its place
+    {-1, 0, 0, 0, 0, 0, 0, {{90, {{"Logo", Elements, 112, 0, 240}}}}},
     // 1-1, at its first blocks
     {0, 0, 0, 0, 310, 300, 0, {{143, {{"Textures", Textures, 0, 0, 341, true}, {"Ground", Elements, 340, 133, 104}, {"Coins", Elements, 227, 68, 158}, {"HUD", Elements, 2, 0, 100, true},
                                       {"Enemies", Models, 206, 144, 64}, {"Backgrounds", Scenes, 0, 12, 260}, {"Mario", People, 161, 143, 66}}}}},
@@ -305,6 +307,7 @@ void Maker::Direct(long frame)
     const uint32_t now = game::Symbol("_ZN5Scene14currentSceneIDE");
     const uint16_t shown = now && frame > first ? game::At<uint16_t>(now) : 0;
     if (title < 0 && shown == 4) title = frame;                     // SCENE_TITLE_SCREEN
+    if (s.area < 0) { level = title; return; }
     if (level < 0 && shown == 3) level = frame;                     // SCENE_STAGE
     if (title < 0 || frame - title < kJump || frame - title > kJumpEnds) return;
     // (as Game::loadLevel in decomp/src/Game/Game.cpp)
@@ -331,7 +334,7 @@ bool Maker::Change(long frame, std::map<std::string, std::string>& settings)
     const Look& l = looks[(size_t)look];
     const auto set = [&](const char* name, const std::string& pack) { settings[name] = pack.empty() ? "off" : pack; };
     set("display.textures", l.textures);
-    for (const char* name : {"display.ground", "display.elements", "display.hud"}) set(name, l.elements);
+    for (const char* name : {"display.ground", "display.elements", "display.hud", "display.logo"}) set(name, l.elements);
     set("display.models", l.models);
     set("display.scenes", l.scenes);
     for (const char* name : {"display.hd_mario", "display.hd_luigi", "display.hd_peach", "display.hd_bowser", "display.hd_bowser_jr"}) settings[name] = l.people ? l.models : "0";

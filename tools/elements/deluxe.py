@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import astc
 import bfres
 import dolphin
+import wiiu
 
 # Where Deluxe's tileset has the common blocks and what flies away when they break: x, y, width, height of their parts, one below the other
 COMMON = {'used': ((1280, 192, 128, 64), (256, 256, 128, 64)), 'wood': ((1216, 64, 64, 64),), 'stone': ((1280, 64, 64, 64),), 'steel': ((1408, 64, 64, 64),),
@@ -73,6 +74,10 @@ class Font:
         self.mask = t.format == 'BC4'                       # (one channel: the outline's part, then the letter's)
         self.sheet = picture(t)[::-1]                       # (stored from the bottom up)
 
+    def page(self, n):
+        t, = bfres.bntx(self.pictures, n).values()
+        return picture(t)[::-1]
+
     def picture(self, c):
         """A character with its room as the first sheet has it, RGBA."""
         n = self.map[ord(c)]
@@ -95,8 +100,7 @@ class Font:
         """A character with all of the room it has in the font: light and how much it shows, 0 to 1."""
         n, each = self.map[ord(c)], self.across * self.down
         if n // each not in self.cells:
-            t, = bfres.bntx(self.pictures, n // each).values()
-            self.cells[n // each] = picture(t)[::-1].astype(np.float32) / 255
+            self.cells[n // each] = self.page(n // each).astype(np.float32) / 255
         x, y = n % each % self.across * (self.w + 1), n % each // self.across * (self.h + 1)
         g = self.cells[n // each][y + 1:y + 1 + self.h, x + 1:x + 1 + self.w]
         if self.mask and whole:
@@ -130,7 +134,6 @@ class Deluxe:
         """textures: a folder with a pack for Dolphin (dolphin.py), or None."""
         self.romfs, self.pictures = romfs, dolphin.Pack(textures)
         self.layouts = bfres.sarc(self.read('Pack/Layout.pack'))
-        self.fonts = bfres.sarc(bfres.yaz0(self.read('Font/BmpFont_US.szs')))
         self.game = bfres.Game(romfs, self.pictures)
         self.cache = {}
 
@@ -148,15 +151,14 @@ class Deluxe:
             self.cache[layout] = {k.split('^')[0]: v for d in files.values() if d[:4] == b'BNTX' for k, v in bfres.bntx(d).items()}
         return picture(self.cache[layout][name])
 
+    def logo(self):
+        """The title's, RGBA."""
+        return self.icon('TitleMarioPlusLuigi', 'NewSuperMarioUDeluxeLogo_00')
+
     def tiles(self, name):
         """A tileset's pictures by name (not to be changed: the next one who asks gets the same)."""
         if ('tiles', name) not in self.cache:
-            out = {}
-            for d in bfres.sarc(bfres.yaz0(self.read('Unit/' + name + '.szs'))).values():
-                at = d.find(b'BNTX\0\0\0\0')
-                if at >= 0:
-                    out.update(bfres.bntx(d[at:]))
-            out = {k: np.array(picture(v)) for k, v in out.items() if not k.endswith('_nml')}
+            out = {k: np.array(picture(v)) for k, v in self.game.blocks(name).items() if not k.endswith('_nml')}
             for a in out.values():
                 a.flags.writeable = False
             self.cache['tiles', name] = out
@@ -171,8 +173,7 @@ class Deluxe:
 
     def wood(self):
         """The boards of the doors in its castle."""
-        castle = bfres.File(bfres.sarc(bfres.sarc(bfres.yaz0(self.read('Demo/Opening.szs')))['CastleOutside.sarc'])['output.bfres'])
-        return picture(castle.textures['woodPlane_alb'])[..., :3].astype(np.float32)
+        return picture(self.game.opening('CastleOutside').textures['woodPlane_alb'])[..., :3].astype(np.float32)
 
     def loop(self, sheet, name):
         """The steps of a block that moves."""
@@ -184,9 +185,14 @@ class Deluxe:
         a = self.tiles(sheet)[sheet]
         return np.vstack([a[y:y + h, x:x + w] for x, y, w, h in COMMON[what]]).astype(np.float32)
 
+    def effects(self):
+        """The effects' textures by name."""
+        pack = next(iter(bfres.sarc(bfres.yaz0(self.read('Effect/Static.Nin_NX_NVN.szs'))).values()))
+        return bfres.bntx(pack[pack.find(b'BNTX\0\0\0\0'):])
+
     def font(self, name):
         if name not in self.cache:
-            self.cache[name] = Font(self.fonts['redpro_' + name + '.bffnt'])
+            self.cache[name] = self.game.font(name)
         return self.cache[name]
 
     def draw(self, file, model, size, scale, center, turn=0.0, tip=0.0, over=4, hollow=0.0, only=None):
@@ -239,10 +245,13 @@ class Deluxe:
 
 
 def opened(folder, textures=None):
-    """The game whose extracted files are in the folder: this one or New Super Mario Bros. Wii."""
+    """The game whose files these are: this one, New Super Mario Bros. Wii or New Super Mario Bros. U."""
     if os.path.isdir(os.path.join(folder, 'Stage', 'Texture')):
         import wii_source
         return wii_source.Wii(folder, textures)
+    if wiiu.there(folder):
+        import wiiu_source
+        return wiiu_source.WiiU(folder, textures)
     return Deluxe(folder, textures)
 
 

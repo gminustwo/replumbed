@@ -38,8 +38,7 @@ class Effects:
         self.d = d
         if d.wii:
             return
-        pack = next(iter(bfres.sarc(bfres.yaz0(d.read('Effect/Static.Nin_NX_NVN.szs'))).values()))
-        self.all = bfres.bntx(pack[pack.find(b'BNTX\0\0\0\0'):])
+        self.all = d.effects()
 
     def __call__(self, name, box=None):
         import deluxe
