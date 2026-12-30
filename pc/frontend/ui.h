@@ -48,6 +48,8 @@ struct Model
     std::string hdProblem;          // why there are no packs from them
     std::string wiiTextures;        // a texture pack of it for Dolphin ("" none)
     float hdProgress = -1.0f;       // 0 to 1 while they are made
+    float bringProgress = -1.0f;    // (Android) while the files for them are copied from the game that was chosen
+    float addProgress = -1.0f;      // (Android) while packs are added
     std::string programDir;
     // what the program runs with
     std::string displayInfo;        // "5120x2160 at 120 Hz"
@@ -90,6 +92,7 @@ enum class Act
     LeaveCode,
     UseRom, UseDeluxe, UseWiiU, UseWii, UseWiiTextures,  // key: the file, the folder
     PickFiles,        // (Android) with its own file picker; slot: 1 for more than one
+    PickGame,         // (Android) a game that the HD graphics are made from; key: "deluxe", "wiiu", "wii", "wii_textures"
     AddFile,          // key: what is added (added.h), or what a character is made from
     GetMods,          // key: the page with mods, for the browser
     StopHd,

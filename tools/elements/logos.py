@@ -198,6 +198,7 @@ class Logo:
         steep = np.stack([np.abs(np.roll(weighed, (y, x), (0, 1)) - weighed).max(-1) for y, x in ((0, 1), (1, 0), (0, -1), (-1, 0))]).max(0)
         steep = np.asarray(Image.fromarray(np.clip((steep - 40) / 60, 0, 1).astype(np.float32)).resize((w * K, h * K), Image.BILINEAR))[..., None]
         big = np.clip(big * (1 - steep) + sharp * steep, 0, 255) / 255
+        del sharp, steep                                        # (each takes up to 200 MB: what is done with goes at once, here and below)
         r, deep = wide * K, depth * K
         rest = cover([p for p in found if p[0] >= dot[1] and p[3] > top + high * .1])
         after = (behind(away(rest > .5, wide * 1.3) <= wide * 1.2, depth) <= depth).repeat(K, 0).repeat(K, 1)     # (what the other letters hid)
@@ -214,6 +215,7 @@ class Logo:
         gy, gx = (np.roll(g, 1, i) - np.roll(g, -1, i) for i in (0, 1))
         sy, sx = np.maximum(y - back, 0), np.maximum(x - back, 0)
         faces = np.degrees(np.arctan2(gy[sy, sx], gx[sy, sx]))
+        del g, gy, gx, sy, sx
         shade = self.shade(faces, back / deep)
 
         # The game's own sides, where nothing hides them, say what color they are.
@@ -222,6 +224,7 @@ class Logo:
         flat = color @ GRAY < .12
         tint = color / max(color @ GRAY, 1e-3) * np.clip(np.median(big[own][:, :3] @ GRAY / shade[own]), .8, 1.25)
         drawn = np.repeat(color[None, None], h * K, 0).repeat(w * K, 1) if flat else shade[..., None] * tint
+        del own, shade, faces
         # The plate beside the period: by how far from it, and whether that is above it, to its right or below.
         x1, y0, y1 = dot[1] * K, dot[2] * K, dot[3] * K
         over = np.stack([y0 - y, x + 1 - x1, y + 1 - y1]).astype(np.float32)
@@ -229,6 +232,7 @@ class Logo:
         at = np.clip(far.astype(int), 0, PLATE.shape[1] - 2)
         edge = PLATE[which, at] * (1 - far + at) + PLATE[which, at + 1] * (far - at)
         edge = np.repeat(color[None, None], h * K, 0).repeat(w * K, 1) if flat else edge[..., None] / 255 * tint
+        del over, which, far, at
 
         # What is drawn again: beside the period and the S, and below, where another line is.
         beyond = x > (low[8][1] + wide * .5) * K
@@ -239,10 +243,12 @@ class Logo:
         show = np.maximum(front, soft((back <= deep).astype(np.float32), 2))
         keep = big[..., :3] / np.maximum(big[..., 3:], 1e-3)
         new = np.where((inside & (x >= x1 + 1))[..., None], edge, np.where((side & ~inside)[..., None], drawn, keep))
+        del edge, drawn, side
         much = soft(beyond.astype(np.float32), 3)[..., None]
         letters = np.maximum(self.upper, shown)[..., None]
         much = much * (1 - letters)
         paint = keep * (1 - much) + new * much
+        del keep, new
         alpha = big[..., 3] * (1 - much[..., 0]) + np.maximum(show, letters[..., 0]) * much[..., 0]
         alpha[beyond & (back > deep)] = np.minimum(alpha, show)[beyond & (back > deep)]
         alpha[:, round((dot[1] + wide + depth + 1) * K):] = 0
@@ -250,9 +256,11 @@ class Logo:
         self.whole = np.dstack([paint * alpha[..., None], alpha])
         ys, xs = np.nonzero(alpha > .5)
         self.box = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+        del ys, xs, alpha, show, much, letters, beyond, lines, after, back, inside, front, shown, rest, x, y
 
         self.flat = flat
         self.star(title, big, found, low, upper, plates, points, r)
+        del big
         # Each line with its plate alone.
         self.lines = []
         for m, p in zip((self.upper, self.lower), plates):

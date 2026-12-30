@@ -101,10 +101,11 @@ def main():
         parser.error('Supply --eu, --us, or both')
     with tempfile.TemporaryDirectory(prefix='replumbed-ui-') as folder:
         root = Path(folder)
-        check_small_rooms(args.exe.resolve(), (args.eu or args.us).resolve(), profile_for(root, 'rooms', 'en'))
+        room_rom = args.eu or args.us
+        check_small_rooms(args.exe.resolve(), room_rom.resolve(), profile_for(root, 'rooms', 'en'))
         print('Small rooms selector passed')
         if sys.platform == 'win32':
-            check_window_mode(args.exe.resolve(), (args.eu or args.us).resolve(), profile_for(root, 'window', 'en'))
+            check_window_mode(args.exe.resolve(), room_rom.resolve(), profile_for(root, 'window', 'en'))
             print('Windowed fullscreen and F11 passed')
         if args.eu:
             check_selector(args.exe.resolve(), args.eu.resolve(), profile_for(root, 'eu', 'fr'), True)

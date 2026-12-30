@@ -1481,7 +1481,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWiiU, ItemWii, ItemWiiTextures, ItemSave, ItemFolder, ItemBack, ItemGetMods, ItemAddMod, ItemAdd, ItemAddTextures, ItemGameMod = 1000, ItemCharacter = 2000, ItemTextures = 3000 };  // (the last three: the first of them)
+enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWiiU, ItemWii, ItemWiiTextures, ItemPacks, ItemSave, ItemFolder, ItemBack, ItemGetMods, ItemAddMod, ItemAdd, ItemAddTextures, ItemGameMod = 1000, ItemCharacter = 2000, ItemTextures = 3000 };  // (the last three: the first of them)
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -1708,7 +1708,9 @@ void Enter(const fs::path& to, const fs::path& on = {})
 void Browse(const Model& m, Pick what)
 {
 #ifdef __ANDROID__
-    requests.push_back({Act::PickFiles, what == Pick::Rom ? 0 : 1, {}});
+    if (const char* const game = what == Pick::Deluxe ? "deluxe" : what == Pick::WiiU ? "wiiu" : what == Pick::Wii ? "wii" : what == Pick::WiiTextures ? "wii_textures" : nullptr)
+        requests.push_back({Act::PickGame, 0, game});
+    else requests.push_back({Act::PickFiles, what == Pick::Rom ? 0 : 1, {}});
     return;
 #endif
     browser.what = what;
@@ -1806,7 +1808,7 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
 {
     const bool game = !m.romPath.empty() && m.romProblem.empty();
     // The HD graphics: a way to them until there are some.
-    const bool offerHd = game && m.canMakeHd && m.elementPacks.empty() && m.hdProgress < 0;
+    const bool offerHd = game && m.canMakeHd && m.elementPacks.empty() && m.hdProgress < 0 && m.bringProgress < 0;
     const bool newer = m.update.state != update::State::None;
     if ((item == ItemHd && !offerHd) || (item == ItemMods && !game) || (item == ItemUpdate && !newer)) item = ItemPlay;
     // Where each direction leads.
@@ -1858,19 +1860,21 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
         if (!w.there) continue;
         if (DrawButton(dl, w.item, w.name, ImVec2(x, y), ImVec2(wide(w), 30 * S), Kind::Ghost, w.icon, 13.5f * S))
         {
-            if (w.item == ItemHd) return Browse(m, Pick::Deluxe);
+            // (Android's picker says nothing of what is wanted: the page with the games does)
+            if (w.item == ItemHd && !kAddsPacks) return Browse(m, Pick::Deluxe);
             screen = w.item == ItemMods ? Screen::Mods : Screen::Files;
-            item = w.item == ItemMods ? ItemAddMod : ItemRom;
+            item = w.item == ItemMods ? ItemAddMod : w.item == ItemHd ? ItemDeluxe : ItemRom;
             return;
         }
         x += wide(w) + 12 * S;
     }
-    if (m.hdProgress >= 0)
+    const float share = m.bringProgress >= 0 ? m.bringProgress : m.hdProgress;
+    if (share >= 0)
     {
         y += 30 * S + 14 * S;
-        const std::string text = tr("HD graphics: ") + std::to_string((int)(m.hdProgress * 100)) + "%";
+        const std::string text = tr(m.bringProgress >= 0 ? "Copying the game's files: " : "HD graphics: ") + std::to_string((int)(share * 100)) + "%";
         look::TextCentered(dl, look::Regular, 13 * S, cx, y, C(start::kTextDim), text.c_str());
-        Bar(dl, ImVec2(cx - bw / 2, y + 22 * S), bw, m.hdProgress);
+        Bar(dl, ImVec2(cx - bw / 2, y + 22 * S), bw, share);
     }
 
     const float bz = 36 * S, by = 18 * S;
@@ -1906,7 +1910,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     // (from the button to go back at the top down the list)
     const auto next = [&](int i, bool down) {
         do i = down ? (i == ItemBack ? ItemRom : std::min(i + 1, (int)ItemFolder)) : i == ItemBack || i == ItemRom ? ItemBack : i - 1;
-        while ((!m.canMakeHd && ((i == ItemDeluxe && !kAddsPacks) || i == ItemWiiU || i == ItemWii || i == ItemWiiTextures)) || (i == ItemSave && !game));
+        while ((!m.canMakeHd && (i == ItemDeluxe || i == ItemWiiU || i == ItemWii || i == ItemWiiTextures)) || (i == ItemPacks && !kAddsPacks) || (i == ItemSave && !game));
         return i;
     };
     if (nav[Down]) item = next(item, true);
@@ -1944,6 +1948,11 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         y += step;
         return DrawButton(dl, id, button, ImVec2(b.x - 20 * S - cw, a.y + (h - ch) / 2), ImVec2(cw, ch), Kind::Secondary, look::None, 15 * S);
     };
+    // (below the line; on a low card, on a phone, beside it)
+    const auto bar = [&](float at, float share) {
+        const float left = h >= 56 * S ? 60 * S : 300 * S;
+        Bar(dl, ImVec2(x + left, h >= 56 * S ? at + h - 11 * S : at + h / 2 + 8 * S), w - left - 156 * S, share);
+    };
     const char* label = !game ? tr("New Super Mario Bros. (USA or Europe)") :
                         m.romSha1 == cartridge::kEurope ? tr("New Super Mario Bros. (Europe)") : "New Super Mario Bros. (USA)";
     if (card(ItemRom, look::Box, label, game ? m.romPath : m.romProblem, game, game ? tr("Change") : tr("Choose")))
@@ -1951,7 +1960,7 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
     if (m.canMakeHd)
     {
         // (how far the packs are is on the first one's card)
-        const bool making = m.hdProgress >= 0;
+        const bool making = m.hdProgress >= 0, brings = m.bringProgress >= 0;
         const std::tuple<int, Pick, const char*, const std::string*, const char*> games[] = {
             {ItemDeluxe, Pick::Deluxe, tr("New Super Mario Bros. U Deluxe (optional)"), &m.deluxe, hd::kDeluxeName},
             {ItemWiiU, Pick::WiiU, tr("New Super Mario Bros. U, Wii U (optional)"), &m.wiiu, hd::kWiiUName},
@@ -1963,28 +1972,30 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
             const bool shows = first && !folder->empty(), makes = shows && making, fails = shows && !m.hdProblem.empty();
             const float at = y;
             if (shows) first = false;
-            const bool hit = card(id, look::Box, title, makes ? tr("HD graphics: ") + std::to_string((int)(m.hdProgress * 100)) + "%" : fails ? tr(m.hdProblem) : !folder->empty() ? *folder
-                                  : made ? tr("HD graphics: ready.") : tr("Not chosen yet."), made && !makes && !fails, makes ? tr("Stop") : folder->empty() ? tr("Choose") : tr("Change"));
-            if (makes) Bar(dl, ImVec2(x + 60 * S, at + h - 11 * S), w - 60 * S - 156 * S, m.hdProgress);
+            const bool hit = card(id, look::Box, title, makes ? tr("HD graphics: ") + std::to_string((int)(m.hdProgress * 100)) + "%" : fails ? tr(m.hdProblem) : made && kAddsPacks ? tr("HD graphics: ready.")
+                                  : !folder->empty() ? *folder : made ? tr("HD graphics: ready.") : tr("Not chosen yet."), made && !makes && !fails, makes ? tr("Stop") : folder->empty() ? tr("Choose") : tr("Change"));
+            if (makes) bar(at, m.hdProgress);
+            if (hit && !makes && brings) continue;
             if (hit && !makes) return Browse(m, pick);
             if (hit) requests.push_back({Act::StopHd});
         }
         if (card(ItemWiiTextures, look::Box, tr("New Super Mario Bros. Wii: HD textures (optional)"), m.wiiTextures.empty() ? tr("Not chosen yet.") : m.wiiTextures, !m.wiiTextures.empty(),
-                 m.wiiTextures.empty() ? tr("Choose") : tr("Change")))
+                 m.wiiTextures.empty() ? tr("Choose") : tr("Change")) && !brings)
             return Browse(m, Pick::WiiTextures);
     }
 #ifdef __ANDROID__
     {
-        // (the packs that Replumbed has made on a PC or a Mac)
-        const bool adds = m.hdProgress >= 0;
-        const float at = y;
+        // (the packs that are here, and those that were made on a PC or a Mac)
+        const bool brings = m.bringProgress >= 0, adds = m.addProgress >= 0;
+        const float at = y, share = brings ? m.bringProgress : m.addProgress;
         std::string there;
         for (const auto& [name, packs] : {std::pair{tr("Textures"), &m.texturePacks}, {tr("Blocks and HUD"), &m.elementPacks}, {tr("Enemies"), &m.modelPacks}, {tr("Backgrounds"), &m.scenePacks}, {tr("Music and sound effects"), &m.soundPacks}})
             if (!packs->empty()) there += (there.empty() ? "" : ", ") + std::string(name);
-        const std::string line = adds ? tr("Adding: ") + std::to_string((int)(m.hdProgress * 100)) + "%" : there.empty() ? tr("None yet.") : there;
-        const bool hit = card(ItemDeluxe, look::Box, tr("HD graphics (packs)"), line, !there.empty() && !adds, tr("Add"));
-        if (adds) Bar(dl, ImVec2(x + 60 * S, at + h - 11 * S), w - 60 * S - 156 * S, m.hdProgress);
-        if (hit && !adds) return Browse(m, Pick::Deluxe);
+        const std::string line = share >= 0 ? tr(brings ? "Copying the game's files: " : "Adding: ") + std::to_string((int)(share * 100)) + "%" : there.empty() ? tr("None yet.") : there;
+        const bool hit = card(ItemPacks, look::Box, tr("HD graphics (packs)"), line, !there.empty() && share < 0, brings ? tr("Stop") : tr("Add"));
+        if (share >= 0) bar(at, share);
+        if (hit && brings) requests.push_back({Act::StopHd});
+        else if (hit && !adds) return Browse(m, Pick::Textures);
     }
 #endif
     if (game && card(ItemSave, look::Box, tr("Save file"), m.saveFile.empty() ? tr("None yet.") : m.saveFile, !m.saveFile.empty(), tr("Import"))) return Browse(m, Pick::Save);

@@ -24,8 +24,6 @@ import sys
 import threading
 import time
 import traceback
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import freeze_support
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')         # (numpy's: memory for each of the processor's threads in every process here, 10 GB in all)
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +37,7 @@ import make_sounds  # noqa: E402
 import unpack  # noqa: E402
 import wii_scenes  # noqa: E402
 import wua  # noqa: E402
+from workers import REAL, Pool  # noqa: E402
 
 DELUXE, WIIU, WII = 'NSMBU Deluxe', 'NSMB U', 'NSMB Wii'  # the packs' names (as in pc/frontend/hd.h)
 # When each part is ready, as a share of the time (measured).
@@ -132,7 +131,7 @@ def main():
                 files = unpack.unpack(files, unpacked)
                 print('%.1f s: unpacked' % (time.time() - start), file=sys.stderr, flush=True)
             print('%.1f s: %s from %s' % (time.time() - start, name, files), file=sys.stderr, flush=True)
-            with ProcessPoolExecutor(3) as ex:
+            with Pool(3) as ex:
                 others = [ex.submit(models, rom, None if name == WII else files, model + '.new', wii, textures),
                           ex.submit(scenes, files, scene + '.new', textures, name == WII), ex.submit(sounds, rom, files, sound + '.new', name == WII)]
                 make.make(rom, files, elements + '.new', logos, said=part, textures=textures)
@@ -159,5 +158,7 @@ def main():
 
 
 if __name__ == '__main__':
-    freeze_support()
+    if REAL:
+        from multiprocessing import freeze_support
+        freeze_support()
     main()

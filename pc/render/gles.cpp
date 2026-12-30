@@ -8,6 +8,7 @@
 #include "gles.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -106,15 +107,24 @@ void APIENTRY ShaderSource(GLuint shader, GLsizei count, const GLchar* const* te
     glGetShaderiv(shader, GL_SHADER_TYPE, &type);
     s = Translate(std::move(s), type == GL_FRAGMENT_SHADER);
     // (tests) They can be read by a check of what ES allows; drivers let more pass.
+    static std::atomic<int> number{0};
+    const std::string name = "/" + std::to_string(number++) + (type == GL_FRAGMENT_SHADER ? ".frag" : ".vert");
     if (const char* folder = getenv("NSMB_GLES_SHADERS"))
-    {
-        static int number = 0;
-        if (FILE* f = fopen((std::string(folder) + "/" + std::to_string(number++) + (type == GL_FRAGMENT_SHADER ? ".frag" : ".vert")).c_str(), "wb"))
+        if (FILE* f = fopen((folder + name).c_str(), "wb"))
         {
             fwrite(s.data(), 1, s.size(), f);
             fclose(f);
         }
-    }
+    // (tests) Those in this folder are used instead: what a part of one costs, without a new build.
+    if (const char* folder = getenv("NSMB_GLES_SHADERS_FROM"))
+        if (FILE* f = fopen((folder + name).c_str(), "rb"))
+        {
+            s.clear();
+            char part[4096];
+            for (size_t n; (n = fread(part, 1, sizeof part, f)) > 0;) s.append(part, n);
+            fclose(f);
+            fprintf(stderr, "test: the shader %s is the one in %s\n", name.c_str() + 1, folder);
+        }
     const GLchar* one = s.c_str();
     shaderSource(shader, 1, &one, nullptr);
 }
