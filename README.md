@@ -159,7 +159,8 @@ for menus and messages. You can change the language without rebuilding the pack.
 - **On Android** the phone makes the packs too, in about three to five minutes for each game on a fast one. Copy the game's folder to the phone first
   (Android doesn't let an app read all of `Download`, so into a folder of its own in there); "Choose" opens Android's own picker for it. For the Wii U's
   game that is a `.wua`, `.zip` or `.7z`. The app copies what it needs of the game (about 0.7 GB of Deluxe, 0.3 GB of the Wii game) and
-  removes that copy when the packs are ready. You can use other apps meanwhile. "HD graphics (packs)" > "Add" takes finished packs that Replumbed has made on
+  removes that copy when the packs are ready. Once the start screen says "HD graphics" with a percentage, you can use other apps meanwhile; what is
+  interrupted all the same goes on at the next start. "HD graphics (packs)" > "Add" takes finished packs that Replumbed has made on
   a PC or a Mac, from its folders `textures`, `elements`, `models`, `scenes` and `sounds`.
 - Texture packs of others or your own are added on the start screen's [Mods](#mods) page.
 

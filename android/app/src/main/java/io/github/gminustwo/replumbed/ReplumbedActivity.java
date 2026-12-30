@@ -234,6 +234,7 @@ public class ReplumbedActivity extends SDLActivity {
     public void bringGame(String game, String folder, String from) {
         stopBringing = false;
         bringProgress = 0;
+        working(true);                                          // (until the program has taken the files: droid::TakeGame)
         new Thread(() -> {
             String outcome;
             try {
@@ -247,7 +248,7 @@ public class ReplumbedActivity extends SDLActivity {
         }, "copying a game").start();
     }
 
-    /** The HD maker runs, or not any more. */
+    /** A game's files are copied or the HD maker runs, or not any more. */
     public void working(boolean on) {
         try {
             if (on) WorkService.start(this);
@@ -325,8 +326,10 @@ public class ReplumbedActivity extends SDLActivity {
             if (folder.getParentFile().getUsableSpace() < all + (600L << 20)) return "!There is not enough room: " + ((all >> 20) + 600) + " MB are needed.";
             System.err.println("games: " + game + ": " + files.size() + " files, " + (all >> 20) + " MB");
             final byte[] some = new byte[1 << 20];
+            final long each = 300 << 10, whole = all + each * files.size();     // (opening one takes as long as copying that much)
             long done = 0;
             for (Entry e : files) {
+                done += each;
                 final File to = new File(part, e.to);
                 if (!to.getCanonicalPath().startsWith(part.getCanonicalPath() + File.separator)) throw new IOException("a name that leads elsewhere");
                 to.getParentFile().mkdirs();
@@ -339,7 +342,7 @@ public class ReplumbedActivity extends SDLActivity {
                         }
                         out.write(some, 0, n);
                         done += n;
-                        bringProgress = all > 0 ? Math.min(1f, (float) done / all) : 0;
+                        bringProgress = Math.min(1f, (float) done / whole);
                     }
                 }
             }

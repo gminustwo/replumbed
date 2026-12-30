@@ -1892,6 +1892,10 @@ int main(int argc, char** argv)
     static const Source kSources[] = {{"game.deluxe", "deluxe", hd::GameFiles}, {"game.wiiu", "wiiu", hd::WiiUFiles}, {"game.wii", "wii", hd::WiiFiles}, {"game.wii_textures", "wii_textures", hd::WiiTextures}};
     const std::string sourceFolder = host::UserDir + "/.games/";
     std::set<std::string> lost;             // (that could not be copied again)
+    auto dropCopies = [&] {                 // (made, stopped or failed: nothing uses them again. What was interrupted goes on with them)
+        std::error_code e;
+        for (const Source& s : kSources) std::filesystem::remove_all(std::filesystem::u8path(sourceFolder + s.game), e);
+    };
     auto hdGone = [&]() -> const Source* {  // one that has to be copied again (nullptr: none)
         for (const Source& s : kSources)
             if (!setting(s.name).empty() && s.files(setting(s.name)).empty() && !setting((std::string(s.name) + "_from").c_str()).empty() && !lost.count(s.game)) return &s;
@@ -1925,11 +1929,10 @@ int main(int argc, char** argv)
             close();
             if (!hd::Take(host::UserDir)) problem = "The packs could not be put in their place.";
             previews::Forget();
-#ifdef __ANDROID__
-            std::error_code e;
-            for (const Source& s : kSources) std::filesystem::remove_all(std::filesystem::u8path(sourceFolder + s.game), e);
-#endif
         }
+#ifdef __ANDROID__
+        dropCopies();
+#endif
         hdProblem = problem;
         settings["game.hd_made"] = problem.empty() ? kHdMade : kHdFailed;          // (it is tried again when a folder is chosen again)
         fprintf(stderr, "hd: %s\n", problem.empty() ? "the packs are ready" : ("error: " + problem).c_str());
@@ -2430,6 +2433,7 @@ int main(int argc, char** argv)
             for (droid::Brought g; droid::TakeGame(g);)
             {
                 brings = false;
+                if (!hd::Running()) droid::Working(false);      // (the maker has it on again)
                 const Source& s = *std::find_if(std::begin(kSources), std::end(kSources) - 1, [&](const Source& s) { return g.game == s.game; });
                 fprintf(stderr, "start: %s: %s\n", s.name, !g.path.empty() ? "its files are here" : g.problem.empty() ? "stopped" : g.problem.c_str());
                 if (!g.problem.empty()) lost.insert(s.game), ui::Toast(tr(g.problem), 8.0);
@@ -2514,6 +2518,9 @@ int main(int argc, char** argv)
                     if (brings) droid::StopBringing();
 #endif
                     hd::Stop();
+#ifdef __ANDROID__
+                    dropCopies();
+#endif
                     settings["game.hd_made"] = kHdStopped;          // (until a folder is chosen again)
                     hdProblem = "Stopped.";
                     saveSettings();
