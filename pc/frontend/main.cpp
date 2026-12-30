@@ -71,6 +71,7 @@ extern "C" {
 #include "mods.h"
 #include "droid.h"
 #include "gles.h"
+#include "gl_helper.h"
 #include "in_memory.h"
 #include "place.h"
 #include "state.h"
@@ -1627,6 +1628,7 @@ int main(int argc, char** argv)
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* texture = nullptr;
     SDL_GLContext playContext = nullptr;
+    GlHelper glHelper;          // (a second context, for the thread that makes programs ahead)
     std::unique_ptr<render::GLRenderer> playGL;
     std::unique_ptr<render::Overlay> overlay;   // the world's overview panel, the star coins and stored item
     bool vsync = false;
@@ -1696,6 +1698,9 @@ int main(int argc, char** argv)
             if (!playGL->Init(glWhy)) playGL.reset();
             else
             {
+                if (opt.gles) playGL->Drawers().KeepIn(host::UserDir + "/programs.bin", SDL_GL_GetProcAddress);
+                if (glHelper.Make(window, playContext))
+                    playGL->Drawers().UseThread([&] { return glHelper.Enter(); }, [&] { glHelper.Leave(); });
                 playGL->SetHold3D(opt.hold3D, opt.logTileChanges);
                 overlay = std::make_unique<render::Overlay>();
                 std::string why;
@@ -2500,6 +2505,10 @@ int main(int argc, char** argv)
             }
             if (recordPipe) RecordPicture(dw, dh, 1.0 / 60.0);
             SDL_GL_SwapWindow(window);
+            {
+                const bool hd = setting("display.hd", "1") == "1";
+                playGL->MakeAhead(hd && !(texturePacks.empty() && elementPacks.empty()), hd && !scenePacks.empty());
+            }
             if (!vsync) SDL_Delay(8);
         }
         menu_sound::Stop();
@@ -2521,6 +2530,7 @@ int main(int argc, char** argv)
             steampad::Stop();
             overlay.reset();
             if (playGL) playGL.reset();
+            glHelper.Delete();
             if (playContext) SDL_GL_DeleteContext(playContext);
             if (window) SDL_DestroyWindow(window);
             SDL_Quit();
@@ -4876,6 +4886,7 @@ int main(int argc, char** argv)
                 if (i == 0) gpuTimes.End();
                 SDL_GL_SwapWindow(window);
             }
+            playGL->MakeAhead();
         }
 
         const double end = Now();
@@ -5034,6 +5045,7 @@ int main(int argc, char** argv)
         overlay.reset();
         if (playGL->HdActive()) fprintf(stderr, "textures: %s\n", playGL->Textures().Report().c_str());
         playGL.reset();
+        glHelper.Delete();
     }
     if (playContext) SDL_GL_DeleteContext(playContext);
     if (texture) SDL_DestroyTexture(texture);

@@ -3,6 +3,7 @@
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "screen_programs.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -912,6 +913,23 @@ std::string Facts(const ScreenLook& k)
     return s + "#define K_FRONT " + front + "\n#define K_BACK " + back + "\n";
 }
 
+// The looks that the game's levels, menus, map and minigames have, the most frequent first (ScreenLook::Number; the log has the numbers of
+// others that were needed), without a texture pack.
+const uint64_t kAhead[] = {
+    0x070D8282C, 0x040000000, 0x05001000C, 0x044001111, 0x050000000, 0x054E41111, 0x044001110, 0x054E41110, 0x0509C683C, 0x04004683C,
+    0x2509C683C, 0x0501C083C, 0x24004683C, 0x04004083C, 0x140000000, 0x240000000, 0x2501C083C, 0x24004083C, 0x044000100, 0x000000000,
+    0x040011111, 0x004001000, 0x00000111C, 0x054200100, 0x0509C663C, 0x040000001, 0x040003000, 0x000003000, 0x044001000, 0x010003000,
+    0x014001000, 0x044000000, 0x014C11101, 0x054C11101, 0x034C11101, 0x000001110, 0x040001110, 0x024000000, 0x020001110, 0x020001111,
+    0x054001000, 0x034001100, 0x014001100, 0x000001111, 0x044001100, 0x054001100, 0x044411101, 0x004411101, 0x050003000, 0x040001111,
+    0x020000000, 0x018000000, 0x060000000, 0x01C000000, 0x010401000, 0x030001000, 0x004001100, 0x010001000, 0x030401000, 0x014401000,
+    0x034401000, 0x034801000, 0x014801000, 0x024001000, 0x008000000, 0x014811101, 0x034811101, 0x010501100, 0x004000A00, 0x05021010C,
+    0x07021010C, 0x024001100, 0x014C01000, 0x004000000, 0x02000000C, 0x00000000C, 0x010A13101, 0x034A13101, 0x030A13101, 0x014A13101,
+    0x030501100, 0x04000010C, 0x06000010C, 0x014C01100, 0x034C01000, 0x070631101, 0x050631101, 0x054100100, 0x024000100, 0x050001000,
+    0x004000100, 0x054100101, 0x014100101, 0x050001100, 0x014100100, 0x014C11001, 0x034C11001, 0x030C11001, 0x000001001, 0x010C11001,
+    0x01000000C, 0x000001101, 0x000001000, 0x04000000C, 0x06000000C, 0x014501100, 0x034501100, 0x014501101, 0x000001100, 0x020001100,
+    0x010E1110C, 0x014E01100, 0x034E01100, 0x030E1110C, 0x050901101, 0x070901101, 0x05061110C, 0x07061110C, 0x010801100, 0x030801100,
+    0x014D01100};
+
 // (a line that goes on after a backslash: older OpenGL has none of those)
 std::string Joined(const char* text)
 {
@@ -919,6 +937,22 @@ std::string Joined(const char* text)
     for (size_t at; (at = s.find("\\\n")) != std::string::npos;) s.erase(at, 2);
     return s;
 }
+}
+
+void ScreenLook::Simplify()
+{
+    // Without sprites, only the order of the layers counts: of the same priority, the BG with the lower number is in front.
+    if (sprites) return;
+    int next = 0, last = -1;
+    const uint8_t was[4] = {priority[0], priority[1], priority[2], priority[3]};
+    for (int p = 0; p < 4; p++)
+        for (int n = 0; n < 4; n++)
+            if (kind[n] != Off && was[n] == p)
+            {
+                if (n < last) next++;
+                priority[n] = (uint8_t)next;
+                last = n;
+            }
 }
 
 uint64_t ScreenLook::Number() const
@@ -940,28 +974,242 @@ ScreenLook ScreenLook::Of(uint64_t number)
     return k;
 }
 
+void ScreenPrograms::MakeAhead(bool pack, bool scenes, bool idle)
+{
+    using Clock = std::chrono::steady_clock;
+    if (const int set = pack * 2 + scenes; set != AheadSet)
+    {
+        AheadSet = set, AheadNext = 0;
+        Ahead.clear();
+        std::lock_guard<std::mutex> lock(Lock);
+        const auto add = [&](const ScreenLook& k) {
+            const uint64_t n = k.Number();
+            if (!Made.count(n) && !Finished.count(n) && n != Making && std::find(Ahead.begin(), Ahead.end(), n) == Ahead.end()) Ahead.push_back(n);
+        };
+        for (uint64_t number : kAhead)
+        {
+            ScreenLook k = ScreenLook::Of(number);
+            k.hd = k.pack = pack;
+            add(k);
+            // (the same level with a picture of Scenery's behind it)
+            if (!scenes || k.engineB || k.piece || k.kind[2] < ScreenLook::TilesX || k.kind[2] > ScreenLook::LevelX) continue;
+            k.hd = true;
+            k.kind[1] = ScreenLook::Behind, k.kind[3] = ScreenLook::Off;
+            k.Simplify();
+            add(k);
+        }
+        if (Works)
+        {
+            Wanted.assign(Ahead.begin(), Ahead.end());
+            Change.notify_all();
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(Lock);
+        if (Works) return;
+    }
+    // (half of the time at most: each takes 40 to 110 ms the first time)
+    const auto now = Clock::now();
+    if (!idle || now < NextAhead) return;
+    while (AheadNext < Ahead.size() && Made.count(Ahead[AheadNext])) AheadNext++;
+    if (AheadNext >= Ahead.size()) return;
+    std::string why;
+    const uint64_t number = Ahead[AheadNext++];
+    Made[number] = Make(ScreenLook::Of(number), why);
+    const auto done = Clock::now();
+    NextAhead = done + (done - now);
+    if (AheadNext == Ahead.size()) Save();
+}
+
 const ScreenPrograms::Program* ScreenPrograms::For(const ScreenLook& look, std::string& why)
 {
     const uint64_t number = look.Number();
-    const auto [it, added] = Made.try_emplace(number);
-    Program& p = it->second;
-    if (!added) return p.id ? &p : nullptr;
+    if (const auto it = Made.find(number); it != Made.end()) return it->second.id ? &it->second : nullptr;
     const auto from = std::chrono::steady_clock::now();
-    static const std::string plain = Joined((std::string(kLayers) + kPlain).c_str()), hd = Joined((std::string(kLayers) + kHd).c_str());
-    std::string text = Facts(look) + (look.windows || look.piece ? kScreenWindows : "") + (look.hd ? hd : plain);
-    p.id = CompileProgram(kScreenVertex, text.c_str(), why);
-    if (!p.id) return nullptr;
+    {
+        // The thread has made it, or is at it, or it isn't its turn yet.
+        std::unique_lock<std::mutex> lock(Lock);
+        Change.wait(lock, [&] { return Making != number; });
+        Made.insert(Finished.begin(), Finished.end());
+        Finished.clear();
+        Wanted.erase(std::remove(Wanted.begin(), Wanted.end(), number), Wanted.end());
+    }
+    const bool ready = Made.count(number) != 0;
+    if (!ready) Made[number] = Make(look, why);
+    if (const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); ms > 3.0 && AheadSet >= 0)
+        fprintf(stderr, "gpu: a picture waited %.0f ms for a program for the 2D layers, %09llX%s\n", ms, (unsigned long long)number,
+                ready || std::find(Ahead.begin(), Ahead.end(), number) != Ahead.end() ? "" : ", not one of those made ahead");
+    const Program& p = Made[number];
+    return p.id ? &p : nullptr;
+}
+
+// (on the drawing thread, or on the other)
+ScreenPrograms::Program ScreenPrograms::Make(const ScreenLook& look, std::string& why)
+{
+    const uint64_t number = look.Number();
+    Program p;
+    Binary kept;
+    {
+        std::lock_guard<std::mutex> lock(Lock);
+        if (const auto it = Kept.find(number); it != Kept.end()) kept = it->second;
+    }
+    if (!kept.bytes.empty())
+    {
+        p.id = glCreateProgram();
+        SetBinary(p.id, kept.format, kept.bytes.data(), (int)kept.bytes.size());
+        GLint ok = 0;
+        glGetProgramiv(p.id, GL_LINK_STATUS, &ok);
+        if (!ok) glDeleteProgram(p.id), p.id = 0;
+        while (!ok && glGetError() != GL_NO_ERROR) {}
+    }
+    if (!p.id)
+    {
+        static const std::string plain = Joined((std::string(kLayers) + kPlain).c_str()), hd = Joined((std::string(kLayers) + kHd).c_str());
+        const std::string text = Facts(look) + (look.windows || look.piece ? kScreenWindows : "") + (look.hd ? hd : plain);
+        p.id = CompileProgram(kScreenVertex, text.c_str(), why);
+        if (!p.id) return p;
+        GLint size = 0;
+        if (GetBinary) glGetProgramiv(p.id, 0x8741, &size);         // GL_PROGRAM_BINARY_LENGTH
+        if (size > 0)
+        {
+            kept.bytes.resize(size);
+            GetBinary(p.id, size, &size, &kept.format, kept.bytes.data());
+            kept.bytes.resize(std::max(0, size));
+            std::lock_guard<std::mutex> lock(Lock);
+            Kept[number] = std::move(kept);
+            KeptNew = true;
+        }
+    }
     glUseProgram(p.id);
     for (int i = 0; i < kUniforms; i++) p.at[i] = glGetUniformLocation(p.id, kUniformNames[i]);
     for (int i = 0; i < kUnits; i++)
         if (const GLint at = glGetUniformLocation(p.id, kSamplers[i]); at >= 0) glUniform1i(at, i);
-    fprintf(stderr, "gpu: program %d for the 2D layers, %09llX, made in %.0f ms\n", (int)Made.size(), (unsigned long long)number,
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count());
-    return &p;
+    return p;
+}
+
+void ScreenPrograms::UseThread(std::function<bool()> enter, std::function<void()> leave)
+{
+    Enter = std::move(enter), Leave = std::move(leave);
+    Works = true, Stop = false;
+    Thread = std::thread([this] { Work(); });
+}
+
+void ScreenPrograms::Work()
+{
+    std::unique_lock<std::mutex> lock(Lock);
+    if (!Enter())
+    {
+        fprintf(stderr, "gpu: warning: no OpenGL on a second thread: the programs for the 2D layers are made between pictures\n");
+        Works = false;
+        return;
+    }
+    int made = 0;
+    auto from = std::chrono::steady_clock::now();
+    for (;;)
+    {
+        if (Wanted.empty() && made)
+        {
+            fprintf(stderr, "gpu: %d programs for the 2D layers made ahead in %.1f s\n", made, std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count());
+            made = 0;
+            lock.unlock();
+            Save();
+            lock.lock();
+        }
+        Change.wait(lock, [&] { return Stop || !Wanted.empty(); });
+        if (Stop) break;
+        if (!made) from = std::chrono::steady_clock::now();
+        Making = Wanted.front();
+        Wanted.pop_front();
+        lock.unlock();
+        std::string why;
+        const Program p = Make(ScreenLook::Of(Making), why);
+        glFinish();                                                 // (only then it is there for the other context)
+        lock.lock();
+        if (!why.empty()) fprintf(stderr, "gpu: error: a program for the 2D layers (%09llX) could not be made: %s\n", (unsigned long long)Making, why.c_str());
+        Finished[Making] = p;
+        Making = ~0ull;
+        made++;
+        Change.notify_all();
+    }
+    lock.unlock();
+    Leave();
+}
+
+// What the kept ones are for: this graphics driver, these shaders.
+std::string ScreenPrograms::KeptFor() const
+{
+    uint64_t sum = 0xCBF29CE484222325ull;
+    for (const char* text : {kScreenVertex, kScreenWindows, kLayers, kPlain, kHd})
+        for (const char* c = text; *c; c++) sum = (sum ^ (uint8_t)*c) * 0x100000001B3ull;
+    return std::string("Replumbed's programs 1, ") + std::to_string(sum) + ", " + (const char*)glGetString(GL_RENDERER) + ", " + (const char*)glGetString(GL_VERSION);
+}
+
+void ScreenPrograms::KeepIn(const std::string& file, void* (*find)(const char*))
+{
+    GLint formats = 0;
+    glGetIntegerv(0x87FE, &formats);                                // GL_NUM_PROGRAM_BINARY_FORMATS
+    while (glGetError() != GL_NO_ERROR) {}
+    if (formats <= 0) return;
+    GetBinary = (decltype(GetBinary))find("glGetProgramBinary");
+    SetBinary = (decltype(SetBinary))find("glProgramBinary");
+    if (!GetBinary || !SetBinary) { GetBinary = nullptr, SetBinary = nullptr; return; }
+    KeptFile = file, KeptIs = KeptFor();
+    FILE* f = fopen(file.c_str(), "rb");
+    if (!f) return;
+    const std::string& wanted = KeptIs;
+    std::string is(wanted.size(), 0);
+    uint32_t size = 0;
+    if (fread(&size, 4, 1, f) == 1 && size == wanted.size() && fread(&is[0], 1, size, f) == size && is == wanted)
+    {
+        struct { uint64_t number; uint32_t format, size; } head;
+        while (fread(&head, sizeof head, 1, f) == 1 && head.size < 16u << 20)
+        {
+            Binary b;
+            b.format = head.format;
+            b.bytes.resize(head.size);
+            if (fread(b.bytes.data(), 1, head.size, f) != head.size) break;
+            Kept[head.number] = std::move(b);
+        }
+    }
+    fclose(f);
+    fprintf(stderr, "gpu: %d programs for the 2D layers kept from an earlier start\n", (int)Kept.size());
+}
+
+// (a file that is not written to its end is not used: it gets its name last)
+void ScreenPrograms::Save()
+{
+    std::lock_guard<std::mutex> lock(Lock);
+    if (!KeptNew || KeptFile.empty()) return;
+    KeptNew = false;
+    const std::string half = KeptFile + ".new", &is = KeptIs;
+    FILE* f = fopen(half.c_str(), "wb");
+    if (!f) return;
+    const uint32_t size = (uint32_t)is.size();
+    bool ok = fwrite(&size, 4, 1, f) == 1 && fwrite(is.data(), 1, size, f) == size;
+    for (const auto& [number, b] : Kept)
+    {
+        const struct { uint64_t number; uint32_t format, size; } head = {number, b.format, (uint32_t)b.bytes.size()};
+        ok = ok && fwrite(&head, sizeof head, 1, f) == 1 && fwrite(b.bytes.data(), 1, head.size, f) == head.size;
+    }
+    ok = fclose(f) == 0 && ok;
+    if (ok) ok = rename(half.c_str(), KeptFile.c_str()) == 0;
+    if (!ok) remove(half.c_str());
 }
 
 void ScreenPrograms::Clear()
 {
+    if (Thread.joinable())
+    {
+        {
+            std::lock_guard<std::mutex> lock(Lock);
+            Stop = true;
+            Change.notify_all();
+        }
+        Thread.join();
+        Works = false;
+    }
+    Made.insert(Finished.begin(), Finished.end());
+    Finished.clear();
     for (auto& [number, p] : Made)
         if (p.id) glDeleteProgram(p.id);
     Made.clear();

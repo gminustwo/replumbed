@@ -974,6 +974,7 @@ void GLRenderer::FindLineRuns(int n, uint32_t layers, bool hi3d)
             k.kind[b] = kind;
             k.priority[b] = control & 3;
         }
+        k.Simplify();
         return k;
     };
     const auto turns = [](ScreenLook::Kind k) { return k >= ScreenLook::Affine && k <= ScreenLook::Bitmap; };

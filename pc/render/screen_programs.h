@@ -5,9 +5,16 @@
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
+#include <functional>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
+#include <vector>
 
 namespace render
 {
@@ -25,6 +32,7 @@ struct ScreenLook
     bool narrow = false;                        // Frame::narrowLayers
     uint8_t room = 0;                           // a level's room narrower than the screen: the BG of its terrain, or 1 if there is none
 
+    void Simplify();                            // looks that are drawn alike are made the same
     uint64_t Number() const;
     static ScreenLook Of(uint64_t number);
 };
@@ -47,11 +55,48 @@ public:
     };
     // The one for a look, made now if there is none yet; nullptr if the graphics driver refuses it (why says what it said).
     const Program* For(const ScreenLook& look, std::string& why);
+
+    // Those that the game is known to need are made ahead, so that no picture waits for one: with the pictures of a texture pack, with
+    // Scenery's backgrounds. Called once a picture. On the thread, or without one the next of them now (idle: nobody would notice).
+    void MakeAhead(bool pack, bool scenes, bool idle);
+    // The thread for it, with an OpenGL context that shares this one's programs: current between enter() and leave().
+    void UseThread(std::function<bool()> enter, std::function<void()> leave);
+    // Where they are kept from one start to the next, for a system whose graphics drivers don't keep so many (Android). find: OpenGL's functions.
+    void KeepIn(const std::string& file, void* (*find)(const char*));
     void Clear();
     ~ScreenPrograms() { Clear(); }
 
 private:
-    std::unordered_map<uint64_t, Program> Made;
+    struct Binary
+    {
+        unsigned format = 0;
+        std::vector<char> bytes;
+    };
+    Program Make(const ScreenLook& look, std::string& why);
+    void Work();
+    void Save();
+    std::string KeptFor() const;
+
+    std::unordered_map<uint64_t, Program> Made;         // (the drawing thread's)
+    std::vector<uint64_t> Ahead;                        // what is still to make, without a thread: from AheadNext on
+    size_t AheadNext = 0;
+    int AheadSet = -1;
+    std::chrono::steady_clock::time_point NextAhead;
+
+    std::thread Thread;
+    std::function<bool()> Enter;
+    std::function<void()> Leave;
+    std::mutex Lock;                                    // of what follows
+    std::condition_variable Change;
+    bool Works = false, Stop = false;
+    std::deque<uint64_t> Wanted;
+    uint64_t Making = ~0ull;
+    std::unordered_map<uint64_t, Program> Finished;     // (until the drawing thread takes them)
+    std::unordered_map<uint64_t, Binary> Kept;
+    std::string KeptFile, KeptIs;                       // (KeptFor)
+    bool KeptNew = false;
+    void (*GetBinary)(unsigned, int, int*, unsigned*, void*) = nullptr;
+    void (*SetBinary)(unsigned, unsigned, const void*, int) = nullptr;
 };
 
 // The windows of the top screen, for what is drawn over it (kHudFragment).

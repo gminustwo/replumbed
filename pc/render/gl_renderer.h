@@ -155,6 +155,10 @@ public:
         Original = on;
         for (Models& m : Others) m.SetOriginal(on);
     }
+    // The programs that the game will need are made ahead (ScreenPrograms::MakeAhead): with what is in use now, or what will be.
+    void MakeAhead() { Programs.MakeAhead(HdActive(), HdReady && !Original && Behind.IsOpen(), LevelBG < 0); }
+    void MakeAhead(bool pack, bool scenes) { Programs.MakeAhead(pack, scenes, true); }
+    ScreenPrograms& Drawers() { return Programs; }
     // The elements' pictures are in use for the HUD.
     bool HasHudSheet() const { return HdActive() && Pack.HudSheet() != 0; }
     bool High3DActive() const { return High3D && Hi3D != nullptr; }

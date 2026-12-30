@@ -30,6 +30,7 @@ public:
             if (!ready) continue;
             GLuint64 ns = 0;
             glGetQueryObjectui64v(Queries[Now][p], GL_QUERY_RESULT, &ns);
+            if (ns > 2000000000ull) continue;           // (phones: the chip changed its clock, or slept)
             Sum[p] += ns * 1e-9;
             if (p != Window) all += ns * 1e-9;
             any = true;

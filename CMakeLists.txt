@@ -110,7 +110,7 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC pc/third_party/imgui)
 target_link_libraries(imgui PUBLIC SDL2::SDL2)
 if(ANDROID)
-    target_link_libraries(imgui PUBLIC GLESv3)
+    target_link_libraries(imgui PUBLIC GLESv3 EGL)
 endif()
 
 # rcheevos (MIT, pc/third_party/rcheevos): what is said to RetroAchievements' site and what it answers. QR codes (MIT).
@@ -233,6 +233,7 @@ target_sources(replumbed PRIVATE
     pc/render/capture.cpp
     pc/render/gl_renderer.cpp
     pc/render/screen_programs.cpp
+    pc/frontend/gl_helper.cpp
     pc/render/gles.cpp
     pc/render/gl3d.cpp
     pc/render/scene3d.cpp
