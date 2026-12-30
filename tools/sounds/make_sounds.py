@@ -16,10 +16,13 @@ The file (pc/frontend/sounds.cpp reads it), all little endian:
                 the DS's own ticking of a switch and its last ticks (0 and 1), for the same.
     beats:      seconds from the start: enemies dance to them
 """
+import io
 import math
 import os
+import shutil
 import struct
 import sys
+import tempfile
 
 import numpy as np
 
@@ -128,14 +131,16 @@ def level(r, how_many=64):
 
 
 class Pack:
-    def __init__(self):
-        self.recordings, self.data, self.music, self.effects, self.beats, self.known, self.size = [], [], [], [], [], {}, 0
+    def __init__(self, folder=None):
+        """folder: where the sounds wait in a file of their own until all are there (200 MB: much for a phone's memory). None: in memory."""
+        self.recordings, self.music, self.effects, self.beats, self.known, self.size = [], [], [], [], {}, 0
+        self.data = tempfile.TemporaryFile(dir=folder) if folder else io.BytesIO()
 
     def add(self, rate, count, loop, channels, kind, coefs, data):
         coefs = [c for channel in coefs for c in channel]
         self.recordings.append((self.size, len(data), rate, count, -1 if loop is None else loop, channels, kind, *(coefs + [0] * (32 - len(coefs)))))
         data += b'\0' * (-len(data) % 16)
-        self.data.append(data)
+        self.data.write(data)
         self.size += len(data)
         return len(self.recordings) - 1
 
@@ -158,8 +163,8 @@ class Pack:
         one = np.abs(a[0].astype(int) - a[1]).max() < 130   # (both sides the same)
         self.add(rate, a.shape[1], loop, 1 if one else 2, 0, [], b''.join(c.tobytes() for c in (a[:1] if one else a)))
 
-    def whole(self):
-        """The file, in parts."""
+    def head(self):
+        """What the file has before the sounds."""
         tables = [b'NSMBSND1' + struct.pack('<4I', len(self.recordings), len(self.music), len(self.effects), len(self.beats))]
         start = 24 + 88 * len(self.recordings) + 44 * len(self.music) + 14 * len(self.effects) + 4 * len(self.beats)
         start += -start % 16
@@ -168,12 +173,17 @@ class Pack:
         tables += [struct.pack('<HHHHHf', *e) for e in self.effects]
         tables.append(struct.pack('<%df' % len(self.beats), *self.beats))
         head = b''.join(tables)
-        return [head + b'\0' * (start - len(head)), *self.data]
+        return head + b'\0' * (start - len(head))
+
+    def write_to(self, f):
+        f.write(self.head())
+        self.data.seek(0)
+        shutil.copyfileobj(self.data, f, 1 << 20)
 
     def write(self, path):
         with open(path + '.new', 'wb') as f:
-            for d in self.whole():
-                f.write(d)
+            self.write_to(f)
+        self.data.close()
         os.replace(path + '.new', path)
 
 
@@ -238,7 +248,7 @@ def make(rom, files, out, of_wii):
     ds = archives.Ds(rom)
     game = (archives.Wii if of_wii else archives.WiiU if wiiu.there(files) else archives.Switch)(files)
     rate = 32000 if of_wii else 48000
-    pack, songs = Pack(), Songs(game)
+    pack, songs = Pack(os.path.dirname(os.path.abspath(out))), Songs(game)
 
     for number in sorted([*names.MUSIC, *names.MAPS]):
         which, fast = songs.find(number), songs.find(number, '_FAST')
@@ -256,6 +266,9 @@ def make(rom, files, out, of_wii):
             pack.beats += times
         pack.music.append(entry)
         print('sounds: music %#x %s: %s, %.1f s, x%.2f, %d beats%s' % (number, ds.music[number].name, which[0], r.count / r.rate, gain, entry[8], ', and a fast one' if fast else ''))
+
+    for kept in (songs.read, game.voices, game.recordings):     # (the music's: the effects have others)
+        kept.clear()
 
     a, loop = music_of_ds(ds, OVERWORLD)
     most = np.abs(a).max()

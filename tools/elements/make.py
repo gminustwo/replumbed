@@ -18,7 +18,6 @@ import collections
 import os
 import struct
 import sys
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import zstandard
@@ -40,6 +39,7 @@ import rom
 import sprites
 import title
 from deluxe import opened
+from workers import Pool
 
 S = 8                                   # new pixels to a DS pixel
 HUD_SHEET = 1                           # pc/render/hdtex.cpp: kHudKey
@@ -143,7 +143,7 @@ class Maker:
         self.localized = collections.defaultdict(list)
         self.text_sprites = set()
         if coins:
-            with ProcessPoolExecutor(8) as ex:
+            with Pool(8) as ex:
                 parts = list(ex.map(coin, [(romfs, textures, m, range(i, i + 8)) for m in ('obj_coin', 'obj_coin_red') for i in range(0, COIN_FRAMES, 8)]))
             self.coins = sum(parts[:4], []), sum(parts[4:], [])
         self.files = {}
@@ -735,7 +735,7 @@ def start(rom_path, romfs, logos, textures):
 
 def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, textures=None):
     """said: hears of each part that is ready. textures: a folder with a pack for Dolphin, or None."""
-    with ProcessPoolExecutor(3) as ex, ProcessPoolExecutor(min(os.cpu_count() or 4, 8)) as more:
+    with Pool(3) as ex, Pool(min(os.cpu_count() or 4, 8)) as more:
         others = ex.submit(start, rom_path, romfs, logos, textures)
         signs = ex.submit(places.make, romfs, textures)
         m = Maker(rom_path, romfs, textures=textures)

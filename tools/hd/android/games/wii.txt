@@ -1,0 +1,4 @@
+# New Super Mario Bros. Wii: which of its files the HD maker is given on Android (ReplumbedActivity.java, bring). The first line has a file that its
+# folder is known by; then the files, or * for all but those of the folders after it.
+Object/crow.arc
+* MovieDemo Replay rels HomeButton2

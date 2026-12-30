@@ -1885,6 +1885,19 @@ int main(int argc, char** argv)
         from.wiiTextures = of("game.wii_textures", hd::WiiTextures);
         return from;
     };
+#ifdef __ANDROID__
+    // An app gets no path to the player's files: what the maker needs of a game is copied into the user folder, from where it goes again when the
+    // packs are made. "game.deluxe_from" and the like have where it was, for the next version that makes them again.
+    struct Source { const char *name, *game; hd::Finder files; };
+    static const Source kSources[] = {{"game.deluxe", "deluxe", hd::GameFiles}, {"game.wiiu", "wiiu", hd::WiiUFiles}, {"game.wii", "wii", hd::WiiFiles}, {"game.wii_textures", "wii_textures", hd::WiiTextures}};
+    const std::string sourceFolder = host::UserDir + "/.games/";
+    std::set<std::string> lost;             // (that could not be copied again)
+    auto hdGone = [&]() -> const Source* {  // one that has to be copied again (nullptr: none)
+        for (const Source& s : kSources)
+            if (!setting(s.name).empty() && s.files(setting(s.name)).empty() && !setting((std::string(s.name) + "_from").c_str()).empty() && !lost.count(s.game)) return &s;
+        return nullptr;
+    };
+#endif
     auto makeHd = [&](const std::string& rom) {
         if (setting("game.wii_textures").empty())               // (none was chosen: the one that Dolphin uses)
             if (const std::string own = hd::DolphinsTextures(); !own.empty()) settings["game.wii_textures"] = own;
@@ -1912,6 +1925,10 @@ int main(int argc, char** argv)
             close();
             if (!hd::Take(host::UserDir)) problem = "The packs could not be put in their place.";
             previews::Forget();
+#ifdef __ANDROID__
+            std::error_code e;
+            for (const Source& s : kSources) std::filesystem::remove_all(std::filesystem::u8path(sourceFolder + s.game), e);
+#endif
         }
         hdProblem = problem;
         settings["game.hd_made"] = problem.empty() ? kHdMade : kHdFailed;          // (it is tried again when a folder is chosen again)
@@ -2050,9 +2067,15 @@ int main(int argc, char** argv)
     // (packs that another version made are made again on the start screen: it isn't skipped until they are, or the player stops it. Not
     // when the games they are made from are no longer there: it would be back at every start.)
     bool hdAgain = false;
+    const auto hdThere = [&] {
+#ifdef __ANDROID__
+        if (hdGone()) return true;
+#endif
+        return !hdSources().None();
+    };
     if (showLauncher && !opt.launcher && setting("launcher.skip") == "1")
     {
-        hdAgain = canMakeHd && hdProblem.empty() && setting("game.hd_made") != kHdMade && romProblem(opt.rom).empty() && !hdSources().None();
+        hdAgain = canMakeHd && hdProblem.empty() && setting("game.hd_made") != kHdMade && romProblem(opt.rom).empty() && hdThere();
         if (hdAgain) fprintf(stderr, "start: the launcher is set to be skipped, but this version makes the HD graphics again: the launcher\n");
         else if (romProblem(opt.rom).empty())
         {
@@ -2211,6 +2234,9 @@ int main(int argc, char** argv)
             if (!folder.empty()) std::filesystem::remove_all(std::filesystem::u8path(folder), e);
         };
         removeAll(addingFolder);
+#ifdef __ANDROID__
+        removeAll(host::UserDir + "/.new");         // (copies of what was added)
+#endif
         if (!hd::Running()) removeAll(host::UserDir + "/.unpacked");        // (the maker's, if the program was ended meanwhile)
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         auto addFile = [&](const std::string& path, bool picked = false) {
@@ -2318,18 +2344,19 @@ int main(int argc, char** argv)
             models.pop_front();
             addCharacter(model);
         };
+        bool brings = false;            // (Android: a game's files are being copied for the HD graphics)
         const auto adds = [&] { return adding.valid() || !toAdd.empty() || !models.empty(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
             return canMakeHd && m.romProblem.empty() && !(m.deluxe.empty() && m.wiiu.empty() && m.wii.empty()) && !hd::Running() && !update::Busy() && hdProblem.empty()
-                && setting("game.hd_made") != kHdMade;
+                && setting("game.hd_made") != kHdMade && !brings;
         };
         ui::Open(true);
         if (hdAgain) ui::Toast(tr("The HD graphics are made again for this version. You can play meanwhile."), 8.0);
         if (uiPages) ui::ShowPage(0);
         discord::Show("Start screen", "");
         bool play = false, quitLauncher = false, updateAsked = opt.update;
-        while ((!play || makesCharacter() || adds()) && !quitLauncher && update::Now().state != update::State::Installed)
+        while ((!play || makesCharacter() || adds() || brings) && !quitLauncher && update::Now().state != update::State::Installed)
         {
             SDL_Event e;
             {
@@ -2398,7 +2425,32 @@ int main(int argc, char** argv)
                 ui::UseElements(menuElements());
             }
             addNext();
+#ifdef __ANDROID__
+            if (droid::BringProgress() >= 0) brings = true;
+            for (droid::Brought g; droid::TakeGame(g);)
+            {
+                brings = false;
+                const Source& s = *std::find_if(std::begin(kSources), std::end(kSources) - 1, [&](const Source& s) { return g.game == s.game; });
+                fprintf(stderr, "start: %s: %s\n", s.name, !g.path.empty() ? "its files are here" : g.problem.empty() ? "stopped" : g.problem.c_str());
+                if (!g.problem.empty()) lost.insert(s.game), ui::Toast(tr(g.problem), 8.0);
+                if (g.path.empty()) continue;
+                lost.erase(s.game);
+                settings[std::string(s.name) + "_from"] = g.from;
+                std::string* const shown[] = {&m.deluxe, &m.wiiu, &m.wii, &m.wiiTextures};
+                chooseHd(s.name, *shown[&s - kSources], g.path);
+            }
+            if (hdDue())
+                if (const Source* s = hdGone())
+                {
+                    fprintf(stderr, "start: %s: copied again for the HD graphics\n", s->name);
+                    brings = true;
+                    droid::BringGame(s->game, sourceFolder + s->game, setting((std::string(s->name) + "_from").c_str()));
+                }
+#endif
             if (hdDue()) makeHd(m.romPath);
+#ifdef __ANDROID__
+            if (!hdProblem.empty() && setting("game.hd_made") != kHdFailed && setting("game.hd_made") != kHdStopped) settings["game.hd_made"] = kHdFailed, saveSettings();
+#endif
             makePreviews(m.romProblem.empty() ? m.romPath : "", !play);
             m.wiiTextures = setting("game.wii_textures");
             m.makesCharacter = makesCharacter();
@@ -2406,7 +2458,8 @@ int main(int argc, char** argv)
             m.hdProgress = hd::Running() && !m.makesCharacter ? hd::Progress() : -1.0f;
             m.hdProblem = hdProblem;
 #ifdef __ANDROID__
-            m.hdProgress = droid::PickProgress();
+            m.addProgress = droid::PickProgress();
+            m.bringProgress = brings ? std::max(0.0f, droid::BringProgress()) : -1.0f;
             for (const droid::Picked& p : droid::TakePicked())
             {
                 if (!p.problem.empty()) ui::Toast(p.problem, 6.0);
@@ -2445,6 +2498,7 @@ int main(int argc, char** argv)
                 case ui::Act::UseRom: chooseRom(r.key); break;
 #ifdef __ANDROID__
                 case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
+                case ui::Act::PickGame: if (!brings) droid::PickGame(r.key, sourceFolder + r.key); break;
 #endif
                 case ui::Act::UseDeluxe: chooseHd("game.deluxe", m.deluxe, r.key); break;
                 case ui::Act::UseWiiU: chooseHd("game.wiiu", m.wiiu, r.key); break;
@@ -2456,6 +2510,9 @@ int main(int argc, char** argv)
                     if (!opt.hidden && SDL_OpenURL(r.key.c_str()) != 0) ui::Toast(r.key, 8.0);      // (no browser: where it is)
                     break;
                 case ui::Act::StopHd:
+#ifdef __ANDROID__
+                    if (brings) droid::StopBringing();
+#endif
                     hd::Stop();
                     settings["game.hd_made"] = kHdStopped;          // (until a folder is chosen again)
                     hdProblem = "Stopped.";
