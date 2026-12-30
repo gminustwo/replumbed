@@ -13,10 +13,12 @@
 
 #include "capture.h"
 #include "gl3d.h"
+#include "gpu_times.h"
 #include "hdtex.h"
 #include "models.h"
 #include "scene3d.h"
 #include "scenery.h"
+#include "screen_programs.h"
 
 namespace render
 {
@@ -58,6 +60,7 @@ public:
     // vertices that moved a plausible distance are drawn there, everything else as this frame has it.
     // screens: the ones wanted (1 the top, 2 the bottom); the other one's texture stays as it was.
     void Draw(float scale, float alpha = 1.0f, int screens = 3);
+    GpuTimes* Times = nullptr;              // (where it goes)
     // How many 3D polygons and sprites were paired with the previous frame's (the last Upload).
     int Paired3D() const { return Scene.Paired(); }
     int Unpaired3D() const { return Scene.Unpaired(); }
@@ -152,6 +155,10 @@ public:
         Original = on;
         for (Models& m : Others) m.SetOriginal(on);
     }
+    // The programs that the game will need are made ahead (ScreenPrograms::MakeAhead): with what is in use now, or what will be.
+    void MakeAhead() { Programs.MakeAhead(HdActive(), HdReady && !Original && Behind.IsOpen(), LevelBG < 0); }
+    void MakeAhead(bool pack, bool scenes) { Programs.MakeAhead(pack, scenes, true); }
+    ScreenPrograms& Drawers() { return Programs; }
     // The elements' pictures are in use for the HUD.
     bool HasHudSheet() const { return HdActive() && Pack.HudSheet() != 0; }
     bool High3DActive() const { return High3D && Hi3D != nullptr; }
@@ -161,10 +168,13 @@ public:
 private:
     struct Engine
     {
-        unsigned bgVram = 0, objVram = 0, pal = 0, oam = 0, scroll = 0, sprList = 0, sprPos = 0, hudList = 0;
-        unsigned bgVramTex = 0, objVramTex = 0, palTex = 0, oamTex = 0, scrollTex = 0, sprListTex = 0, sprPosTex = 0, hudListTex = 0;
+        unsigned bgVram = 0, objVram = 0, pal = 0, oam = 0, sprList = 0, sprPos = 0, hudList = 0;
+        unsigned bgVramTex = 0, objVramTex = 0, palTex = 0, oamTex = 0, sprListTex = 0, sprPosTex = 0, hudListTex = 0;
         unsigned fbo = 0;
         unsigned bgVramMask = 0, objVramMask = 0;
+        size_t sprListRoom = 64 * 1024, hudListRoom = 64 * 1024;        // (bytes)
+        int cellsLeft = 0, cellColumns = 8;     // the sprites' cells: where the first column begins, how many there are
+        bool anySprites = false;
         int screen = 0;
         bool fallback = false;
     };
@@ -172,7 +182,20 @@ private:
     void UploadLevel(const Frame& f);
     void FillMotion(int n, float alpha);
     void DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, const float* wide);
-    void BindEngine(int n, bool hud, bool hi3d, float scaleX, float scaleY, float wide);
+    // Lines of an engine that are drawn together, as they have the same registers.
+    struct LineRun
+    {
+        int first, last;
+        ScreenLook look;
+        bool empty = false;                 // one color: how white
+        float white = 1.0f;
+    };
+    std::vector<LineRun> LineRuns;          // (FindLineRuns)
+    void FindLineRuns(int n, uint32_t layers, bool hi3d);
+    uint32_t NarrowLayers(int n) const;
+    void BindEngine(int n, bool hud, bool hi3d);
+    const ScreenPrograms::Program* UseProgram(int n, const LineRun& r, float scaleX, float scaleY, float wide, bool hi3d);
+    ScreenPrograms Programs;
     Engine E[2];
     // (how much smaller than its 8 pixels to one of the DS's the pack is drawn, as a level of its smaller copies)
     static float HdLod(float scale) { return scale >= 8.0f ? 0.0f : scale <= 1.0f ? 3.0f : 3.0f - std::log2(scale); }
@@ -181,12 +204,12 @@ private:
     Models Others[kModelPacks], Player;
     std::vector<char> HiddenByOthers;       // (which of the frame's polygons are not to be drawn)
     Scenery Behind;
-    static const int kBehindUnit = 15;      // (the last one that every OpenGL has)
     unsigned LinesBuf = 0, LinesTex = 0;    // both engines' registers, line by line
     uint32_t Lines[2][192 * 32] = {};
+    float Scroll[2][192 * 12] = {};         // each line: the BGs' scroll, or how far their reference points moved; what the matrices of BG 2 and 3 changed
     unsigned BehindTex = 0;                 // (of the frame that is drawn; 0: none)
-    unsigned HdProgram = 0, Drawing = 0;    // (Drawing: the one BindEngine bound)
-    unsigned Program = 0, Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};
+    bool HdReady = false;                   // (PrepareHd)
+    unsigned Vao = 0, Tex3D = 0, SoftTex[2] = {0, 0};
     unsigned ScreenTex[2] = {0, 0};         // by engine (each engine's render target)
     struct Half { unsigned tex = 0, fbo = 0; int w = 0, h = 0; } Halves[2][4];      // (ScreenFbo: by screen)
     bool HudOn = false;                     // (SetHud)
