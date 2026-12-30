@@ -15,6 +15,7 @@ the pictures from the start to the file select, menu.py the lettering of the pro
 stones and plants, which are looked up by whole blocks, not by characters.
 """
 import collections
+import hashlib
 import os
 import struct
 import sys
@@ -137,8 +138,14 @@ def coin(job):
     return [d.draw('obj_coin', model, (128, 128), 8.7, (0, 0, 0), turn=-np.pi * i / COIN_FRAMES, hollow=.45).astype(np.float32) for i in frames]
 
 
+class Unseen(list):
+    """What the sheet would have, when nobody wants the sheet: it is 1 GB."""
+    def append(self, what):
+        pass
+
+
 class Maker:
-    def __init__(self, rom_path, romfs, coins=True, textures=None):
+    def __init__(self, rom_path, romfs, coins=True, textures=None, sheet=True):
         self.europe = rom.is_europe(rom_path)
         self.localized = collections.defaultdict(list)
         self.text_sprites = set()
@@ -170,7 +177,7 @@ class Maker:
         self.logo = collections.OrderedDict()               # (the same for the title with the logo of the game that the pack is from)
         self.part = {}                                      # (key, kind) -> 1: of the HUD, the title and the menus, 2: of the ground
         self.cut = {}
-        self.shown = []                                     # for the sheet
+        self.shown = [] if sheet else Unseen()              # for the sheet
         self.warnings, self.blocks_ = [], {}
 
     # -- the DS's --
@@ -653,6 +660,9 @@ class Maker:
         pictures, groups, same = [], {}, {}
         index, looks = bytearray(), bytearray()
 
+        def name(t):                                        # (what it holds itself would be as much again)
+            return hashlib.sha256(t.tobytes()).digest()
+
         def put(t, r):
             """A picture of tiles, once."""
             if r not in same:
@@ -671,7 +681,7 @@ class Maker:
                 size = next(iter(variants.values()))[0].shape[1] if kind == 3 else 256
                 index += struct.pack('<QBBHHHHBB', key, kind | part << 4, size.bit_length() - 9, w, h, len(numbers) // 2, len(variants), loop, frames) + numbers
                 for colors, tiles in variants.items():
-                    raw = tuple(t.tobytes() for t in tiles)
+                    raw = tuple(name(t) for t in tiles)
                     if raw not in groups:
                         groups[raw] = len(pictures)
                         for t, r in zip(tiles, raw):
@@ -681,7 +691,7 @@ class Maker:
             for _, tiles, own, _ in self.ground:
                 number = []
                 for t in tiles:
-                    r = t.tobytes()
+                    r = name(t)
                     if r not in single:
                         single[r] = len(pictures)
                         put(t, r)
@@ -726,19 +736,27 @@ class Maker:
         im.crop((0, 0, 2040, min(y + row + 14, 4000))).save(path)
 
 
-def start(rom_path, romfs, logos, textures):
+def start(rom_path, romfs, logos, textures, sheet):
     """The pictures up to the file select: they need nothing of the others, so they are made beside them."""
-    m = Maker(rom_path, romfs, False, textures)
+    m = Maker(rom_path, romfs, False, textures, sheet)
     title.add(m, rom_path, logos)
-    return m.items, m.shown, m.warnings, m.part, m.logo
+    return m.items, list(m.shown), m.warnings, m.part, m.logo
+
+
+def taken(future):
+    """What a list that another process has made holds, one after the other, and none is kept."""
+    parts = future.result()[::-1]
+    future.result().clear()
+    while parts:
+        yield parts.pop()
 
 
 def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, textures=None):
     """said: hears of each part that is ready. textures: a folder with a pack for Dolphin, or None."""
     with Pool(3) as ex, Pool(min(os.cpu_count() or 4, 8)) as more:
-        others = ex.submit(start, rom_path, romfs, logos, textures)
+        others = ex.submit(start, rom_path, romfs, logos, textures, sheet is not None)
         signs = ex.submit(places.make, romfs, textures)
-        m = Maker(rom_path, romfs, textures=textures)
+        m = Maker(rom_path, romfs, textures=textures, sheet=sheet is not None)
         grounds = [more.submit(ground.make, job) for job in m.grounds(romfs)]
         flat_ones = {k: v for k, v in m.files.items() if k.endswith(('.nsbtx', '.nsbmd', '.spa'))}
         pipe, flat = ex.submit(pipes.make, flat_ones, romfs, textures), more.submit(flats.make, flat_ones, romfs, textures)
@@ -756,10 +774,11 @@ def make(rom_path, romfs, target, logos=(), sheet=None, said=lambda part: None, 
         m.hud()
         said('hud')
         m.part = {k[:2]: 1 for k in m.items if k[:2] not in in_levels}
-        for name, param, data, colors, picture in pipe.result():
+        m.cut.clear()                                       # (380 MB, and what follows is not in it)
+        for name, param, data, colors, picture in taken(pipe):
             m.square(name, param, data, colors, [picture])
         said('pipes')
-        for texture in flat.result():
+        for texture in taken(flat):
             m.flat(*texture)
         said('flats')
         m.add_ground([g.result() for g in grounds])
