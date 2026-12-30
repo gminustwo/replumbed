@@ -2,9 +2,9 @@ cmake_minimum_required(VERSION 3.16)
 project(replumbed LANGUAGES C CXX ASM)
 
 # The version shown in the log and, later, the launcher and the updater.
-set(NSMB_VERSION "0.0.5")
+set(NSMB_VERSION "0.0.6")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "")
+set(NSMB_PLAYTEST "a")
 
 if(MINGW)
     enable_language(RC)
@@ -232,6 +232,7 @@ target_sources(replumbed PRIVATE
     pc/screen/hud.cpp
     pc/render/capture.cpp
     pc/render/gl_renderer.cpp
+    pc/render/screen_programs.cpp
     pc/render/gles.cpp
     pc/render/gl3d.cpp
     pc/render/scene3d.cpp

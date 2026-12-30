@@ -36,888 +36,8 @@ enum
 };
 // The palette buffer (uPal): standard BG 0-255, standard OBJ 256-511, BG extended 512-16895, OBJ extended 16896-20991.
 const int kPalStdObj = 256, kPalExtBG = 512, kPalExtObj = 512 + 16384, kPalSize = 512 + 16384 + 4096;
-const int kListStride = 129;   // per line: the count, then up to 128 sprite numbers
-
-const char* kVertex = R"(#version 330 core
-void main()
-{
-    // One triangle over the whole target.
-    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}
-)";
-
-const char* kFragment = R"(#version 330 core
-uniform usamplerBuffer uBG, uOBJ, uPal, uOAM, uLines, uList;
-uniform samplerBuffer uScroll, uSprPos;
-uniform usampler2D u3D;
-uniform sampler2D u3DHi;        // the 3D layer drawn by the GPU (GL3D): b, g, r (/63), alpha (/31)
-uniform bool uHi3D;
-uniform float uWide;             // this screen's width in DS pixels (256, or a wide view's)
-uniform float u3DWide;           // the width the game's 3D covers (squeezed into 256 pixels by the game)
-uniform uint uNarrow;            // what of that picture ends where it does, or goes on beside it (Frame::narrowLayers)
-uniform vec2 uRoom;              // a level's room that is narrower than the screen: where its sides are in the picture (0, 0: none)
-uniform uint uPipes[16], uBare[16];  // LevelLayer::pipes, bare
-uniform float uShift;            // the 2D picture moved right by this (a 256-pixel picture in the middle of a wide screen)
-// A level's terrain BG drawn from the whole level's map (render/level_layer.h): uLevel holds the
-// chunk table (512), the chunks (256 tile numbers each) and, from uLevelEntries, 4 BG entries a tile.
-uniform usamplerBuffer uLevel;
-uniform int uLevelBG;            // the BG drawn so (-1: none)
-uniform ivec2 uLevelOrigin;      // the level's place of the BG's own (0, 0)
-uniform ivec2 uLevelSides;       // beside these the outermost tiles go on
-uniform int uLevelLoop;          // a level that loops: x masked so (0xFFFF: no)
-uniform int uLevelEntries;
-uniform uint uLevelChunkCount, uLevelTileCount;
-uniform float u3DShift;          // the 3D layer moved right by this
-uniform vec2 u3DScale;          // its size over 256x192
-uniform int uEngine;
-uniform vec2 uScale;
-uniform uint uBGMask, uOBJMask;
-// A piece of the HUD (GLRenderer::HudPiece): the layers of it (0: the whole screen is drawn), its place on its own screen in
-// DS pixels, on the target in the target's; the top screen's lines, for its windows and fade.
-uniform uint uPieceLayers;
-uniform vec4 uPieceFrom, uPieceTo;
-uniform uint uPiece;             // (its number: the HUD's list has it beside each sprite's)
-uniform vec2 uOpacity;            // of its sprites, its BGs
-uniform vec2 uTopScale;
-uniform float uTopWide;
-uniform int uTopLines;            // (where they are in uLines)
-out vec4 oColor;
-
-uint L(int line, int i) { return texelFetch(uLines, (uEngine * 192 + line) * 32 + i).r; }
-uint bg8(uint a) { return texelFetch(uBG, int(a & uBGMask)).r; }
-uint bg16(uint a) { return bg8(a) | (bg8(a + 1u) << 8); }
-uint obj8(uint a) { return texelFetch(uOBJ, int(a & uOBJMask)).r; }
-uint pal(int i) { return texelFetch(uPal, i).r; }
-// A 15-bit color as the 2D renderer keeps it: 6 bits a channel.
-uint rgb6(uint c) { return ((c & 0x1Fu) << 1) | (((c & 0x3E0u) >> 4) << 8) | (((c & 0x7C00u) >> 9) << 16); }
-
-uint tilesetBase(uint dispCnt, uint bgcnt)
-{
-    uint t = (bgcnt & 0x3Cu) << 12;
-    if (uEngine == 0) t += (dispCnt & 0x07000000u) >> 8;
-    return t;
-}
-uint tilemapBase(uint dispCnt, uint bgcnt)
-{
-    uint m = (bgcnt & 0x1F00u) << 3;
-    if (uEngine == 0) m += (dispCnt & 0x38000000u) >> 11;
-    return m;
-}
-
-// DrawBG_Text: the pixel (6-bit color, flag in bits 24-31), 0 when transparent.
-uint bgText(int n, int line, float u, float v, uint dispCnt, uint bgcnt)
-{
-    uint xpos = uint(int(floor(texelFetch(uScroll, line * 12 + n * 2).r + u))) & 0xFFFFu;
-    uint yoff = uint(int(floor(texelFetch(uScroll, line * 12 + n * 2 + 1).r + v))) & 0xFFFFu;
-    uint tileset = tilesetBase(dispCnt, bgcnt);
-    uint tilemap = tilemapBase(dispCnt, bgcnt);
-    uint widexmask = (bgcnt & 0x4000u) != 0u ? 0x100u : 0u;
-    if ((bgcnt & 0x8000u) != 0u)
-    {
-        tilemap += (yoff & 0x1F8u) << 3;
-        if ((bgcnt & 0x4000u) != 0u) tilemap += (yoff & 0x100u) << 3;
-    }
-    else tilemap += (yoff & 0xF8u) << 3;
-    uint tile = bg16(tilemap + ((xpos & 0xF8u) >> 2) + ((xpos & widexmask) << 3));
-    uint ty = (tile & 0x800u) != 0u ? 7u - (yoff & 7u) : (yoff & 7u);
-    uint tx = (tile & 0x400u) != 0u ? 7u - (xpos & 7u) : (xpos & 7u);
-    uint color;
-    if ((bgcnt & 0x80u) != 0u)
-    {
-        uint c = bg8(tileset + ((tile & 0x3FFu) << 6) + (ty << 3) + tx);
-        if (c == 0u) return 0u;
-        if ((dispCnt & 0x40000000u) != 0u)
-        {
-            int slot = (n < 2 && (bgcnt & 0x2000u) != 0u) ? 2 + n : n;
-            color = pal(512 + slot * 4096 + int(tile >> 12) * 256 + int(c));
-        }
-        else color = pal(int(c));
-    }
-    else
-    {
-        uint b = bg8(tileset + ((tile & 0x3FFu) << 5) + (ty << 2) + (tx >> 1));
-        uint c = (tx & 1u) != 0u ? (b >> 4) : (b & 0xFu);
-        if (c == 0u) return 0u;
-        color = pal(int((tile & 0xF000u) >> 8) + int(c));
-    }
-    return rgb6(color) | (0x01000000u << n);
-}
-
-// The affine BGs' position in the map (1/256 pixel) at (u, v): the line's reference point plus
-// the line's matrix; at the DS's own pixel positions exactly what DrawBG_Affine steps through.
-void affinePos(int n, int line, float u, float v, out uint fX, out uint fY)
-{
-    int k = n - 2;
-    int refX = int(L(line, 7 + k * 2)), refY = int(L(line, 8 + k * 2));
-    uint ab = L(line, 11 + k * 2), cd = L(line, 12 + k * 2);
-    int A = int(ab << 16) >> 16, B = int(ab) >> 16, C = int(cd << 16) >> 16, D = int(cd) >> 16;
-    float dy = v - float(line);
-    // (uScroll holds, for an affine BG, how far its reference point is moved between two frames)
-    float ox = texelFetch(uScroll, line * 12 + n * 2).r, oy = texelFetch(uScroll, line * 12 + n * 2 + 1).r;
-    // (and from 8 on, its matrix's change along the line: a camera that zooms)
-    float oa = texelFetch(uScroll, line * 12 + 8 + k * 2).r, oc = texelFetch(uScroll, line * 12 + 9 + k * 2).r;
-    fX = uint(refX + int(round(u * (float(A) + oa) + dy * float(B) + ox)));
-    fY = uint(refY + int(round(u * (float(C) + oc) + dy * float(D) + oy)));
-}
-
-uint bgAffine(int n, int line, float u, float v, uint dispCnt, uint bgcnt)
-{
-    uint fX, fY;
-    affinePos(n, line, u, v, fX, fY);
-    uint size = (bgcnt >> 14) & 3u;
-    uint coordmask = ((0x8000u << size) - 1u) & ~0x7FFu;   // 0x07800, 0x0F800, 0x1F800, 0x3F800
-    uint yshift = 7u + size - 3u;
-    uint overflow = (bgcnt & 0x2000u) != 0u ? 0u : ~(coordmask | 0x7FFu);
-    if (((fX | fY) & overflow) != 0u) return 0u;
-    uint tileset = tilesetBase(dispCnt, bgcnt), tilemap = tilemapBase(dispCnt, bgcnt);
-    uint tile = bg8(tilemap + ((((fY & coordmask) >> 11) << yshift) + ((fX & coordmask) >> 11)));
-    uint c = bg8(tileset + (tile << 6) + (((fY >> 8) & 7u) << 3) + ((fX >> 8) & 7u));
-    if (c == 0u) return 0u;
-    return rgb6(pal(int(c))) | (0x01000000u << n);
-}
-
-// The BG map entry at a place of the level (pixels), from the whole level's map: its chunk, the tile
-// number there, the tile's entry for that 8x8 quarter. Outside the level: 0 (nothing drawn).
-int inRoom(int x) { return x < uLevelSides.x ? uLevelSides.x + (x & 15) : x >= uLevelSides.y ? uLevelSides.y - 16 + (x & 15) : x; }
-bool bareBeside(int x, int y)
-{
-    return (x < uLevelSides.x || x >= uLevelSides.y) && y >= 0 && y < 4096 && (uBare[(x < uLevelSides.x ? 0 : 8) + (y >> 9)] >> ((y >> 4) & 31) & 1u) != 0u;
-}
-uint levelEntry(int x, int y)
-{
-    if (bareBeside(x, y)) return 0u;
-    x = inRoom(x);
-    if (uLevelLoop != 0xFFFF) x &= uLevelLoop;
-    if (x < 0 || y < 0 || x >= 8192 || y >= 4096) return 0u;
-    uint chunk = texelFetch(uLevel, ((y >> 8) << 5) + (x >> 8)).r;
-    if (chunk >= uLevelChunkCount) return 0u;
-    uint t = texelFetch(uLevel, 512 + int(chunk) * 256 + ((y >> 4) & 15) * 16 + ((x >> 4) & 15)).r;
-    if (t >= uLevelTileCount) return 0u;
-    return texelFetch(uLevel, uLevelEntries + int(t) * 4 + ((y >> 3) & 1) * 2 + ((x >> 3) & 1)).r;
-}
-
-uint bgExtended(int n, int line, float u, float v, uint dispCnt, uint bgcnt)
-{
-    uint fX, fY;
-    affinePos(n, line, u, v, fX, fY);
-    uint size = (bgcnt >> 14) & 3u;
-    if ((bgcnt & 0x80u) != 0u)
-    {
-        // bitmaps
-        uint xmask = size == 0u ? 0x07FFFu : size == 1u ? 0x0FFFFu : 0x1FFFFu;
-        uint ymask = size == 0u ? 0x07FFFu : size == 3u ? 0x1FFFFu : 0x0FFFFu;
-        uint yshift = size == 0u ? 7u : size == 1u ? 8u : 9u;
-        if ((bgcnt & 0x2000u) == 0u && ((fX & ~xmask) != 0u || (fY & ~ymask) != 0u)) return 0u;
-        uint base = (bgcnt & 0x1F00u) << 6;
-        uint off = (((fY & ymask) >> 8) << yshift) + ((fX & xmask) >> 8);
-        if ((bgcnt & 0x4u) != 0u)
-        {
-            uint color = bg16(base + (off << 1));
-            if ((color & 0x8000u) == 0u) return 0u;
-            return rgb6(color) | (0x01000000u << n);
-        }
-        uint c = bg8(base + off);
-        if (c == 0u) return 0u;
-        return rgb6(pal(int(c))) | (0x01000000u << n);
-    }
-    // 16-bit tiles, as the text BGs have them
-    uint coordmask = ((0x8000u << size) - 1u) & ~0x7FFu;   // 0x07800, 0x0F800, 0x1F800, 0x3F800
-    uint yshift = 7u + size - 3u;
-    uint overflow = (bgcnt & 0x2000u) != 0u ? 0u : ~(coordmask | 0x7FFu);
-    uint tileset = tilesetBase(dispCnt, bgcnt), tilemap = tilemapBase(dispCnt, bgcnt);
-    uint tile, tx = (fX >> 8) & 7u, ty = (fY >> 8) & 7u;
-    if (uEngine == 0 && n == uLevelBG)
-    {
-        // The level's terrain: the tile at this place in the whole level (as the game would write it)
-        tile = levelEntry((int(fX) >> 8) + uLevelOrigin.x, (int(fY) >> 8) + uLevelOrigin.y);
-    }
-    else
-    {
-        if (((fX | fY) & overflow) != 0u) return 0u;
-        tile = bg16(tilemap + (((((fY & coordmask) >> 11) << yshift) + ((fX & coordmask) >> 11)) << 1));
-    }
-    if ((tile & 0x400u) != 0u) tx = 7u - tx;
-    if ((tile & 0x800u) != 0u) ty = 7u - ty;
-    uint c = bg8(tileset + ((tile & 0x3FFu) << 6) + (ty << 3) + tx);
-    if (c == 0u) return 0u;
-    uint color = (dispCnt & 0x40000000u) != 0u ? pal(512 + n * 4096 + int(tile >> 12) * 256 + int(c)) : pal(int(c));
-    return rgb6(color) | (0x01000000u << n);
-}
-
-// Beside a room, where a pipe goes on: the place in its last column, across the screen; else less than 0.
-float pipeBeside(int line)
-{
-    float u = gl_FragCoord.x / uScale.x - uShift;
-    if (uRoom.y <= 0.0 || uLevelBG < 2 || (u >= uRoom.x && u < uRoom.y)) return -1.0;
-    uint fX, fY;
-    affinePos(uLevelBG, line, u, 192.0 - (gl_FragCoord.y + 0.5) / uScale.y, fX, fY);
-    int row = ((int(fY) >> 8) + uLevelOrigin.y) >> 4;
-    if (row < 0 || row > 255 || (uPipes[(u < uRoom.x ? 0 : 8) + (row >> 5)] >> (row & 31) & 1u) == 0u) return -1.0;
-    return (u < uRoom.x ? uRoom.x + 0.5 : uRoom.y - 0.5) + uShift;
-}
-
-// The BG n's pixel in this mode (DrawScanlineBGMode, ...7): 0 when transparent or not drawn.
-uint drawBG(int n, uint mode, int line, int x, float u, float v, uint dispCnt, uint bgcnt)
-{
-    if (n == 0 && uEngine == 0 && (dispCnt & 0x8u) != 0u)
-    {
-        // the 3D layer (DrawBG_3D), with its X scroll (GPU3D::GetLine)
-        uint xs = L(line, 21) >> 16;
-        int xoff = (xs & 0x100u) != 0u ? int(xs) - 512 : int(xs);
-        if (uHi3D)
-        {
-            // (a wide view's 3D is squeezed into 256 pixels by the game: stretched back here)
-            float at = pipeBeside(line);
-            float sx = ((at < 0.0 ? gl_FragCoord.x / uScale.x : at) - u3DShift) * (256.0 / u3DWide) + float(xoff);
-            if (sx < 0.0 || sx >= 256.0) return 0u;
-            // (GL3D keeps the DS's orientation: its row 0 is the top line, as melonDS's compositor reads it)
-            float sy = 192.0 - gl_FragCoord.y / uScale.y;
-            ivec2 t = ivec2(int(floor(sx * u3DScale.x)), int(floor(sy * u3DScale.y)));
-            vec4 c = texelFetch(u3DHi, t, 0);
-            uint a = uint(round(c.a * 31.0));
-            if (a == 0u) return 0u;
-            return uint(round(c.b * 63.0)) | (uint(round(c.g * 63.0)) << 8) | (uint(round(c.r * 63.0)) << 16) |
-                   (a << 24) | 0x40000000u;
-        }
-        int src = int(floor((float(x) - u3DShift) * (256.0 / u3DWide))) + xoff;
-        if (src < 0 || src > 255) return 0u;
-        uint c = texelFetch(u3D, ivec2(src, line), 0).r;
-        if ((c >> 24) == 0u) return 0u;
-        return c | 0x40000000u;
-    }
-    if (mode == 6u) return 0u;
-    if (n == 3)
-    {
-        if (mode == 7u) return 0u;
-        if (mode >= 3u) return bgExtended(3, line, u, v, dispCnt, bgcnt);
-        if (mode >= 1u) return bgAffine(3, line, u, v, dispCnt, bgcnt);
-        return bgText(3, line, u, v, dispCnt, bgcnt);
-    }
-    if (n == 2)
-    {
-        if (mode == 7u) return 0u;
-        if (mode == 5u) return bgExtended(2, line, u, v, dispCnt, bgcnt);
-        if (mode == 4u || mode == 2u) return bgAffine(2, line, u, v, dispCnt, bgcnt);
-        return bgText(2, line, u, v, dispCnt, bgcnt);
-    }
-    return bgText(n, line, u, v, dispCnt, bgcnt);
-}
-
-const int kSpriteW[16] = int[16](8, 16, 8, 8, 16, 32, 8, 8, 32, 32, 16, 8, 64, 64, 32, 8);
-const int kSpriteH[16] = int[16](8, 8, 16, 8, 16, 8, 32, 8, 32, 16, 32, 8, 64, 32, 64, 8);
-
-// The sprite pixel here (DrawSprites, DrawSprite_Normal, InterleaveSprites): the first opaque one
-// in the DS's order (priority, then OAM number); false when none.
-bool objPixel(int line, float u, float v, uint dispCnt, out uint pix, out uint prio)
-{
-    int base = line * 129;
-    int count = int(texelFetch(uList, base).r);
-    for (int j = 0; j < count; j++)
-    {
-        uint entry = texelFetch(uList, base + 1 + j).r;
-        if (uPieceLayers != 0u && entry >> 8 != uPiece) continue;
-        int num = int(entry & 0xFFu);
-        uint a0 = texelFetch(uOAM, num * 4).r, a1 = texelFetch(uOAM, num * 4 + 1).r;
-        int size = int((a0 >> 14) | ((a1 & 0xC000u) >> 12));
-        int w = kSpriteW[size], h = kSpriteH[size];
-        bool affine = (a0 & 0x100u) != 0u;
-        // (an affine sprite with the double-size bit is drawn in a box twice its size)
-        int bw = affine && (a0 & 0x200u) != 0u ? w * 2 : w, bh = affine && (a0 & 0x200u) != 0u ? h * 2 : h;
-        float lxf = u - texelFetch(uSprPos, num * 2).r;
-        if (lxf < 0.0 || lxf >= float(bw)) continue;
-        float lyf = mod(v - texelFetch(uSprPos, num * 2 + 1).r, 256.0);
-        if (lyf >= float(bh)) continue;
-        int lx, ly;
-        if (affine)
-        {
-            // DrawSprite_Rotscale: the texel through the sprite's matrix (OAM group (attr1 >> 9) & 31,
-            // parameters at halfwords 3, 7, 11, 15 of the group), from the box's center; at a scale
-            // above 1 the sub-pixel position turns it smoothly.
-            int grp = int((a1 >> 9) & 0x1Fu) * 16;
-            float pa = float(int(texelFetch(uOAM, grp + 3).r << 16) >> 16), pb = float(int(texelFetch(uOAM, grp + 7).r << 16) >> 16);
-            float pc = float(int(texelFetch(uOAM, grp + 11).r << 16) >> 16), pd = float(int(texelFetch(uOAM, grp + 15).r << 16) >> 16);
-            float cx = lxf - float(bw >> 1), cy = lyf - float(bh >> 1);
-            int rx = int(floor(cx * pa + cy * pb)) + (w << 7), ry = int(floor(cx * pc + cy * pd)) + (h << 7);
-            if (rx < 0 || ry < 0 || rx >= (w << 8) || ry >= (h << 8)) continue;
-            lx = rx >> 8;
-            ly = ry >> 8;
-        }
-        else
-        {
-            lx = int(floor(lxf));
-            ly = int(floor(lyf));
-            if ((a1 & 0x1000u) != 0u) lx = w - 1 - lx;
-            if ((a1 & 0x2000u) != 0u) ly = h - 1 - ly;
-        }
-        bool c256 = (a0 & 0x2000u) != 0u;
-        uint a2 = texelFetch(uOAM, num * 4 + 2).r, tilenum = a2 & 0x3FFu, tile;
-        if ((dispCnt & 0x10u) != 0u)
-            tile = (tilenum << ((dispCnt >> 20) & 3u)) + ((uint(ly >> 3) * uint(w >> 3)) << (c256 ? 1u : 0u));
-        else
-            tile = tilenum + uint(ly >> 3) * 0x20u;
-        uint c;
-        if (c256) c = obj8((tile << 5) + (uint(ly & 7) << 3) + (uint(lx >> 3) << 6) + uint(lx & 7));
-        else
-        {
-            uint b = obj8((tile << 5) + (uint(ly & 7) << 2) + (uint(lx >> 3) << 5) + uint((lx & 7) >> 1));
-            c = (lx & 1) != 0 ? (b >> 4) : (b & 0xFu);
-        }
-        if (c == 0u) continue;
-        uint color;
-        if (c256) color = (dispCnt & 0x80000000u) != 0u ? pal(16896 + int((a2 >> 12) * 256u + c)) : pal(256 + int(c));
-        else color = pal(256 + int(((a2 >> 12) << 4) + c));
-        prio = (a2 >> 10) & 3u;
-        pix = rgb6(color) | ((((a0 >> 10) & 3u) == 1u ? 0x80u : 0x10u) << 24);
-        return true;
-    }
-    return false;
-}
-
-// Unit::CalculateWindowMask: a window's horizontal state at x, from its state where the line
-// starts and the events at x1 (on) and x2 (off, first when both are at the same place).
-bool winActive(uint start, uint x1, uint x2, uint x)
-{
-    if ((start & 1u) == 0u) return false;
-    bool h = (start & 2u) != 0u;
-    bool e1 = x1 <= x, e2 = x2 <= x;
-    if (e1 || e2) h = !(e2 && (!e1 || x2 >= x1));
-    return h;
-}
-
-uint windowMask(uint dispCnt, uint winCnt, uint act, uint w0, uint w1, int x)
-{
-    uint wm = (winCnt >> 16) & 0xFFu;
-    if ((dispCnt & 0x4000u) != 0u)
-    {
-        if (winActive((act >> 8) & 0xFFu, w1 & 0xFFu, (w1 >> 8) & 0xFFu, uint(x))) wm = (winCnt >> 8) & 0xFFu;
-    }
-    if ((dispCnt & 0x2000u) != 0u)
-    {
-        if (winActive(act & 0xFFu, w0 & 0xFFu, (w0 >> 8) & 0xFFu, uint(x))) wm = winCnt & 0xFFu;
-    }
-    return wm;
-}
-
-uint blend4(uint a, uint b, uint eva, uint evb)
-{
-    uint r = min(((a & 0x3Fu) * eva + (b & 0x3Fu) * evb + 8u) >> 4, 63u);
-    uint g = min((((a >> 8) & 0x3Fu) * eva + ((b >> 8) & 0x3Fu) * evb + 8u) >> 4, 63u);
-    uint bl = min((((a >> 16) & 0x3Fu) * eva + ((b >> 16) & 0x3Fu) * evb + 8u) >> 4, 63u);
-    return r | (g << 8) | (bl << 16) | 0xFF000000u;
-}
-uint blend5(uint a, uint b)
-{
-    uint eva = ((a >> 24) & 0x1Fu) + 1u, evb = 32u - eva;
-    if (eva == 32u) return a;
-    uint r = min(((a & 0x3Fu) * eva + (b & 0x3Fu) * evb + 16u) >> 5, 63u);
-    uint g = min((((a >> 8) & 0x3Fu) * eva + ((b >> 8) & 0x3Fu) * evb + 16u) >> 5, 63u);
-    uint bl = min((((a >> 16) & 0x3Fu) * eva + ((b >> 16) & 0x3Fu) * evb + 16u) >> 5, 63u);
-    return r | (g << 8) | (bl << 16) | 0xFF000000u;
-}
-uint channelUp(uint c, uint f, uint bias) { return c + ((((63u - c) * f) + bias) >> 4); }
-uint channelDown(uint c, uint f, uint bias) { return c - (((c * f) + bias) >> 4); }
-uint brightUp(uint v, uint f, uint bias)
-{
-    return channelUp(v & 0x3Fu, f, bias) | (channelUp((v >> 8) & 0x3Fu, f, bias) << 8) |
-           (channelUp((v >> 16) & 0x3Fu, f, bias) << 16) | 0xFF000000u;
-}
-uint brightDown(uint v, uint f, uint bias)
-{
-    return channelDown(v & 0x3Fu, f, bias) | (channelDown((v >> 8) & 0x3Fu, f, bias) << 8) |
-           (channelDown((v >> 16) & 0x3Fu, f, bias) << 16) | 0xFF000000u;
-}
-
-// SoftRenderer::ColorComposite
-uint composite(uint val1, uint val2, uint wm, uint blendCnt, uint eva, uint evb, uint evy)
-{
-    uint flag1 = val1 >> 24, flag2 = val2 >> 24;
-    uint target2 = (flag2 & 0x80u) != 0u ? 0x1000u : (flag2 & 0x40u) != 0u ? 0x0100u : (flag2 << 8);
-    uint effect = 0u;
-    if ((flag1 & 0x80u) != 0u && (blendCnt & target2) != 0u)
-    {
-        effect = 1u;
-        if ((flag1 & 0x40u) != 0u) { eva = flag1 & 0x1Fu; evb = 16u - eva; }
-    }
-    else if ((flag1 & 0x40u) != 0u && (blendCnt & target2) != 0u) effect = 4u;
-    else
-    {
-        if ((flag1 & 0x80u) != 0u) flag1 = 0x10u;
-        else if ((flag1 & 0x40u) != 0u) flag1 = 0x01u;
-        if ((blendCnt & flag1) != 0u && (wm & 0x20u) != 0u)
-        {
-            effect = (blendCnt >> 6) & 3u;
-            if (effect == 1u && (blendCnt & target2) == 0u) effect = 0u;
-        }
-    }
-    if (effect == 1u) return blend4(val1, val2, eva, evb);
-    if (effect == 2u) return brightUp(val1, evy, 0x8u);
-    if (effect == 3u) return brightDown(val1, evy, 0x7u);
-    if (effect == 4u) return blend5(val1, val2);
-    return val1;
-}
-
-)";
-
-// (kFragment's other part, without a texture pack)
-const char* kFragmentPlain = R"(
-// A piece's pixel at a place of its own screen: 6-bit color, or 0 for none. What is over what goes as on the screen.
-uint piecePixel(vec2 at)
-{
-    if (at.x < 0.0 || at.y < 0.0 || at.y >= 192.0) return 0u;
-    int line = int(floor(at.y));
-    uint dispCnt = L(line, 0), mode = dispCnt & 7u;
-    if ((L(line, 21) & 0xFFFFu) > 192u || (uEngine == 1 && L(line, 22) == 0u) || ((dispCnt >> 16) & 3u) != 1u ||
-        (dispCnt & 0x80u) != 0u) return 0u;
-    uint cnt01 = L(line, 1), cnt23 = L(line, 2);
-    uint bgcnt[4] = uint[4](cnt01 & 0xFFFFu, cnt01 >> 16, cnt23 & 0xFFFFu, cnt23 >> 16);
-    uint opix = 0u, oprio = 0u;
-    bool hasObj = (uPieceLayers & 16u) != 0u && (dispCnt & 0x1000u) != 0u && objPixel(line, at.x, at.y, dispCnt, opix, oprio);
-    for (uint p = 0u; p < 4u; p++)
-    {
-        if (hasObj && oprio == p) return opix;
-        for (int n = 0; n < 4; n++)
-        {
-            if ((uPieceLayers & dispCnt >> 8 & (1u << n)) == 0u || (bgcnt[n] & 3u) != p) continue;
-            uint px = drawBG(n, mode, line, int(at.x), at.x, at.y, dispCnt, bgcnt[n]);
-            if (px != 0u) return px;
-        }
-    }
-    return 0u;
-}
-
-vec4 piece()
-{
-    // The top screen here: its windows (a level's opening and closing) hide the piece as they do the game's own sprites.
-    vec2 at = vec2(gl_FragCoord.x, 192.0 * uTopScale.y - gl_FragCoord.y);
-    int line = clamp(int(at.y / uTopScale.y), 0, 191), x = clamp(int(at.x / uTopScale.x), 0, uTopWide > 256.0 ? 254 : 255);
-    #define T(i) texelFetch(uLines, uTopLines + line * 32 + (i)).r
-    uint dispCnt = T(0);
-    if ((dispCnt & 0xE000u) != 0u && (windowMask(dispCnt, T(17), T(18), T(15), T(16), x) & 0x10u) == 0u) return vec4(0.0);
-    // (four places in the pixel: a piece is not drawn at a whole scale)
-    vec4 sum = vec4(0.0);
-    for (int i = 0; i < 4; i++)
-    {
-        vec2 q = at + vec2((i & 1) != 0 ? 0.25 : -0.25, (i & 2) != 0 ? 0.25 : -0.25);
-        uint c = piecePixel(uPieceFrom.xy + (q - uPieceTo.xy) / uPieceTo.zw * uPieceFrom.zw);
-        if (c != 0u) sum += vec4(float(c & 0x3Fu) / 63.0, float((c >> 8) & 0x3Fu) / 63.0, float((c >> 16) & 0x3Fu) / 63.0, 1.0) *
-                            (c >= 0x10000000u ? uOpacity.x : uOpacity.y);
-    }
-    sum /= 4.0;
-    uint mb = T(20) >> 16;
-    float f = float(min(mb & 0x1Fu, 16u)) / 16.0;
-    if ((mb >> 14) == 1u) sum.rgb = mix(sum.rgb, vec3(sum.a), f);
-    else if ((mb >> 14) == 2u) sum.rgb *= 1.0 - f;
-    return sum;
-}
-
-void main()
-{
-    if (uPieceLayers != 0u) { oColor = piece(); return; }
-    float dsx = gl_FragCoord.x / uScale.x;
-    float dsy = 192.0 - gl_FragCoord.y / uScale.y;
-    // Where each layer is sampled: the top-left of this sub-pixel, so that at scale 1 it is the DS's
-    // own pixel position (the 2D layers' moved by uShift; x is the screen's, for the 3D layer).
-    float u = dsx - uShift - 0.5 / uScale.x, v = dsy - 0.5 / uScale.y;
-    int line = clamp(int(floor(dsy)), 0, 191);
-    int x = clamp(int(floor(dsx)), 0, int(uWide) - 1);
-    // (the windows' edges are 8-bit: before the first column, its state goes on; past the last, the
-    // one before it, as a window from 0 to 255, the game's whole screen, leaves out column 255; on a
-    // wide screen, column 255 too, where that would be a line across the picture)
-    int wx = int(floor(dsx - uShift));
-    wx = wx < 0 ? 0 : wx > (uWide > 256.0 ? 254 : 255) ? 254 : wx;
-    uint dispCnt = L(line, 0);
-    uint vcount = L(line, 21) & 0xFFFFu;
-    uint dispmode = (dispCnt >> 16) & (uEngine == 1 ? 1u : 3u);
-    if (vcount > 192u || (uEngine == 1 && L(line, 22) == 0u)) { oColor = vec4(1.0); return; }
-    uint outc;
-    if (dispmode == 0u) outc = 0x003F3F3Fu;
-    else if ((dispCnt & 0x80u) != 0u) outc = 0xFF3F3F3Fu;
-    else
-    {
-        uint wm = (dispCnt & 0xE000u) != 0u ? windowMask(dispCnt, L(line, 17), L(line, 18), L(line, 15), L(line, 16), wx) : 0xFFu;
-        bool beside = u < 0.0 || u >= 256.0;
-        if (beside) wm &= ~uNarrow;
-        wm &= ~(uNarrow >> 16);
-        uint mode = dispCnt & 7u;
-        uint cnt01 = L(line, 1), cnt23 = L(line, 2);
-        uint bgcnt[4] = uint[4](cnt01 & 0xFFFFu, cnt01 >> 16, cnt23 & 0xFFFFu, cnt23 >> 16);
-        uint opix = 0u, oprio = 0u;
-        bool hasObj = (dispCnt & 0x1000u) != 0u && (wm & 0x10u) != 0u && objPixel(line, u, v, dispCnt, opix, oprio);
-        uint bl = L(line, 19);
-        // From the front: what is under the first pixel is looked for only where composite() can need it.
-        uint top = 0u, second = 0u;
-        for (int i = 0; i < 20; i++)
-        {
-            int p = i / 5, n = i % 5 - 1;
-            uint px = 0u;
-            if (n < 0) { if (hasObj && oprio == uint(p)) px = opix; }
-            else if ((bgcnt[n] & 3u) == uint(p) && (dispCnt & (0x100u << n)) != 0u && (wm & (1u << n)) != 0u)
-                px = drawBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? ((uNarrow >> 24) != 0u ? float(uNarrow >> 24) + 0.5 : u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
-            if (px == 0u) continue;
-            if (top != 0u) { second = px; break; }
-            top = px;
-            if ((bl & 0x3F00u) == 0u || ((top & 0xC0000000u) == 0u && ((bl & 0xC0u) != 0x40u || (bl & (top >> 24)) == 0u || (wm & 0x20u) == 0u))) break;
-        }
-        uint back = rgb6(pal(0)) | 0x20000000u;
-        if (top == 0u) top = back;
-        if (second == 0u) second = back;
-        outc = composite(top, second, wm, bl & 0xFFFFu, (bl >> 16) & 0xFFu, bl >> 24, L(line, 20) & 0xFFu);
-    }
-    if (dispmode != 0u)
-    {
-        uint mb = L(line, 20) >> 16;
-        uint f = min(mb & 0x1Fu, 16u);
-        if ((mb >> 14) == 1u) outc = brightUp(outc, f, 0u);
-        else if ((mb >> 14) == 2u) outc = brightDown(outc, f, 0xFu);
-    }
-    uint r = outc & 0x3Fu, g = (outc >> 8) & 0x3Fu, b = (outc >> 16) & 0x3Fu;
-    oColor = vec4(float((r << 2) | (r >> 4)), float((g << 2) | (g >> 4)), float((b << 2) | (b >> 4)), 255.0) / 255.0;
-}
-)";
-
-// With a texture pack (hdtex.h): the same picture put together in 8 bits a color, with smooth edges: a layer that covers a
-// part of a pixel is mixed in by that much, over what the DS would show without it.
-const char* kFragmentHd = R"(
-uniform usamplerBuffer uHdMap, uHdSpr;   // HdTextures::MapTexture, SpriteTexture
-uniform samplerBuffer uHdXf;             // Transforms
-uniform sampler2DArray uHdTiles;         // Tiles
-uniform ivec4 uHdBase;                   // TileBase
-uniform ivec4 uHdGroundAt;               // GroundPlace
-uniform float uHdLod;                    // how much smaller than the pack's pictures they are drawn
-uniform sampler2D uBehind;               // Scenery's picture, in place of BG1 and BG3
-uniform bool uHasBehind;
-uniform bool uHdPack;                    // there are pictures of a pack (not only Scenery's)
-
-struct Px { vec3 c; float a; uint f; float ev; };   // color, how much it covers, the DS's flag of its layer, the 3D layer's alpha
-
-vec3 color5(uint c) { return vec3(float(c & 31u), float((c >> 5) & 31u), float((c >> 10) & 31u)) / 31.0; }
-
-// A tile of the pack at p (0-8 across it).
-vec4 hdTile(uint e, vec2 p)
-{
-    uint t = (e & 0xFFFFu) - 1u;
-    float edge = 0.5 * exp2(ceil(uHdLod));
-    vec2 q = clamp(p * 8.0, edge, 64.0 - edge) + vec2(float(t & 31u), float((t >> 5) & 31u)) * 64.0;
-    vec4 c = textureLod(uHdTiles, vec3(q / 2048.0, float(t >> 10)), uHdLod);
-    int xf = int(e >> 16) * 3;
-    if (xf != 0)
-    {
-        vec4 v = vec4(c.rgb, 1.0);
-        c.rgb = clamp(vec3(dot(v, texelFetch(uHdXf, xf)), dot(v, texelFetch(uHdXf, xf + 1)), dot(v, texelFetch(uHdXf, xf + 2))), 0.0, 1.0);
-    }
-    return c;
-}
-
-// A character of a BG at p: the pack's, or the game's own pixels.
-vec4 hdChar(int n, uint tileset, uint tile, vec2 p, bool c256, bool ext, int slot)
-{
-    if ((tile & 0x400u) != 0u) p.x = 8.0 - p.x;
-    if ((tile & 0x800u) != 0u) p.y = 8.0 - p.y;
-    uint ch = tile & 0x3FFu, row = c256 && !ext ? 0u : tile >> 12;
-    if (uHdPack && int(tileset) == uHdBase[n])
-    {
-        uint e = texelFetch(uHdMap, n * 16384 + int(row * 1024u + ch)).r;
-        if ((e & 0xFFFFu) != 0u) return hdTile(e, p);
-    }
-    uvec2 t = uvec2(clamp(ivec2(floor(p)), ivec2(0), ivec2(7)));
-    uint c;
-    if (c256) c = bg8(tileset + (ch << 6) + (t.y << 3) + t.x);
-    else
-    {
-        uint b = bg8(tileset + (ch << 5) + (t.y << 2) + (t.x >> 1));
-        c = (t.x & 1u) != 0u ? (b >> 4) : (b & 0xFu);
-    }
-    if (c == 0u) return vec4(0.0);
-    return vec4(color5(pal(ext ? 512 + slot * 4096 + int(row) * 256 + int(c) : int(row * 16u + c))), 1.0);
-}
-
-vec4 hdText(int n, int line, float u, float v, uint dispCnt, uint bgcnt)
-{
-    float fx = texelFetch(uScroll, line * 12 + n * 2).r + u, fy = texelFetch(uScroll, line * 12 + n * 2 + 1).r + v;
-    uint xpos = uint(int(floor(fx))) & 0xFFFFu, yoff = uint(int(floor(fy))) & 0xFFFFu;
-    uint tilemap = tilemapBase(dispCnt, bgcnt);
-    uint widexmask = (bgcnt & 0x4000u) != 0u ? 0x100u : 0u;
-    if ((bgcnt & 0x8000u) != 0u)
-    {
-        tilemap += (yoff & 0x1F8u) << 3;
-        if ((bgcnt & 0x4000u) != 0u) tilemap += (yoff & 0x100u) << 3;
-    }
-    else tilemap += (yoff & 0xF8u) << 3;
-    uint tile = bg16(tilemap + ((xpos & 0xF8u) >> 2) + ((xpos & widexmask) << 3));
-    bool c256 = (bgcnt & 0x80u) != 0u;
-    return hdChar(n, tilesetBase(dispCnt, bgcnt), tile, vec2(float(xpos & 7u) + fract(fx), float(yoff & 7u) + fract(fy)), c256,
-                  c256 && (dispCnt & 0x40000000u) != 0u, (n < 2 && (bgcnt & 0x2000u) != 0u) ? 2 + n : n);
-}
-
-// The affine BGs, with 8-bit tile numbers or 16-bit ones.
-vec4 hdAffine(int n, int line, float u, float v, uint dispCnt, uint bgcnt, bool extended)
-{
-    uint fX, fY;
-    affinePos(n, line, u, v, fX, fY);
-    uint size = (bgcnt >> 14) & 3u;
-    uint coordmask = ((0x8000u << size) - 1u) & ~0x7FFu;
-    uint yshift = 7u + size - 3u;
-    uint overflow = (bgcnt & 0x2000u) != 0u ? 0u : ~(coordmask | 0x7FFu);
-    uint tilemap = tilemapBase(dispCnt, bgcnt), tile;
-    if (extended && uEngine == 0 && n == uLevelBG)
-    {
-        ivec2 at = ivec2(int(fX) >> 8, int(fY) >> 8) + uLevelOrigin, block = (at >> 4) - uHdGroundAt.xy;
-        if (bareBeside(at.x, at.y)) return vec4(0.0);
-        block.x = (inRoom(at.x) >> 4) - uHdGroundAt.x;
-        if (uHdPack && block.x >= 0 && block.y >= 0 && block.x < uHdGroundAt.z && block.y < uHdGroundAt.w)
-        {
-            uint e = texelFetch(uHdMap, 65536 + (block.y * uHdGroundAt.z + block.x) * 4 + ((at.y >> 3) & 1) * 2 + ((at.x >> 3) & 1)).r;
-            if (e == 0xFFFFFFFFu) return vec4(0.0);
-            if ((e & 0xFFFFu) != 0u) return hdTile(e, vec2(float(fX & 0x7FFu), float(fY & 0x7FFu)) / 256.0);
-        }
-        tile = levelEntry(at.x, at.y);
-    }
-    else
-    {
-        if (((fX | fY) & overflow) != 0u) return vec4(0.0);
-        uint at = (((fY & coordmask) >> 11) << yshift) + ((fX & coordmask) >> 11);
-        tile = extended ? bg16(tilemap + (at << 1)) : bg8(tilemap + at);
-    }
-    return hdChar(n, tilesetBase(dispCnt, bgcnt), tile, vec2(float(fX & 0x7FFu), float(fY & 0x7FFu)) / 256.0, true,
-                  extended && (dispCnt & 0x40000000u) != 0u, n);
-}
-
-Px hdBG(int n, uint mode, int line, int x, float u, float v, uint dispCnt, uint bgcnt)
-{
-    Px p = Px(vec3(0.0), 0.0, 1u << n, 0.0);
-    if (uHasBehind && uEngine == 0 && uPieceLayers == 0u && (n == 1 || n == 3))
-        return n == 3 ? p : Px(texelFetch(uBehind, ivec2(gl_FragCoord.xy), 0).rgb, 1.0, 1u << n, 0.0);
-    if (n == 0 && uEngine == 0 && (dispCnt & 0x8u) != 0u)
-    {
-        if (uHi3D)
-        {
-            uint xs = L(line, 21) >> 16;
-            int xoff = (xs & 0x100u) != 0u ? int(xs) - 512 : int(xs);
-            float at = pipeBeside(line);
-            float sx = ((at < 0.0 ? gl_FragCoord.x / uScale.x : at) - u3DShift) * (256.0 / u3DWide) + float(xoff);
-            if (sx < 0.0 || sx >= 256.0) return p;
-            float sy = 192.0 - gl_FragCoord.y / uScale.y;
-            vec4 c = texelFetch(u3DHi, ivec2(int(floor(sx * u3DScale.x)), int(floor(sy * u3DScale.y))), 0);
-            if (c.a < 0.5 / 31.0) return p;
-            return Px(c.bgr, 1.0, 0x40u, c.a);
-        }
-        uint c = drawBG(n, mode, line, x, u, v, dispCnt, bgcnt);
-        if (c == 0u) return p;
-        return Px(vec3(float(c & 63u), float((c >> 8) & 63u), float((c >> 16) & 63u)) / 63.0, 1.0, 0x40u, float((c >> 24) & 31u) / 31.0);
-    }
-    if (mode == 6u) return p;
-    vec4 c;
-    if (n == 3 && mode >= 1u)
-    {
-        if (mode == 7u) return p;
-        if (mode >= 3u && (bgcnt & 0x80u) != 0u)
-        {
-            uint b = bgExtended(3, line, u, v, dispCnt, bgcnt);
-            if (b == 0u) return p;
-            c = vec4(float(b & 63u) / 62.0, float((b >> 8) & 63u) / 62.0, float((b >> 16) & 63u) / 62.0, 1.0);
-        }
-        else c = hdAffine(3, line, u, v, dispCnt, bgcnt, mode >= 3u);
-    }
-    else if (n == 2 && (mode == 7u || mode == 5u || mode == 4u || mode == 2u))
-    {
-        if (mode == 7u) return p;
-        if (mode == 5u && (bgcnt & 0x80u) != 0u)
-        {
-            uint b = bgExtended(2, line, u, v, dispCnt, bgcnt);
-            if (b == 0u) return p;
-            c = vec4(float(b & 63u) / 62.0, float((b >> 8) & 63u) / 62.0, float((b >> 16) & 63u) / 62.0, 1.0);
-        }
-        else c = hdAffine(2, line, u, v, dispCnt, bgcnt, mode == 5u);
-    }
-    else c = hdText(n, line, u, v, dispCnt, bgcnt);
-    p.c = c.rgb;
-    p.a = c.a;
-    return p;
-}
-
-// The sprites here, by priority: colors times how much they cover.
-void hdSprites(int line, float u, float v, uint dispCnt, out vec4 sum[4], out uint flag[4])
-{
-    for (int i = 0; i < 4; i++) { sum[i] = vec4(0.0); flag[i] = 0x10u; }
-    int base = line * 129;
-    int count = int(texelFetch(uList, base).r);
-    float left = 1.0;
-    for (int j = 0; j < count && left > 0.004; j++)
-    {
-        uint entry = texelFetch(uList, base + 1 + j).r;
-        if (uPieceLayers != 0u && entry >> 8 != uPiece) continue;
-        int num = int(entry & 0xFFu);
-        uint a0 = texelFetch(uOAM, num * 4).r, a1 = texelFetch(uOAM, num * 4 + 1).r, a2 = texelFetch(uOAM, num * 4 + 2).r;
-        int size = int((a0 >> 14) | ((a1 & 0xC000u) >> 12));
-        int w = kSpriteW[size], h = kSpriteH[size];
-        bool affine = (a0 & 0x100u) != 0u;
-        int bw = affine && (a0 & 0x200u) != 0u ? w * 2 : w, bh = affine && (a0 & 0x200u) != 0u ? h * 2 : h;
-        vec2 p = vec2(u - texelFetch(uSprPos, num * 2).r, mod(v - texelFetch(uSprPos, num * 2 + 1).r, 256.0));
-        if (p.x < 0.0 || p.x >= float(bw) || p.y >= float(bh)) continue;
-        if (affine)
-        {
-            int grp = int((a1 >> 9) & 0x1Fu) * 16;
-            float pa = float(int(texelFetch(uOAM, grp + 3).r << 16) >> 16), pb = float(int(texelFetch(uOAM, grp + 7).r << 16) >> 16);
-            float pc = float(int(texelFetch(uOAM, grp + 11).r << 16) >> 16), pd = float(int(texelFetch(uOAM, grp + 15).r << 16) >> 16);
-            vec2 c = p - vec2(float(bw >> 1), float(bh >> 1));
-            p = vec2(c.x * pa + c.y * pb, c.x * pc + c.y * pd) / 256.0 + vec2(float(w), float(h)) / 2.0;
-            if (p.x < 0.0 || p.y < 0.0 || p.x >= float(w) || p.y >= float(h)) continue;
-        }
-        else
-        {
-            if ((a1 & 0x1000u) != 0u) p.x = max(float(w) - p.x, 0.0);
-            if ((a1 & 0x2000u) != 0u) p.y = max(float(h) - p.y, 0.0);
-        }
-        p = min(p, vec2(float(w), float(h)) - 0.001);
-        ivec2 cell = ivec2(p) >> 3, at = ivec2(p) & 7;
-        uint e = uHdPack ? texelFetch(uHdSpr, num * 64 + cell.y * (w >> 3) + cell.x).r : 0u;
-        vec4 c;
-        if ((e & 0xFFFFu) != 0u) c = hdTile(e, p - vec2(cell * 8));
-        else
-        {
-            bool c256 = (a0 & 0x2000u) != 0u;
-            uint tile = a2 & 0x3FFu, k;
-            if ((dispCnt & 0x10u) != 0u) tile = (tile << ((dispCnt >> 20) & 3u)) + ((uint(cell.y) * uint(w >> 3)) << (c256 ? 1u : 0u));
-            else tile += uint(cell.y) * 0x20u;
-            if (c256) k = obj8((tile << 5) + (uint(at.y) << 3) + (uint(cell.x) << 6) + uint(at.x));
-            else
-            {
-                uint b = obj8((tile << 5) + (uint(at.y) << 2) + (uint(cell.x) << 5) + uint(at.x >> 1));
-                k = (at.x & 1) != 0 ? (b >> 4) : (b & 0xFu);
-            }
-            if (k == 0u) continue;
-            c = vec4(color5(c256 ? (dispCnt & 0x80000000u) != 0u ? pal(16896 + int((a2 >> 12) * 256u + k)) : pal(256 + int(k))
-                                 : pal(256 + int(((a2 >> 12) << 4) + k))), 1.0);
-        }
-        if (c.a <= 0.0) continue;
-        uint prio = (a2 >> 10) & 3u;
-        if (sum[prio].a <= 0.0) flag[prio] = ((a0 >> 10) & 3u) == 1u ? 0x80u : 0x10u;
-        sum[prio] += vec4(c.rgb * c.a, c.a) * left;
-        left *= 1.0 - c.a;
-    }
-}
-
-// composite() with colors of 0 to 1.
-vec3 hdComposite(vec3 c1, uint flag1, float ev, vec3 c2, uint flag2, uint wm, uint blendCnt, float eva, float evb, float evy)
-{
-    uint target2 = (flag2 & 0x80u) != 0u ? 0x1000u : (flag2 & 0x40u) != 0u ? 0x0100u : (flag2 << 8);
-    if ((flag1 & 0x80u) != 0u && (blendCnt & target2) != 0u) return min(c1 * eva + c2 * evb, 1.0);
-    if ((flag1 & 0x40u) != 0u && (blendCnt & target2) != 0u) return mix(c2, c1, min((ev * 31.0 + 1.0) / 32.0, 1.0));
-    if ((flag1 & 0x80u) != 0u) flag1 = 0x10u;
-    else if ((flag1 & 0x40u) != 0u) flag1 = 0x01u;
-    if ((blendCnt & flag1) == 0u || (wm & 0x20u) == 0u) return c1;
-    uint effect = (blendCnt >> 6) & 3u;
-    if (effect == 1u) return (blendCnt & target2) != 0u ? min(c1 * eva + c2 * evb, 1.0) : c1;
-    if (effect == 2u) return c1 + (1.0 - c1) * evy;
-    if (effect == 3u) return c1 * (1.0 - evy);
-    return c1;
-}
-
-vec4 hdPiece()
-{
-    vec2 at = vec2(gl_FragCoord.x, 192.0 * uTopScale.y - gl_FragCoord.y);
-    int tline = clamp(int(at.y / uTopScale.y), 0, 191), tx = clamp(int(at.x / uTopScale.x), 0, uTopWide > 256.0 ? 254 : 255);
-    #define T(i) texelFetch(uLines, uTopLines + tline * 32 + (i)).r
-    uint topCnt = T(0);
-    if ((topCnt & 0xE000u) != 0u && (windowMask(topCnt, T(17), T(18), T(15), T(16), tx) & 0x10u) == 0u) return vec4(0.0);
-    vec2 p = uPieceFrom.xy + (at - uPieceTo.xy) / uPieceTo.zw * uPieceFrom.zw;
-    if (p.x < 0.0 || p.y < 0.0 || p.y >= 192.0) return vec4(0.0);
-    int line = int(floor(p.y));
-    uint dispCnt = L(line, 0), mode = dispCnt & 7u;
-    if ((L(line, 21) & 0xFFFFu) > 192u || (uEngine == 1 && L(line, 22) == 0u) || ((dispCnt >> 16) & 3u) != 1u ||
-        (dispCnt & 0x80u) != 0u) return vec4(0.0);
-    uint cnt01 = L(line, 1), cnt23 = L(line, 2);
-    uint bgcnt[4] = uint[4](cnt01 & 0xFFFFu, cnt01 >> 16, cnt23 & 0xFFFFu, cnt23 >> 16);
-    vec4 spr[4];
-    uint flag[4];
-    bool hasObj = (uPieceLayers & 16u) != 0u && (dispCnt & 0x1000u) != 0u;
-    if (hasObj) hdSprites(line, p.x, p.y, dispCnt, spr, flag);
-    vec4 sum = vec4(0.0);
-    float left = 1.0;
-    for (int k = 0; k < 4; k++)
-    {
-        if (hasObj)
-        {
-            sum += spr[k] * left * uOpacity.x;
-            left *= 1.0 - spr[k].a;
-        }
-        for (int n = 0; n < 4; n++)
-        {
-            if ((uPieceLayers & dispCnt >> 8 & (1u << n)) == 0u || (bgcnt[n] & 3u) != uint(k)) continue;
-            Px q = hdBG(n, mode, line, int(p.x), p.x, p.y, dispCnt, bgcnt[n]);
-            sum += vec4(q.c * q.a, q.a) * left * uOpacity.y;
-            left *= 1.0 - q.a;
-        }
-    }
-    uint mb = T(20) >> 16;
-    float f = float(min(mb & 0x1Fu, 16u)) / 16.0;
-    if ((mb >> 14) == 1u) sum.rgb = mix(sum.rgb, vec3(sum.a), f);
-    else if ((mb >> 14) == 2u) sum.rgb *= 1.0 - f;
-    return sum;
-}
-
-void main()
-{
-    if (uPieceLayers != 0u) { oColor = hdPiece(); return; }
-    float dsx = gl_FragCoord.x / uScale.x, dsy = 192.0 - gl_FragCoord.y / uScale.y;
-    float u = dsx - uShift, v = dsy;
-    int line = clamp(int(floor(dsy)), 0, 191);
-    int x = clamp(int(floor(dsx)), 0, int(uWide) - 1);
-    int wx = int(floor(dsx - uShift));
-    wx = wx < 0 ? 0 : wx > (uWide > 256.0 ? 254 : 255) ? 254 : wx;
-    uint dispCnt = L(line, 0);
-    uint dispmode = (dispCnt >> 16) & (uEngine == 1 ? 1u : 3u);
-    if ((L(line, 21) & 0xFFFFu) > 192u || (uEngine == 1 && L(line, 22) == 0u)) { oColor = vec4(1.0); return; }
-    vec3 c = vec3(1.0);
-    if (dispmode != 0u && (dispCnt & 0x80u) == 0u)
-    {
-        uint wm = (dispCnt & 0xE000u) != 0u ? windowMask(dispCnt, L(line, 17), L(line, 18), L(line, 15), L(line, 16), wx) : 0xFFu;
-        bool beside = u < 0.0 || u >= 256.0;
-        if (beside) wm &= ~uNarrow;
-        wm &= ~(uNarrow >> 16);
-        uint mode = dispCnt & 7u, bl = L(line, 19), blendCnt = bl & 0xFFFFu;
-        float eva = float((bl >> 16) & 0xFFu) / 16.0, evb = float(bl >> 24) / 16.0, evy = float(L(line, 20) & 0xFFu) / 16.0;
-        uint cnt01 = L(line, 1), cnt23 = L(line, 2);
-        uint bgcnt[4] = uint[4](cnt01 & 0xFFFFu, cnt01 >> 16, cnt23 & 0xFFFFu, cnt23 >> 16);
-        // What is under the next layer: its color and flag; c: what the screen shows with the layers so far.
-        vec3 under = color5(pal(0));
-        uint underFlag = 0x20u;
-        c = hdComposite(under, underFlag, 0.0, under, underFlag, wm, blendCnt, eva, evb, evy);
-        vec4 spr[4];
-        uint flag[4];
-        bool hasObj = (dispCnt & 0x1000u) != 0u && (wm & 0x10u) != 0u;
-        if (hasObj) hdSprites(line, u, v, dispCnt, spr, flag);
-        for (int p = 3; p >= 0; p--)
-        {
-            for (int n = 3; n >= 0; n--)
-            {
-                if ((bgcnt[n] & 3u) != uint(p) || (dispCnt & (0x100u << n)) == 0u || (wm & (1u << n)) == 0u) continue;
-                Px q = hdBG(n, mode, line, x, beside && (uNarrow & (0x100u << n)) != 0u ? ((uNarrow >> 24) != 0u ? float(uNarrow >> 24) + 0.5 : u < 0.0 ? 0.5 : 255.5) : u, v, dispCnt, bgcnt[n]);
-                if (q.a <= 0.0) continue;
-                c = mix(c, hdComposite(q.c, q.f, q.ev, under, underFlag, wm, blendCnt, eva, evb, evy), q.a);
-                under = mix(under, q.c, q.a);
-                if (q.a >= 0.5) underFlag = q.f;
-            }
-            if (hasObj && spr[p].a > 0.0)
-            {
-                vec3 s = spr[p].rgb / spr[p].a;
-                c = mix(c, hdComposite(s, flag[p], 0.0, under, underFlag, wm, blendCnt, eva, evb, evy), spr[p].a);
-                under = mix(under, s, spr[p].a);
-                if (spr[p].a >= 0.5) underFlag = flag[p];
-            }
-        }
-    }
-    if (dispmode != 0u)
-    {
-        uint mb = L(line, 20) >> 16;
-        float f = float(min(mb & 0x1Fu, 16u)) / 16.0;
-        if ((mb >> 14) == 1u) c += (1.0 - c) * f;
-        else if ((mb >> 14) == 2u) c *= 1.0 - f;
-    }
-    oColor = vec4(c, 1.0);
-}
-)";
+// The sprites that can be in each cell of a screen (UploadSprites): kCellRows rows of cells of 32x8 pixels.
+const int kCellRows = 24, kCellWide = 32;
 
 // Draws melonDS's own picture (a screen that falls back) scaled up, pixel for pixel (from uLeft
 // on: a picture moved to the middle of a wide screen, black beside it).
@@ -934,8 +54,7 @@ void main()
 }
 )";
 
-// The HUD's pieces that aren't of a screen (HudPiece), two triangles each. They come after kFragment's functions, whose windowMask
-// they need.
+// The HUD's pieces that aren't of a screen (HudPiece), two triangles each. (With kScreenWindows between the first lines and the rest.)
 const char* kHudVertex = R"(#version 330 core
 uniform samplerBuffer uItems;
 uniform vec2 uTopScale, uTarget;
@@ -952,6 +71,10 @@ void main()
     vec2 at = (to.xy + vAt) / uTarget;
     gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
 }
+)";
+const char* kHudFragmentTop = R"(#version 330 core
+uniform usamplerBuffer uLines;
+out vec4 oColor;
 )";
 const char* kHudFragment = R"(
 uniform samplerBuffer uItems;
@@ -1011,46 +134,6 @@ void main()
 }
 )";
 
-unsigned Compile(const char* vs, const char* fs, std::string& why, const char* fs2 = "")
-{
-    auto stage = [&](GLenum type, const char* src, const char* src2 = "") -> GLuint {
-        GLuint s = glCreateShader(type);
-        const char* both[2] = {src, src2};
-        glShaderSource(s, 2, both, nullptr);
-        glCompileShader(s);
-        GLint ok = 0;
-        glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-        if (!ok)
-        {
-            char log[4096];
-            glGetShaderInfoLog(s, sizeof log, nullptr, log);
-            why += std::string("shader: ") + log;
-            glDeleteShader(s);
-            return 0;
-        }
-        return s;
-    };
-    GLuint v = stage(GL_VERTEX_SHADER, vs), f = stage(GL_FRAGMENT_SHADER, fs, fs2);
-    if (!v || !f) return 0;
-    GLuint p = glCreateProgram();
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glLinkProgram(p);
-    glDeleteShader(v);
-    glDeleteShader(f);
-    GLint ok = 0;
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok)
-    {
-        char log[4096];
-        glGetProgramInfoLog(p, sizeof log, nullptr, log);
-        why += std::string("link: ") + log;
-        glDeleteProgram(p);
-        return 0;
-    }
-    return p;
-}
-
 void MakeTBO(unsigned& buf, unsigned& tex, GLenum format, size_t bytes)
 {
     glGenBuffers(1, &buf);
@@ -1108,18 +191,16 @@ GLRenderer::GLRenderer()
 
 GLRenderer::~GLRenderer()
 {
-    if (!Program) return;
-    glDeleteProgram(Program);
-    if (HdProgram) glDeleteProgram(HdProgram);
+    if (!Vao) return;
     glDeleteProgram(HudProgram);
     glDeleteBuffers(1, &HudItems);
     glDeleteTextures(1, &HudItemsTex);
     for (Engine& e : E)
     {
-        unsigned bufs[] = {e.bgVram, e.objVram, e.pal, e.oam, e.scroll, e.sprList, e.sprPos, e.hudList};
-        unsigned texs[] = {e.bgVramTex, e.objVramTex, e.palTex, e.oamTex, e.scrollTex, e.sprListTex, e.sprPosTex, e.hudListTex};
-        glDeleteBuffers(8, bufs);
-        glDeleteTextures(8, texs);
+        unsigned bufs[] = {e.bgVram, e.objVram, e.pal, e.oam, e.sprList, e.sprPos, e.hudList};
+        unsigned texs[] = {e.bgVramTex, e.objVramTex, e.palTex, e.oamTex, e.sprListTex, e.sprPosTex, e.hudListTex};
+        glDeleteBuffers(7, bufs);
+        glDeleteTextures(7, texs);
         glDeleteFramebuffers(1, &e.fbo);
         for (Half& to : Halves[&e - E])
             if (to.fbo) glDeleteFramebuffers(1, &to.fbo), glDeleteTextures(1, &to.tex);
@@ -1136,11 +217,15 @@ GLRenderer::~GLRenderer()
 
 bool GLRenderer::Init(std::string& why)
 {
-    Program = Compile(kVertex, kFragment, why, kFragmentPlain);
-    if (!Program) return false;
-    BlitProgram = Compile(kVertex, kBlitFragment, why);
+    // (whether the graphics driver takes them at all: the level's one)
+    ScreenLook level;
+    level.kind[0] = ScreenLook::High3D, level.kind[1] = level.kind[3] = ScreenLook::Text256, level.kind[2] = ScreenLook::LevelX;
+    level.priority[1] = 2, level.priority[2] = 1, level.priority[3] = 3;
+    level.sprites = level.windows = level.blending = true;
+    if (!Programs.For(level, why)) return false;
+    BlitProgram = CompileProgram(kScreenVertex, kBlitFragment, why);
     if (!BlitProgram) return false;
-    HudProgram = Compile(kHudVertex, kFragment, why, kHudFragment);
+    HudProgram = CompileProgram(kHudVertex, (std::string(kHudFragmentTop) + kScreenWindows).c_str(), why, kHudFragment);
     if (!HudProgram) return false;
     MakeTBO(HudItems, HudItemsTex, GL_RGBA32F, HudItemsRoom);
     glGenVertexArrays(1, &Vao);
@@ -1153,10 +238,9 @@ bool GLRenderer::Init(std::string& why)
         MakeTBO(e.objVram, e.objVramTex, GL_R8UI, e.objVramMask + 1);
         MakeTBO(e.pal, e.palTex, GL_R16UI, kPalSize * 2);
         MakeTBO(e.oam, e.oamTex, GL_R16UI, 1024);
-        MakeTBO(e.scroll, e.scrollTex, GL_R32F, 192 * 12 * 4);
-        MakeTBO(e.sprList, e.sprListTex, GL_R16UI, 192 * kListStride * 2);
+        MakeTBO(e.sprList, e.sprListTex, GL_R16UI, e.sprListRoom);
         MakeTBO(e.sprPos, e.sprPosTex, GL_R32F, 128 * 2 * 4);
-        MakeTBO(e.hudList, e.hudListTex, GL_R16UI, 192 * kListStride * 2);
+        MakeTBO(e.hudList, e.hudListTex, GL_R16UI, e.hudListRoom);
         glGenFramebuffers(1, &e.fbo);
     }
     MakeTBO(LinesBuf, LinesTex, GL_R32UI, sizeof Lines);
@@ -1191,8 +275,12 @@ bool GLRenderer::Init(std::string& why)
 
 bool GLRenderer::PrepareHd(std::string& why)
 {
-    if (!HdProgram) HdProgram = Compile(kVertex, kFragment, why, kFragmentHd);
-    return HdProgram != 0;
+    ScreenLook level;
+    level.hd = level.pack = level.sprites = level.blending = true;
+    level.kind[0] = ScreenLook::High3D, level.kind[1] = ScreenLook::Behind, level.kind[2] = ScreenLook::LevelX;
+    level.priority[1] = 3, level.priority[2] = 1;
+    HdReady = HdReady || Programs.For(level, why);
+    return HdReady;
 }
 
 bool GLRenderer::SetHd(bool on, std::string& why)
@@ -1382,7 +470,8 @@ void GLRenderer::FillMotion(int n, float alpha)
     const EngineState* p = between ? &Previous->engine[n] : nullptr;
     const float back = 1.0f - alpha;
 
-    std::vector<float> scroll(192 * 12, 0.0f);
+    float* const scroll = Scroll[n];
+    std::fill(scroll, scroll + 192 * 12, 0.0f);
     for (int y = 0; y < 192; y++)
     {
         const LineState& l = c.lines[y];
@@ -1423,8 +512,6 @@ void GLRenderer::FillMotion(int n, float alpha)
             scroll[y * 12 + b * 2 + 1] = yy;
         }
     }
-    Fill(e.scroll, scroll.data(), scroll.size() * 4);
-
     const uint16_t* oam = (const uint16_t*)c.oam;
     const uint16_t* poam = p ? (const uint16_t*)p->oam : nullptr;
     std::vector<float> pos(256);
@@ -1481,26 +568,52 @@ void GLRenderer::FillMotion(int n, float alpha)
     });
     // (the HUD's sprites are in a list of their own, for its pieces)
     const bool apart = HudOn && HudFrame();
-    std::vector<uint16_t> list(192 * kListStride, 0), hudList(apart ? list.size() : 0, 0);
-    for (int i : order)
+    const int left = (int)std::floor(leftEnd), columns = std::max(1, ((int)std::ceil(rightEnd) - left + kCellWide - 1) / kCellWide), cells = kCellRows * columns;
+    e.cellsLeft = left, e.cellColumns = columns;
+    // Each cell's first sprite and how many there are, then the sprites: once to count them, once to write them.
+    std::vector<uint16_t> lists[2];
+    std::vector<int> next[2];
+    lists[0].resize(cells * 2), next[0].resize(cells);
+    if (apart) lists[1].resize(cells * 2), next[1].resize(cells);
+    for (int pass = 0; pass < 2; pass++)
     {
-        const uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1];
-        const int size = (a0 >> 14) | ((a1 & 0xC000) >> 12);
-        const bool twice = (a0 & 0x100) && (a0 & 0x200);   // (an affine sprite's double-size box)
-        const int w = kSpriteW[size] << (twice ? 1 : 0), h = kSpriteH[size] << (twice ? 1 : 0);
-        const float x = pos[i * 2];
-        if (x <= leftEnd - w || x >= rightEnd) continue;
-        const bool inHud = apart && (c.owners[i].owner & 0xF0000000u) == PC_OWNER_HUD;
-        const int y0 = (int)std::floor(pos[i * 2 + 1]);
-        for (int y = 0; y < 192; y++)
+        for (int i : order)
         {
-            if (((y - y0) & 0xFF) >= h + 1) continue;   // (one line more: a position between two lines)
-            uint16_t* l = &(inHud ? hudList : list)[y * kListStride];
-            l[1 + l[0]++] = (uint16_t)(inHud ? i | (c.owners[i].owner & 0xFF) << 8 : i);
+            const uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1];
+            const int size = (a0 >> 14) | ((a1 & 0xC000) >> 12);
+            const bool twice = (a0 & 0x100) && (a0 & 0x200);   // (an affine sprite's double-size box)
+            const int w = kSpriteW[size] << (twice ? 1 : 0), h = kSpriteH[size] << (twice ? 1 : 0);
+            const float x = pos[i * 2];
+            if (x <= leftEnd - w || x >= rightEnd) continue;
+            const int inHud = apart && (c.owners[i].owner & 0xF0000000u) == PC_OWNER_HUD ? 1 : 0;
+            const int from = std::clamp(((int)std::floor(x) - left) >> 5, 0, columns - 1), to = std::clamp(((int)std::floor(x) + w + 1 - left) >> 5, 0, columns - 1);
+            const int y0 = (int)std::floor(pos[i * 2 + 1]);
+            for (int row = 0; row < kCellRows; row++)
+            {
+                // (it is on h lines, or on one more at a position between two; over the lower end, it goes on at the top)
+                bool here = false;
+                for (int y = row * 8; y < row * 8 + 8 && !here; y++) here = ((y - y0) & 0xFF) < h + 1;
+                if (!here) continue;
+                for (int cell = row * columns + from; cell <= row * columns + to; cell++)
+                    if (!pass) lists[inHud][cell * 2 + 1]++;
+                    else lists[inHud][next[inHud][cell]++] = (uint16_t)(inHud ? i | (c.owners[i].owner & 0xFF) << 8 : i);
+            }
+        }
+        for (int l = 0; l < 2 && !pass; l++)
+        {
+            size_t at = lists[l].size();
+            for (size_t cell = 0; cell < next[l].size(); cell++)
+            {
+                next[l][cell] = (int)at;
+                lists[l][cell * 2] = (uint16_t)at;
+                at += lists[l][cell * 2 + 1];
+            }
+            lists[l].resize(at);
         }
     }
-    Fill(e.sprList, list.data(), list.size() * 2);
-    if (apart) Fill(e.hudList, hudList.data(), hudList.size() * 2);
+    e.anySprites = !order.empty() && lists[0].size() > (size_t)cells * 2;
+    if (e.anySprites) FillUpTo(e.sprList, e.sprListTex, e.sprListRoom, GL_R16UI, lists[0].data(), lists[0].size() * 2);
+    if (apart) FillUpTo(e.hudList, e.hudListTex, e.hudListRoom, GL_R16UI, lists[1].data(), lists[1].size() * 2);
     Fill(e.sprPos, pos.data(), pos.size() * 4);
 }
 
@@ -1619,8 +732,11 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
     const bool hud = HudOn && HudFrame() && !HudPieces.empty(), drawn[2] = {(screens >> E[0].screen & 1) != 0, (screens >> E[1].screen & 1) != 0};
     // The 3D scene first, at the screens' size; it leaves its own GL state behind.
     const bool hi3d = High3D && Hi3D && Current && Current->three.valid && !E[0].fallback && (drawn[0] || hud);
+    const auto begin = [&](GpuTimes::Part p) { if (Times) Times->Begin(p); };
+    const auto end = [&] { if (Times) Times->End(); };
     if (hi3d)
     {
+        begin(GpuTimes::Scene3D);
         // (engine A's 3D: the game squeezed its camera's width into 256 pixels; drawn at that width)
         Hi3D->SetScale(scale * std::max(256.0f, Current->gameWidth) / 256.0f, h / 192.0f);
         const Frame3D& now = Current->three;
@@ -1651,8 +767,12 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
             Hi3D->Render(Scene.At(alpha, room ? TopShift * 256.0f / gw : wider ? side * 256.0f / gw : 0.0f, room ? 256.0f : wider ? (256.0f + side) * 256.0f / gw : 0.0f), now, HdActive() ? &Pack : nullptr, others);
         }
         else Hi3D->Render(now, now, HdActive() ? &Pack : nullptr);
+        end();
     }
-    BehindTex = HdProgram && !Original && Behind.Any() && !E[0].fallback && (drawn[0] || hud) ? Behind.Draw(ew[0], h, alpha) : 0;
+    begin(GpuTimes::Backgrounds);
+    BehindTex = HdReady && !Original && Behind.Any() && !E[0].fallback && (drawn[0] || hud) ? Behind.Draw(ew[0], h, alpha) : 0;
+    end();
+    begin(GpuTimes::Screens);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
@@ -1682,10 +802,26 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
             glDrawArrays(GL_TRIANGLES, 0, 3);
             continue;
         }
-        BindEngine(n, false, hi3d, w / wide[n], h / 192.0f, wide[n]);
-        glUniform1ui(glGetUniformLocation(Drawing, "uPieceLayers"), 0);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        BindEngine(n, false, hi3d);
+        FindLineRuns(n, 0, hi3d);
+        for (const LineRun& r : LineRuns)
+        {
+            // Its rows: each pixel is of the line that its middle is on.
+            const auto row = [&](int line) { return (int)std::floor(h / 192.0f * (192 - line) + 0.5f); };
+            const int low = row(r.last + 1), high = row(r.first);
+            if (high <= low) continue;
+            if (LineRuns.size() > 1 || r.empty) glEnable(GL_SCISSOR_TEST), glScissor(0, low, w, high - low);
+            if (r.empty)
+            {
+                const float color[4] = {r.white, r.white, r.white, 1.0f};
+                glClearBufferfv(GL_COLOR, 0, color);
+            }
+            else if (UseProgram(n, r, w / wide[n], h / 192.0f, wide[n], hi3d)) glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+        glDisable(GL_SCISSOR_TEST);
     }
+    end();
+    begin(GpuTimes::Hud);
     if (hud)
     {
         const int top = E[0].screen == Focus() ? 0 : 1;
@@ -1707,6 +843,7 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
         glClearBufferfv(GL_COLOR, 0, black);
         glDisable(GL_SCISSOR_TEST);
     }
+    end();
     glActiveTexture(GL_TEXTURE0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     // Screen() gives the texture of the engine on each screen.
@@ -1772,86 +909,199 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         }
         i++;
         const int n = E[0].screen == p.screen ? 0 : 1;
-        if (n != bound) BindEngine(n, true, hi3d, sx, sy, wide[n]);
+        if (n != bound) BindEngine(n, true, hi3d);
         bound = n;
-        glUniform1ui(glGetUniformLocation(Drawing, "uPieceLayers"), p.layers);
-        glUniform4f(glGetUniformLocation(Drawing, "uPieceFrom"), p.sx, p.sy, p.sw, p.sh);
-        glUniform4f(glGetUniformLocation(Drawing, "uPieceTo"), p.x * sx, p.y * sy, p.w * sx, p.h * sy);
-        glUniform1ui(glGetUniformLocation(Drawing, "uPiece"), (unsigned)p.piece);
-        glUniform2f(glGetUniformLocation(Drawing, "uOpacity"), p.sprites, p.ground);
-        glUniform2f(glGetUniformLocation(Drawing, "uTopScale"), sx, sy);
-        glUniform1f(glGetUniformLocation(Drawing, "uTopWide"), wide[top]);
-        if (HdActive()) glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(sy * p.h / p.sh));
-        glUniform1i(glGetUniformLocation(Drawing, "uTopLines"), top * 192 * L_Words);
         const int x0 = (int)std::floor(p.x * sx), x1 = (int)std::ceil((p.x + p.w) * sx);
         const int y0 = (int)std::floor(h - (p.y + p.h) * sy), y1 = (int)std::ceil(h - p.y * sy);
         glEnable(GL_SCISSOR_TEST);
         glScissor(x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0));
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        FindLineRuns(n, p.layers, hi3d);
+        for (const LineRun& r : LineRuns)
+        {
+            if (r.empty || r.last + 1 <= p.sy || r.first >= p.sy + p.sh) continue;
+            const ScreenPrograms::Program* const o = UseProgram(n, r, sx, sy, wide[n], hi3d);
+            if (!o) continue;
+            glUniform4f(o->at[ScreenPrograms::PieceFrom], p.sx, p.sy, p.sw, p.sh);
+            glUniform4f(o->at[ScreenPrograms::PieceTo], p.x * sx, p.y * sy, p.w * sx, p.h * sy);
+            glUniform1ui(o->at[ScreenPrograms::Piece], (unsigned)p.piece);
+            glUniform2f(o->at[ScreenPrograms::Opacity], p.sprites, p.ground);
+            glUniform2f(o->at[ScreenPrograms::TopScale], sx, sy);
+            glUniform1f(o->at[ScreenPrograms::TopWide], wide[top]);
+            glUniform1i(o->at[ScreenPrograms::TopLines], top * 192 * L_Words);
+            if (r.look.hd) glUniform1f(o->at[ScreenPrograms::HdLod], HdLod(sy * p.h / p.sh));
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
         glDisable(GL_SCISSOR_TEST);
     }
     glDisable(GL_BLEND);
 }
 
-// The program and an engine's memory for it.
-void GLRenderer::BindEngine(int n, bool hud, bool hi3d, float scaleX, float scaleY, float wide)
+// What an engine shows on its lines (of a piece of the HUD: of these layers, 0 is the screen), in runs of those with the same registers.
+void GLRenderer::FindLineRuns(int n, uint32_t layers, bool hi3d)
+{
+    LineRuns.clear();
+    const Engine& e = E[n];
+    const bool pack = HdActive(), behind = n == 0 && BehindTex && !layers;
+    const uint32_t narrow = NarrowLayers(n);
+    const bool room = e.screen == WideScreen() && Current && Current->roomRight > 0.0f;
+    // What a line shows. (The BGs by mode: DrawScanlineBGMode, ...7.)
+    const auto look = [&](const uint32_t* w) {
+        ScreenLook k;
+        const uint32_t cnt = w[L_DispCnt], mode = cnt & 7;
+        k.hd = pack || (n == 0 && BehindTex);
+        k.pack = pack;
+        k.engineB = n == 1;
+        k.piece = layers != 0;
+        k.sprites = (cnt & 0x1000) && (layers ? layers & 16 : e.anySprites && !(narrow & 0x100000));
+        k.windows = !layers && (cnt & 0xE000);
+        k.narrow = !layers && narrow;
+        if (room) k.room = LevelBG >= 2 ? (uint8_t)LevelBG : 1;
+        const uint32_t bl = w[L_Blend] & 0xFFFF;
+        k.blending = !layers && ((bl & 0x3F00) || ((bl & 0x80) && (bl & 0x3F)));
+        for (int b = 0; b < 4; b++)
+        {
+            if (!(cnt & 0x100u << b) || (layers ? !(layers >> b & 1) : (narrow >> (16 + b) & 1) != 0)) continue;
+            const uint32_t control = w[b < 2 ? L_BGCnt01 : L_BGCnt23] >> (b & 1 ? 16 : 0) & 0xFFFF;
+            const bool wide = control & 0x80, extended = cnt & 0x40000000;
+            ScreenLook::Kind kind = !wide ? ScreenLook::Text16 : extended ? ScreenLook::Text256X : ScreenLook::Text256;
+            if (behind && (b == 1 || b == 3)) kind = b == 1 ? ScreenLook::Behind : ScreenLook::Off;
+            else if (b == 0 && n == 0 && (cnt & 8)) kind = hi3d ? ScreenLook::High3D : ScreenLook::Soft3D;
+            else if (mode == 6 || (mode == 7 && b >= 2)) kind = ScreenLook::Off;
+            else if ((b == 2 && mode == 5) || (b == 3 && mode >= 3))
+                kind = wide ? control & 4 ? ScreenLook::Bitmap : ScreenLook::Bitmap256
+                            : n == 0 && b == LevelBG ? extended ? ScreenLook::LevelX : ScreenLook::Level : extended ? ScreenLook::TilesX : ScreenLook::Tiles;
+            else if ((b == 2 && (mode == 2 || mode == 4)) || (b == 3 && mode >= 1)) kind = ScreenLook::Affine;
+            k.kind[b] = kind;
+            k.priority[b] = control & 3;
+        }
+        return k;
+    };
+    const auto turns = [](ScreenLook::Kind k) { return k >= ScreenLook::Affine && k <= ScreenLook::Bitmap; };
+    // Whether the program can draw line b as it draws line a: what of the registers it looks at.
+    const auto same = [&](const ScreenLook& k, int a, int b) {
+        const uint32_t *p = &Lines[n][a * L_Words], *q = &Lines[n][b * L_Words];
+        const float *s = &Scroll[n][a * 12], *t = &Scroll[n][b * 12];
+        if (p[L_DispCnt] != q[L_DispCnt] || p[L_BGCnt01] != q[L_BGCnt01] || p[L_BGCnt23] != q[L_BGCnt23] || p[L_Enabled] != q[L_Enabled] ||
+            p[L_EVY] != q[L_EVY] || ((p[L_VCount] & 0xFFFF) > 192) != ((q[L_VCount] & 0xFFFF) > 192)) return false;
+        if (!layers && p[L_Blend] != q[L_Blend]) return false;
+        if (k.windows && memcmp(p + L_Win0, q + L_Win0, 4 * 4)) return false;
+        for (int g = 0; g < 4; g++)
+        {
+            const ScreenLook::Kind kind = (ScreenLook::Kind)k.kind[g];
+            if (g >= 2 && (turns(kind) || k.room == g))
+            {
+                // (its reference point goes on by B and D from line to line)
+                const int i = (g - 2) * 2, d = b - a;
+                if (p[L_AB0 + i] != q[L_AB0 + i] || p[L_CD0 + i] != q[L_CD0 + i] || (int32_t)(q[L_XRef0 + i] - p[L_XRef0 + i]) != (int16_t)(p[L_AB0 + i] >> 16) * d ||
+                    (int32_t)(q[L_YRef0 + i] - p[L_YRef0 + i]) != (int16_t)(p[L_CD0 + i] >> 16) * d || memcmp(s + 8 + i, t + 8 + i, 8) || memcmp(s + g * 2, t + g * 2, 8)) return false;
+            }
+            else if (kind == ScreenLook::High3D || kind == ScreenLook::Soft3D)
+            {
+                if (p[L_VCount] >> 16 != q[L_VCount] >> 16) return false;
+            }
+            else if (kind != ScreenLook::Off && kind != ScreenLook::Behind && memcmp(s + g * 2, t + g * 2, 8)) return false;
+        }
+        return true;
+    };
+    for (int y = 0; y < 192; y++)
+    {
+        if (!LineRuns.empty() && same(LineRuns.back().look, LineRuns.back().first, y)) { LineRuns.back().last = y; continue; }
+        const uint32_t* w = &Lines[n][y * L_Words];
+        LineRun r{y, y, look(w)};
+        const uint32_t shows = w[L_DispCnt] >> 16 & (n ? 1 : 3), bright = w[L_EVY] >> 16;
+        // Nothing but white: an engine that is off, a display that is; or blanked, which a fade to black still darkens.
+        if ((w[L_VCount] & 0xFFFF) > 192 || (n == 1 && !w[L_Enabled]) || !shows) r.empty = true;
+        else if (w[L_DispCnt] & 0x80)
+        {
+            const uint32_t f = std::min(bright & 31, 16u);
+            r.empty = true;
+            if (bright >> 14 == 2)
+            {
+                const uint32_t six = 63 - ((63 * f + 15) >> 4);
+                r.white = r.look.hd ? 1.0f - f / 16.0f : (six << 2 | six >> 4) / 255.0f;
+            }
+        }
+        else if (layers && (w[L_DispCnt] >> 16 & 3) != 1) r.empty = true;
+        LineRuns.push_back(r);
+    }
+}
+
+uint32_t GLRenderer::NarrowLayers(int n) const
+{
+    // (the program writes that one)
+    return E[n].screen == Focus() && Current ? Current->narrowLayers | (Current->message == PC_MESSAGE_INTERRUPTED && HasHudSheet() ? 0x100000u : 0u) : 0u;
+}
+
+// An engine's memory, for the programs.
+void GLRenderer::BindEngine(int n, bool hud, bool hi3d)
 {
     const Engine& e = E[n];
-    const bool pack = HdActive(), hd = pack || (n == 0 && BehindTex);
-    Drawing = hd ? HdProgram : Program;
-    glUseProgram(Drawing);
-    const struct { const char* name; GLenum target; unsigned tex; } binds[] = {
-        {"uBG", GL_TEXTURE_BUFFER, e.bgVramTex}, {"uOBJ", GL_TEXTURE_BUFFER, e.objVramTex},
-        {"uPal", GL_TEXTURE_BUFFER, e.palTex}, {"uOAM", GL_TEXTURE_BUFFER, e.oamTex},
-        {"uLines", GL_TEXTURE_BUFFER, LinesTex}, {"uList", GL_TEXTURE_BUFFER, hud ? e.hudListTex : e.sprListTex},
-        {"uScroll", GL_TEXTURE_BUFFER, e.scrollTex}, {"uSprPos", GL_TEXTURE_BUFFER, e.sprPosTex},
-        {"u3D", GL_TEXTURE_2D, Tex3D}, {"u3DHi", GL_TEXTURE_2D, hi3d ? Hi3D->OutputTexture() : 0u},
-        {"uLevel", GL_TEXTURE_BUFFER, LevelTex},
-        {"uHdMap", GL_TEXTURE_BUFFER, pack ? Pack.MapTexture(n) : 0u}, {"uHdSpr", GL_TEXTURE_BUFFER, pack ? Pack.SpriteTexture(n) : 0u},
-        {"uHdXf", GL_TEXTURE_BUFFER, pack ? Pack.Transforms() : 0u}, {"uHdTiles", GL_TEXTURE_2D_ARRAY, pack ? Pack.Tiles() : 0u}};
-    for (int i = 0; i < (hd ? kBehindUnit : 11); i++)
+    const bool pack = HdActive();
+    using P = ScreenPrograms;
+    const struct { P::Unit unit; GLenum target; unsigned tex; } binds[] = {
+        {P::BG, GL_TEXTURE_BUFFER, e.bgVramTex}, {P::OBJ, GL_TEXTURE_BUFFER, e.objVramTex}, {P::Pal, GL_TEXTURE_BUFFER, e.palTex}, {P::OAM, GL_TEXTURE_BUFFER, e.oamTex},
+        {P::Lines, GL_TEXTURE_BUFFER, LinesTex}, {P::List, GL_TEXTURE_BUFFER, hud ? e.hudListTex : e.sprListTex}, {P::SprPos, GL_TEXTURE_BUFFER, e.sprPosTex},
+        {P::Layer3D, GL_TEXTURE_2D, Tex3D}, {P::Layer3DHigh, GL_TEXTURE_2D, hi3d ? Hi3D->OutputTexture() : 0u}, {P::LevelMap, GL_TEXTURE_BUFFER, LevelTex},
+        {P::HdMap, GL_TEXTURE_BUFFER, pack ? Pack.MapTexture(n) : 0u}, {P::HdSpr, GL_TEXTURE_BUFFER, pack ? Pack.SpriteTexture(n) : 0u},
+        {P::HdXf, GL_TEXTURE_BUFFER, pack ? Pack.Transforms() : 0u}, {P::HdTiles, GL_TEXTURE_2D_ARRAY, pack ? Pack.Tiles() : 0u},
+        {P::BehindUnit, GL_TEXTURE_2D, n == 0 ? BehindTex : 0u}};
+    for (const auto& b : binds)
     {
-        glActiveTexture(GL_TEXTURE0 + i);
-        glBindTexture(binds[i].target, binds[i].tex);
-        glUniform1i(glGetUniformLocation(Drawing, binds[i].name), i);
+        glActiveTexture(GL_TEXTURE0 + b.unit);
+        glBindTexture(b.target, b.tex);
     }
-    if (hd)
+}
+
+// The program for a run of an engine's lines, with all that it asks for.
+const ScreenPrograms::Program* GLRenderer::UseProgram(int n, const LineRun& r, float scaleX, float scaleY, float wide, bool hi3d)
+{
+    using P = ScreenPrograms;
+    std::string why;
+    const P::Program* const o = Programs.For(r.look, why);
+    if (!o)
     {
-        glUniform1i(glGetUniformLocation(Drawing, "uHdPack"), pack ? 1 : 0);
-        glUniform4iv(glGetUniformLocation(Drawing, "uHdBase"), 1, Pack.TileBase(n));
-        glUniform4iv(glGetUniformLocation(Drawing, "uHdGroundAt"), 1, Pack.GroundPlace());
-        glUniform1f(glGetUniformLocation(Drawing, "uHdLod"), HdLod(scaleY));
-        const bool behind = n == 0 && BehindTex;
-        glUniform1i(glGetUniformLocation(Drawing, "uHasBehind"), behind ? 1 : 0);
-        glActiveTexture(GL_TEXTURE0 + kBehindUnit);
-        glBindTexture(GL_TEXTURE_2D, behind ? BehindTex : 0);
-        glUniform1i(glGetUniformLocation(Drawing, "uBehind"), kBehindUnit);
+        if (!why.empty()) fprintf(stderr, "gpu: error: a program for the 2D layers (%09llX) could not be made: %s\n", (unsigned long long)r.look.Number(), why.c_str());
+        return nullptr;
     }
-    glUniform1i(glGetUniformLocation(Drawing, "uEngine"), n);
-    glUniform2f(glGetUniformLocation(Drawing, "uScale"), scaleX, scaleY);
-    glUniform1f(glGetUniformLocation(Drawing, "uWide"), wide);
+    const Engine& e = E[n];
+    const int* at = o->at;
+    glUseProgram(o->id);
+    glUniform4uiv(at[P::Run], 8, &Lines[n][r.first * L_Words]);
+    glUniform4fv(at[P::RunScroll], 3, &Scroll[n][r.first * 12]);
+    glUniform2i(at[P::RunLines], r.first, r.last);
+    glUniform2i(at[P::Cells], e.cellsLeft, e.cellColumns);
+    if (r.look.hd)
+    {
+        glUniform4iv(at[P::HdBase], 1, Pack.TileBase(n));
+        glUniform4iv(at[P::HdGroundAt], 1, Pack.GroundPlace());
+        glUniform1f(at[P::HdLod], HdLod(scaleY));
+    }
+    glUniform2f(at[P::Scale], scaleX, scaleY);
+    glUniform1f(at[P::Wide], wide);
     const float wide3D = std::max(256.0f, Current ? Current->gameWidth : 256.0f);
-    glUniform1f(glGetUniformLocation(Drawing, "u3DWide"), wide3D);
-    glUniform1i(glGetUniformLocation(Drawing, "uLevelBG"), LevelBG);
-    glUniform2i(glGetUniformLocation(Drawing, "uLevelOrigin"), LevelOriginX, LevelOriginY);
-    glUniform1i(glGetUniformLocation(Drawing, "uLevelLoop"), LevelLoop);
-    glUniform1i(glGetUniformLocation(Drawing, "uLevelEntries"), (int)LevelEntries);
-    glUniform1ui(glGetUniformLocation(Drawing, "uLevelChunkCount"), LevelChunkCount);
-    glUniform1ui(glGetUniformLocation(Drawing, "uLevelTileCount"), LevelTileCount);
+    glUniform1f(at[P::Wide3D], wide3D);
+    glUniform2i(at[P::LevelOrigin], LevelOriginX, LevelOriginY);
+    glUniform1i(at[P::LevelLoop], LevelLoop);
+    glUniform1i(at[P::LevelEntries], (int)LevelEntries);
+    glUniform1ui(at[P::LevelChunkCount], LevelChunkCount);
+    glUniform1ui(at[P::LevelTileCount], LevelTileCount);
     // (a moved 2D picture: the 3D layer centered on it)
     const float shift = e.screen == WideScreen() ? TopShift : 0.0f;
-    const bool room = e.screen == WideScreen() && Current && Current->roomRight > 0.0f;
-    glUniform2f(glGetUniformLocation(Drawing, "uRoom"), room ? Current->roomLeft : 0.0f, room ? Current->roomRight : 0.0f);
-    glUniform2i(glGetUniformLocation(Drawing, "uLevelSides"), room ? Current->level.from : -0x10000, room ? Current->level.to : 0x10000);
-    if (room) glUniform1uiv(glGetUniformLocation(Drawing, "uPipes"), 16, Current->level.pipes[0]), glUniform1uiv(glGetUniformLocation(Drawing, "uBare"), 16, Current->level.bare[0]);
-    glUniform1f(glGetUniformLocation(Drawing, "uShift"), shift);
-    glUniform1ui(glGetUniformLocation(Drawing, "uNarrow"), e.screen == Focus() && Current ? Current->narrowLayers | (Current->message == PC_MESSAGE_INTERRUPTED && HasHudSheet() ? 0x100000u : 0u) : 0u);    // (the program writes that one)
-    glUniform1f(glGetUniformLocation(Drawing, "u3DShift"), shift > 0.0f ? shift - (room ? hi3d && Moved3D ? shift : 0.0f : (wide3D - 256.0f) / 2.0f) : 0.0f);
-    glUniform1ui(glGetUniformLocation(Drawing, "uBGMask"), e.bgVramMask);
-    glUniform1ui(glGetUniformLocation(Drawing, "uOBJMask"), e.objVramMask);
-    glUniform1i(glGetUniformLocation(Drawing, "uHi3D"), hi3d ? 1 : 0);
-    glUniform2f(glGetUniformLocation(Drawing, "u3DScale"), hi3d ? Hi3D->Width() / 256.0f : 1.0f,
-                hi3d ? Hi3D->Height() / 192.0f : 1.0f);
+    const bool room = r.look.room != 0;
+    if (room)
+    {
+        glUniform2f(at[P::Room], Current->roomLeft, Current->roomRight);
+        glUniform2i(at[P::LevelSides], Current->level.from, Current->level.to);
+        glUniform1uiv(at[P::Pipes], 16, Current->level.pipes[0]);
+        glUniform1uiv(at[P::Bare], 16, Current->level.bare[0]);
+    }
+    glUniform1f(at[P::Shift], shift);
+    glUniform1ui(at[P::Narrow], NarrowLayers(n));
+    glUniform1f(at[P::Shift3D], shift > 0.0f ? shift - (room ? hi3d && Moved3D ? shift : 0.0f : (wide3D - 256.0f) / 2.0f) : 0.0f);
+    glUniform1ui(at[P::BGMask], e.bgVramMask);
+    glUniform1ui(at[P::OBJMask], e.objVramMask);
+    glUniform2f(at[P::Scale3D], hi3d ? Hi3D->Width() / 256.0f : 1.0f, hi3d ? Hi3D->Height() / 192.0f : 1.0f);
+    return o;
 }
 
 unsigned GLRenderer::ScreenFbo(int screen, int high, int& w, int& h)

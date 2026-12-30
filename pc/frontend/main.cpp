@@ -1376,6 +1376,12 @@ int main(int argc, char** argv)
         else if (a == "--fps") { std::string v = next(); opt.fps = v == "native" ? -1 : std::max(0, atoi(v.c_str())); opt.fpsGiven = true; }
         else if (a == "--gl-hi3d") opt.glHi3D = true;
         else if (a == "--no-game-thread") opt.noGameThread = true;
+        else if (a == "--env")          // (tests) NAME=VALUE, where a program can't be started with one: Android
+        {
+            const std::string v = next();
+            const size_t is = v.find('=');
+            if (is != std::string::npos) SDL_setenv(v.substr(0, is).c_str(), v.c_str() + is + 1, 1);
+        }
         else if (a == "--gl-scale") opt.glScale = std::max(1, atoi(next().c_str()));
         else if (a == "--fullscreen") opt.fullscreen = true;
         else if (a == "--user") opt.userDir = next();
@@ -2865,11 +2871,7 @@ int main(int argc, char** argv)
     // Where each frame's time goes, for the perf and slow lines.
     double sumRun = 0, sumPresent = 0, maxRun = 0;
     // The GPU's time for each picture (timer queries, read four pictures later so nothing waits).
-    GLuint gpuQueries[4] = {};
-    bool gpuQueryUsed[4] = {};
-    int gpuQueryNext = 0;
-    double sumGpu = 0, maxGpu = 0;
-    long gpuSamples = 0;
+    render::GpuTimes gpuTimes;
     int slowThisMinute = 0;
     double slowMinute = Now();
     // One game frame: input, the console (and the comparison console), the tests, the log's state
@@ -4410,13 +4412,17 @@ int main(int argc, char** argv)
         // driver lets the program draw a picture or two ahead, then holds it back), so the clock at
         // drawing would move the pictures unevenly (two nearly alike, then a jump). Each picture
         // is one refresh later, pulled gently toward the clock (so it never drifts away from it).
+        // A graphics card that can't keep up misses refreshes: those are left out whole. (Without that the pull alone has to make
+        // up for them, and the pictures come so late that the game frames they are for are gone: the picture stands still.)
         if (between)
         {
             const double now = Now();
             if (pictureClock == 0 || std::fabs(pictureClock - now) > 0.1) pictureClock = now;
             else
             {
-                pictureClock += 1.0 / targetFps;
+                const double refresh = 1.0 / targetFps;
+                pictureClock += refresh;
+                if (now - pictureClock > std::max(1.25 * refresh, 0.008)) pictureClock += std::floor((now - pictureClock) / refresh) * refresh;
                 pictureClock += 0.02 * (now - pictureClock);
             }
         }
@@ -4533,18 +4539,23 @@ int main(int argc, char** argv)
             if (want > shown)
             {
                 std::lock_guard<std::mutex> lock(handLock);
-                const Handed& h = hand[want % 3];
-                if (h.number == want)
+                // (one that is gone, as the picture is that late: the oldest there is after the one shown)
+                const Handed* due = &hand[want % 3];
+                if (due->number != want)
+                    for (int i = 0; i < 3; i++)
+                        if (hand[i].number > shown && (due->number <= shown || hand[i].number < due->number)) due = &hand[i];
+                const Handed& h = *due;
+                if (h.number > shown)
                 {
-                    if (want == shown + 1) std::swap(prevFrame, curFrame);
+                    if (h.number == shown + 1) std::swap(prevFrame, curFrame);
                     else
                     {
-                        const Handed& b = hand[(want - 1) % 3];
-                        prevFrame = b.number == want - 1 ? b.frame : h.frame;
+                        const Handed& b = hand[(h.number - 1) % 3];
+                        prevFrame = b.number == h.number - 1 ? b.frame : h.frame;
                     }
                     curFrame = h.frame;
                     if (h.cut) prevFrame = h.frame;
-                    shown = want;
+                    shown = h.number;
                     newFrame = true;
                 }
             }
@@ -4627,23 +4638,8 @@ int main(int argc, char** argv)
             // As many lines as the player wants, or those of the window; then it is made as large as the window.
             const int lines = atoi(setting("display.resolution").c_str());
             const float drawnScale = lines > 0 && dh > 0 ? std::max(0.25f, scale * (float)std::clamp(lines, 192, 4320) / dh) : scale;
-            if (!gpuQueries[0]) glGenQueries(4, gpuQueries);
-            const int qi = gpuQueryNext;
-            gpuQueryNext = (gpuQueryNext + 1) % 4;
-            if (gpuQueryUsed[qi])
-            {
-                GLint ready = 0;
-                glGetQueryObjectiv(gpuQueries[qi], GL_QUERY_RESULT_AVAILABLE, &ready);
-                if (ready)
-                {
-                    GLuint64 ns = 0;
-                    glGetQueryObjectui64v(gpuQueries[qi], GL_QUERY_RESULT, &ns);
-                    sumGpu += ns * 1e-9;
-                    maxGpu = std::max(maxGpu, ns * 1e-9);
-                    gpuSamples++;
-                }
-            }
-            glBeginQuery(GL_TIME_ELAPSED, gpuQueries[qi]);
+            gpuTimes.Next();
+            playGL->Times = &gpuTimes;
             // In a level: its HUD where the player wants it. (On the map: its counters and the stored item.)
             {
                 // (a level's start card is put together from the sheet, or it stays as the game has it)
@@ -4715,8 +4711,6 @@ int main(int argc, char** argv)
             const bool panel = panelIn > 0.0 || nsmb::MapPanelOpen();
             playGL->Draw(drawnScale, alpha, both ? 3 : focus ? 2 : panel ? 3 : 1);
             if (maker) maker->Take(*playGL), quit = maker->Done();
-            glEndQuery(GL_TIME_ELAPSED);
-            gpuQueryUsed[qi] = true;
             tDrawn = Now();
             perfPaired3D += playGL->Paired3D();
             perfUnpaired3D += playGL->Unpaired3D();
@@ -4785,6 +4779,7 @@ int main(int argc, char** argv)
             }
             for (int i = 0; i < std::max(1, presentsPerFrame); i++)
             {
+                if (i == 0) gpuTimes.Begin(render::GpuTimes::Window);
                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
                 glViewport(0, 0, dw, dh);
                 glClearColor(0, 0, 0, 1);
@@ -4878,6 +4873,7 @@ int main(int argc, char** argv)
                         soundWritten = due;
                     }
                 }
+                if (i == 0) gpuTimes.End();
                 SDL_GL_SwapWindow(window);
             }
         }
@@ -4933,12 +4929,18 @@ int main(int argc, char** argv)
                 sumRun = maxRun = 0;
             }
             const long gameFrames = perfGameFrames.exchange(0);
-            char gpuInfo[128] = "";
-            if (gpuSamples)
-                snprintf(gpuInfo, sizeof gpuInfo, "; the GPU renderer %.2f ms a picture (worst %.1f) at %dx%d a screen",
-                         sumGpu / gpuSamples * 1000.0, maxGpu * 1000.0, playGL ? playGL->Width() : 0, playGL ? playGL->Height() : 0);
-            sumGpu = maxGpu = 0;
-            gpuSamples = 0;
+            char gpuInfo[256] = "";
+            if (gpuTimes.Pictures)
+            {
+                double ms[render::GpuTimes::kParts];
+                for (int i = 0; i < render::GpuTimes::kParts; i++) ms[i] = gpuTimes.Sum[i] / gpuTimes.Pictures * 1000.0;
+                using render::GpuTimes;
+                snprintf(gpuInfo, sizeof gpuInfo, "; the GPU renderer %.2f ms a picture (worst %.1f) at %dx%d a screen: 3D %.2f, backgrounds %.2f, "
+                         "2D %.2f, HUD %.2f; the window %.2f", ms[GpuTimes::Scene3D] + ms[GpuTimes::Backgrounds] + ms[GpuTimes::Screens] + ms[GpuTimes::Hud],
+                         gpuTimes.Worst * 1000.0, playGL ? playGL->Width() : 0, playGL ? playGL->Height() : 0, ms[GpuTimes::Scene3D], ms[GpuTimes::Backgrounds],
+                         ms[GpuTimes::Screens], ms[GpuTimes::Hud], ms[GpuTimes::Window]);
+            }
+            gpuTimes.Clear();
             char betweenInfo[256] = "";
             if (between)
             {
@@ -5028,7 +5030,7 @@ int main(int argc, char** argv)
     if (playGL)
     {
         SDL_GL_MakeCurrent(window, playContext);
-        if (gpuQueries[0]) glDeleteQueries(4, gpuQueries);
+        gpuTimes.Delete();
         overlay.reset();
         if (playGL->HdActive()) fprintf(stderr, "textures: %s\n", playGL->Textures().Report().c_str());
         playGL.reset();
