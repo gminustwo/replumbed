@@ -44,7 +44,7 @@ class Code:
 
     def __init__(self, path):
         self.rom, self.places = ndsrom.Rom(path), {}
-        for line in open(common.data('decomp', 'config', 'assets.txt')):
+        for line in common.data('decomp', 'config', 'assets.txt').splitlines():
             if line.strip() and line[0] != '#':
                 module, at, size, name = line.split()
                 self.places[name] = module, int(at, 16), int(size)
@@ -164,9 +164,9 @@ def messages(d):
 def lists():
     """The sprites of the title's pictures: name -> [(x, y, w, h, tile, palette)]."""
     if getattr(sys, 'frozen', False):
-        return json.load(open(common.data('title_sprites.json')))       # (tools/hd/nsmb_hd.spec)
+        return json.loads(common.data('title_sprites.json'))       # (tools/hd/nsmb_hd.spec)
     out = {}
-    for name, body in re.findall(r'GXOamAttr\s+TitlePictures::(\w+)Picture\[\] = \{(.*?)\n\};', open(common.data('decomp', 'src', 'Title', 'TitlePictures.cpp')).read(), re.S):
+    for name, body in re.findall(r'GXOamAttr\s+TitlePictures::(\w+)Picture\[\] = \{(.*?)\n\};', common.data('decomp', 'src', 'Title', 'TitlePictures.cpp'), re.S):
         out[name] = [tuple(int(v, 0) for v in s) for s in
                      re.findall(r'SPRITE\((-?\d+), (-?\d+), SPRITE_(\d+)X(\d+), (\w+), (\w+)', body)]
     return out

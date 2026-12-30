@@ -36,11 +36,15 @@ import org.libsdl.app.SDLActivity;
 public class ReplumbedActivity extends SDLActivity {
     static final String ARGS = "io.github.gminustwo.replumbed.ARGS";
     private static final String INSTALLED = "io.github.gminustwo.replumbed.INSTALLED";
-    private static final int PICK = 1;
+    private static final int PICK = 1, PICK_GAME = 2;
 
     private File pickFolder;
     private final List<String> picked = new ArrayList<>();      // "path" or "!why not", for the program to take
     private volatile float pickProgress = -1;                   // 0 to 1 while files are copied
+    private String gameWanted, gameFolder;                      // the game that is being chosen, and where its files go
+    private final List<String[]> brought = new ArrayList<>();   // what came of it, for the program to take
+    private volatile float bringProgress = -1;                  // 0 to 1 while a game's files are copied
+    private volatile boolean stopBringing;
     private volatile String installOutcome;                     // "" done, else why not
     private BroadcastReceiver installs;
     private WifiManager.MulticastLock multicast;
@@ -137,6 +141,18 @@ public class ReplumbedActivity extends SDLActivity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == PICK_GAME) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                try {
+                    // (for when the packs are made again, by a newer version)
+                    getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException e) {
+                    System.err.println("games: this one can't be remembered: " + e);
+                }
+                bringGame(gameWanted, gameFolder, data.getData().toString());
+            }
+            return;
+        }
         if (request != PICK) {
             super.onActivityResult(request, result, data);
             return;
@@ -148,12 +164,13 @@ public class ReplumbedActivity extends SDLActivity {
         else if (data.getData() != null) files.add(data.getData());
         pickProgress = 0;
         new Thread(() -> {
-            for (Uri file : files) add(copy(file, pickFolder));
+            for (Uri file : files) add(copy(file, pickFolder, false));
             pickProgress = -1;
         }, "copying").start();
     }
 
-    private String copy(Uri uri, File folder) {
+    /** Its path, or "!why not". game: it is one that the HD graphics are made from (bringGame). */
+    private String copy(Uri uri, File folder, boolean game) {
         String name = null;
         long size = -1;
         try (Cursor c = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
@@ -177,7 +194,13 @@ public class ReplumbedActivity extends SDLActivity {
             for (int n; (n = in.read(part)) > 0;) {
                 out.write(part, 0, n);
                 done += n;
-                pickProgress = size > 0 ? Math.min(1f, (float) done / size) : 0;
+                final float far = size > 0 ? Math.min(1f, (float) done / size) : 0;
+                if (game) bringProgress = far;
+                else pickProgress = far;
+                if (game && stopBringing) {
+                    to.delete();
+                    return "!";
+                }
             }
         } catch (IOException | RuntimeException e) {
             to.delete();
@@ -185,6 +208,220 @@ public class ReplumbedActivity extends SDLActivity {
             return "!" + name + ": it could not be copied.";
         }
         return to.getPath();
+    }
+
+    // ---------------------------------------------------------------- the games that the HD graphics are made from
+
+    /** A game's folder, or the file it is in (the Wii U's), from Android's own picker; what the HD maker needs of it is copied into this folder. */
+    public void pickGame(String game, String folder) {
+        runOnUiThread(() -> {
+            gameWanted = game;
+            gameFolder = folder;
+            final Intent intent = new Intent(game.equals("wiiu") ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT_TREE);
+            if (game.equals("wiiu")) {
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+            }
+            try {
+                startActivityForResult(intent, PICK_GAME);
+            } catch (ActivityNotFoundException e) {
+                giveGame(game, "!There is no app to choose files with.", "");
+            }
+        });
+    }
+
+    /** The same from where it was the last time. */
+    public void bringGame(String game, String folder, String from) {
+        stopBringing = false;
+        bringProgress = 0;
+        working(true);                                          // (until the program has taken the files: droid::TakeGame)
+        new Thread(() -> {
+            String outcome;
+            try {
+                outcome = new Bringing(game, Uri.parse(from)).into(new File(folder));
+            } catch (IOException | RuntimeException e) {
+                System.err.println("games: " + game + ": " + e);
+                outcome = "!The game's files could not be copied.";
+            }
+            bringProgress = -1;
+            giveGame(game, outcome, from);
+        }, "copying a game").start();
+    }
+
+    /** A game's files are copied or the HD maker runs, or not any more. */
+    public void working(boolean on) {
+        try {
+            if (on) WorkService.start(this);
+            else WorkService.stop(this);
+        } catch (RuntimeException e) {
+            System.err.println("hd: no service for it: " + e);          // (begun while the app is not in front: it goes on without)
+        }
+    }
+
+    public void stopBringing() {
+        stopBringing = true;
+    }
+
+    public float bringProgress() {
+        return bringProgress;
+    }
+
+    private void giveGame(String game, String outcome, String from) {
+        synchronized (brought) {
+            brought.add(new String[] {game, outcome, from});
+        }
+    }
+
+    /** The next one that has come: the game, its folder or file here ("!why not"; "!": stopped) and where it is from. null: none. */
+    public String[] takeGame() {
+        synchronized (brought) {
+            return brought.isEmpty() ? null : brought.remove(0);
+        }
+    }
+
+    /** What the HD maker needs of a game, copied out of the folder that the player chose. The lists of it are the assets games/*.txt (tools/hd/android). */
+    private final class Bringing {
+        private static final int DEEP = 5, FOLDERS = 600;       // how far down in the folder, and how many of them, are looked into
+        private final String game;
+        private final Uri from;
+        private final List<String> list = new ArrayList<>();
+        private final java.util.Map<String, java.util.Map<String, Entry>> known = new java.util.HashMap<>();
+        private final List<Entry> files = new ArrayList<>();
+        private long all;
+
+        private final class Entry {
+            String id, name, to;
+            boolean folder;
+            long size;
+        }
+
+        Bringing(String game, Uri from) {
+            this.game = game;
+            this.from = from;
+        }
+
+        String into(File folder) throws IOException {
+            remove(folder);
+            final File part = new File(folder.getPath() + ".part");
+            remove(part);
+            if (!part.mkdirs()) return "!The folder could not be made.";
+            if (game.equals("wiiu")) {
+                final String copied = copy(from, part, true);
+                if (copied.startsWith("!")) return copied;
+                return part.renameTo(folder) ? new File(folder, new File(copied).getName()).getPath() : "!The folder could not be made.";
+            }
+            try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("games/" + game + ".txt"), "UTF-8"))) {
+                for (String line; (line = in.readLine()) != null;) if (!line.isEmpty() && !line.startsWith("#")) list.add(line);
+            }
+            final String root = DocumentsContract.getTreeDocumentId(from), first = list.get(0);
+            if (first.endsWith("*")) every(root, "", first.substring(0, first.length() - 1), java.util.Collections.emptySet(), DEEP);
+            else {
+                final String top = find(root, first.split("/"));
+                if (top == null) return "!The game's files are not in that folder.";
+                if (list.get(1).startsWith("*")) every(top, "", "", new java.util.HashSet<>(java.util.Arrays.asList(list.get(1).split(" "))), DEEP);
+                else for (String name : list) needed(top, name);
+            }
+            if (files.isEmpty()) return "!The game's files are not in that folder.";
+            // (the packs that are made from them, and the old ones until then)
+            if (folder.getParentFile().getUsableSpace() < all + (600L << 20)) return "!There is not enough room: " + ((all >> 20) + 600) + " MB are needed.";
+            System.err.println("games: " + game + ": " + files.size() + " files, " + (all >> 20) + " MB");
+            final byte[] some = new byte[1 << 20];
+            final long each = 300 << 10, whole = all + each * files.size();     // (opening one takes as long as copying that much)
+            long done = 0;
+            for (Entry e : files) {
+                done += each;
+                final File to = new File(part, e.to);
+                if (!to.getCanonicalPath().startsWith(part.getCanonicalPath() + File.separator)) throw new IOException("a name that leads elsewhere");
+                to.getParentFile().mkdirs();
+                try (InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(from, e.id)); OutputStream out = new FileOutputStream(to)) {
+                    if (in == null) throw new IOException(e.to + " can't be opened");
+                    for (int n; (n = in.read(some)) > 0;) {
+                        if (stopBringing) {
+                            remove(part);
+                            return "!";
+                        }
+                        out.write(some, 0, n);
+                        done += n;
+                        bringProgress = Math.min(1f, (float) done / whole);
+                    }
+                }
+            }
+            return part.renameTo(folder) ? folder.getPath() : "!The folder could not be made.";
+        }
+
+        private java.util.Map<String, Entry> inside(String folder) {
+            java.util.Map<String, Entry> all = known.get(folder);
+            if (all != null) return all;
+            all = new java.util.LinkedHashMap<>();
+            known.put(folder, all);
+            try (Cursor c = getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(from, folder),
+                    new String[] {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
+                                  DocumentsContract.Document.COLUMN_SIZE}, null, null, null)) {
+                while (c != null && c.moveToNext()) {
+                    final Entry e = new Entry();
+                    e.id = c.getString(0);
+                    e.name = c.getString(1);
+                    e.folder = DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2));
+                    e.size = c.isNull(3) ? 0 : c.getLong(3);
+                    if (e.id != null && e.name != null) all.put(e.name.toLowerCase(java.util.Locale.ROOT), e);
+                }
+            }
+            return all;
+        }
+
+        /** What this path leads to from this folder; null: nothing. */
+        private Entry at(String folder, String[] path) {
+            Entry e = null;
+            for (String name : path) {
+                if (e != null && !e.folder) return null;
+                e = inside(e == null ? folder : e.id).get(name.toLowerCase(java.util.Locale.ROOT));
+                if (e == null) return null;
+            }
+            return e;
+        }
+
+        /** The folder that has this file, from this one down: the nearest. */
+        private String find(String root, String[] path) {
+            List<String> level = new ArrayList<>();
+            level.add(root);
+            for (int deep = 0, looked = 0; deep < DEEP; deep++) {
+                final List<String> next = new ArrayList<>();
+                for (String folder : level) {
+                    if (stopBringing || ++looked > FOLDERS) return null;
+                    final Entry e = at(folder, path);
+                    if (e != null && !e.folder) return folder;
+                    for (Entry one : inside(folder).values()) if (one.folder) next.add(one.id);
+                }
+                level = next;
+            }
+            return null;
+        }
+
+        private void take(Entry e, String to) {
+            e.to = to;
+            files.add(e);
+            all += e.size;
+        }
+
+        private void needed(String top, String name) {
+            final Entry e = at(top, name.split("/"));
+            if (e == null || e.folder) System.err.println("games: " + game + " has no " + name);
+            else if (e.to == null) take(e, name);
+        }
+
+        private void every(String folder, String to, String start, java.util.Set<String> without, int deep) {
+            for (Entry e : inside(folder).values()) {
+                if (stopBringing) return;
+                if (e.folder && deep > 0 && !(to.isEmpty() && without.contains(e.name))) every(e.id, to + e.name + "/", start, without, deep - 1);
+                else if (!e.folder && e.name.startsWith(start)) take(e, to + e.name);
+            }
+        }
+
+        private void remove(File f) {
+            final File[] inside = f.listFiles();
+            if (inside != null) for (File one : inside) remove(one);
+            f.delete();
+        }
     }
 
     /** The program's folder in the phone's own file manager ({@link FolderProvider}). false: it can't show it. */

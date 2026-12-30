@@ -1,0 +1,2 @@
+# A texture pack of New Super Mario Bros. Wii for Dolphin: its pictures, wherever they are in the folder.
+tex1_*

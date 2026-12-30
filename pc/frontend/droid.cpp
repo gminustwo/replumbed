@@ -108,6 +108,58 @@ std::vector<Picked> TakePicked()
     return out;
 }
 
+void PickGame(const std::string& game, const std::string& folder)
+{
+    Call c;
+    if (!c.env) return;
+    if (const jmethodID m = c.Find("pickGame", "(Ljava/lang/String;Ljava/lang/String;)V")) c.env->CallVoidMethod(c.activity, m, c.Text(game), c.Text(folder));
+}
+
+void BringGame(const std::string& game, const std::string& folder, const std::string& from)
+{
+    Call c;
+    if (!c.env) return;
+    if (const jmethodID m = c.Find("bringGame", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"))
+        c.env->CallVoidMethod(c.activity, m, c.Text(game), c.Text(folder), c.Text(from));
+}
+
+void StopBringing()
+{
+    Call c;
+    if (!c.env) return;
+    if (const jmethodID m = c.Find("stopBringing", "()V")) c.env->CallVoidMethod(c.activity, m);
+}
+
+void Working(bool on)
+{
+    Call c;
+    if (!c.env) return;
+    if (const jmethodID m = c.Find("working", "(Z)V")) c.env->CallVoidMethod(c.activity, m, (jboolean)on);
+}
+
+float BringProgress()
+{
+    Call c;
+    if (!c.env) return -1.0f;
+    const jmethodID m = c.Find("bringProgress", "()F");
+    return m ? c.env->CallFloatMethod(c.activity, m) : -1.0f;
+}
+
+bool TakeGame(Brought& one)
+{
+    Call c;
+    if (!c.env) return false;
+    const jmethodID m = c.Find("takeGame", "()[Ljava/lang/String;");
+    const jobjectArray all = m ? (jobjectArray)c.env->CallObjectMethod(c.activity, m) : nullptr;
+    if (c.Failed() || !all || c.env->GetArrayLength(all) != 3) return false;
+    std::string s[3];
+    for (jsize i = 0; i < 3; i++) s[i] = c.From((jstring)c.env->GetObjectArrayElement(all, i));
+    one = {s[0], "", "", s[2]};
+    if (!s[1].empty() && s[1][0] == '!') one.problem = s[1].substr(1);
+    else one.path = s[1];
+    return true;
+}
+
 bool OpenFolder()
 {
     Call c;

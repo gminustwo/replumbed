@@ -3,6 +3,7 @@
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "hd.h"
 #include "child.h"
+#include "droid.h"
 #include "place.h"
 
 #include <algorithm>
@@ -18,6 +19,9 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__ANDROID__)
+#include <dlfcn.h>
+#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -50,7 +54,10 @@ fs::path Maker(const std::string& programDir)
 #ifdef _WIN32
     return fs::u8path(programDir) / "hd" / "nsmb-hd.exe";
 #elif defined(__ANDROID__)
-    return {};                                          // (packs and characters are made on a PC or a Mac)
+    // (beside the program's own library: Android starts programs from nowhere else)
+    Dl_info own{};
+    if (!dladdr((const void*)&Has, &own) || !own.dli_fname) return {};
+    return fs::path(own.dli_fname).parent_path() / "libnsmb-hd.so";
 #elif defined(__APPLE__)
     std::error_code e;
     const fs::path own = fs::u8path(place::Program()).parent_path().parent_path() / "Resources" / "hd" / "nsmb-hd";
@@ -120,6 +127,9 @@ void End()
 {
     if (!done && trouble.empty()) trouble = "It ended early (the log has more).";
     ended = true;
+#ifdef __ANDROID__
+    droid::Working(false);
+#endif
 }
 }
 
@@ -303,7 +313,26 @@ static bool Run(const std::vector<fs::path>& args)
     progress = 0;
     trouble.clear();
     std::string why;
+#ifdef __ANDROID__
+    // (how many processes it works with beside its first: each takes some hundred MB, and Android ends what takes too much)
+    const long long memory = (long long)sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGE_SIZE) >> 20;
+    long long unused = memory;                          // (what other apps leave)
+    if (FILE* const f = fopen("/proc/meminfo", "r"))
+    {
+        char line[128];
+        while (fgets(line, sizeof line, f))
+            if (long long kb; sscanf(line, "MemAvailable: %lld", &kb) == 1) unused = kb >> 10;
+        fclose(f);
+    }
+    const int workers = std::min(memory < 5000 ? 1 : memory < 6500 ? 2 : memory < 9000 ? 3 : 4, unused < 1200 ? 1 : unused < 1900 ? 2 : 4);
+    fprintf(stderr, "hd: %lld MB of memory, %lld not in use: %d at a time\n", memory, unused, workers);
+    setenv("NSMB_WORKERS", std::to_string(workers).c_str(), 1);
+    droid::Working(true);                               // (before it: it may end at once)
+#endif
     if (maker.Start(args, Line, End, why)) return true;
+#ifdef __ANDROID__
+    droid::Working(false);
+#endif
     fprintf(stderr, "hd: error: the maker did not start (%s)\n", why.c_str());
     return false;
 }
@@ -319,6 +348,9 @@ static void Clean()
 void Stop()
 {
     if (maker.Running()) fprintf(stderr, "hd: stopped\n");
+#ifdef __ANDROID__
+    if (maker.Running()) droid::Working(false);
+#endif
     maker.Stop();
     Clean();
 }

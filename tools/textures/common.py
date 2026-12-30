@@ -20,8 +20,11 @@ M64 = (1 << 64) - 1
 
 
 def data(*path):
-    """A file of the repository, or its copy in the packed maker (tools/hd/nsmb_hd.spec)."""
-    return os.path.join(getattr(sys, '_MEIPASS', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')), *path)
+    """The text of a file of the repository, or of its copy in the packed maker (tools/hd/nsmb_hd.spec, tools/hd/build_android.sh)."""
+    if hasattr(__loader__, 'archive'):                  # (Android's, which is a zip)
+        return __loader__.get_data(os.path.join(__loader__.archive, *path)).decode()
+    with open(os.path.join(getattr(sys, '_MEIPASS', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')), *path), encoding='utf-8') as f:
+        return f.read()
 
 
 def mix(h, w):
