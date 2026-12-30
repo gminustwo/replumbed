@@ -8,12 +8,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -107,7 +109,7 @@ std::atomic<bool> ended{false};
 std::atomic<float> progress{0.0f};
 std::string trouble, name;              // (of the maker's thread, until ended; the character's)
 bool character = false, done = false;
-fs::path unpacked;                      // where the maker has a game out of its archive meanwhile (it is large)
+fs::path user, unpacked;                // the folder that the packs go into, and where the maker has a game out of its archive meanwhile (it is large)
 
 void Line(std::string line)
 {
@@ -268,7 +270,8 @@ static bool Run(const std::vector<fs::path>& args);
 bool Start(const std::string& programDir, const std::string& rom, const Sources& from, const std::string& userDir)
 {
     if (Running()) return false;
-    std::vector<fs::path> args = {Maker(programDir), fs::u8path(rom), fs::u8path(userDir)};
+    user = fs::u8path(userDir);
+    std::vector<fs::path> args = {Maker(programDir), fs::u8path(rom), user};
     games.clear();
     std::string all;
     for (const auto& [option, source, pack] : {std::tuple{"--deluxe", &from.deluxe, kDeluxeName}, {"--wiiu", &from.wiiu, kWiiUName}, {"--wii", &from.wii, kWiiName}})
@@ -296,6 +299,7 @@ bool IsCharacter(const std::string& file)
 bool StartCharacter(const std::string& programDir, const std::string& rom, const std::string& file, const std::string& userDir)
 {
     if (Running()) return false;
+    user = fs::u8path(userDir);
     fprintf(stderr, "hd: a character from %s\n", file.c_str());
     const fs::path from = fs::u8path(file);
     character = true;
@@ -345,14 +349,38 @@ static void Clean()
     unpacked.clear();
 }
 
+// What it had begun: files with ".new" after a pack's name, up to 500 MB.
+static void Drop()
+{
+    std::vector<std::pair<std::string, std::string>> begun = {{"characters/", ".nsmbcharacter"}};
+    begun.insert(begun.end(), std::begin(kPacks), std::end(kPacks));
+    for (int tries = 0; tries < 20; ++tries)
+    {
+        bool left = false;
+        std::error_code e;
+        for (const auto& [folder, ending] : begun)
+            for (const auto& f : fs::directory_iterator(user / folder, e))
+                if (f.path().filename().u8string().find(ending + ".new") != std::string::npos)
+                {
+                    std::error_code no;
+                    if (!fs::remove(f.path(), no) && no) left = true;
+                }
+        if (!left) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));     // (one of its processes hasn't let go of it yet)
+    }
+    fprintf(stderr, "hd: some of what it had begun could not be deleted\n");
+}
+
 void Stop()
 {
+    const bool runs = maker.Running();
     if (maker.Running()) fprintf(stderr, "hd: stopped\n");
 #ifdef __ANDROID__
     if (maker.Running()) droid::Working(false);
 #endif
     maker.Stop();
     Clean();
+    if (runs) Drop();
 }
 
 bool Running() { return maker.Running() || ended; }             // (until its end is taken)
@@ -364,6 +392,7 @@ bool Ended(std::string& problem)
     maker.Join();
     Clean();
     problem = trouble;
+    if (!problem.empty()) Drop();
     return true;
 }
 
