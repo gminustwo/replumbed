@@ -488,6 +488,13 @@ uint composite(uint val1, uint val2, uint wm, uint blendCnt, uint eva, uint evb,
 
 // The rest of it, without a texture pack.
 const char* const kPlain = R"(
+// A place that is on the edge between two DS pixels but for rounding, on it: it is always of the one it begins.
+vec2 onEdge(vec2 at)
+{
+    vec2 edge = floor(at + 0.5);
+    return mix(at, edge, lessThan(abs(at - edge), vec2(1.0 / 1024.0)));
+}
+
 // What is over what: K_FRONT has the layers of this run from the front, S the sprites of a priority, B a BG and its kind.
 #if K_PIECE
 // A piece's pixel at a place of its own screen: 6-bit color, or 0 for none. What is over what goes as on the screen.
@@ -516,7 +523,7 @@ vec4 piece()
     for (int i = 0; i < 4; i++)
     {
         vec2 q = at + vec2((i & 1) != 0 ? 0.25 : -0.25, (i & 2) != 0 ? 0.25 : -0.25);
-        uint c = piecePixel(uPieceFrom.xy + (q - uPieceTo.xy) / uPieceTo.zw * uPieceFrom.zw + 1.0 / 1024.0);
+        uint c = piecePixel(onEdge(uPieceFrom.xy + (q - uPieceTo.xy) / uPieceTo.zw * uPieceFrom.zw));
         if (c != 0u) sum += vec4(float(c & 0x3Fu) / 63.0, float((c >> 8) & 0x3Fu) / 63.0, float((c >> 16) & 0x3Fu) / 63.0, 1.0) *
                             (c >= 0x10000000u ? uOpacity.x : uOpacity.y);
     }
@@ -537,8 +544,8 @@ void main()
     float dsy = 192.0 - gl_FragCoord.y / uScale.y;
     // Where each layer is sampled: the top-left of this sub-pixel, so that at scale 1 it is the DS's
     // own pixel position (the 2D layers' moved by uShift; x is the screen's, for the 3D layer).
-    // (and a little on, so that one that falls on the edge between two DS pixels is always of the one it begins)
-    float u = dsx - uShift - 0.5 / uScale.x + 1.0 / 1024.0, v = dsy - 0.5 / uScale.y + 1.0 / 1024.0;
+    vec2 from = onEdge(vec2(dsx - uShift - 0.5 / uScale.x, dsy - 0.5 / uScale.y));
+    float u = from.x, v = from.y;
     int line = clamp(int(floor(dsy)), uRunLines.x, uRunLines.y);
     int x = clamp(int(floor(dsx)), 0, int(uWide) - 1);
     uint wm = windowsHere(dsx);
