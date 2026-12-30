@@ -79,7 +79,8 @@ def main():
         parser.error('Supply --eu, --us, or both')
     with tempfile.TemporaryDirectory(prefix='replumbed-ui-') as folder:
         root = Path(folder)
-        check_small_rooms(args.exe.resolve(), (args.eu or args.us).resolve(), profile_for(root, 'rooms', 'en'))
+        room_rom = args.eu or args.us
+        check_small_rooms(args.exe.resolve(), room_rom.resolve(), profile_for(root, 'rooms', 'en'))
         print('Small rooms selector passed')
         if args.eu:
             check_selector(args.exe.resolve(), args.eu.resolve(), profile_for(root, 'eu', 'fr'), True)
