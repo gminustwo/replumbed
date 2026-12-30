@@ -63,9 +63,9 @@ class Tiles:
         if key not in self.done:
             if sheet not in self.sheets:
                 name = 'Pa' + sheet.replace('.', '_', 1)
-                self.sheets[sheet] = np.asarray(self.d.tiles(name)[name], np.float32)
+                self.sheets[sheet] = self.d.tiles(name)[name]   # (made decimals tile by tile: 50 MB less)
             x, y = n % 32 * 64, n // 32 * 64
-            a = self.sheets[sheet][y:y + 64, x:x + 64]
+            a = self.sheets[sheet][y:y + 64, x:x + 64].astype(np.float32)
             show = a[..., 3:] / 255                     # (the two pixels around a tile are its neighbors')
             parts = np.concatenate([a[..., :3] * show, a[..., 3:]], -1)
             b = np.stack([np.asarray(Image.fromarray(parts[..., c]).resize((T, T), Image.BICUBIC, box=(2, 2, 62, 62))) for c in range(4)], -1)

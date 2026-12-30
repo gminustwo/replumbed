@@ -11,6 +11,9 @@ val version = fromLists("NSMB_VERSION")
 val letter = fromLists("NSMB_PLAYTEST")
 val code = version.split(".").map { it.toInt() }.let { it[0] * 10000 + it[1] * 100 + it[2] }
 
+// The HD maker (tools/hd/build_android.sh): without NSMB_HD_ANDROID the app takes only packs that were made elsewhere.
+val hd: String? = System.getenv("NSMB_HD_ANDROID")
+
 fun given(name: String): String {
     val value = (project.findProperty("nsmb.$name") as String?) ?: System.getenv("NSMB_" + name.uppercase())
         ?: error("nsmb.$name is needed: -Pnsmb.$name=<path> (gradle.properties)")
@@ -61,6 +64,14 @@ android {
         named("main") {
             java.srcDirs("src/main/java", "$sdl/android-project/app/src/main/java")
             System.getenv("NSMB_DOC")?.let { assets.srcDir(it) }        // (the licenses: tools/package/android.sh)
+            hd?.let { jniLibs.srcDir("$it/lib") }
+        }
+    }
+    // Android starts a program (the HD maker's) only from a file of its own, not out of the APK.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = hd != null
+            keepDebugSymbols += "**/libnsmb-hd-files.so"        // (a zip)
         }
     }
 

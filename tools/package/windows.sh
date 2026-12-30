@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes the Windows package, build/dist/replumbed-<version>-windows-x64.zip, from what is built (Git Bash or MSYS2):
 #   tools/package/windows.sh [build folder] [HD maker's work folder]        (build/host, build/hd/win)
-# The build folder is CMake's; the HD maker's is made here when it is missing (tools/hd/build.sh). In the zip: the program, its DLLs, the
+# The build folder is CMake's; the HD maker's is made here when it is missing or out of date (tools/hd/build.sh). In the zip: the program, its DLLs, the
 # HD maker, RecompLauncher's setup file and the licenses. No game data: the player's own ROM has that. The program updates itself from this file (pc/frontend/update.cpp).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -11,7 +11,10 @@ deps="${NSMB_NETDEPS:-$root/build/netdeps-win}"
 mingw="${MINGW:-/c/msys64/ucrt64}"
 python="${PYTHON:-python3}"
 [ -f "$build/replumbed.exe" ] || { echo "there is no replumbed.exe in $build" >&2; exit 1; }
-[ -f "$maker/hd/nsmb-hd.exe" ] || PYTHON="$python" bash "$root/tools/hd/build.sh" "$maker"
+# (again when something of it has changed since)
+if [ ! -f "$maker/hd/nsmb-hd.exe" ] || [ -n "$(find "$root/tools" -newer "$maker/hd/nsmb-hd.exe" \( -name '*.py' -o -name '*.spec' \) -print -quit)" ]; then
+    PYTHON="$python" bash "$root/tools/hd/build.sh" "$maker"
+fi
 
 value() { sed -n "s/^set($1 \"\([^\"]*\)\").*/\1/p" "$root/CMakeLists.txt" | tr -d '\r'; }
 version="v$(value NSMB_VERSION)$(value NSMB_PLAYTEST)"

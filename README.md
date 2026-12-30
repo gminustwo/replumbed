@@ -164,8 +164,12 @@ for menus and messages. You can change the language without rebuilding the pack.
 - The DS game's logo is drawn from the DS's own. A large picture of the logo (`user/logo.png`, or the one that you gave the
   program's shortcut in Steam) is used instead, if it is that logo.
 - What none of the games has a counterpart for stays the DS's, such as Dry Bowser and the blue shell.
-- On Android the packs aren't made but added: "Game files" there takes the ones that Replumbed has made on a PC or a Mac, from its folders
-  `textures`, `elements`, `models`, `scenes` and `sounds`.
+- **On Android** the phone makes the packs too, in about three to five minutes for each game on a fast one. Copy the game's folder to the phone first
+  (Android doesn't let an app read all of `Download`, so into a folder of its own in there); "Choose" opens Android's own picker for it. For the Wii U's
+  game that is a `.wua`, `.zip` or `.7z`. The app copies what it needs of the game (about 0.7 GB of Deluxe, 0.3 GB of the Wii game) and
+  removes that copy when the packs are ready. Once the start screen says "HD graphics" with a percentage, you can use other apps meanwhile; what is
+  interrupted all the same goes on at the next start. "HD graphics (packs)" > "Add" takes finished packs that Replumbed has made on
+  a PC or a Mac, from its folders `textures`, `elements`, `models`, `scenes` and `sounds`.
 - Texture packs of others or your own are added on the start screen's [Mods](#mods) page.
 
 [docs/graphics.md](docs/graphics.md) says what the packs hold, and how to make them, or a texture pack with an AI upscaler, by hand.
@@ -238,7 +242,7 @@ its flag goes up on the castles and at the levels' middle, and a level ends with
   speaks in that game, so Mario's voice stays.
 
 A finished character is one file, `user/characters/NAME.nsmbcharacter`; those of others can be added the same way.
-On Android only finished ones can be added. To share one, put that file in a `.zip`, or the model with its other looks and its sounds beside it.
+On Android a character is made from one file too: the model, a disc's `.bin` or `.iso`, or a `.zip` with all that belongs together. To share one, put that file in a `.zip`, or the model with its other looks and its sounds beside it.
 `python tools/characters/make_character.py ROM FILE OUT` does the same without the program. No character is part of this repository.
 
 ### Texture packs
@@ -274,7 +278,8 @@ cmake --build build/host
 lld are elsewhere than in `C:/msys64/ucrt64/bin`, `NSMB_CLANG_BIN` names their folder.
 
 The HD maker is a program of its own, in the folder `hd` beside the exe (without it the start screen doesn't offer HD graphics):
-`tools/hd/build.sh WORK` packs it into `WORK/hd`, on each system for that one (on Windows with Python from python.org).
+`tools/hd/build.sh WORK` packs it into `WORK/hd`, on each system for that one (on Windows with Python from python.org). For Android
+`tools/hd/build_android.sh OUT` does it, on any of them, with Python, numpy, Pillow and zstandard for it.
 
 `tools/package/windows.sh` makes the release's zip from both.
 

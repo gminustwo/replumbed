@@ -237,8 +237,8 @@ class Deluxe:
             gloss = .5 * np.clip(n @ half, 0, 1) ** 40
             scr = np.stack([w / 2 + p[:, 0] * scale * over, h / 2 - p[:, 1] * scale * over, p[:, 2]], 1)
             raster(color, depth, scr[faces], uv[faces], light[faces], gloss[faces], tex, wrap)
-        a = color[..., 3:]
-        small = (color * np.concatenate([np.repeat(a, 3, -1), np.ones_like(a)], -1)).reshape(size[1], over, size[0], over, 4).mean((1, 3))
+        color[..., :3] *= color[..., 3:]                    # (in place: large ones take 200 MB)
+        small = color.reshape(size[1], over, size[0], over, 4).mean((1, 3))
         small[..., :3] /= np.maximum(small[..., 3:], 1e-6)
         small[..., 3] *= 255
         return np.clip(small + .5, 0, 255).astype(np.uint8)

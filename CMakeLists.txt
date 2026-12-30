@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(replumbed LANGUAGES C CXX ASM)
 
 # The version shown in the log and, later, the launcher and the updater.
-set(NSMB_VERSION "0.0.5")
+set(NSMB_VERSION "0.0.6")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
 set(NSMB_PLAYTEST "")
 
@@ -110,7 +110,7 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC pc/third_party/imgui)
 target_link_libraries(imgui PUBLIC SDL2::SDL2)
 if(ANDROID)
-    target_link_libraries(imgui PUBLIC GLESv3)
+    target_link_libraries(imgui PUBLIC GLESv3 EGL)
 endif()
 
 # rcheevos (MIT, pc/third_party/rcheevos): what is said to RetroAchievements' site and what it answers. QR codes (MIT).
@@ -238,6 +238,8 @@ target_sources(replumbed PRIVATE
     pc/screen/hud.cpp
     pc/render/capture.cpp
     pc/render/gl_renderer.cpp
+    pc/render/screen_programs.cpp
+    pc/frontend/gl_helper.cpp
     pc/render/gles.cpp
     pc/render/gl3d.cpp
     pc/render/scene3d.cpp

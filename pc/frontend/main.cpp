@@ -71,6 +71,7 @@ extern "C" {
 #include "mods.h"
 #include "droid.h"
 #include "gles.h"
+#include "gl_helper.h"
 #include "in_memory.h"
 #include "place.h"
 #include "state.h"
@@ -1376,6 +1377,12 @@ int main(int argc, char** argv)
         else if (a == "--fps") { std::string v = next(); opt.fps = v == "native" ? -1 : std::max(0, atoi(v.c_str())); opt.fpsGiven = true; }
         else if (a == "--gl-hi3d") opt.glHi3D = true;
         else if (a == "--no-game-thread") opt.noGameThread = true;
+        else if (a == "--env")          // (tests) NAME=VALUE, where a program can't be started with one: Android
+        {
+            const std::string v = next();
+            const size_t is = v.find('=');
+            if (is != std::string::npos) SDL_setenv(v.substr(0, is).c_str(), v.c_str() + is + 1, 1);
+        }
         else if (a == "--gl-scale") opt.glScale = std::max(1, atoi(next().c_str()));
         else if (a == "--fullscreen") opt.fullscreen = true;
         else if (a == "--user") opt.userDir = next();
@@ -1621,6 +1628,7 @@ int main(int argc, char** argv)
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* texture = nullptr;
     SDL_GLContext playContext = nullptr;
+    GlHelper glHelper;          // (a second context, for the thread that makes programs ahead)
     std::unique_ptr<render::GLRenderer> playGL;
     std::unique_ptr<render::Overlay> overlay;   // the world's overview panel, the star coins and stored item
     bool vsync = false;
@@ -1690,6 +1698,9 @@ int main(int argc, char** argv)
             if (!playGL->Init(glWhy)) playGL.reset();
             else
             {
+                if (opt.gles) playGL->Drawers().KeepIn(host::UserDir + "/programs.bin", SDL_GL_GetProcAddress);
+                if (glHelper.Make(window, playContext))
+                    playGL->Drawers().UseThread([&] { return glHelper.Enter(); }, [&] { glHelper.Leave(); });
                 playGL->SetHold3D(opt.hold3D, opt.logTileChanges);
                 overlay = std::make_unique<render::Overlay>();
                 std::string why;
@@ -1878,6 +1889,23 @@ int main(int argc, char** argv)
         from.wiiTextures = of("game.wii_textures", hd::WiiTextures);
         return from;
     };
+#ifdef __ANDROID__
+    // An app gets no path to the player's files: what the maker needs of a game is copied into the user folder, from where it goes again when the
+    // packs are made. "game.deluxe_from" and the like have where it was, for the next version that makes them again.
+    struct Source { const char *name, *game; hd::Finder files; };
+    static const Source kSources[] = {{"game.deluxe", "deluxe", hd::GameFiles}, {"game.wiiu", "wiiu", hd::WiiUFiles}, {"game.wii", "wii", hd::WiiFiles}, {"game.wii_textures", "wii_textures", hd::WiiTextures}};
+    const std::string sourceFolder = host::UserDir + "/.games/";
+    std::set<std::string> lost;             // (that could not be copied again)
+    auto dropCopies = [&] {                 // (made, stopped or failed: nothing uses them again. What was interrupted goes on with them)
+        std::error_code e;
+        for (const Source& s : kSources) std::filesystem::remove_all(std::filesystem::u8path(sourceFolder + s.game), e);
+    };
+    auto hdGone = [&]() -> const Source* {  // one that has to be copied again (nullptr: none)
+        for (const Source& s : kSources)
+            if (!setting(s.name).empty() && s.files(setting(s.name)).empty() && !setting((std::string(s.name) + "_from").c_str()).empty() && !lost.count(s.game)) return &s;
+        return nullptr;
+    };
+#endif
     auto makeHd = [&](const std::string& rom) {
         if (setting("game.wii_textures").empty())               // (none was chosen: the one that Dolphin uses)
             if (const std::string own = hd::DolphinsTextures(); !own.empty()) settings["game.wii_textures"] = own;
@@ -1906,6 +1934,9 @@ int main(int argc, char** argv)
             if (!hd::Take(host::UserDir)) problem = "The packs could not be put in their place.";
             previews::Forget();
         }
+#ifdef __ANDROID__
+        dropCopies();
+#endif
         hdProblem = problem;
         settings["game.hd_made"] = problem.empty() ? kHdMade : kHdFailed;          // (it is tried again when a folder is chosen again)
         fprintf(stderr, "hd: %s\n", problem.empty() ? "the packs are ready" : ("error: " + problem).c_str());
@@ -2043,9 +2074,15 @@ int main(int argc, char** argv)
     // (packs that another version made are made again on the start screen: it isn't skipped until they are, or the player stops it. Not
     // when the games they are made from are no longer there: it would be back at every start.)
     bool hdAgain = false;
+    const auto hdThere = [&] {
+#ifdef __ANDROID__
+        if (hdGone()) return true;
+#endif
+        return !hdSources().None();
+    };
     if (showLauncher && !opt.launcher && setting("launcher.skip") == "1")
     {
-        hdAgain = canMakeHd && hdProblem.empty() && setting("game.hd_made") != kHdMade && romProblem(opt.rom).empty() && !hdSources().None();
+        hdAgain = canMakeHd && hdProblem.empty() && setting("game.hd_made") != kHdMade && romProblem(opt.rom).empty() && hdThere();
         if (hdAgain) fprintf(stderr, "start: the launcher is set to be skipped, but this version makes the HD graphics again: the launcher\n");
         else if (romProblem(opt.rom).empty())
         {
@@ -2205,6 +2242,9 @@ int main(int argc, char** argv)
             if (!folder.empty()) std::filesystem::remove_all(std::filesystem::u8path(folder), e);
         };
         removeAll(addingFolder);
+#ifdef __ANDROID__
+        removeAll(host::UserDir + "/.new");         // (copies of what was added)
+#endif
         if (!hd::Running()) removeAll(host::UserDir + "/.unpacked");        // (the maker's, if the program was ended meanwhile)
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
         auto addFile = [&](const std::string& path, bool picked = false) {
@@ -2312,18 +2352,19 @@ int main(int argc, char** argv)
             models.pop_front();
             addCharacter(model);
         };
+        bool brings = false;            // (Android: a game's files are being copied for the HD graphics)
         const auto adds = [&] { return adding.valid() || !toAdd.empty() || !models.empty(); };
         // (chosen before the ROM, with another Wii folder, or made by another version)
         auto hdDue = [&]() {
             return canMakeHd && m.romProblem.empty() && !(m.deluxe.empty() && m.wiiu.empty() && m.wii.empty()) && !hd::Running() && !update::Busy() && hdProblem.empty()
-                && setting("game.hd_made") != kHdMade;
+                && setting("game.hd_made") != kHdMade && !brings;
         };
         ui::Open(true);
         if (hdAgain) ui::Toast(tr("The HD graphics are made again for this version. You can play meanwhile."), 8.0);
         if (uiPages) ui::ShowPage(0);
         discord::Show("Start screen", "");
         bool play = false, quitLauncher = false, updateAsked = opt.update;
-        while ((!play || makesCharacter() || adds()) && !quitLauncher && update::Now().state != update::State::Installed)
+        while ((!play || makesCharacter() || adds() || brings) && !quitLauncher && update::Now().state != update::State::Installed)
         {
             SDL_Event e;
             {
@@ -2392,7 +2433,33 @@ int main(int argc, char** argv)
                 ui::UseElements(menuElements());
             }
             addNext();
+#ifdef __ANDROID__
+            if (droid::BringProgress() >= 0) brings = true;
+            for (droid::Brought g; droid::TakeGame(g);)
+            {
+                brings = false;
+                if (!hd::Running()) droid::Working(false);      // (the maker has it on again)
+                const Source& s = *std::find_if(std::begin(kSources), std::end(kSources) - 1, [&](const Source& s) { return g.game == s.game; });
+                fprintf(stderr, "start: %s: %s\n", s.name, !g.path.empty() ? "its files are here" : g.problem.empty() ? "stopped" : g.problem.c_str());
+                if (!g.problem.empty()) lost.insert(s.game), ui::Toast(tr(g.problem), 8.0);
+                if (g.path.empty()) continue;
+                lost.erase(s.game);
+                settings[std::string(s.name) + "_from"] = g.from;
+                std::string* const shown[] = {&m.deluxe, &m.wiiu, &m.wii, &m.wiiTextures};
+                chooseHd(s.name, *shown[&s - kSources], g.path);
+            }
+            if (hdDue())
+                if (const Source* s = hdGone())
+                {
+                    fprintf(stderr, "start: %s: copied again for the HD graphics\n", s->name);
+                    brings = true;
+                    droid::BringGame(s->game, sourceFolder + s->game, setting((std::string(s->name) + "_from").c_str()));
+                }
+#endif
             if (hdDue()) makeHd(m.romPath);
+#ifdef __ANDROID__
+            if (!hdProblem.empty() && setting("game.hd_made") != kHdFailed && setting("game.hd_made") != kHdStopped) settings["game.hd_made"] = kHdFailed, saveSettings();
+#endif
             makePreviews(m.romProblem.empty() ? m.romPath : "", !play);
             m.wiiTextures = setting("game.wii_textures");
             m.makesCharacter = makesCharacter();
@@ -2400,7 +2467,8 @@ int main(int argc, char** argv)
             m.hdProgress = hd::Running() && !m.makesCharacter ? hd::Progress() : -1.0f;
             m.hdProblem = hdProblem;
 #ifdef __ANDROID__
-            m.hdProgress = droid::PickProgress();
+            m.addProgress = droid::PickProgress();
+            m.bringProgress = brings ? std::max(0.0f, droid::BringProgress()) : -1.0f;
             for (const droid::Picked& p : droid::TakePicked())
             {
                 if (!p.problem.empty()) ui::Toast(p.problem, 6.0);
@@ -2439,6 +2507,7 @@ int main(int argc, char** argv)
                 case ui::Act::UseRom: chooseRom(r.key); break;
 #ifdef __ANDROID__
                 case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
+                case ui::Act::PickGame: if (!brings) droid::PickGame(r.key, sourceFolder + r.key); break;
 #endif
                 case ui::Act::UseDeluxe: chooseHd("game.deluxe", m.deluxe, r.key); break;
                 case ui::Act::UseWiiU: chooseHd("game.wiiu", m.wiiu, r.key); break;
@@ -2450,7 +2519,13 @@ int main(int argc, char** argv)
                     if (!opt.hidden && SDL_OpenURL(r.key.c_str()) != 0) ui::Toast(r.key, 8.0);      // (no browser: where it is)
                     break;
                 case ui::Act::StopHd:
+#ifdef __ANDROID__
+                    if (brings) droid::StopBringing();
+#endif
                     hd::Stop();
+#ifdef __ANDROID__
+                    dropCopies();
+#endif
                     settings["game.hd_made"] = kHdStopped;          // (until a folder is chosen again)
                     hdProblem = "Stopped.";
                     saveSettings();
@@ -2499,6 +2574,10 @@ int main(int argc, char** argv)
             }
             if (recordPipe) RecordPicture(dw, dh, 1.0 / 60.0);
             SDL_GL_SwapWindow(window);
+            {
+                const bool hd = setting("display.hd", "1") == "1";
+                playGL->MakeAhead(hd && !(texturePacks.empty() && elementPacks.empty()), hd && !scenePacks.empty());
+            }
             if (!vsync) SDL_Delay(8);
         }
         menu_sound::Stop();
@@ -2520,6 +2599,7 @@ int main(int argc, char** argv)
             steampad::Stop();
             overlay.reset();
             if (playGL) playGL.reset();
+            glHelper.Delete();
             if (playContext) SDL_GL_DeleteContext(playContext);
             if (window) SDL_DestroyWindow(window);
             SDL_Quit();
@@ -2871,11 +2951,7 @@ int main(int argc, char** argv)
     // Where each frame's time goes, for the perf and slow lines.
     double sumRun = 0, sumPresent = 0, maxRun = 0;
     // The GPU's time for each picture (timer queries, read four pictures later so nothing waits).
-    GLuint gpuQueries[4] = {};
-    bool gpuQueryUsed[4] = {};
-    int gpuQueryNext = 0;
-    double sumGpu = 0, maxGpu = 0;
-    long gpuSamples = 0;
+    render::GpuTimes gpuTimes;
     int slowThisMinute = 0;
     double slowMinute = Now();
     // One game frame: input, the console (and the comparison console), the tests, the log's state
@@ -4416,13 +4492,17 @@ int main(int argc, char** argv)
         // driver lets the program draw a picture or two ahead, then holds it back), so the clock at
         // drawing would move the pictures unevenly (two nearly alike, then a jump). Each picture
         // is one refresh later, pulled gently toward the clock (so it never drifts away from it).
+        // A graphics card that can't keep up misses refreshes: those are left out whole. (Without that the pull alone has to make
+        // up for them, and the pictures come so late that the game frames they are for are gone: the picture stands still.)
         if (between)
         {
             const double now = Now();
             if (pictureClock == 0 || std::fabs(pictureClock - now) > 0.1) pictureClock = now;
             else
             {
-                pictureClock += 1.0 / targetFps;
+                const double refresh = 1.0 / targetFps;
+                pictureClock += refresh;
+                if (now - pictureClock > std::max(1.25 * refresh, 0.008)) pictureClock += std::floor((now - pictureClock) / refresh) * refresh;
                 pictureClock += 0.02 * (now - pictureClock);
             }
         }
@@ -4539,18 +4619,23 @@ int main(int argc, char** argv)
             if (want > shown)
             {
                 std::lock_guard<std::mutex> lock(handLock);
-                const Handed& h = hand[want % 3];
-                if (h.number == want)
+                // (one that is gone, as the picture is that late: the oldest there is after the one shown)
+                const Handed* due = &hand[want % 3];
+                if (due->number != want)
+                    for (int i = 0; i < 3; i++)
+                        if (hand[i].number > shown && (due->number <= shown || hand[i].number < due->number)) due = &hand[i];
+                const Handed& h = *due;
+                if (h.number > shown)
                 {
-                    if (want == shown + 1) std::swap(prevFrame, curFrame);
+                    if (h.number == shown + 1) std::swap(prevFrame, curFrame);
                     else
                     {
-                        const Handed& b = hand[(want - 1) % 3];
-                        prevFrame = b.number == want - 1 ? b.frame : h.frame;
+                        const Handed& b = hand[(h.number - 1) % 3];
+                        prevFrame = b.number == h.number - 1 ? b.frame : h.frame;
                     }
                     curFrame = h.frame;
                     if (h.cut) prevFrame = h.frame;
-                    shown = want;
+                    shown = h.number;
                     newFrame = true;
                 }
             }
@@ -4633,23 +4718,8 @@ int main(int argc, char** argv)
             // As many lines as the player wants, or those of the window; then it is made as large as the window.
             const int lines = atoi(setting("display.resolution").c_str());
             const float drawnScale = lines > 0 && dh > 0 ? std::max(0.25f, scale * (float)std::clamp(lines, 192, 4320) / dh) : scale;
-            if (!gpuQueries[0]) glGenQueries(4, gpuQueries);
-            const int qi = gpuQueryNext;
-            gpuQueryNext = (gpuQueryNext + 1) % 4;
-            if (gpuQueryUsed[qi])
-            {
-                GLint ready = 0;
-                glGetQueryObjectiv(gpuQueries[qi], GL_QUERY_RESULT_AVAILABLE, &ready);
-                if (ready)
-                {
-                    GLuint64 ns = 0;
-                    glGetQueryObjectui64v(gpuQueries[qi], GL_QUERY_RESULT, &ns);
-                    sumGpu += ns * 1e-9;
-                    maxGpu = std::max(maxGpu, ns * 1e-9);
-                    gpuSamples++;
-                }
-            }
-            glBeginQuery(GL_TIME_ELAPSED, gpuQueries[qi]);
+            gpuTimes.Next();
+            playGL->Times = &gpuTimes;
             // In a level: its HUD where the player wants it. (On the map: its counters and the stored item.)
             {
                 // (a level's start card is put together from the sheet, or it stays as the game has it)
@@ -4721,8 +4791,6 @@ int main(int argc, char** argv)
             const bool panel = panelIn > 0.0 || nsmb::MapPanelOpen();
             playGL->Draw(drawnScale, alpha, both ? 3 : focus ? 2 : panel ? 3 : 1);
             if (maker) maker->Take(*playGL), quit = maker->Done();
-            glEndQuery(GL_TIME_ELAPSED);
-            gpuQueryUsed[qi] = true;
             tDrawn = Now();
             perfPaired3D += playGL->Paired3D();
             perfUnpaired3D += playGL->Unpaired3D();
@@ -4791,6 +4859,7 @@ int main(int argc, char** argv)
             }
             for (int i = 0; i < std::max(1, presentsPerFrame); i++)
             {
+                if (i == 0) gpuTimes.Begin(render::GpuTimes::Window);
                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
                 glViewport(0, 0, dw, dh);
                 glClearColor(0, 0, 0, 1);
@@ -4884,8 +4953,10 @@ int main(int argc, char** argv)
                         soundWritten = due;
                     }
                 }
+                if (i == 0) gpuTimes.End();
                 SDL_GL_SwapWindow(window);
             }
+            playGL->MakeAhead();
         }
 
         const double end = Now();
@@ -4939,12 +5010,18 @@ int main(int argc, char** argv)
                 sumRun = maxRun = 0;
             }
             const long gameFrames = perfGameFrames.exchange(0);
-            char gpuInfo[128] = "";
-            if (gpuSamples)
-                snprintf(gpuInfo, sizeof gpuInfo, "; the GPU renderer %.2f ms a picture (worst %.1f) at %dx%d a screen",
-                         sumGpu / gpuSamples * 1000.0, maxGpu * 1000.0, playGL ? playGL->Width() : 0, playGL ? playGL->Height() : 0);
-            sumGpu = maxGpu = 0;
-            gpuSamples = 0;
+            char gpuInfo[256] = "";
+            if (gpuTimes.Pictures)
+            {
+                double ms[render::GpuTimes::kParts];
+                for (int i = 0; i < render::GpuTimes::kParts; i++) ms[i] = gpuTimes.Sum[i] / gpuTimes.Pictures * 1000.0;
+                using render::GpuTimes;
+                snprintf(gpuInfo, sizeof gpuInfo, "; the GPU renderer %.2f ms a picture (worst %.1f) at %dx%d a screen: 3D %.2f, backgrounds %.2f, "
+                         "2D %.2f, HUD %.2f; the window %.2f", ms[GpuTimes::Scene3D] + ms[GpuTimes::Backgrounds] + ms[GpuTimes::Screens] + ms[GpuTimes::Hud],
+                         gpuTimes.Worst * 1000.0, playGL ? playGL->Width() : 0, playGL ? playGL->Height() : 0, ms[GpuTimes::Scene3D], ms[GpuTimes::Backgrounds],
+                         ms[GpuTimes::Screens], ms[GpuTimes::Hud], ms[GpuTimes::Window]);
+            }
+            gpuTimes.Clear();
             char betweenInfo[256] = "";
             if (between)
             {
@@ -5034,10 +5111,11 @@ int main(int argc, char** argv)
     if (playGL)
     {
         SDL_GL_MakeCurrent(window, playContext);
-        if (gpuQueries[0]) glDeleteQueries(4, gpuQueries);
+        gpuTimes.Delete();
         overlay.reset();
         if (playGL->HdActive()) fprintf(stderr, "textures: %s\n", playGL->Textures().Report().c_str());
         playGL.reset();
+        glHelper.Delete();
     }
     if (playContext) SDL_GL_DeleteContext(playContext);
     if (texture) SDL_DestroyTexture(texture);

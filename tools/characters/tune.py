@@ -2,6 +2,7 @@
 
 In the character's file it is a sound pack of its own (tools/sounds/make_sounds.py), with nothing but that: the program plays it as it does the
 others' music, whichever pack is chosen for the rest."""
+import io
 import os
 import sys
 
@@ -44,4 +45,6 @@ def pack(rom, music):
     for n in NUMBERS:                                   # (the game plays each with its own volume, which is squared)
         same = (ds.music[FLAGPOLE].volume / ds.music[n].volume) ** 2
         out.music.append([n, number, -1, 0, gain * same, *(0.0, 0.0, 0, 0) * 2])
-    return b''.join(out.whole())
+    whole = io.BytesIO()
+    out.write_to(whole)
+    return whole.getvalue()
