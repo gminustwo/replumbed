@@ -70,6 +70,8 @@ const char* MenuText::operator()(const char* english) const
 
         // Display, sound and HUD
         {"Screens", {"Écrans", "Bildschirme", "Schermi", "Pantallas", "画面配置", "화면 배치", "屏幕布局"}},
+        {"DS mode", {"Mode DS", "DS-Modus", "Modalità DS", "Modo DS", "DSモード", "DS 모드", "DS模式"}},
+        {"On two displays", {"Sur deux affichages", "Auf zwei Displays", "Su due display", "En dos monitores", "2つの画面に表示", "두 디스플레이에 표시", "在两个显示器上"}},
         {"One large", {"Un écran agrandi", "Ein großer Bildschirm", "Uno schermo grande", "Una pantalla grande", "片方を大きく", "한 화면 크게", "一大一小"}},
         {"Only the one in use", {"Seulement celui utilisé", "Nur der benutzte", "Solo quello in uso", "Solo la que se usa", "使用中の画面のみ", "사용 중인 화면만", "仅显示当前使用的屏幕"}},
         {"Same size", {"Même taille", "Gleich groß", "Stesse dimensioni", "Mismo tamaño", "同じ大きさ", "같은 크기", "等大"}},

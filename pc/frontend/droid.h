@@ -24,6 +24,7 @@ float BringProgress();                          // 0 to 1 while one is copied, e
 struct Brought { std::string game, path, problem, from; };      // (path or problem; neither: it was stopped)
 bool TakeGame(Brought& one);
 void Working(bool on);                          // files are copied or the HD maker runs: Android is not to end the program when it is not in front
+void WantSecondDisplay(bool on);                // the lower screen is to be on the second display (second_screen.h)
 bool OpenFolder();                              // the program's folder in the phone's file manager
 
 // data: what is sent, or null (GET). The answer's status (0: none); its bytes go to take, with that, until it says false.

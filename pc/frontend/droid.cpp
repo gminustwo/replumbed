@@ -130,6 +130,13 @@ void StopBringing()
     if (const jmethodID m = c.Find("stopBringing", "()V")) c.env->CallVoidMethod(c.activity, m);
 }
 
+void WantSecondDisplay(bool on)
+{
+    Call c;
+    if (!c.env) return;
+    if (const jmethodID m = c.Find("bottomDisplay", "(Z)V")) c.env->CallVoidMethod(c.activity, m, (jboolean)on);
+}
+
 void Working(bool on)
 {
     Call c;

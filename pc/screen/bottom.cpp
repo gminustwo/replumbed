@@ -109,7 +109,7 @@ uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
     const uint32_t pressed = keys & ~prevKeys;
     prevKeys = keys;
     const Scene scene = (Scene)last.scene;
-    const bool map = scene == Scene::Worldmap && !last.bottomMenu;
+    const bool map = scene == Scene::Worldmap && !last.bottomMenu && !DsMode();      // (in DS mode the overview is there anyway)
     game::SetValue(PC_CURSOR_MOVED, 0);
     if (map)
     {
@@ -167,7 +167,7 @@ uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
 void BottomAfterFrame(const GameState& s)
 {
     const Scene scene = (Scene)s.scene;
-    onMap = scene == Scene::Worldmap && !s.bottomMenu;
+    onMap = scene == Scene::Worldmap && !s.bottomMenu && !DsMode();
     hudLate = s.hudLate;
     MapBox box;
     cursorBox = onMap && panelOpen && WorldBox(cursor, box) ? (uint32_t)(box.x & 0xFF) << 24 | (uint32_t)(box.y & 0xFF) << 16 | (uint32_t)box.w << 8 | (uint32_t)box.h : 0u;

@@ -71,6 +71,7 @@ struct Model
     std::string saveFile;                    // of the game, or of the mod that is chosen ("": none yet)
     std::string mod;                         // the one that is played ("": none)
     bool ownProgram = false;                 // ... which has a program of its own
+    bool dsMode = false;                     // DS mode can be had
     // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
     bool twoPictures = false;       // the minigames': the one below is the other half

@@ -26,7 +26,7 @@ struct GameState
     bool hudLate = false;     // in a level, the next frame has only a part of the HUD
     bool paused = false;       // in a level, the pause menu is open (on the top screen)
     bool menu = false;         // the game is in a menu (A accepts, B goes back) rather than in play
-    bool lowerInUse = false;   // of a mod with a program of its own: a menu is on its lower screen
+    bool lowerInUse = false;   // in DS mode, or of a mod with a program of its own: a menu is on its lower screen
     bool minigames = false;    // or its minigames, which need both
     int subSprites = 0;        // sprites the game drew on the bottom screen this frame
     // On the title screen, its menu on the bottom screen: -1 none (the new game's intro), 0 the first
@@ -40,6 +40,10 @@ struct GameState
 // where they were.
 void SetOwnProgram(const uint8_t* ram, bool usa);
 
+// DS mode: both screens are shown and work as on the DS, the lower one's menus, counters and map too. bothScreens is always set then, and
+// bottomMenu never (lowerInUse instead): nothing of the lower screen is taken over to the upper one.
+void SetDsMode(bool on);
+bool DsMode();
 // Read the game's state (on the game's thread, after a frame).
 GameState ReadState();
 const char* SceneName(uint16_t scene);
