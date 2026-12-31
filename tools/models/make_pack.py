@@ -400,6 +400,9 @@ def cube(front):
 
 def make_replacement(pack, game, files, spec, use=IS_ENEMY):
     ds_names, file_name, model_name, joints_spec, options = spec
+    # The European, Korean and Chinese DS releases have no treasure chest model.
+    if ds_names == ['t_box'] and 't_box' not in files:
+        return []
     if file_name.startswith('wii:') and not game.wii:
         return []
     file = placed(game.model(file_name))
