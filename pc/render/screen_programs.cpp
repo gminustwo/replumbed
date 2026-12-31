@@ -496,7 +496,7 @@ vec2 onEdge(vec2 at)
     return mix(at, edge, lessThan(abs(at - edge), vec2(1.0 / 1024.0)));
 }
 
-// What is over what: K_FRONT has the layers of this run from the front, S the sprites of a priority, B a BG and its kind.
+// What is over what: at LAYERS, Layers() writes what each layer of this run does.
 #if K_PIECE
 // A piece's pixel at a place of its own screen: 6-bit color, or 0 for none. What is over what goes as on the screen.
 uint piecePixel(vec2 at)
@@ -505,9 +505,7 @@ uint piecePixel(vec2 at)
     int line = int(floor(at.y));
     uint opix = 0u, oprio = 0u;
     bool hasObj = K_OBJ != 0 && objPixel(at.x, at.y, opix, oprio);
-    #define S(p) if (hasObj && oprio == uint(p)) return opix;
-    #define B(n, kind) { uint px = drawBG(n, kind, line, int(at.x), at.x, at.y); if (px != 0u) return px; }
-    K_FRONT
+    LAYERS
     return 0u;
 }
 
@@ -560,11 +558,7 @@ void main()
     // From the front: what is under the first pixel is looked for only where composite() can need it.
     uint top = 0u, second = 0u;
     bool done = false;
-    #define TAKE(px) if (px != 0u) { if (top != 0u) { second = px; done = true; } else { top = px; if (K_BLEND == 0 || (bl & 0x3F00u) == 0u || \
-        ((top & 0xC0000000u) == 0u && ((bl & 0xC0u) != 0x40u || (bl & (top >> 24)) == 0u || (wm & 0x20u) == 0u))) done = true; } }
-    #define S(p) if (!done && hasObj && oprio == uint(p)) TAKE(opix)
-    #define B(n, kind) if (!done && (wm & (1u << n)) != 0u) { uint px = drawBG(n, kind, line, x, across(n, u, beside), v); TAKE(px) }
-    K_FRONT
+    LAYERS
     uint back = rgb6(pal(0)) | 0x20000000u;
     if (top == 0u) top = back;
     if (second == 0u) second = back;
@@ -816,9 +810,7 @@ vec4 hdPiece()
 #endif
     vec4 sum = vec4(0.0);
     float left = 1.0;
-    #define S(k) sum += spr[k] * left * uOpacity.x; left *= 1.0 - spr[k].a;
-    #define B(n, kind) { Px q = hdBG(n, kind, line, int(p.x), p.x, p.y); sum += vec4(q.c * q.a, q.a) * left * uOpacity.y; left *= 1.0 - q.a; }
-    K_FRONT
+    LAYERS
     uint mb = T(20) >> 16;
     float f = float(min(mb & 0x1Fu, 16u)) / 16.0;
     if ((mb >> 14) == 1u) sum.rgb = mix(sum.rgb, vec3(sum.a), f);
@@ -845,31 +837,13 @@ void main()
     // What is under the next layer: its color and flag; c: what the screen shows with the layers so far.
     vec3 under = color5(pal(0));
     uint underFlag = 0x20u;
-    #define OVER(color, flag, ev) (K_BLEND == 0 ? color : hdComposite(color, flag, ev, under, underFlag, wm, blendCnt, eva, evb, evy))
-    vec3 c = OVER(under, underFlag, 0.0);
+    vec3 c = K_BLEND == 0 ? under : hdComposite(under, underFlag, 0.0, under, underFlag, wm, blendCnt, eva, evb, evy);
     vec4 spr[4];
     uint flag[4];
     bool hasObj = K_OBJ != 0 && (wm & 0x10u) != 0u;
     if (hasObj) hdSprites(u, v, spr, flag);
-    // K_BACK has the layers from the back.
-    #define B(n, kind) if ((wm & (1u << n)) != 0u) \
-    { \
-        Px q = hdBG(n, kind, line, x, across(n, u, beside), v); \
-        if (q.a > 0.0) \
-        { \
-            c = mix(c, OVER(q.c, q.f, q.ev), q.a); \
-            under = mix(under, q.c, q.a); \
-            if (q.a >= 0.5) underFlag = q.f; \
-        } \
-    }
-    #define S(p) if (hasObj && spr[p].a > 0.0) \
-    { \
-        vec3 s = spr[p].rgb / spr[p].a; \
-        c = mix(c, OVER(s, flag[p], 0.0), spr[p].a); \
-        under = mix(under, s, spr[p].a); \
-        if (spr[p].a >= 0.5) underFlag = flag[p]; \
-    }
-    K_BACK
+    // (from the back)
+    LAYERS
     uint mb = L(20) >> 16;
     float f = float(min(mb & 0x1Fu, 16u)) / 16.0;
     if ((mb >> 14) == 1u) c += (1.0 - c) * f;
@@ -887,6 +861,81 @@ const char* const kSamplers[ScreenPrograms::kUnits] = {"uBG", "uOBJ", "uPal", "u
                                                        "uHdXf", "uHdTiles", "uBehind"};
 const char* const kKinds[] = {"OFF", "TEXT16", "TEXT256", "TEXT256X", "AFFINE", "TILES", "TILESX", "LEVEL", "LEVELX", "BITMAP256", "BITMAP", "3D", "3DHIGH", "BEHIND"};
 
+// What a layer does to the picture so far, in each of the four ways that the programs put it together: the sprites of a priority ($P), and a BG
+// ($N: its number, $K: its kind). Layers() writes them out one after another. Until 0.0.6 they were macros in macros: Intel's driver for the HD
+// Graphics 4000 took none of those programs (issue #22). Short lines, too: what else an old driver's preprocessor can't do isn't known.
+struct Steps { const char *sprites, *bg; };
+#define TAKE(px) \
+    "    if (" px " != 0u)\n    {\n" \
+    "        if (top != 0u) { second = " px "; done = true; }\n" \
+    "        else\n        {\n" \
+    "            top = " px ";\n" \
+    "            if (K_BLEND == 0 || (bl & 0x3F00u) == 0u) done = true;\n" \
+    "            else if ((top & 0xC0000000u) == 0u && ((bl & 0xC0u) != 0x40u || (bl & (top >> 24)) == 0u || (wm & 0x20u) == 0u)) done = true;\n" \
+    "        }\n    }\n"
+const Steps kPlainSteps = {
+    "if (!done && hasObj && oprio == $Pu)\n{\n" TAKE("opix") "}\n",
+    "if (!done && (wm & (1u << $N)) != 0u)\n{\n    uint px = drawBG($N, $K, line, x, across($N, u, beside), v);\n" TAKE("px") "}\n"};
+#undef TAKE
+const Steps kPlainPieceSteps = {
+    "if (hasObj && oprio == $Pu) return opix;\n",
+    "{\n    uint px = drawBG($N, $K, line, int(at.x), at.x, at.y);\n    if (px != 0u) return px;\n}\n"};
+const Steps kHdSteps = {R"(if (hasObj && spr[$P].a > 0.0)
+{
+    vec3 s = spr[$P].rgb / spr[$P].a;
+    vec3 over = K_BLEND == 0 ? s : hdComposite(s, flag[$P], 0.0, under, underFlag, wm, blendCnt, eva, evb, evy);
+    c = mix(c, over, spr[$P].a);
+    under = mix(under, s, spr[$P].a);
+    if (spr[$P].a >= 0.5) underFlag = flag[$P];
+}
+)", R"(if ((wm & (1u << $N)) != 0u)
+{
+    Px q = hdBG($N, $K, line, x, across($N, u, beside), v);
+    if (q.a > 0.0)
+    {
+        vec3 over = K_BLEND == 0 ? q.c : hdComposite(q.c, q.f, q.ev, under, underFlag, wm, blendCnt, eva, evb, evy);
+        c = mix(c, over, q.a);
+        under = mix(under, q.c, q.a);
+        if (q.a >= 0.5) underFlag = q.f;
+    }
+}
+)"};
+const Steps kHdPieceSteps = {
+    "sum += spr[$P] * left * uOpacity.x;\nleft *= 1.0 - spr[$P].a;\n",
+    "{\n    Px q = hdBG($N, $K, line, int(p.x), p.x, p.y);\n    sum += vec4(q.c * q.a, q.a) * left * uOpacity.y;\n    left *= 1.0 - q.a;\n}\n"};
+
+void Replace(std::string& s, const std::string& a, const std::string& b)
+{
+    for (size_t at = 0; (at = s.find(a, at)) != std::string::npos; at += b.size()) s.replace(at, a.size(), b);
+}
+
+// The layers from the front, or for a picture with a pack from the back: of the same priority, the sprites are before the BGs, and BG 0 is before BG 3.
+std::string Layers(const ScreenLook& k)
+{
+    const Steps& steps = k.hd ? k.piece ? kHdPieceSteps : kHdSteps : k.piece ? kPlainPieceSteps : kPlainSteps;
+    const bool fromBack = k.hd && !k.piece;
+    std::string all;
+    const auto add = [&](std::string step) { all = fromBack ? step + all : all + step; };
+    for (int p = 0; p < 4; p++)
+    {
+        if (k.sprites)
+        {
+            std::string step = steps.sprites;
+            Replace(step, "$P", std::to_string(p));
+            add(step);
+        }
+        for (int n = 0; n < 4; n++)
+        {
+            if (k.kind[n] == ScreenLook::Off || k.priority[n] != p) continue;
+            std::string step = steps.bg;
+            Replace(step, "$N", std::to_string(n));
+            Replace(step, "$K", std::string("KIND_") + kKinds[k.kind[n]]);
+            add(step);
+        }
+    }
+    return all;
+}
+
 // What a program is made for, as its first lines.
 std::string Facts(const ScreenLook& k)
 {
@@ -895,22 +944,7 @@ std::string Facts(const ScreenLook& k)
     for (int i = 0; i < (int)(sizeof kKinds / sizeof *kKinds); i++) fact((std::string("KIND_") + kKinds[i]).c_str(), i);
     fact("K_ENGINE", k.engineB), fact("K_PIECE", k.piece), fact("K_OBJ", k.sprites), fact("K_WINDOWS", k.windows), fact("K_BLEND", k.blending);
     fact("K_NARROW", k.narrow), fact("K_ROOM", k.room != 0), fact("K_LEVEL", k.room), fact("K_PACK", k.pack);
-    // The layers from the front, and from the back: of the same priority, the sprites are before the BGs, and BG 0 is before BG 3.
-    std::string front, back;
-    for (int p = 0; p < 4; p++)
-    {
-        std::string here = k.sprites ? "S(" + std::to_string(p) + ") " : "", from = here;
-        for (int n = 0; n < 4; n++)
-            if (k.kind[n] != ScreenLook::Off && k.priority[n] == p)
-            {
-                const std::string b = "B(" + std::to_string(n) + ", KIND_" + kKinds[k.kind[n]] + ") ";
-                here += b;
-                from = b + from;
-            }
-        front += here;
-        back = from + back;
-    }
-    return s + "#define K_FRONT " + front + "\n#define K_BACK " + back + "\n";
+    return s;
 }
 
 // The looks that the game's levels, menus, map and minigames have, the most frequent first (ScreenLook::Number; the log has the numbers of
@@ -929,14 +963,6 @@ const uint64_t kAhead[] = {
     0x01000000C, 0x000001101, 0x000001000, 0x04000000C, 0x06000000C, 0x014501100, 0x034501100, 0x014501101, 0x000001100, 0x020001100,
     0x010E1110C, 0x014E01100, 0x034E01100, 0x030E1110C, 0x050901101, 0x070901101, 0x05061110C, 0x07061110C, 0x010801100, 0x030801100,
     0x014D01100};
-
-// (a line that goes on after a backslash: older OpenGL has none of those)
-std::string Joined(const char* text)
-{
-    std::string s = text;
-    for (size_t at; (at = s.find("\\\n")) != std::string::npos;) s.erase(at, 2);
-    return s;
-}
 }
 
 void ScreenLook::Simplify()
@@ -1064,8 +1090,8 @@ ScreenPrograms::Program ScreenPrograms::Make(const ScreenLook& look, std::string
     }
     if (!p.id)
     {
-        static const std::string plain = Joined((std::string(kLayers) + kPlain).c_str()), hd = Joined((std::string(kLayers) + kHd).c_str());
-        const std::string text = Facts(look) + (look.windows || look.piece ? kScreenWindows : "") + (look.hd ? hd : plain);
+        std::string text = Facts(look) + (look.windows || look.piece ? kScreenWindows : "") + kLayers + (look.hd ? kHd : kPlain);
+        Replace(text, "    LAYERS\n", Layers(look));
         p.id = CompileProgram(kScreenVertex, text.c_str(), why);
         if (!p.id) return p;
         GLint size = 0;
@@ -1139,7 +1165,8 @@ void ScreenPrograms::Work()
 std::string ScreenPrograms::KeptFor() const
 {
     uint64_t sum = 0xCBF29CE484222325ull;
-    for (const char* text : {kScreenVertex, kScreenWindows, kLayers, kPlain, kHd})
+    for (const char* text : {kScreenVertex, kScreenWindows, kLayers, kPlain, kHd, kPlainSteps.sprites, kPlainSteps.bg, kPlainPieceSteps.sprites, kPlainPieceSteps.bg,
+                             kHdSteps.sprites, kHdSteps.bg, kHdPieceSteps.sprites, kHdPieceSteps.bg})
         for (const char* c = text; *c; c++) sum = (sum ^ (uint8_t)*c) * 0x100000001B3ull;
     return std::string("Replumbed's programs 1, ") + std::to_string(sum) + ", " + (const char*)glGetString(GL_RENDERER) + ", " + (const char*)glGetString(GL_VERSION);
 }
