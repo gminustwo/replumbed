@@ -13,7 +13,7 @@ enum Character { MARIO, LUIGI };
 // The game being played: what lasts from one stage or scene to the next.
 namespace Game {
 
-enum { PLAYER_MAX = 2, PLAYER_LIVES_MAX = 99, MEGA_DESTRUCTION_SCORE_MAX = 1000 };
+enum { PLAYER_MAX = PLAYER_SLOTS, PLAYER_LIVES_MAX = 99, MEGA_DESTRUCTION_SCORE_MAX = 1000 };
 
 enum VSMode {                       // Mario vs. Luigi
     VS_OFF,

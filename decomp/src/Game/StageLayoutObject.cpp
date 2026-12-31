@@ -378,7 +378,7 @@ s32 StageLayoutObject::onDestroy()
 
 s32 StageLayoutObject::onCreate()
 {
-    for (u16 i = 0; i < 2; i++) {
+    for (u16 i = 0; i < PLAYER_VIEWS; i++) {
         Stage::scrollX[i][Stage::BG_TILES] = 0;
         Stage::scrollY[i][Stage::BG_TILES] = 0;
         lookOffset[i] = 0;

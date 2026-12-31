@@ -17,7 +17,7 @@ public:
     fx32 offsetX;                           // of the picture, while it shakes
     u16 fallCountdown;
     u16 destroyCountdown;                   // since nobody stands on it
-    s8 topTouchPlayerID[2];                 // or -1
+    s8 topTouchPlayerID[PLAYER_SLOTS];                 // or -1
     u16 unk47E;
     s8 updateStep;
 
@@ -55,7 +55,7 @@ public:
     fx32 offsetX;
     u16 fallCountdown;
     u16 unk47A;
-    s8 topTouchPlayerID[2];                 // always -1
+    s8 topTouchPlayerID[PLAYER_SLOTS];                 // always -1
     s8 updateStep;
 
     virtual s32 onCreate();

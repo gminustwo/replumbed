@@ -25,7 +25,7 @@ public:
 
     DeformingPlatform platform;
     TightropeStrip strip;
-    SpringFunction springs[2];              // of each player; without one the rope swings back
+    SpringFunction springs[PLAYER_SLOTS];              // of each player; without one the rope swings back
     Model endModel;
     RotatingPlatform endPlatforms[2];
     Vec2 points[POINT_COUNT];               // from the left end; y of the bends is from the straight line

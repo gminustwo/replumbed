@@ -63,16 +63,16 @@ extern u8 targetEntranceID;
 extern s32 targetAreaID;
 
 // Of each player: the way in that was taken last.
-extern u8 spawnEntranceID[2];
-extern StageEntrance* spawnEntrance[2];
-extern u8 transitionFlags[2];               // EntranceTransitionFlags
-extern u8 connectedPipePath[2];             // the id of the path the pipe follows
-extern u8 connectedPipeReversePath[2];      // it goes from the path's end to its start
+extern PER_PICTURE(u8, spawnEntranceID);
+extern PER_PICTURE(StageEntrance*, spawnEntrance);
+extern PER_PICTURE(u8, transitionFlags);               // EntranceTransitionFlags
+extern u8 connectedPipePath[PLAYER_SLOTS];             // the id of the path the pipe follows
+extern u8 connectedPipeReversePath[PLAYER_SLOTS];      // it goes from the path's end to its start
 
 // A place that isn't in the area's file, for getting back to where the player was.
-extern Vec2 overriddenSpawnPosition[2];
-extern bool subScreenSpawn[2];
-extern StageEntrance overriddenEntrance[2];
+extern PER_PICTURE(Vec2, overriddenSpawnPosition);
+extern PER_PICTURE(bool, subScreenSpawn);
+extern PER_PICTURE(StageEntrance, overriddenEntrance);
 
 // Changing the place without another scene.
 enum InPlaceChange {
@@ -80,8 +80,8 @@ enum InPlaceChange {
     IN_PLACE_DONE,
     IN_PLACE_REQUESTED
 };
-extern u8 inPlaceChange[2];                 // InPlaceChange
-extern u8 inPlaceChangeArg[2];              // the entrance's unk11, less one
+extern PER_PICTURE(u8, inPlaceChange);                 // InPlaceChange
+extern PER_PICTURE(u8, inPlaceChangeArg);              // the entrance's unk11, less one
 
 void overrideSpawnPosition(s32 playerID, fx32 x, fx32 y);
 void overrideEntrance(fx32 x, fx32 y, u8 playerID, EntranceType type, EntranceFlags flags, u8 viewID);

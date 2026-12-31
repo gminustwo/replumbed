@@ -14,21 +14,21 @@ u16 Input::consoleKeysTimer[4];
 u16 Input::consoleKeysUp[4];
 u16 Input::consoleKeysRepeated[4];
 Input::KeyState Input::consoleKeys[4];
-u16 Input::playerKeysHeld[2];
-u16 Input::playerKeysPressed[2];
+u16 Input::playerKeysHeld[PLAYER_SLOTS];
+u16 Input::playerKeysPressed[PLAYER_SLOTS];
 s32 Input::virtualPlayerInputTimer;
 const u8* Input::virtualPlayerInputPatternSource;
 s32 Input::virtualPlayerInputEnabled;
 s32 Input::playerKeyStackID;
 u32 Input::virtualPlayerInputLength;
-u16 Input::playerDirectionalFlags[2];
-u16 Input::playerRepeatRate[2];
-u16 Input::playerRepeatDelay[2];
-u16 Input::playerRepeatTimer[2];
-u16 Input::playerKeysRepeated[2];
-u16 Input::playerKeysPressedStack[2][4];
-u16 Input::playerKeysHeldStack[2][4];
-Input::Mapping Input::playerMapping[2];
+u16 Input::playerDirectionalFlags[PLAYER_SLOTS];
+u16 Input::playerRepeatRate[PLAYER_SLOTS];
+u16 Input::playerRepeatDelay[PLAYER_SLOTS];
+u16 Input::playerRepeatTimer[PLAYER_SLOTS];
+u16 Input::playerKeysRepeated[PLAYER_SLOTS];
+u16 Input::playerKeysPressedStack[PLAYER_SLOTS][4];
+u16 Input::playerKeysHeldStack[PLAYER_SLOTS][4];
+Input::Mapping Input::playerMapping[PLAYER_SLOTS];
 
 
 #define SOFT_RESET_KEYS (PAD_BUTTON_L | PAD_BUTTON_R | PAD_BUTTON_START | PAD_BUTTON_SELECT)
@@ -175,7 +175,7 @@ void setPlayerMapping(u32 controls, u32 playerID)
 
 bool updatePlayerInput()
 {
-    for (u32 i = 0; i < 2; i++) {
+    for (u32 i = 0; i < PLAYER_SLOTS; i++) {
         u16 keys = virtualPlayerInputEnabled == true ? updateVirtualPlayerInput(i) : consoleKeys[i].held;
         u16 pressed = keys & (keys ^ playerKeysHeld[i]);
         playerKeysHeld[i] = keys;
@@ -195,7 +195,7 @@ bool updatePlayerInput()
 void initPlayerMapping()
 {
     playerKeyStackID = 0;
-    for (u32 i = 0; i < 2; i++) {
+    for (u32 i = 0; i < PLAYER_SLOTS; i++) {
         playerRepeatRate[i] = INPUT_REPEAT_RATE;
         playerKeysHeld[i] = 0;
         playerDirectionalFlags[i] = 0;
@@ -208,7 +208,7 @@ void initPlayerMapping()
             playerKeysPressedStack[i][k] = 0;
         }
     }
-    for (u32 i = 0; i < 2; i++) {
+    for (u32 i = 0; i < PLAYER_SLOTS; i++) {
         Mapping& mapping = playerMapping[i];
         mapping.selectKey = PAD_BUTTON_SELECT;
         mapping.startKey = PAD_BUTTON_START;

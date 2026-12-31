@@ -15,9 +15,9 @@ public:
     };
 
     const StateFunction* updateFunction;
-    Lakitu* lakitus[2];                     // in this frame, by player
-    u32 lakituGUIDs[2];
-    u16 spawnCooldowns[2];
+    Lakitu* lakitus[PLAYER_SLOTS];                     // in this frame, by player
+    u32 lakituGUIDs[PLAYER_SLOTS];
+    u16 spawnCooldowns[PLAYER_SLOTS];
     u8 multiTarget;
     u8 zoneID;
     u8 spinyType;

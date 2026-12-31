@@ -25,7 +25,7 @@ s32 SND::bgmResumeTimer;
 s32 SND::currentSeqID;
 u32 SND::unused1;
 s32 SND::lastReqSeqID;
-BOOL SND::requestsPaused[2];
+BOOL SND::requestsPaused[PLAYER_SLOTS];
 s32 SND::bgmVariables[4];
 s32 SND::screenBoundsLeft;
 s32 SND::screenBoundsRight;

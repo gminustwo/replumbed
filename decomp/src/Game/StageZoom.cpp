@@ -31,22 +31,22 @@ enum { ZOOM_BACK_DELAY = 60 };
 
 namespace Stage {
 
-u8 zoomClamped[2];
-u8 zoomUnused[2];
-u8 focusedBetween[2];
+PER_PICTURE(u8, zoomClamped);
+PER_PICTURE(u8, zoomUnused);
+PER_PICTURE(u8, focusedBetween);
 u16 zoomBackDelay;
 s32 zoomInSpeed;
 s32 zoomOutSpeed;
 fx32 zoomPushX;
 s32 zoomMode;
-s32 zoomTime[2];
-fx32 focusX[2];
-fx32 lastCameraZoom[2];
-u8 zoomRequests[2][ZOOM_REQUEST_COUNT];
-fx32 baseZoom[2];
-fx32 zoomStep[2];
-fx32 targetZoom[2];
-fx32 requestedZoom[2];
+PER_PICTURE(s32, zoomTime);
+PER_PICTURE(fx32, focusX);
+PER_PICTURE(fx32, lastCameraZoom);
+PER_PICTURE_OF(u8, zoomRequests, ZOOM_REQUEST_COUNT);
+PER_PICTURE(fx32, baseZoom);
+PER_PICTURE(fx32, zoomStep);
+PER_PICTURE(fx32, targetZoom);
+PER_PICTURE(fx32, requestedZoom);
 fx32 zoomPoints[2];
 
 const s16 requestZooms[ZOOM_REQUEST_COUNT] = { FX32(1.25), FX32(1.25), FX32(1.25), FX32(1.25) };
@@ -65,7 +65,7 @@ void addZoomPoint(fx32 x)
 
 void focusBetween(const Vec3& point, u32 flags, s32 viewID)
 {
-    for (u8 i = 0; i < Game::PLAYER_MAX; i++) {
+    for (u8 i = 0; i < PLAYER_VIEWS; i++) {
         Player* player = Game::getPlayer(i);
         if (player == NULL)
             continue;
@@ -126,7 +126,7 @@ void focusBetween(const Vec3& point, u32 flags, s32 viewID)
 
 void resetFocus()
 {
-    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         Player* player = Game::getPlayer(i);
         if (player != NULL)
             focusX[i] = player->position.x;
@@ -210,7 +210,7 @@ void updateZoom()
         return;
     }
 
-    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         bool changed = false;
         fx32 step = zoomStep[i];
         if (step != 0) {
@@ -379,7 +379,7 @@ static bool pushToPoints(fx32 left, fx32 right)
 
 void resetZoom(fx32 zoom)
 {
-    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         targetZoom[i] = zoom;
         lastCameraZoom[i] = zoom;
         zoomStep[i] = 0;

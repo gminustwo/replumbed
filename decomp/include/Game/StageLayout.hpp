@@ -399,10 +399,10 @@ CHECK_SIZEOF(CameraRange, 0x28);
 struct ScrollStops {
     enum { COUNT = 4, NO_LEFT = FX32(0x2000), NO_RIGHT = 0 };
 
-    fx32 lefts[COUNT][2];               // from left to right
-    fx32 rights[COUNT][2];              // from right to left
-    u8 leftCounts[2];
-    u8 rightCounts[2];
+    PER_PICTURE(fx32, lefts[COUNT]);               // from left to right
+    PER_PICTURE(fx32, rights[COUNT]);              // from right to left
+    PER_PICTURE(u8, leftCounts);
+    PER_PICTURE(u8, rightCounts);
 };
 CHECK_SIZEOF(ScrollStops, 0x44);
 
@@ -562,7 +562,7 @@ public:
     };
 
     // Everything with two elements is of the two players.
-    fx32 lastZoom[2];                   // in the frame before
+    PER_PICTURE(fx32, lastZoom);                   // in the frame before
     u8 chunkMap[CHUNK_ROWS * CHUNK_COLUMNS];            // indices of chunks
     u8 scrollChunkMap[CHUNK_ROWS * CHUNK_COLUMNS];      // indices of scrollChunks
     u16 chunkCount;
@@ -575,11 +575,11 @@ public:
     u16 loopColumnLeft;                 // what comes into BG2 at this side are the tiles from here on; 0: the place's own
     u16 loopColumnRight;
     u16 unk476;
-    u8 viewIDs[2];
+    PER_PICTURE(u8, viewIDs);
     u16 unk47A;
-    StageLayer backgrounds[2];
-    StageLayer tilesets[2];
-    StageLayer foregrounds[2];
+    PER_PICTURE(StageLayer, backgrounds);
+    PER_PICTURE(StageLayer, tilesets);
+    PER_PICTURE(StageLayer, foregrounds);
     u16 coinFrame;                      // AnimatedTiles's that are drawn now
     u16 questionBlockFrame;
     u8 coinPlaces;                      // CoinPlace
@@ -612,51 +612,51 @@ public:
     s32 unk53C[2];
     s32 unk544[2][2];
     s32 unk554[2][2];
-    fx32 lookOffset[2];                 // scrolled with L and R
-    fx32 lookSpeed[2];
+    PER_PICTURE(fx32, lookOffset);                 // scrolled with L and R
+    PER_PICTURE(fx32, lookSpeed);
     s32 unk574[2];
-    fx32 scrollLimitBottom[2];          // with those in Stage: how far the camera can go now. y is downward
-    fx32 scrollTargetTop[2];            // what the limits move toward
-    fx32 scrollTargetBottom[2];
-    fx32 scrollTargetLeft[2];
-    fx32 scrollTargetRight[2];
+    PER_PICTURE(fx32, scrollLimitBottom);          // with those in Stage: how far the camera can go now. y is downward
+    PER_PICTURE(fx32, scrollTargetTop);            // what the limits move toward
+    PER_PICTURE(fx32, scrollTargetBottom);
+    PER_PICTURE(fx32, scrollTargetLeft);
+    PER_PICTURE(fx32, scrollTargetRight);
     s32 unk5A4[2];
-    fx32 lookAhead[2];                  // the way the player runs; at the stage's opening also what keeps it inside
-    fx32 lastFocusX[2];                 // in the frame before
-    s16 lookAheadPixels[2];
-    AutoScroll autoScrolls[2];
-    RasterWave backgroundWaves[2];
-    RasterWave foregroundWaves[2];
-    fx32 backgroundDrift[2][4];         // how far the parts have come that move by themselves
-    fx32 foregroundDrift[2][4];
+    PER_PICTURE(fx32, lookAhead);                  // the way the player runs; at the stage's opening also what keeps it inside
+    PER_PICTURE(fx32, lastFocusX);                 // in the frame before
+    PER_PICTURE(s16, lookAheadPixels);
+    PER_PICTURE(AutoScroll, autoScrolls);
+    PER_PICTURE(RasterWave, backgroundWaves);
+    PER_PICTURE(RasterWave, foregroundWaves);
+    PER_PICTURE_OF(fx32, backgroundDrift, 4);         // how far the parts have come that move by themselves
+    PER_PICTURE_OF(fx32, foregroundDrift, 4);
     OutlinedTile outlinedTiles[64];
     u16 lastOutlinedTile;
     u16 unk8BA;
     ChangedTile changedTiles[64];
     StageTileRenderer tileRenderer;
     ScrollRoom scrollRooms[16][SCROLL_ROOM_KINDS][SCROLL_ROOM_COUNT];       // by view
-    fx32 backgroundScrollWidth[2];
-    fx32 foregroundScrollWidth[2];
-    fx32 challengeLeft[2];              // where the camera's one-way edge was when it moved last
-    CameraReturn cameraReturns[2];
-    s32 backgroundMapBase[2];           // where the BGs' maps are, in 0x800 bytes
-    s32 foregroundMapBase[2];
-    u16 lookShifts[2];                  // lookOffset in pixels, in steps of a tile
-    u16 conditionalEdges[2];            // SCROLL_TILE_TOP and SCROLL_TILE_BOTTOM
-    fx32 challengeBottom[2];
-    s32 challengeTime[2];               // and when that was: Stage::getSecondsLeft()
-    bool lookSoundPlays[2];
-    bool stoppedX[2];                   // the camera is at its left or right limit
-    CameraRange cameraRanges[2];
+    PER_PICTURE(fx32, backgroundScrollWidth);
+    PER_PICTURE(fx32, foregroundScrollWidth);
+    PER_PICTURE(fx32, challengeLeft);              // where the camera's one-way edge was when it moved last
+    PER_PICTURE(CameraReturn, cameraReturns);
+    PER_PICTURE(s32, backgroundMapBase);           // where the BGs' maps are, in 0x800 bytes
+    PER_PICTURE(s32, foregroundMapBase);
+    PER_PICTURE(u16, lookShifts);                  // lookOffset in pixels, in steps of a tile
+    PER_PICTURE(u16, conditionalEdges);            // SCROLL_TILE_TOP and SCROLL_TILE_BOTTOM
+    PER_PICTURE(fx32, challengeBottom);
+    PER_PICTURE(s32, challengeTime);               // and when that was: Stage::getSecondsLeft()
+    PER_PICTURE(bool, lookSoundPlays);
+    PER_PICTURE(bool, stoppedX);                   // the camera is at its left or right limit
+    PER_PICTURE(CameraRange, cameraRanges);
     ScrollStops scrollStops[16];        // by view
     u8 unk76D4[2];
     u8 unk76D6[2];
     CameraSlope cameraSlopes[CAMERA_SLOPE_COUNT];
     u16 cameraSlopeCount;
-    fx32 slopeLift[2];
+    PER_PICTURE(fx32, slopeLift);
     LoopView loops[16];                 // by view
-    AffineLayer affineLayers[2][2];     // of each player: BG2 and BG3
-    fx32 openingLift[2];                // how much higher the player is than the middle of the opening picture
+    PER_PICTURE_OF(AffineLayer, affineLayers, 2);     // of each player: BG2 and BG3
+    PER_PICTURE(fx32, openingLift);                // how much higher the player is than the middle of the opening picture
     u16* turnedCells;                   // the picture for BG2 after a turn
     fx32 turnCenterX;
     fx32 turnCenterY;
@@ -670,10 +670,10 @@ public:
     u8 unkA8ED[3];
     bool tallHalfSwapped[2];            // the BG has the other half of tallScreens in place of one of its own
     u8 unkA8F2[2];
-    CameraStops cameraStops[2];
-    fx32 backgroundStreamSpeed[2];
+    PER_PICTURE(CameraStops, cameraStops);
+    PER_PICTURE(fx32, backgroundStreamSpeed);
     fx32 unkA924[2];
-    fx32 backgroundStream[2];           // how far the background has streamed by itself
+    PER_PICTURE(fx32, backgroundStream);           // how far the background has streamed by itself
     fx32 unkA934[2];
     BackgroundShake shake;
 
@@ -860,7 +860,7 @@ public:
     void updateLook(s32 playerID);                          // with L and R
     static u32 lookLocked;                                  // bit 0: objects keep the camera in the middle
     static fx32 cameraPushX;                                // while objects change the zoom
-    static fx32 scrolledY[2];                               // upward; nothing reads it
+    static PER_PICTURE(fx32, scrolledY);                               // upward; nothing reads it
 
     // The backgrounds' part of it.
     typedef void (StageLayout::*ScreenScroll)(s32 playerID);
@@ -886,7 +886,7 @@ public:
     void scrollForegroundFromBottom2(s32 playerID);
     void scrollBackgroundX(s32 playerID);
     void streamBackgroundX(s32 playerID);
-    static bool backgroundStreams[2];
+    static PER_PICTURE(bool, backgroundStreams);
     void scrollBackgroundTallFromTop(s32 playerID);
     void scrollBackgroundTallFromBottom(s32 playerID);
     void scrollBackgroundFromTop(s32 playerID);
@@ -905,7 +905,7 @@ public:
     void autoScrollX(s32 playerID);
     void autoScrollY(s32 playerID);
     fx32 getAutoScrollSpeedX(s32 playerID);
-    static bool autoScrollStops[2];                         // an event ends it
+    static PER_PICTURE(bool, autoScrollStops);                         // an event ends it
 
     void addCameraSlope(const CameraSlope& slope, u8 viewID);           // right and bottom same as left and top: the view's
     void addScrollStop(fx32 x, u16 isLeft, u8 viewID, s32 playerID);
@@ -1030,9 +1030,9 @@ public:
     enum { MODEL_TILE_FIRST = 0x70 };       // pipes and the like; 0 is the texture of those that aren't
     static const u8 modelTileTextures[TILESET_FIRST - MODEL_TILE_FIRST];
     enum ModelTileKind { MODEL_TILE_QUICKSAND = 1, MODEL_TILE_WATER = 2 };
-    static u8 modelTileKinds[2];            // on each player's screen
+    static PER_PICTURE(u8, modelTileKinds);            // on each player's screen
 
-    static u16 backgroundScreenIDs[2];
+    static PER_PICTURE(u16, backgroundScreenIDs);
     static u16 getBackgroundScreenID(s32 playerID);
     static u16* backgroundPalettes;         // those of the palette animations
     static u16* tilesetPalettes;
@@ -1049,8 +1049,8 @@ public:
     enum RasterPage { RASTER_OFF, RASTER_WRITES_A, RASTER_WRITES_B, RASTER_PAGE_END };
     enum RasterDma { DMA_FOREGROUND = 1, DMA_BACKGROUND };     // the channels that move them
     static u8 rasterPage;
-    static u16 backgroundRasters[2];        // which movement; 0 for none
-    static u16 foregroundRasters[2];
+    static PER_PICTURE(u16, backgroundRasters);        // which movement; 0 for none
+    static PER_PICTURE(u16, foregroundRasters);
     static u16* backgroundRasterA;          // BG1's x for every line
     static u16* backgroundRasterB;
     static u32* foregroundRasterA;          // BG3's
@@ -1065,16 +1065,16 @@ public:
     static fx32 goalX;                      // where the tiles have the flagpole; upward
     static fx32 goalY;
 
-    static u8 currentLoops[2];              // the part that the player is in, from 1
-    static u8 loopRepeats[2];               // since the player went into a trap: the view, from 1
-    static u8 loopTrapsPassed[2];
-    static u8 autoScrollNodes[2];           // AutoScrollNode, or the number that the camera goes to
+    static PER_PICTURE(u8, currentLoops);              // the part that the player is in, from 1
+    static PER_PICTURE(u8, loopRepeats);               // since the player went into a trap: the view, from 1
+    static PER_PICTURE(u8, loopTrapsPassed);
+    static PER_PICTURE(u8, autoScrollNodes);           // AutoScrollNode, or the number that the camera goes to
     enum AutoScrollNode { AUTO_SCROLL_OFF, AUTO_SCROLL_READY, AUTO_SCROLL_FIRST, AUTO_SCROLL_ENDED = 0x7F };
 
     static bool goalSet;                    // the camera goes to a place of its own
     static fx32 cameraGoalX;                // Stage::ZOOM_AROUND_POINT: how far the camera is pushed instead
 
-    static u8 loopExits[2];                 // the player has to go back to the part's start
+    static PER_PICTURE(u8, loopExits);                 // the player has to go back to the part's start
     static Net::PacketByte startByte;
     static const VecFx32Pair shakeDirections[8];        // whole numbers
 };

@@ -165,7 +165,7 @@ extern u8 spawnFlags[0x100];        // bit 0: it is there, or it doesn't come ag
 
 // What reaches every entity of a view.
 extern u32 globalCollisionTrigger;  // CollisionType
-extern u32 megaGroundPoundViews[2]; // of each player, a bit for each view
+extern u32 megaGroundPoundViews[PLAYER_SLOTS]; // of each player, a bit for each view
 extern u32 megaInteractionViews;
 extern u8 megaInteractionFlags;     // MegaInteraction
 
@@ -196,12 +196,12 @@ extern u16 phantomHandsDisableMask;
 extern Vec3 phantomHandsTarget;
 
 // What each player's screen shows. cameraY counts downward, actors' positions upward.
-extern fx32 cameraX[2];             // the left edge
-extern fx32 cameraY[2];             // the top edge
-extern fx32 cameraWidth[2];
-extern fx32 cameraHeight[2];
-extern fx32 cameraZoom[2];
-extern fx32 lastCameraZoom[2];      // in the frame before
+extern PER_PICTURE(fx32, cameraX);             // the left edge
+extern PER_PICTURE(fx32, cameraY);             // the top edge
+extern PER_PICTURE(fx32, cameraWidth);
+extern PER_PICTURE(fx32, cameraHeight);
+extern PER_PICTURE(fx32, cameraZoom);
+extern PER_PICTURE(fx32, lastCameraZoom);      // in the frame before
 
 // Things that ask for a wider picture, by player: counts. The first one that isn't 0 decides how wide.
 enum ZoomRequest {
@@ -210,22 +210,22 @@ enum ZoomRequest {
     ZOOM_FOR_SPIN_JUMP = 2,
     ZOOM_FOR_CANNON = 3
 };
-extern u8 zoomRequests[2][ZOOM_REQUEST_COUNT];
+extern PER_PICTURE_OF(u8, zoomRequests, ZOOM_REQUEST_COUNT);
 
-extern MtxFx22 zoomMatrices[2];     // the same, for backgrounds and sprites
-extern fx32 maxCameraZoom[2];       // where the limits leave room for it
-extern fx32 inverseZoom[2];
-extern fx32 inverseSquareZoom[2];
-extern fx32 steadyCameraX[2];       // without shaking
-extern fx32 steadyCameraY[2];
-extern Vec3 cameraFocus[2];         // what the camera follows; upward, as in positions
-extern Vec3 cameraSpeed[2];         // the velocity of the player it follows
-extern u8 cameraActorsFrozen[2];    // whether entities stood still then; nothing reads it
-extern u8 playerGrounded[2];        // since the camera moved up or down last
-extern u8 cameraOffsetSpecial[2];   // it shows the special part of what is above and below the player
-extern bool cameraHeld[2];          // it stays while the player goes through a pipe or a door
-extern bool cameraFrozen[2];        // and when the player has died
-extern bool lookDisabled[2];        // L and R don't move it
+extern PER_PICTURE(MtxFx22, zoomMatrices);     // the same, for backgrounds and sprites
+extern PER_PICTURE(fx32, maxCameraZoom);       // where the limits leave room for it
+extern PER_PICTURE(fx32, inverseZoom);
+extern PER_PICTURE(fx32, inverseSquareZoom);
+extern PER_PICTURE(fx32, steadyCameraX);       // without shaking
+extern PER_PICTURE(fx32, steadyCameraY);
+extern PER_PICTURE(Vec3, cameraFocus);         // what the camera follows; upward, as in positions
+extern PER_PICTURE(Vec3, cameraSpeed);         // the velocity of the player it follows
+extern PER_PICTURE(u8, cameraActorsFrozen);    // whether entities stood still then; nothing reads it
+extern PER_PICTURE(u8, playerGrounded);        // since the camera moved up or down last
+extern PER_PICTURE(u8, cameraOffsetSpecial);   // it shows the special part of what is above and below the player
+extern PER_PICTURE(bool, cameraHeld);          // it stays while the player goes through a pipe or a door
+extern PER_PICTURE(bool, cameraFrozen);        // and when the player has died
+extern PER_PICTURE(bool, lookDisabled);        // L and R don't move it
 
 // How far the backgrounds are scrolled: the corner of the screen when the zoom is 1. y is downward.
 enum StageBG {
@@ -235,8 +235,8 @@ enum StageBG {
     BG_FOREGROUND,
     BG_COUNT
 };
-extern fx32 scrollX[2][BG_COUNT];   // of each player
-extern fx32 scrollY[2][BG_COUNT];
+extern PER_PICTURE_OF(fx32, scrollX, BG_COUNT);   // of each player
+extern PER_PICTURE_OF(fx32, scrollY, BG_COUNT);
 
 // What the zoom leaves in place.
 enum ZoomCenter {
@@ -258,17 +258,17 @@ struct ViewEnds {
     fx32 top;
     fx32 bottom;
 };
-extern ViewSides viewSides[2];
-extern ViewEnds viewEnds[2];
+extern PER_PICTURE(ViewSides, viewSides);
+extern PER_PICTURE(ViewEnds, viewEnds);
 
 // How far the camera can scroll now, with StageLayout::scrollLimitBottom. scrollLimitTop is downward.
-extern fx32 scrollLimitLeft[2];
-extern fx32 scrollLimitRight[2];
-extern fx32 scrollLimitTop[2];
+extern PER_PICTURE(fx32, scrollLimitLeft);
+extern PER_PICTURE(fx32, scrollLimitRight);
+extern PER_PICTURE(fx32, scrollLimitTop);
 
 // How far a player can walk.
-extern fx32 playerLimitLeft[2];
-extern fx32 playerLimitRight[2];
+extern PER_PICTURE(fx32, playerLimitLeft);
+extern PER_PICTURE(fx32, playerLimitRight);
 
 // Scrolling that only goes one way, in secret challenge courses or where an object says so: behind the camera the stage ends.
 enum ScrollLock {                   // bits
@@ -276,12 +276,12 @@ enum ScrollLock {                   // bits
     SCROLL_LOCK_LEFT = 2,
     SCROLL_LOCK_DOWN = 4
 };
-extern u8 scrollLocks[2];           // ScrollLock
-extern fx32 scrollLockStartX[2];    // the edge has to be beyond this before it counts
-extern fx32 scrollLockStartY[2];    // downward, as the next ones
-extern fx32 lockedLeft[2];          // how far the camera has come; 0: not yet
-extern fx32 lockedRight[2];
-extern fx32 lockedBottom[2];
+extern PER_PICTURE(u8, scrollLocks);           // ScrollLock
+extern PER_PICTURE(fx32, scrollLockStartX);    // the edge has to be beyond this before it counts
+extern PER_PICTURE(fx32, scrollLockStartY);    // downward, as the next ones
+extern PER_PICTURE(fx32, lockedLeft);          // how far the camera has come; 0: not yet
+extern PER_PICTURE(fx32, lockedRight);
+extern PER_PICTURE(fx32, lockedBottom);
 
 // While any of these is set the game can't be paused.
 enum BusyFlag {
@@ -292,9 +292,9 @@ enum BusyFlag {
 };
 extern u8 busyFlags;                // BusyFlag
 
-extern fx32 liquidPosition[2];      // the surface of the water, lava or poison
-extern fx32 lastLiquidPosition[2];
-extern u8 liquidType[2];            // LiquidType
+extern PER_PICTURE(fx32, liquidPosition);      // the surface of the water, lava or poison
+extern PER_PICTURE(fx32, lastLiquidPosition);
+extern PER_PICTURE(u8, liquidType);            // LiquidType
 extern s32 waterAlpha;                  // set by the water, 0 to 31; nothing reads it
 
 extern u16 foregroundScreenIDs[16];           // by the place in the file of a foreground: its screenID

@@ -90,13 +90,13 @@ enum {
     FILE_BATTLE_PICTURE_PALETTES = 0xC01B
 };
 
-u16 StageHUD::itemAngles[2];
-s32 StageHUD::itemOffsetY[2];
-s32 StageHUD::itemStates[2];
-s32 StageHUD::itemTimers[2];
-fx32 StageHUD::lastProgress[2];
+PER_PICTURE(u16, StageHUD::itemAngles);
+PER_PICTURE(s32, StageHUD::itemOffsetY);
+PER_PICTURE(s32, StageHUD::itemStates);
+PER_PICTURE(s32, StageHUD::itemTimers);
+PER_PICTURE(fx32, StageHUD::lastProgress);
 
-Vec2 StageHUD::itemScales[2];
+PER_PICTURE(Vec2, StageHUD::itemScales);
 Vec2 StageHUD::restingItemScales[4] = {
     Vec2(FX32(1), FX32(1)),
     Vec2(FX32(1.05), 0xEFE),
@@ -732,7 +732,7 @@ void StageHUD::create(s32 playerID)
     slide[playerID].y = 0;
     buttonOffset[playerID].x = BUTTON_START_X;
     buttonOffset[playerID].y = 0;
-    MI_CpuFill8(timer, 0, sizeof(timer));
+    MI_CpuFill8(&timer, 0, sizeof(timer));
     buttonPalette[0] = 0;
     buttonPalette[1] = BUTTON_LUIGI_PALETTE;
     resetBigStar();

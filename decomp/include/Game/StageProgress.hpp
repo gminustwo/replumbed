@@ -45,7 +45,7 @@ public:
     static fx32 totalLength;
     static fx32 starProgress;
     static s32 lostStarCount;
-    static fx32 playerProgress[2];
+    static PER_PICTURE(fx32, playerProgress);
     static fx32 lostStarProgress[LOST_STAR_COUNT];
     static Path paths[PATH_COUNT];
 

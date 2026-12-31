@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compiles the game for the PC: build.py [--arm64] [-o build/pc/game.elf]
+"""Compiles the game for the PC: build.py [--arm64] [--coop] [-o build/pc/game.elf]
 
 The result is x86-64 code with 32-bit pointers ("x32"), linked for fixed addresses: the variables and tables into the first
 part of the DS's main memory, where the game's own were, the code outside of the DS's memory. pc/host loads it and is the
@@ -15,6 +15,9 @@ jump to it takes up the same room. (Not for functions that are running while a s
 goes there too, with its tables; its variables have to be behind the stacks. While all else is where it was, game.elf.fits has the number of the program that the file is from, and that one's states (and those of all that fit it)
 can be loaded. After any other change it has a 0, and only the program's own states fit; --layout then begins anew: it writes
 the file for the program as it is, without such functions.
+
+--coop makes the program for playing together (PC_COOP): the same game with up to four players on one picture. Its variables take
+up other places, so it has no states in common with the other one, and no layout.
 """
 import concurrent.futures
 import glob
@@ -29,16 +32,17 @@ import zlib
 import arm64
 
 ARM64 = '--arm64' in sys.argv
+COOP = '--coop' in sys.argv
 TOOLS = os.environ.get('NSMB_CLANG_BIN', 'C:/msys64/ucrt64/bin')
 CLANG = os.path.join(TOOLS, 'clang.exe' if os.name == 'nt' else 'clang')
 LLD = os.path.join(TOOLS, 'ld.lld.exe' if os.name == 'nt' else 'ld.lld')
-OUT = 'build/pc-arm64' if ARM64 else 'build/pc'
+OUT = ('build/pc-arm64' if ARM64 else 'build/pc') + '-coop' * COOP
 LAYOUT = 'decomp/config/pc_layout_arm64.txt' if ARM64 else 'decomp/config/pc_layout.txt'
 FLAGS = '''--target=x86_64-unknown-linux-gnux32 -DNSMB_PC -march=x86-64-v2 -mno-red-zone -O2 -std=gnu++98 -ffreestanding
     -fno-builtin -fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections
     -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new
     -fno-threadsafe-statics -fno-use-cxa-atexit -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables
-    -fno-vectorize -fno-slp-vectorize -w -Idecomp/include'''.split() + ['-DPC_ARM64'] * ARM64
+    -fno-vectorize -fno-slp-vectorize -w -Idecomp/include'''.split() + ['-DPC_ARM64'] * ARM64 + ['-DPC_COOP'] * COOP
 # pc/game has these.
 REPLACED = {'decomp/src/Nitro/' + n + '.cpp' for n in ('Init', 'OsCache', 'OsException', 'OsProtection', 'OsReset', 'OsSystem', 'Svc',
                                                 'MiCpuCopy', 'FsOverlay')} | {'decomp/src/Runtime/Console.cpp', 'decomp/src/Runtime/Division.cpp'}
@@ -234,7 +238,7 @@ def read_layout():
     """The program it is from, the sum of where everything is, the functions that have changed: unit -> name -> room, and the
     units that are new."""
     program, places, moved, added = 0, '', {}, []
-    if os.path.exists(LAYOUT) and '--layout' not in sys.argv:
+    if os.path.exists(LAYOUT) and '--layout' not in sys.argv and not COOP:
         for line in open(LAYOUT):
             part = line.split('#')[0].split()
             if part[:1] == ['program']:
@@ -364,7 +368,7 @@ def main():
     script += [f'PC_dataLimit = .; ASSERT(. <= {DATA_END:#x}, "the variables are too large")',
                f'. = {STACKS_START:#x};', '.stacks (NOLOAD) : { *(.stacks) *(.bss .bss.* COMMON) *(.stacks.later) }',
                # (save states have these, and pointers to them: what comes new goes behind them)
-               '' if ARM64 else f'ASSERT(PC_headPictures == {WATCH_START + 0x88:#x} && PC_matchParts == {WATCH_START + 0x180:#x}, "variables have moved that are in save states")',
+               '' if ARM64 or COOP else f'ASSERT(PC_headPictures == {WATCH_START + 0x88:#x} && PC_matchParts == {WATCH_START + 0x180:#x}, "variables have moved that are in save states")',
                f'. = {CODE_START:#x};']
     for m in range(count):
         if m in modules:

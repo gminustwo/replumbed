@@ -16,15 +16,15 @@
 namespace Entrance {
 
 u8 targetEntranceID;
-u8 connectedPipeReversePath[2];
-bool subScreenSpawn[2];
-u8 connectedPipePath[2];
-u8 spawnEntranceID[2];
-u8 transitionFlags[2];
+u8 connectedPipeReversePath[PLAYER_SLOTS];
+PER_PICTURE(bool, subScreenSpawn);
+u8 connectedPipePath[PLAYER_SLOTS];
+PER_PICTURE(u8, spawnEntranceID);
+PER_PICTURE(u8, transitionFlags);
 s32 targetAreaID;
-StageEntrance* spawnEntrance[2];
-Vec2 overriddenSpawnPosition[2];
-StageEntrance overriddenEntrance[2];
+PER_PICTURE(StageEntrance*, spawnEntrance);
+PER_PICTURE(Vec2, overriddenSpawnPosition);
+PER_PICTURE(StageEntrance, overriddenEntrance);
 
 u8 lockedEntranceFlags[2] = { ENTRANCE_LOCKED_PLAYER_0, ENTRANCE_LOCKED_PLAYER_1 };
 u32 vsMusicID = VS_MUSIC;

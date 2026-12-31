@@ -133,44 +133,44 @@ void Fader::hBlankIrqHandler()
 
 void Fader::prepareFadeOut()
 {
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         fadingState[i] |= FADING_OUT | START_OUT;
 }
 
 void Fader::prepareFadeIn()
 {
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         fadingState[i] |= FADING_IN | START_IN;
 }
 
 void Fader::disableSubScreenFading()
 {
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         fadingTarget[i] &= ~SUB_SCREEN;
 }
 
 void Fader::enableSubScreenFading()
 {
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         fadingTarget[i] |= SUB_SCREEN;
 }
 
 void Fader::disableMainScreenFading()
 {
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         fadingTarget[i] &= ~MAIN_SCREEN;
 }
 
 void Fader::enableMainScreenFading()
 {
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         fadingTarget[i] |= MAIN_SCREEN;
 }
 
 bool Fader::fadedOut()
 {
     bool done = false;
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         done |= !(fadingState[i] & FADING_OUT);
     return done;
 }
@@ -178,7 +178,7 @@ bool Fader::fadedOut()
 bool Fader::fadedIn()
 {
     bool done = false;
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         done |= !(fadingState[i] & FADING_IN);
     return done;
 }
@@ -209,7 +209,7 @@ bool Fader::updateFadeOut(s32 frames, s32 playerID)
 
 bool Fader::fadeOut(s32 frames)
 {
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         updateFadeOut(frames, i);
     return fadedOut();
 }
@@ -253,7 +253,7 @@ void Fader::update()
 {
     s32 localID = Game::localPlayerID;
     bool localFading = false;
-    for (s32 i = 0; i < 2; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         if (fadingState[i] == 0)
             continue;
         if (i == localID)
@@ -347,7 +347,7 @@ void Fader::setupSceneFading(FadingType type, bool fadeBright, bool staticBlend)
 {
     s32 localID = Game::localPlayerID;
     targetBrightness = fadeBright ? 16 : -16;
-    for (s32 i = 0; i < 2; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         fadingState[i] = FADING_IN | START_IN;
         brightnessIncrement[i] = 0;
     }
@@ -383,6 +383,6 @@ void Fader::setupSceneFading(FadingType type, bool fadeBright, bool staticBlend)
 
 Fader::Fader()
 {
-    for (s32 i = 0; i < 2; i++)
+    for (s32 i = 0; i < PLAYER_VIEWS; i++)
         fadingTarget[i] = MAIN_SCREEN | SUB_SCREEN;
 }

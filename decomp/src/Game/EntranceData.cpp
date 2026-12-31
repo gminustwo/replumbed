@@ -1,5 +1,5 @@
 // ov000
 #include "Game/Entrance.hpp"
 
-u8 Entrance::inPlaceChange[2];
-u8 Entrance::inPlaceChangeArg[2];
+PER_PICTURE(u8, Entrance::inPlaceChange);
+PER_PICTURE(u8, Entrance::inPlaceChangeArg);

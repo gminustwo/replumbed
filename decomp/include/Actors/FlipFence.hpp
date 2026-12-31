@@ -26,9 +26,9 @@ public:
     u32 turningGUIDs[MAX_ENTITIES];         // those that turn with it
     Vec3 framePosition;
     Vec3 center;
-    fx32 playerX[2];                        // where they were when it began to turn, from the center
-    fx32 playerY[2];
-    fx32 playerZ[2];
+    fx32 playerX[PLAYER_SLOTS];                        // where they were when it began to turn, from the center
+    fx32 playerY[PLAYER_SLOTS];
+    fx32 playerZ[PLAYER_SLOTS];
     fx32 entityX[MAX_ENTITIES];
     fx32 entityY[MAX_ENTITIES];
     fx32 entityZ[MAX_ENTITIES];
@@ -40,8 +40,8 @@ public:
     u16 touchingCount;
     u16 turnDirection;                      // TurnDirection
     u16 turning;                            // bool
-    u8 playerTurns[2];                      // bool: with it
-    s8 playerTouches[2];                    // its ID, in this frame; -1: it doesn't
+    u8 playerTurns[PLAYER_SLOTS];                      // bool: with it
+    s8 playerTouches[PLAYER_SLOTS];                    // its ID, in this frame; -1: it doesn't
     s8 updateStep;                          // -1: the state ends
 
     FlipFence() {}

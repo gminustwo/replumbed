@@ -56,7 +56,7 @@ public:
     Collider rightLegCollider;
     LineController line;
     Vec3 movedFrom;                         // its position in the frame before
-    bool playersTouch[2];
+    bool playersTouch[PLAYER_SLOTS];
     StateFunction updateFunction;
     s16 wheelSpeed;
     s16 wheelAngle;

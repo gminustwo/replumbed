@@ -76,7 +76,7 @@ bool Stage::freezeFlag;
 u8 Stage::eventData[2];
 u32 Stage::megaInteractionViews;
 u32 Stage::globalCollisionTrigger;
-u32 Stage::megaGroundPoundViews[2];
+u32 Stage::megaGroundPoundViews[PLAYER_SLOTS];
 u8 Stage::actorHideFlag;
 u8 Stage::actorFreezeFlag;
 bool Stage::paused;
@@ -142,14 +142,14 @@ namespace Stage {
 
 u32 endFlags;
 s32 secondsLeftAtEnd;
-fx32 endingLift[2];
+PER_PICTURE(fx32, endingLift);
 u8 clockStops;
 u8 closingPictures;
 bool inventoryLocked;
-u32 megaGroundPoundRequestViews[2];
+u32 megaGroundPoundRequestViews[PLAYER_SLOTS];
 u32 megaInteractionRequestViews;
 u32 selectToggle;
-Vec3 spawnPositions[2];
+Vec3 spawnPositions[PLAYER_SLOTS];
 u32 textureState[10];                   // of the texture memory's manager
 u32 paletteState[2];
 

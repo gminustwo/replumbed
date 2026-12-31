@@ -55,7 +55,7 @@ extern s32 bgmResumeTimer;          // frames until it does
 extern s32 currentSeqID;            // the special music, STAGE_BGM without any
 extern u32 unused1;
 extern s32 lastReqSeqID;            // the special music that ends
-extern BOOL requestsPaused[2];      // by player
+extern BOOL requestsPaused[PLAYER_SLOTS];      // by player
 extern s32 bgmVariables[4];         // not 0 in the frame the music marks: [2] on the beat enemies dance to
 extern s32 screenBoundsLeft;        // pixels: sounds outside of these aren't played
 extern s32 screenBoundsRight;
