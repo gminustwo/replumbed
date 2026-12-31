@@ -4,7 +4,7 @@ project(replumbed LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.8")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "c")
+set(NSMB_PLAYTEST "d")
 
 if(MINGW)
     enable_language(RC)

@@ -1,7 +1,8 @@
 #!/bin/bash
 # The Android app: build/dist/replumbed-<version>-android-arm64.apk. On a PC or a Mac with the Android SDK (NDK 27.3) and a JDK 17 or later:
 #   tools/package/android.sh GAME_ELF
-# GAME_ELF: the game's program for arm64 (tools/pc/build.py --arm64 -o ...), the same one as in the macOS app.
+# GAME_ELF: the game's program for arm64 (tools/pc/build.py --arm64 -o ...), the same one as in the macOS app; game-coop.elf
+# (with --coop) is in the same folder.
 # Needs in the environment: ANDROID_HOME, JAVA_HOME, NSMB_SDL2_SOURCE, NSMB_ZSTD_SOURCE (their sources), NSMB_NETDEPS (tools/pc/build_netdeps.sh
 # with ANDROID_NDK), NSMB_HD_ANDROID (tools/hd/build_android.sh), and for a release NSMB_ANDROID_KEYSTORE and NSMB_ANDROID_KEYSTORE_PASS: always the same key, or phones refuse the update.
 set -e

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds the macOS package on a Mac (Apple Silicon): build/dist/replumbed-<version>-macos-arm64.zip, with Replumbed.app in it.
 #   tools/package/macos.sh GAME_ELF [build folder]
-# GAME_ELF: the game's code for arm64 (tools/pc/build.py --arm64: build/host-arm64/game.elf). Needs Xcode's command line tools, cmake,
+# GAME_ELF: the game's code for arm64 (tools/pc/build.py --arm64: build/host-arm64/game.elf), with game-coop.elf
+# (the same with --coop) in the same folder. Needs Xcode's command line tools, cmake,
 # ninja, python.org's Python 3.13 (PYTHON: another one), and
 #   NSMB_SDL2_SOURCE, NSMB_ZSTD_SOURCE   the unpacked releases of SDL 2 and zstd
 #   NSMB_NETDEPS                         online play's libraries (tools/pc/build_netdeps.sh with MACOS_MIN=13.0; made there when missing)

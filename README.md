@@ -83,6 +83,7 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 - **[Music and sound effects](#music-and-sound-effects)** of the same games, if you like, each chosen on its own.
 - **[Mods](#mods):** levels and whole games made from New Super Mario Bros., such as Newer Super Mario Bros. DS, texture packs, and characters to play as,
   from a 3D model. Luigi can play the main game too: left and right on a file choose who plays it.
+- **[Co-op](#playing-together):** the whole Mario game for two to four players, each on their own PC, in the same network or online.
 - **[Mario vs. Luigi and Vs. Battle](#playing-together)** with other PCs, in the same network or online.
 - **All the minigames** for one player. They show both of the DS's screens, one above the other; the lower one is touched with the
   mouse, or with a pointer that the sticks or the d-pad move.
@@ -126,8 +127,35 @@ whether they are there, are on the settings' Controls page.
 
 ## Playing together
 
-Mario vs. Luigi, for two, and the minigames' Vs. Battle, for two to four, ask first: Local or Online. Everyone needs their own copy of
-the program and of the ROM.
+Everyone needs their own copy of the program and of the ROM, of the same release, and the same level mod if one is played.
+
+### Co-op
+
+The main game for two to four players in one picture, as in New Super Mario Bros. U Deluxe, each on their own PC. It starts from
+**Play together** on the start screen, or on the "Gameplay" page of the settings over the game:
+
+1. Type a name (it is shown over your player) and choose who you play as.
+2. One player creates a room, "Online" or on the "Local network". Online the others join with its code of six letters and digits; in
+   the same network they find it by themselves.
+3. The player who created it starts the game once all are there. Nobody can join after that.
+
+- **Everybody can play as anybody**: Mario, Luigi or a [character](#characters) of their own, the same one twice too. Who plays as somebody
+  that another player already is wears other colors: Mario and Luigi have four sets each. Character files aren't sent to the
+  others: who has no file with that character's name sees Mario there, with the player's name over him.
+- **It is the first player's game**: their save file, the shape of their picture, and they choose the way on the map. The others' save files stay as
+  they are.
+- **One camera** shows everybody and moves back a little when they are apart. Who is left behind, or loses a life while others go on,
+  comes back in a bubble, which floats to the others. L (LB on a controller) gets into one at any time. The course is lost only when nobody
+  is left in it.
+- Everybody has lives of their own; who has none left watches until the course is over. Coins, Star Coins and the stored item are for all.
+  Players can't hurt each other. Whoever goes through a pipe or a door takes the others along, and anyone can finish the course.
+- The game is paused for all, by anyone.
+- If somebody leaves, the others play on; without the first player the game ends for everybody.
+- Achievements don't count in co-op, and mods with a program of their own can't be played in it.
+
+### Mario vs. Luigi and Vs. Battle
+
+Mario vs. Luigi, for two, and the minigames' Vs. Battle, for two to four, ask first: Local or Online.
 
 - **Local**: PCs in the same network find each other. In Mario vs. Luigi one player chooses Mario and waits, the other chooses Luigi. In
   Vs. Battle one starts a game and the others join. Windows may ask once whether the program may use the network.
@@ -135,6 +163,9 @@ the program and of the ROM.
   the controller, or paste it. Rooms are private: nobody finds one without its code. The rooms are kept by a small service, which only
   brings the players together: after that the programs talk to each other through a relay, encrypted from end to end, so that nobody
   learns another player's address.
+
+### All of them
+
 - For now PCs (Windows, Linux) play with PCs, not with Macs or Android.
 - The programs exchange only the buttons, and both play the same game from them. The delay between a press and its effect fits the
   connection. If a player leaves or the connection is lost, the game says so and goes back to the title.
@@ -259,7 +290,7 @@ its flag goes up on the castles and at the levels' middle, and a level ends with
   more of them the others are silent (but the game's jump and skid stay); with none Mario's voice stays. `NAME_clear.wav` is the music that it
   clears a level to; without it Mario's stays.
 - **Sonic R** for the Sega Saturn, your own disc (its `.cue`, or the first track's `.bin` or `.iso`): Sonic, who is Super Sonic with the
-  Fire Flower, with that game's sounds in place of Mario's voice. He clears levels to its title music and the one of a race's results in turn, if the
+  Fire Flower, with that game's sounds in place of Mario's voice. He clears levels to the chorus of "Super Sonic Racing" and the music of a race's results in turn, if the
   disc's other tracks and its `.cue` are beside the first one. A Sonic made before version 0.0.8 gets both when he is added again.
 - **Final Fantasy VII** for the PlayStation, your own disc (the first one; its `.cue`, `.bin` or `.iso`): Cloud as he walks through its places,
   blocky as he is there. He clears levels to the fanfare after its battles, which is played from the disc's notes and instruments. He never
@@ -308,10 +339,10 @@ The HD maker is a program of its own, in the folder `hd` beside the exe (without
 `tools/package/windows.sh` makes the release's zip from both.
 
 **Linux** (x86-64): `tools/package/appimage.sh` builds an AppImage with all of it; its first lines say what it needs. The game's code
-(`game.elf`) is the Windows build's, so save states go from one system to the other.
+(`game.elf`, and `game-coop.elf` beside it for co-op) is the Windows build's, so save states go from one system to the other.
 
-**macOS and Android** (arm64) run the game's code as it is compiled for that processor: `python tools/pc/build.py --arm64 -o build/pc-arm64/game.elf`
-(clang and lld, on any of the systems). `tools/package/macos.sh` makes the app from it on a Mac, `tools/package/android.sh` the APK, with
+**macOS and Android** (arm64) run the game's code as it is compiled for that processor: `python tools/pc/build.py --arm64 -o build/pc-arm64/game.elf`,
+and the same with `--coop -o build/pc-arm64/game-coop.elf` for co-op (clang and lld, on any of the systems). `tools/package/macos.sh` makes the app from it on a Mac, `tools/package/android.sh` the APK, with
 the Android SDK; the first lines of both say what they need. Save states fit only the kind of processor that they were saved on.
 
 `replumbed --help` lists the options, among them those for tests (`--headless`, `--input`, `--shot-at`, `--test-level W-L-A`).
