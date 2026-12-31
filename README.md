@@ -214,7 +214,8 @@ Mods of the DS game come as a patch for its ROM, as [GameBanana](https://gameban
 [Newer Super Mario Bros. DS](https://newerteam.com/ds/) have them: xdelta (`.xdelta`, `.vcdiff`), `.bps`, `.ups`, `.ips`, `.ppf`, and the NSMB
 Editor's `.nmp`. Nothing has to be patched first, and your ROM stays as it is.
 "Play" chooses the mod that starts with the game, one at a time; the same button again goes back to the game itself. The settings over the game
-turn mods on and off too, on their "Mods" page, which requires a restart. Every mod has a save file and save states of its own.
+turn mods on and off too, on their "Mods" page: "Restart Now" there goes straight into the chosen one, without the start screen ("Restart the
+Game" on the "Quit" page does it at any time). Every mod has a save file and save states of its own.
 
 - **A mod that changes levels, graphics or music** plays like the game itself: wide, with the HUD, characters and HD graphics.
 - **A mod with a program of its own** (Newer Super Mario Bros. DS and most of the large ones) can't use this port's, so its own runs on melonDS's

@@ -65,6 +65,9 @@ const char* MenuText::operator()(const char* english) const
         {"Yes, quit to Start Screen", {"Oui, revenir à l'accueil", "Ja, zum Startbildschirm", "Sì, torna alla schermata iniziale", "Sí, volver al inicio", "はい、起動画面に戻る", "예, 시작 화면으로 돌아가기", "是，返回启动界面"}},
         {"Yes, quit to Desktop", {"Oui, quitter le jeu", "Ja, zum Desktop", "Sì, torna al desktop", "Sí, salir al escritorio", "はい、ゲームを終了", "예, 바탕 화면으로 나가기", "是，退出到桌面"}},
         {"Yes, quit", {"Oui, quitter", "Ja, beenden", "Sì, esci", "Sí, salir", "はい、終了する", "예, 종료", "是，退出"}},
+        {"Restart the Game", {"Redémarrer le jeu", "Spiel neu starten", "Riavvia il gioco", "Reiniciar el juego", "ゲームを再起動", "게임 다시 시작", "重启游戏"}},
+        {"Restart Now", {"Redémarrer maintenant", "Jetzt neu starten", "Riavvia ora", "Reiniciar ahora", "すぐに再起動", "지금 다시 시작", "现在重启"}},
+        {"Yes, restart", {"Oui, redémarrer", "Ja, neu starten", "Sì, riavvia", "Sí, reiniciar", "はい、再起動する", "예, 다시 시작", "是，重启"}},
         {"Yes, quit and update", {"Oui, quitter et mettre à jour", "Ja, beenden und aktualisieren", "Sì, esci e aggiorna", "Sí, salir y actualizar", "終了して更新", "종료 후 업데이트", "退出并更新"}},
         {"Cancel", {"Annuler", "Abbrechen", "Annulla", "Cancelar", "キャンセル", "취소", "取消"}},
 

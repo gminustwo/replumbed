@@ -88,7 +88,7 @@ struct Model
 // The player's choices, for the program to carry out.
 enum class Act
 {
-    None, Play, Resume, Quit, QuitToStart, SaveState, LoadState, PlayFromState, Fullscreen, OpenUserFolder,
+    None, Play, Resume, Quit, QuitToStart, Restart, SaveState, LoadState, PlayFromState, Fullscreen, OpenUserFolder,
     PlayTogether,     // slot: 0 not after all, 1 on the local network, 2 online
     EnterCode,        // key: the room's
     LeaveCode,
