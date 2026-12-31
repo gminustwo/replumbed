@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "PC/LayoutPlaces.hpp"
 #include "PC/Values.hpp"
 #include "capture.h"
 #include "game_host.h"
@@ -25,10 +26,10 @@ namespace
 struct Places
 {
     uint32_t layout, chunks, cells, stageBlocks, cameraX, cameraY, turn, replacements, tileset, textures300, textures315,
-        quicksand, water, modelTiles, loop, loopRepeats;
+        quicksand, water, modelTiles, loop, loopRepeats, localPlayer;
     bool Found() const
     {
-        for (const uint32_t* p = &layout; p <= &loopRepeats; p++) if (!*p) return false;
+        for (const uint32_t* p = &layout; p <= &localPlayer; p++) if (!*p) return false;
         return true;
     }
 };
@@ -44,10 +45,27 @@ const Places& Where()
         game::Symbol("_ZN5Stage11stageBlocksE"), game::Symbol("_ZN5Stage7cameraXE"), game::Symbol("_ZN5Stage7cameraYE"),
         game::Symbol("_ZN11StageLayout4turnE"), game::Symbol("_ZN11StageLayout12replacementsE"), game::Symbol("_ZN11StageLayout7tilesetE"),
         TileKind(0), TileKind(1), TileKind(2), TileKind(3), game::Symbol("_ZN11StageLayout17modelTileTexturesE"),
-        game::Symbol("_ZN11StageLayout12currentLoopsE"), game::Symbol("_ZN11StageLayout11loopRepeatsE") };
+        game::Symbol("_ZN11StageLayout12currentLoopsE"), game::Symbol("_ZN11StageLayout11loopRepeatsE"),
+        game::Symbol("_ZN4Game13localPlayerIDE") };
     return p;
 }
 const int kTerrainBG = 2;
+
+struct InLayout                         // the places in a StageLayout
+{
+#define PLACE(member, at) uint32_t member = at;
+    PC_LAYOUT_PLACES(PLACE)
+#undef PLACE
+};
+const InLayout& In()
+{
+#define PLACE(member, at) at,
+    static const InLayout own, coop{PC_LAYOUT_PLACES_COOP(PLACE)};
+#undef PLACE
+    return game::IsCoop() ? coop : own;
+}
+// Whose picture this is: in a match each player has a camera, a view and loops of their own.
+uint32_t Picture() { return game::Picture(game::At<uint32_t>(Where().localPlayer)); }
 
 bool InRam(uint32_t a, uint32_t size) { return a >= 0x02000000u && a + size <= 0x027E0000u; }       // (above 4 MB: in co-op)
 
@@ -119,14 +137,15 @@ void ShowColumns(render::LevelLayer& l, const Columns& c)
 void ShowLoop(render::LevelLayer& l, uint32_t layout)
 {
     const Places& w = Where();
-    const int part = game::At<uint8_t>(w.loop) - 1, view = game::At<uint8_t>(layout + 0x478);
+    const uint32_t picture = Picture();
+    const int part = game::At<uint8_t>(w.loop + picture) - 1, view = game::At<uint8_t>(layout + In().viewIDs + picture);
     if (part < 0 || part >= 4 || view >= 16) return;
-    const uint32_t p = layout + 0x7824 + (uint32_t)view * 0x304 + (uint32_t)part * 0xC0;
+    const uint32_t p = layout + In().loops + (uint32_t)view * 0x304 + (uint32_t)part * 0xC0;
     if (!InRam(p, 0xC0) || game::At<uint8_t>(p + 0xBC)) return;     // (none goes left)
     const int start = (int)(game::At<uint32_t>(p) >> 12) & ~15, end = (int)(game::At<uint32_t>(p + 0x14) >> 12) & ~15;
     const int length = end - start;
     if (length <= 0) return;
-    if (game::At<uint8_t>(w.loopRepeats)) ShowColumns(l, {end, end + length, -length});
+    if (game::At<uint8_t>(w.loopRepeats + picture)) ShowColumns(l, {end, end + length, -length});
     else if (game::At<uint32_t>(p + 0x18) == 1) ShowColumns(l, {start - length, start, length});
 }
 }
@@ -149,7 +168,7 @@ bool ReadLevelLayer(render::LevelLayer& out)
     if (rd8(w.turn) >= 4) return false;
     const uint32_t layout = rd32(w.layout);
     if (!InRam(layout, 0x500)) return false;
-    memcpy(out.chunkTable, &game::At<uint8_t>(layout + 0x64), 512);
+    memcpy(out.chunkTable, &game::At<uint8_t>(layout + In().chunkMap), 512);
     int chunks = 0;
     for (int i = 0; i < 512; i++) chunks = std::max(chunks, out.chunkTable[i] + 1);
     out.chunks.resize((size_t)chunks * 256);
@@ -174,9 +193,9 @@ bool ReadLevelLayer(render::LevelLayer& out)
         for (int k = 0; k < 4; k++) out.entries[t * 4 + k] = rd16(at + k * 2);
     }
     const uint32_t area = rd32(w.stageBlocks);
-    out.loopMask = InRam(area, 4) && (rd16(area + 2) & 0x20) ? rd16(layout + 0x470) : 0xFFFF;
-    out.cameraX = (int32_t)rd32(w.cameraX) >> 12;
-    out.cameraY = (int32_t)rd32(w.cameraY) >> 12;
+    out.loopMask = InRam(area, 4) && (rd16(area + 2) & 0x20) ? rd16(layout + In().wrapMask) : 0xFFFF;
+    out.cameraX = (int32_t)rd32(w.cameraX + Picture() * 4) >> 12;
+    out.cameraY = (int32_t)rd32(w.cameraY + Picture() * 4) >> 12;
     ShowLoop(out, layout);
     out.bg = kTerrainBG;
     return true;
@@ -245,10 +264,10 @@ bool ReadBackdrop(render::Backdrop& out)
     if (!w.Found()) return true;
     const uint32_t layout = game::At<uint32_t>(w.layout), area = game::At<uint32_t>(w.stageBlocks);
     if (!InRam(layout, 0x500)) return true;
-    if (InRam(area, 4) && (game::At<uint16_t>(area + 2) & 0x20)) out.loop = game::At<uint16_t>(layout + 0x470) + 1;
-    else if (const int part = game::At<uint8_t>(w.loop) - 1, view = game::At<uint8_t>(layout + 0x478); part >= 0 && part < 4 && view < 16)
+    if (InRam(area, 4) && (game::At<uint16_t>(area + 2) & 0x20)) out.loop = game::At<uint16_t>(layout + In().wrapMask) + 1;
+    else if (const int part = game::At<uint8_t>(w.loop + p) - 1, view = game::At<uint8_t>(layout + In().viewIDs + p); part >= 0 && part < 4 && view < 16)
     {
-        const uint32_t at = layout + 0x7824 + (uint32_t)view * 0x304 + (uint32_t)part * 0xC0;       // (as ShowLoop)
+        const uint32_t at = layout + In().loops + (uint32_t)view * 0x304 + (uint32_t)part * 0xC0;       // (as ShowLoop)
         if (InRam(at, 0xC0)) out.repeats = std::max(0, (game::At<int32_t>(at + 0x14) - game::At<int32_t>(at)) >> 12);
     }
     return true;
