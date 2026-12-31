@@ -148,6 +148,9 @@ std::string ItemName(int x, SDL_GameController* pad)
     return "?";
 }
 
+// The buttons on the back of a controller (a Steam Controller's grips, R4 and L4, an Elite's paddles) play nothing by themselves.
+bool OnTheBack(int x) { return x >= SDL_CONTROLLER_BUTTON_PADDLE1 && x <= SDL_CONTROLLER_BUTTON_PADDLE4; }
+
 void Fire(int action, const char* how)
 {
     fprintf(stderr, "input: shortcut %s (%s)%s\n", kDefs[action].name, Text(combos[action]).c_str(), how);
@@ -241,7 +244,7 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
             if (held[i].size() > best.size()) { best = held[i]; from = pads[i]; }
         const int a = capture.action;
         capture = Capture();
-        const bool alone = (a == Look || a == Rewind) && best.size() == 1 && !controls::Plays(best[0]);
+        const bool alone = best.size() == 1 && (a == Look || a == Rewind || OnTheBack(best[0])) && !controls::Plays(best[0]);
         if (best.size() >= 2 || alone)
         {
             combos[a] = best;
@@ -251,7 +254,7 @@ std::vector<int> Tick(const std::vector<SDL_GameController*>& pads, bool menuOpe
         }
         else
             captureResult = best.empty() ? std::string(kDefs[a].name) + ": nothing was held, it stays " + Label(a, lastPad)
-                                         : std::string(kDefs[a].name) + ": hold two buttons or more; it stays " + Label(a, lastPad);
+                                         : std::string(kDefs[a].name) + ": hold two buttons or more, or one on the back; it stays " + Label(a, lastPad);
         return fired;
     }
 

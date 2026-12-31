@@ -8,7 +8,8 @@
 // from the game until they are let go (Back + RB must not also press R).
 //
 // The one for the graphics can be a single button that plays nothing (L3), and so can the one that rewinds, which counts while it
-// is held (L2). A single button holds nothing back: Mario runs on.
+// is held (L2). Any of them can be a single button on the controller's back (R4) that plays nothing. A single button holds nothing
+// back: Mario runs on.
 //
 // A shortcut is changed by a 5-second countdown: whatever is held when it ends is the new one
 // (as in msr2ds).
@@ -58,7 +59,7 @@ int InputFromText(const std::string& name);
 SDL_GameController* LastPad();
 
 // The countdown (5 seconds): at its end what is held on a controller becomes the shortcut
-// (fewer than two buttons, but for the ones that can be a single one: it stays as it was). Finished: what happened, for a message.
+// (fewer than two buttons, but for a single one that can be it: it stays as it was). Finished: what happened, for a message.
 void CaptureStart(int action, double now);
 bool Capturing();
 int CaptureAction();

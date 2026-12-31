@@ -92,7 +92,8 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
   Star Coin counter is close together, or spaced as on the DS.
 - **Discord status.** With the Discord app open on the same computer, your profile shows that you play, where ("World 1-1") and for how
   long. Only that app is told; "Discord status" on the settings' Gameplay page turns it off. (Not on Android.)
-- **Settings over the game** (F1, Esc, or Back + Start), with a controller, the keyboard or the mouse; every button can be changed.
+- **Settings over the game** (F1, Esc, or Back + Start), with a controller, the keyboard or the mouse; every button can be changed. A shortcut, such
+  as the one that saves a state, is two or more buttons held together, or a single one on the controller's back (R4, L4, a paddle).
 
 ## Controls
 

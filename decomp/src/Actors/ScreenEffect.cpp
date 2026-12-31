@@ -9,6 +9,9 @@
 #include "Nitro/Gx.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 u16 ScreenEffect::count;
 
@@ -109,8 +112,16 @@ s32 ScreenEffect::onRender()
     G3_MaterialColorDiffAmb(0x7FFF, 0, true);
     G3_MaterialColorSpecEmi(0, 0, false);
     G3_PolygonAttr(0, GX_POLYGONMODE_MODULATE, GX_CULL_BACK, polygonID, alpha, GX_POLYGON_ATTR_MISC_FOG);
+#ifdef NSMB_PC
+    s16 drawnWidth = width;                 // all the way across a wide view: the first piece is up to two of them left of it
+    while (drawnWidth << 8 < PC_viewWidth() + (pieceWidth << 9))
+        drawnWidth += pieceWidth;
+#define DRAWN_WIDTH drawnWidth
+#else
+#define DRAWN_WIDTH width
+#endif
     for (s16 y = 0; y < height; y += pieceHeight) {
-        for (s16 x = 0; x < width; x += pieceWidth) {
+        for (s16 x = 0; x < DRAWN_WIDTH; x += pieceWidth) {
             fx16 right = x + pieceWidth;
             fx16 top = y + pieceHeight;
             G3_TexImageParam(texImageParam);
