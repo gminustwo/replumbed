@@ -36,7 +36,7 @@ public:
         SEGMENT_MAX = 32,
         POINT_MAX = SEGMENT_MAX + 2,            // one more at each end
         CURVE_POINTS = 4,
-        PLAYER_COUNT = 2
+        PLAYER_COUNT = PLAYER_SLOTS
     };
 
     SnowFloorPicture picture;

@@ -286,7 +286,8 @@ def main():
     units = [p.replace('\\', '/') for p in sorted(glob.glob('decomp/src/**/*.cpp', recursive=True))]
     units = [p for p in units if p not in REPLACED]
     # (in this order: it is that of the variables, and so of the save states)
-    ours = sorted([p.replace('\\', '/') for p in glob.glob('pc/game/*.cpp')] + ['pc/game/ContextArm64.S' if ARM64 else 'pc/game/Context.S'])
+    ours = sorted([p.replace('\\', '/') for p in glob.glob('pc/game/*.cpp') if COOP or not p.endswith('Coop.cpp')]
+                  + ['pc/game/ContextArm64.S' if ARM64 else 'pc/game/Context.S'])
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get('NSMB_JOBS', '16'))) as pool:
         done = list(pool.map(lambda p: compile_one(p, headers), units + ours))
     objects = {p: o for p, (o, _) in zip(units + ours, done)}

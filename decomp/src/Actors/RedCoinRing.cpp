@@ -71,7 +71,7 @@ s32 RedCoinRing::onCreate()
     centerOffset.y = RING_CENTER;
     rotation.y = directionalRotationY[direction];
     position.z = RING_Z;
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
         updateDistance(i);
         saveDistance(i);
     }
@@ -197,7 +197,7 @@ bool RedCoinRing::waitCollectState()
     if (updateStep == 0) {
         updateStep++;
     } else if (updateStep != -1) {
-        for (s32 i = 0; i < Game::getPlayerCount(); i++) {
+        for (s32 i = 0; i < ALL_PLAYERS; i++) {
             Player* player = Game::getPlayer(i);
             if (player == NULL || player->constrainedMovement == PlayerBase::CONSTRAINED_DAMAGED)
                 continue;

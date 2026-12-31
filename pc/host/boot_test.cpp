@@ -1,6 +1,8 @@
 // Runs the game without a window and writes pictures of both screens:
 // boot_test game.elf|original rom out_dir frames [every] [keys...]
-// Keys: "300:A", "400-420:RIGHT+B". With SOUND=file the sound goes there (16-bit stereo, 32768 Hz). For work on pc/host and
+// Keys: "300:A", "400-420:RIGHT+B", of another player in co-op "2@300:A". "=5:123" sets the PCValue 5, "300=5:123" from
+// frame 300 on. With COOP=1 what the
+// game tells of the players is printed with each picture. With SOUND=file the sound goes there (16-bit stereo, 32768 Hz). For work on pc/host and
 // pc/game.
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +16,7 @@
 #include "NDSCart.h"
 #include "game_host.h"
 #include "host.h"
+#include "PC/Values.hpp"
 
 using namespace melonDS;
 
@@ -28,7 +31,8 @@ void SaveWritten(const uint8_t*, uint32_t, uint32_t, uint32_t, void*) {}
 // The program comes from a file here.
 extern "C" { extern const unsigned char nsmb_game_elf[1] = { 0 }; extern const unsigned char nsmb_game_elf_end[1] = { 0 }; extern const unsigned nsmb_game_fits = 0; }
 
-struct Input { long from, to; u32 keys; };
+struct Input { long from, to; u32 keys; int player; };
+struct Value { long from; int index; u32 value; };
 
 static u32 Keys(const std::string& text)
 {
@@ -67,13 +71,21 @@ int main(int argc, char** argv)
     const std::string out = argv[3];
     const long frames = atol(argv[4]), every = argc > 5 ? atol(argv[5]) : 60;
     std::vector<Input> inputs;
+    std::vector<Value> values;
     for (int i = 6; i < argc; i++)
     {
         Input in{};
         const char* colon = strchr(argv[i], ':');
         if (!colon) continue;
-        in.from = in.to = atol(argv[i]);
-        if (const char* dash = strchr(argv[i], '-'); dash && dash < colon) in.to = atol(dash + 1);
+        if (const char* sets = strchr(argv[i], '='))
+        {
+            values.push_back({ atol(argv[i]), atoi(sets + 1), (u32)strtoul(colon + 1, nullptr, 0) });
+            continue;
+        }
+        const char* text = argv[i];
+        if (const char* at = strchr(text, '@')) { in.player = atoi(text) - 1; text = at + 1; }
+        in.from = in.to = atol(text);
+        if (const char* dash = strchr(text, '-'); dash && dash < colon) in.to = atol(dash + 1);
         else in.to = in.from + 3;
         in.keys = Keys(colon + 1);
         inputs.push_back(in);
@@ -112,9 +124,15 @@ int main(int argc, char** argv)
     const auto start = std::chrono::steady_clock::now();
     for (long frame = 0; frame < frames; frame++)
     {
-        u32 keys = 0;
-        for (const Input& in : inputs) if (frame >= in.from && frame <= in.to) keys |= in.keys;
-        nds->SetKeyMask(~keys & 0xFFF);
+        u32 keys[4] = {};
+        for (const Input& in : inputs) if (frame >= in.from && frame <= in.to) keys[in.player & 3] |= in.keys;
+        nds->SetKeyMask(~keys[0] & 0xFFF);
+        if (!original)
+        {
+            for (const Value& v : values) if (frame >= v.from) game::SetValue(v.index, v.value);
+            game::SetValue(PC_COOP_KEYS_01, keys[0] | keys[1] << 16);
+            game::SetValue(PC_COOP_KEYS_23, keys[2] | keys[3] << 16);
+        }
         nds->RunFrame();
         s16 samples[4096];
         for (int n; sound && (n = nds->SPU.ReadOutput(samples, 2048)) > 0;) fwrite(samples, 4, n, sound);
@@ -123,6 +141,17 @@ int main(int argc, char** argv)
             char name[64];
             snprintf(name, sizeof name, "/%05ld.ppm", frame + 1);
             WritePicture(*nds, out + name);
+            if (getenv("COOP") && !original)
+            {
+                const u32 phases = game::GetValue(PC_OUT_COOP_PHASES);
+                printf("%ld: phases %07X lives %08X sum %08X", frame + 1, phases, game::GetValue(PC_OUT_COOP_LIVES), game::GetValue(PC_OUT_COOP_SUM));
+                for (int i = 0; i < 4; i++)
+                {
+                    const u32 place = game::GetValue(PC_OUT_COOP_PLACES + i);
+                    printf("  %d,%d", (s16)(place >> 16), (s16)place);
+                }
+                printf("\n");
+            }
         }
         if (u32 parameter; game::ResetWanted(parameter)) boot(parameter);
         if (!game::Stopped().empty()) { fprintf(stderr, "stopped at frame %ld\n", frame); break; }

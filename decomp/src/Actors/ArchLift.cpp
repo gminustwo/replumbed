@@ -177,7 +177,7 @@ bool ArchLift::updateMain()
     leftLegCollider.updatePosition();
     rightLegCollider.updatePosition();
     playersTouch[0] = false;
-    playersTouch[1] = false;
+    SET_FOR_OTHERS(playersTouch, false);
     movedFrom.x = position.x;
     movedFrom.y = position.y;
     movedFrom.z = position.z;
@@ -193,7 +193,7 @@ s32 ArchLift::onCreate()
     velocity.y = 0;
     velocity.z = 0;
     playersTouch[0] = false;
-    playersTouch[1] = false;
+    SET_FOR_OTHERS(playersTouch, false);
     u32 width = (settings & SETTING_WIDTH) + MIN_WIDTH;
     u32 legHeight = ((settings & SETTING_LEG_HEIGHT) >> 12) + MIN_LEG_HEIGHT;
     u32 speed = (settings & SETTING_SPEED) >> 24;
@@ -276,7 +276,7 @@ bool ArchLift::waitState(void*)
 void ArchLift::movePlayers()
 {
     fx32 step = position.x - movedFrom.x;
-    for (s32 i = 0; i < 2; i++) {
+    for (s32 i = 0; i < PLAYER_SLOTS; i++) {
         if (!playersTouch[i])
             continue;
         Player* player = Game::getPlayer(i);

@@ -37,6 +37,10 @@ bool SpinBlock::updateMain()
     bool isThere = true;
     countDown(playerTimers[0]);
     countDown(playerTimers[1]);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++)
+        countDown(playerTimers[i]);
+#endif
     if (events.first != 0) {
         if (isEventOn(events.first)) {
             collider.link();
@@ -52,7 +56,7 @@ bool SpinBlock::updateMain()
         collider.updatePosition();
     }
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
     destroyInactive(0);
     return true;
 }
@@ -95,9 +99,9 @@ s32 SpinBlock::onCreate()
     rotation.y = 0;
     rotation.z = 0;
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
     playerTimers[0] = 0;
-    playerTimers[1] = 0;
+    SET_FOR_OTHERS(playerTimers, 0);
     spinSpeed = 0;
     spinsFast = false;
     boardY = 0;
@@ -242,6 +246,10 @@ void SpinBlock::updatePlayers()
 {
     turnPlayer(playersOnTop[0]);
     turnPlayer(playersOnTop[1]);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++)
+        turnPlayer(playersOnTop[i]);
+#endif
 }
 
 void SpinBlock::updateState()

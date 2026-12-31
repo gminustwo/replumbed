@@ -203,7 +203,7 @@ bool RedCoin::hiddenState()
 void RedCoin::dropReward()
 {
     Vec3 place(0, 0, 0);
-    Player* player = Game::getPlayer(0);
+    Player* player = Game::getPlayer(FIRST_PLAYER);
     Vec3 playerPosition = player->position;
     place.x = playerPosition.x & Game::wrapX;
     place.y = FX32(-2) - Stage::cameraY[0];

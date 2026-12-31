@@ -3,6 +3,9 @@
 #include "Math/Random.hpp"
 #include "Math/Vec.hpp"
 #include "System/Save.hpp"
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 
 class Fader;
 class Player;
@@ -149,7 +152,7 @@ extern u32 playerSpawnMask;
 extern u8 playerCharacter[PLAYER_MAX];          // Character
 extern const u16 playerObjectIDs[2];            // by Character
 extern u8 playerPowerup[PLAYER_MAX];            // PowerupState
-extern u8 playerInventoryPowerup[PLAYER_MAX];   // on the bottom screen
+extern PER_PICTURE(u8, playerInventoryPowerup);   // on the bottom screen
 extern bool playerDead[PLAYER_MAX];
 extern s16 playerMegaTimer[PLAYER_MAX];
 extern s16 playerMegaDestructionScore[PLAYER_MAX];
@@ -162,9 +165,9 @@ extern VecFx32 bossSwitchPosition;
 extern VSPipeState playerVSPipeState[PLAYER_MAX];
 extern s32 playerLives[PLAYER_MAX];
 extern s32 playerBattleStars[PLAYER_MAX];
-extern s32 playerStarCoins[PLAYER_MAX];
-extern s32 playerCoins[PLAYER_MAX];
-extern s32 playerScore[PLAYER_MAX];
+extern PER_PICTURE(s32, playerStarCoins);
+extern PER_PICTURE(s32, playerCoins);
+extern PER_PICTURE(s32, playerScore);
 extern s32 playerDisplayedStars[PLAYER_MAX];
 extern s32 playerDeaths[PLAYER_MAX];
 extern s32 playerCollectedStars[PLAYER_MAX];

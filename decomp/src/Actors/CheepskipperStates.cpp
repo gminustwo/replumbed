@@ -126,7 +126,7 @@ inline void Cheepskipper::updateFlashing()
 bool Cheepskipper::defeatedState(void* arg)
 {
     if (updateStep == 0) {
-        Game::getPlayer(0)->scoreComboStandard = 0;
+        Game::getPlayer(FIRST_PLAYER)->scoreComboStandard = 0;
         Stage::stageClearerID = 0;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
@@ -223,7 +223,7 @@ bool Cheepskipper::defeatedState(void* arg)
 bool Cheepskipper::squashedState(void* arg)
 {
     if (updateStep == 0) {
-        Game::getPlayer(0)->scoreComboStandard = 0;
+        Game::getPlayer(FIRST_PLAYER)->scoreComboStandard = 0;
         Stage::stageClearerID = 0;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
@@ -249,7 +249,7 @@ bool Cheepskipper::squashedState(void* arg)
         wiggleScale.z = FX_Mul(size.z, scale.z);
         squashTimer++;
         if (squashTimer == 7)
-            Game::getPlayer(0)->doJump(FX32(6.28125), 0, false, true, 0);
+            Game::getPlayer(FIRST_PLAYER)->doJump(FX32(6.28125), 0, false, true, 0);
         if (squashTimer >= 16) {
             wiggleScale.x = scale.x;
             wiggleScale.y = scale.y;
@@ -443,7 +443,7 @@ bool Cheepskipper::waitState(void* arg)
         spawnPosition = position;
         updateStep++;
     } else if (updateStep != -1 && (eventMask & Stage::events)) {
-        Game::getPlayer(0)->endCutscene();
+        Game::getPlayer(FIRST_PLAYER)->endCutscene();
         roomLeft = Stage::cameraX[0];
 #ifdef NSMB_PC
         roomLeft += PC_viewSide(0);

@@ -22,6 +22,12 @@ void Player::setMiniWaterWalk()
 // When the game goes on without this player it watches the other one.
 void Player::endDeathTransition()
 {
+#ifdef PC_COOP
+    if (Coop::active()) {
+        Coop::onDeathOver(*this);
+        return;
+    }
+#endif
     if (Game::isVS()) {
         if (transitionFlag & TRANSITION_MATCH_LOST)
             return;
@@ -39,7 +45,11 @@ void Player::checkPitDeath()
 {
     if (subActionFlag & SUB_ACTION_NO_PIT_DEATH || constrainedMovement == CONSTRAINED_CANNON)
         return;
+#ifdef PC_COOP
+    if (isOutOfViewVertical(boundingBox, linkedPlayerID) && !Game::getPlayerDead(linkedPlayerID) && Coop::fallsOut(*this))
+#else
     if (isOutOfViewVertical(boundingBox, linkedPlayerID) && !Game::getPlayerDead(linkedPlayerID))
+#endif
         switchTransitionState(&Player::pitDeathTransitState, NULL);
 }
 

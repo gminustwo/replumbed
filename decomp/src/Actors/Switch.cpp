@@ -100,16 +100,16 @@ s32 Switch::onRender()
 inline void Switch::forgetPlayersOnTop()
 {
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
 }
 
 inline void Switch::forgetBrickHits()
 {
     knocksOff = false;
     playersBelow[0] = -1;
-    playersBelow[1] = -1;
+    SET_FOR_OTHERS(playersBelow, -1);
     playersAtSide[0] = -1;
-    playersAtSide[1] = -1;
+    SET_FOR_OTHERS(playersAtSide, -1);
 }
 
 bool Switch::updateMain()
@@ -216,7 +216,7 @@ s32 Switch::onCreate()
     pressedFrames = 0;
     pressed = false;
     playersTouching[0] = false;
-    playersTouching[1] = false;
+    SET_FOR_OTHERS(playersTouching, false);
     pressDelay = 0;
     collisionType = COLLISION_UNK1;
     hit = HitBlockBase::HIT_NONE;
@@ -482,7 +482,7 @@ inline void Switch::startReturn()
     frame = FRAME_HALF;
     frameTimer = FRAME_TIME;
     playersTouching[0] = false;
-    playersTouching[1] = false;
+    SET_FOR_OTHERS(playersTouching, false);
     returnTimer = 0;
 }
 

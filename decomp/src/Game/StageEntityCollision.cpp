@@ -275,8 +275,17 @@ bool StageEntity::checkPlayersInRange(fx32 x, fx32 y) const
         return (MATH_ABS(first.x - position.x) < x && MATH_ABS(first.y - position.y) < y)
             || (MATH_ABS(second.x - position.x) < x && MATH_ABS(second.y - position.y) < y);
     }
+#ifdef PC_COOP
+    for (s32 i = 0; i < Coop::count; i++) {
+        const Player* player = Coop::seen(i);
+        if (player != NULL && MATH_ABS(player->position.x - position.x) < x && MATH_ABS(player->position.y - position.y) < y)
+            return true;
+    }
+    return false;
+#else
     const Vec3& player = Game::getLocalPlayer()->position;
     return MATH_ABS(player.x - position.x) < x && MATH_ABS(player.y - position.y) < y;
+#endif
 }
 
 bool StageEntity::checkPlayersInRange(fx32 x) const
@@ -286,8 +295,17 @@ bool StageEntity::checkPlayersInRange(fx32 x) const
         const Vec3& second = Game::getPlayer(1)->position;
         return MATH_ABS(first.x - position.x) < x || MATH_ABS(second.x - position.x) < x;
     }
+#ifdef PC_COOP
+    for (s32 i = 0; i < Coop::count; i++) {
+        const Player* player = Coop::seen(i);
+        if (player != NULL && MATH_ABS(player->position.x - position.x) < x)
+            return true;
+    }
+    return false;
+#else
     const Vec3& player = Game::getLocalPlayer()->position;
     return MATH_ABS(player.x - position.x) < x;
+#endif
 }
 
 bool StageEntity::rotateToTarget(s16* target, s16* step)

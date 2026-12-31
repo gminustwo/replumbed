@@ -107,6 +107,11 @@ s32 Player::onCreate()
     unk7A6 = 0;
     cameraMode = CAMERA_FOLLOWS;
 
+#ifdef PC_COOP
+    if (Coop::followsOut(*this, spawnType))
+        spawnType = SPAWN_TRANSIT_NORMAL;
+    else
+#endif
     switch (spawnType) {
     case SPAWN_PIPE_UP:
         spawnPipeUp();

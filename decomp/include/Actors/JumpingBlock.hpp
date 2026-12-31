@@ -50,7 +50,7 @@ inline void restBlock(HitBlockBase& block)
 {
     block.position.y = block.restY;
     block.playersThrown[0] = false;
-    block.playersThrown[1] = false;
+    SET_FOR_OTHERS(block.playersThrown, false);
     block.spriteScale.x = FX32(1);
     block.spriteScale.y = FX32(1);
 }
@@ -61,15 +61,15 @@ inline void forgetHits(HitBlockBase& block)
     block.knocksOff = false;
     block.hit = HitBlockBase::HIT_NONE;
     block.playersOnTop[0] = -1;
-    block.playersOnTop[1] = -1;
+    SET_FOR_OTHERS(block.playersOnTop, -1);
     block.playersBelow[0] = -1;
-    block.playersBelow[1] = -1;
+    SET_FOR_OTHERS(block.playersBelow, -1);
 }
 
 inline void forgetMegaHits(HitBlockBase& block)
 {
     block.megaPlayers[0] = -1;
-    block.megaPlayers[1] = -1;
+    SET_FOR_OTHERS(block.megaPlayers, -1);
     block.megaHit = false;
 }
 

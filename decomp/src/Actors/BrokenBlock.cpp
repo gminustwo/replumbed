@@ -31,9 +31,9 @@ s32 BrokenBlock::onUpdate()
     if (hasCollider)
         collider.updatePosition();
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
     playersBelow[0] = -1;
-    playersBelow[1] = -1;
+    SET_FOR_OTHERS(playersBelow, -1);
     unk3E0 = false;
     unk3E1 = 0;
     simplePlayerCollisionResult = 0;

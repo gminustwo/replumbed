@@ -62,7 +62,7 @@ public:
         COLUMN_MAX = 16,
         POINT_MAX = 2 * COLUMN_MAX + 2,     // two for each column, and one more at each end
         CURVE_POINTS = 4,
-        PLAYER_COUNT = 2
+        PLAYER_COUNT = PLAYER_SLOTS
     };
 
     SoftGroundPicture picture;

@@ -159,7 +159,7 @@ s32 SnowFloor::onCreate()
     collisionType = COLLISION_UNK1;
     position.z = FLOOR_Z;
     playerOn[0] = false;
-    playerOn[1] = false;
+    SET_FOR_OTHERS(playerOn, false);
     u32 width = settings & SETTING_WIDTH;
     picture.setupTextures();
     u32 count = (width + 1) * 2;
@@ -277,7 +277,7 @@ void SnowFloor::limitSlopes()
 
 void SnowFloor::sinkUnderPlayers()
 {
-    u8 nowOn[PLAYER_COUNT] = { false, false };
+    u8 nowOn[PLAYER_COUNT] = { false };
     s32 i = 0;
     do {
         for (PlatformMgr* rider = platforms[i].managers; rider != NULL; rider = rider->next) {
@@ -347,6 +347,10 @@ void SnowFloor::sinkUnderPlayers()
     } while (i < segmentCount + 1);
     playerOn[0] = nowOn[0];
     playerOn[1] = nowOn[1];
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++)
+        playerOn[i] = nowOn[i];
+#endif
 }
 
 void SnowFloor::resetPlatformFlags()

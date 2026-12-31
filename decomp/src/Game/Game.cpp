@@ -242,7 +242,9 @@ void loadLevel(u16 scene, u32 vs, u8 group, u8 stage, u8 act, u8 playerID, u8 pl
     setPlayerCharacter(0, character1);
     setPlayerCharacter(1, character2);
     setPlayerPowerup(0, powerup);
+#ifndef PC_COOP
     setPlayerPowerup(1, powerup);
+#endif
 
     if (loadFlags & LOAD_WITH_OBJECTS)
         flags &= ~FLAG_NO_OBJECTS;
@@ -255,6 +257,9 @@ void loadLevel(u16 scene, u32 vs, u8 group, u8 stage, u8 act, u8 playerID, u8 pl
     Input::setPlayerMapping(controls[0], 0);
     Input::setPlayerMapping(controls[1], 1);
     localPlayerID = playerID;
+#ifdef PC_COOP
+    Coop::beginLevel();
+#endif
     if (isVS())
         flags &= ~FLAG_SINGLE_PLAYER;
     else

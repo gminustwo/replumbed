@@ -53,6 +53,17 @@ enum PCValue {
     PC_OWN_JUMP,                // Mario's jumps sound like Mini Mario's: the program has a character's own sound in place of that one
     PC_PAUSE_TILES,             // alternate minigame pause sheet, if larger than the US buffer
     PC_TILE_WIDTHS,             // regional minigame font metrics, or zero for the standard table
+
+    // Co-op, only in the build of the game for it (decomp/include/PC/Coop.hpp).
+    PC_COOP_PLAYERS,            // how many play
+    PC_COOP_CHARACTERS,         // 8 bits for each player: bit 0 Luigi, bit 1 the layout of the buttons (OptionSave::Controls)
+    PC_COOP_KEYS_01,            // the DS's buttons that the first two hold, 16 bits each
+    PC_COOP_KEYS_23,
+    PC_OUT_COOP_LIVES,          // 8 bits for each player
+    PC_OUT_COOP_PHASES,         // 4 bits for each player: Coop::Phase; bits 16-18: who leads; bit 24: in a course
+    PC_OUT_COOP_PLACES,         // for each player: where its middle is in the picture, x and y in pixels of the screen, 16 bits each
+    PC_OUT_COOP_PLACES_LAST = PC_OUT_COOP_PLACES + 3,
+    PC_OUT_COOP_SUM,            // the same on all PCs, if all goes the same way there
     PC_VALUE_COUNT
 };
 

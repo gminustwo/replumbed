@@ -166,12 +166,14 @@ bool Player::shootCannonState(void* arg)
         } else {
             subActionFlag &= ~SUB_ACTION_NO_PIT_DEATH;
         }
+#ifndef PC_COOP
         if (activeCollider.collidedGroups & AC_BIT(GROUP_PLAYER)
                 && Game::getPlayer(linkedPlayerID ^ 1)->isStarman()) {
             u32 blend = false;
             switchMainState(&Player::idleState, &blend);
             break;
         }
+#endif
         if (cannonUpward && velocity.y <= 0) {
             if (collisionFlag & TOUCHES_CEILING)
                 stopSFX(cannonSFXs[characterID]);

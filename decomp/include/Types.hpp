@@ -27,6 +27,18 @@ typedef int BOOL;    // the SDK's four bytes
 enum { PLAYER_SLOTS = 2, PLAYER_VIEWS = 2 };
 #define PER_PICTURE(type, name) type name[2]
 #define PER_PICTURE_OF(type, name, count) type name[2][count]
+// What the co-op build does otherwise.
+#define SET_FOR_OTHERS(array, value) array[1] = value
+#define COOP_OR(condition)
+#define COOP_AND(condition)
+#define ALL_PLAYERS Game::getPlayerCount()
+#define FIRST_PLAYER 0
+#define VIEWER Net::localAid
+#define PICTURE(playerID) playerID
+#define SEEN_PLAYER(playerID) Game::getPlayer(playerID)
+#define VIEW_PLAYER(picture) picture
+#define PLAYER_IN_ZONE(zoneID) Game::getLocalPlayer()
+#define PLAYER_BETWEEN(left, right) Game::getLocalPlayer()
 #else
 // The co-op build (tools/pc/build.py --coop): up to four players, who all share one picture. By whichever player it is asked
 // for, it is the same.
@@ -46,4 +58,19 @@ struct PerPictureOf {
 };
 #define PER_PICTURE(type, name) PerPicture< type > name
 #define PER_PICTURE_OF(type, name, count) PerPictureOf< type, count > name
+
+#define SET_FOR_OTHERS(array, value) \
+    for (s32 other_ = 1; other_ < PLAYER_SLOTS; other_++) \
+        array[other_] = value
+#define COOP_OR(condition) || condition
+#define COOP_AND(condition) && condition
+// (Coop: decomp/include/PC/Coop.hpp)
+#define ALL_PLAYERS Coop::count
+#define FIRST_PLAYER Game::localPlayerID        // who leads
+#define VIEWER Game::localPlayerID
+#define PICTURE(playerID) 0
+#define SEEN_PLAYER(playerID) Coop::seen(playerID)      // NULL for one that isn't there
+#define VIEW_PLAYER(picture) Game::localPlayerID        // whose picture it is
+#define PLAYER_IN_ZONE(zoneID) Coop::inZone(zoneID)
+#define PLAYER_BETWEEN(left, right) Coop::between(left, right)
 #endif

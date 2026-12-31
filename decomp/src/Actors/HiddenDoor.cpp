@@ -154,7 +154,11 @@ void HiddenDoor::activeCallback(ActiveCollider& self, ActiveCollider& other)
     if (!door.shown || other.owner->actorType != ACTOR_PLAYER)
         return;
     if (Game::getPlayerCount() == 1) {
+#ifdef PC_COOP
+        door.letIn(static_cast<Player&>(*other.owner));
+#else
         door.letIn(*Game::getLocalPlayer());
+#endif
         return;
     }
     Player* first = Game::getPlayer(0);

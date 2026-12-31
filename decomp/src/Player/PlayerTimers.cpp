@@ -123,6 +123,9 @@ bool Player::updateTimesUpTransitions()
             switchTransitionState(&Player::versusTimesUpTransitState, NULL);
         } else {
             switchTransitionState(&Player::standardDeathTransitState, NULL);
+#ifdef PC_COOP
+            if (linkedPlayerID == (s32)Game::localPlayerID)
+#endif
             Actor::spawnActor(OBJECT_STAGE_FX, StageFX::getSettings(StageFX::TIMES_UP, characterID, 0), NULL, NULL, NULL, NULL);
         }
         return true;

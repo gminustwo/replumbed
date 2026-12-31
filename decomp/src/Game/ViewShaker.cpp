@@ -35,7 +35,7 @@ void ViewShaker::start(u8 kind, u8 viewID, s8 playerID, bool triggerActions)
     if (!triggerActions)
         return;
     if (config.flags & TRIGGERS_MEGA_GROUND_POUND) {
-        s32 player = playerID & 1;
+        s32 player = PICTURE(playerID & 1);
         Stage::requests |= Stage::REQUEST_MEGA_GROUND_POUND_0 << player;
         Stage::megaGroundPoundRequestViews[player] |= 1 << viewID;
     }

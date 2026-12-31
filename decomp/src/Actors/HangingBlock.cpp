@@ -60,13 +60,13 @@ bool HangingBlock::updateMain()
     isStoodOn = false;
     hit = HitBlockBase::HIT_NONE;
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
     playersBelow[0] = -1;
-    playersBelow[1] = -1;
+    SET_FOR_OTHERS(playersBelow, -1);
     playersAtSide[0] = -1;
-    playersAtSide[1] = -1;
+    SET_FOR_OTHERS(playersAtSide, -1);
     megaPlayers[0] = -1;
-    megaPlayers[1] = -1;
+    SET_FOR_OTHERS(megaPlayers, -1);
     megaHit = false;
     if (!staysActive)
         destroyInactive(0);

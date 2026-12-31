@@ -259,7 +259,7 @@ bool BossController::winCutsceneState()
             timer = 60;
             // Mini Mario sees the sign turn around.
             if ((Save::mainSave.currentWorld == WORLD_2 || Save::mainSave.currentWorld == WORLD_5)
-                && Game::getPlayer(0)->currentPowerup == POWERUP_MINI)
+                && Game::getPlayer(FIRST_PLAYER)->currentPowerup == POWERUP_MINI)
                 timer = 90;
             phase = WIN_RUNS;
         }

@@ -157,7 +157,7 @@ bool Player::flagpoleTransitState(void* arg)
             targetVelH = 0;
         }
         if (collisionMgr.updatePlayerGroundCollision() & CollisionMgr::GROUND_ANY) {
-            Stage::endFlags |= Stage::END_WALKS_PLAYER_0 << linkedPlayerID;
+            Stage::endFlags |= Stage::END_WALKS_PLAYER_0 << PICTURE(linkedPlayerID);
             if (position.x < Stage::megaGoalX) {
                 transitionStateStep++;
                 cutsceneBeginWalk(false);
@@ -208,7 +208,7 @@ bool Player::flagpoleTransitState(void* arg)
             targetVelH = GOAL_WALK_SPEED;
             fireworksToSpawn = playGoalFanfare();
             transitionTimer = 360;
-            Stage::endFlags |= Stage::END_WALKS_PLAYER_0 << linkedPlayerID;
+            Stage::endFlags |= Stage::END_WALKS_PLAYER_0 << PICTURE(linkedPlayerID);
         }
         break;
 
@@ -341,7 +341,7 @@ void Player::goalMegaClear()
 {
     transitionStateStep = 18;                   // MEGA_POSES
     goalBeginMegaClear();
-    Stage::endFlags |= Stage::END_WALKS_PLAYER_0 << linkedPlayerID;
+    Stage::endFlags |= Stage::END_WALKS_PLAYER_0 << PICTURE(linkedPlayerID);
     fireworksToSpawn = playGoalFanfare();
     transitionTimer = 360;
 }

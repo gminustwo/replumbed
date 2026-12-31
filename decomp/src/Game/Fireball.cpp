@@ -91,7 +91,11 @@ inline bool Fireball::hitsEnemyTarget(Player*& player) const
 
 void Fireball::destroyEnemy()
 {
+#ifdef PC_COOP
+    if (ownerType < PLAYER_SLOTS)
+#else
     if (ownerType == 0 || ownerType == 1)
+#endif
         update();
     else
         extinguish();

@@ -327,6 +327,10 @@ void PlayerBase::unfreezeStage()
 
 void PlayerBase::freezeStage()
 {
+#ifdef PC_COOP
+    if (Coop::active() && !Coop::isLastLiving(*static_cast<Player*>(this)))
+        return;
+#endif
     if (!(Game::flags & Game::FLAG_SINGLE_PLAYER))
         return;
     Stage::requests |= Stage::REQUEST_LOCK_PLAYER_0;
@@ -346,6 +350,10 @@ void PlayerBase::signalLocked()
 {
     for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
         Player* player = Game::players[i];
+#ifdef PC_COOP
+        if (Coop::getPhase(i) == Coop::DYING)               // that isn't left hanging in the air
+            continue;
+#endif
         if (player != NULL && player->linkedPlayerID != linkedPlayerID)
             player->updateLocked = true;
     }

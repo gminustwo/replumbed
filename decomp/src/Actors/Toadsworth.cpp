@@ -211,7 +211,7 @@ bool Toadsworth::prizeIntroState()
         timer = 32;
         spawnStep = SPAWN_NOTHING;
         gameBegins = false;
-        Game::getPlayer(0)->beginCutscene(false);
+        Game::getPlayer(FIRST_PLAYER)->beginCutscene(false);
     } else if (updateStep != -1) {
         countDown(timer);
         if (introStep == INTRO_WAIT) {
@@ -233,7 +233,7 @@ bool Toadsworth::prizeIntroState()
             }
         } else if (introStep == INTRO_SHOWN) {
             if (gameBegins) {
-                Game::getPlayer(0)->endCutscene();
+                Game::getPlayer(FIRST_PLAYER)->endCutscene();
                 switchState(prizeFunction);
             }
         }
@@ -332,7 +332,7 @@ bool Toadsworth::cardIntroState()
         timer = 32;
         blocksGather = false;
         spawnStep = SPAWN_NOTHING;
-        Game::getPlayer(0)->beginCutscene(false);
+        Game::getPlayer(FIRST_PLAYER)->beginCutscene(false);
     } else if (updateStep != -1) {
         countDown(timer);
         if (introStep == INTRO_WAIT) {
@@ -393,7 +393,7 @@ bool Toadsworth::cardIntroState()
             }
         } else if (introStep == INTRO_MIX) {
             if (timer == 0) {
-                Game::getPlayer(0)->endCutscene();
+                Game::getPlayer(FIRST_PLAYER)->endCutscene();
                 switchState(cardGameFunction);
                 gameBegins = true;
             }

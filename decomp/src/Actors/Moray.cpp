@@ -471,7 +471,7 @@ bool Moray::waitState()
     } else if (updateStep != -1) {
         u8 playersInZone = 0;
         if (Game::getPlayerCount() == 1) {
-            if (isPlayerInStartZone(Game::getLocalPlayer(), zoneID))
+            if (isPlayerInStartZone(PLAYER_IN_ZONE(zoneID), zoneID))
                 playersInZone++;
         } else {
             if (isPlayerInStartZone(Game::getPlayer(0), zoneID))

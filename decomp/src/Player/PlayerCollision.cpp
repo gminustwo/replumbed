@@ -458,6 +458,10 @@ bool Player::adjustPosition()
             }
         }
     }
+#ifdef PC_COOP
+    if (Coop::keepInPicture(*this))
+        return true;
+#endif
     fx32 limit = Stage::playerLimitLeft[player];
     if (limit != 0 && position.x <= limit) {
         position.x = limit;

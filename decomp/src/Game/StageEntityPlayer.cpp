@@ -28,7 +28,7 @@ u8 StageEntity::stompGraceTimer;
 bool Pipe::spawnPiece(fx32 x, fx32 y, u16 piece, u8 length, u8 pushLength, u8 direction, s8 playerID)
 {
     Vec3 place(x, y, 0);
-    u32 settings = length | pushLength << 8 | piece << 16 | direction << 28 | playerID << 31;
+    u32 settings = length | pushLength << 8 | piece << 16 | direction << 28 | PICTURE(playerID) << 31;
     return Actor::spawnActor(0xD3, settings, &place, NULL, NULL, NULL) != NULL;
 }
 

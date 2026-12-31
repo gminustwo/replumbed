@@ -17,7 +17,7 @@ s32 Game::playerCount;
 u32 Game::playerSpawnMask;
 u8 Game::playerCharacter[PLAYER_MAX];
 u8 Game::playerPowerup[PLAYER_MAX];
-u8 Game::playerInventoryPowerup[PLAYER_MAX];
+PER_PICTURE(u8, Game::playerInventoryPowerup);
 bool Game::playerDead[PLAYER_MAX];
 s16 Game::playerMegaTimer[PLAYER_MAX];
 s16 Game::playerMegaDestructionScore[PLAYER_MAX];
@@ -30,9 +30,9 @@ VecFx32 Game::bossSwitchPosition;
 Game::VSPipeState Game::playerVSPipeState[PLAYER_MAX];
 s32 Game::playerLives[PLAYER_MAX];
 s32 Game::playerBattleStars[PLAYER_MAX];
-s32 Game::playerStarCoins[PLAYER_MAX];
-s32 Game::playerCoins[PLAYER_MAX];
-s32 Game::playerScore[PLAYER_MAX];
+PER_PICTURE(s32, Game::playerStarCoins);
+PER_PICTURE(s32, Game::playerCoins);
+PER_PICTURE(s32, Game::playerScore);
 s32 Game::playerDisplayedStars[PLAYER_MAX];
 s32 Game::playerDeaths[PLAYER_MAX];
 s32 Game::playerCollectedStars[PLAYER_MAX];
@@ -141,7 +141,11 @@ void Game::setStarmanTimer(s8 playerID, s16 timer)
 
 void Game::updatePlayerCameraFocus(s32 playerID)
 {
+#ifdef PC_COOP
+    Coop::updateCamera();
+#else
     getPlayer(playerID)->followCamera(playerID);
+#endif
 }
 
 s8 Game::getPlayerPowerup(s32 playerID)

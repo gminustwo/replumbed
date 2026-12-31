@@ -272,7 +272,7 @@ bool Barrel::sinkState(void*)
                     platform.flags &= ~Platform::MOVE_SIDEWAYS_ONLY;
                 } else {
                     platform.flags |= Platform::MOVE_SIDEWAYS_ONLY;
-                    Game::getPlayer(0)->doJump(FX32(1), 0, false, false, 1);
+                    Game::getPlayer(FIRST_PLAYER)->doJump(FX32(1), 0, false, false, 1);
                     switchState(&Barrel::dropPlayerState, NULL);
                 }
             }

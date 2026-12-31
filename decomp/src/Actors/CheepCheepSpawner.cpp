@@ -110,7 +110,7 @@ s32 CheepCheepSpawner::onUpdate()
 void CheepCheepSpawner::destroyOutOfView()
 {
     if (Game::getPlayerCount() == 1) {
-        if (Game::getPlayer(Net::localAid)->viewID != viewID)
+        if (Game::getPlayer(VIEWER)->viewID != viewID)
             destroy(true);
         return;
     }
@@ -197,7 +197,7 @@ bool CheepCheepSpawner::groupState()
     distance = 0;
 
     if (Game::getPlayerCount() == 1) {
-        Player& player = *Game::getLocalPlayer();
+        Player& player = *PLAYER_IN_ZONE(zoneID);
         if ((!isInTornado(player) || timeIsUp) && isInZone(player))
             startGroup(player);
         return true;
@@ -335,7 +335,7 @@ bool CheepCheepSpawner::pairState()
         updateStep++;
         cooldown = 8;
     } else if (updateStep != -1) {
-        Player& player = *Game::getLocalPlayer();
+        Player& player = *PLAYER_IN_ZONE(zoneID);
         if (isInZone(player)) {
             countDown(cooldown);
             if (cooldown == 0) {

@@ -66,6 +66,10 @@ bool Trampoline::updateMain()
     countDown(carryCooldown);
     countDown(playerReleaseCooldown[0]);
     countDown(playerReleaseCooldown[1]);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++)
+        countDown(playerReleaseCooldown[i]);
+#endif
     updateState();
     destroyInactive(0);
     return true;
@@ -117,9 +121,9 @@ s32 Trampoline::onCreate()
     contractTimer = 0;
     carryCooldown = 0;
     playerJumpBoost[0] = false;
-    playerJumpBoost[1] = false;
+    SET_FOR_OTHERS(playerJumpBoost, false);
     playerReleaseCooldown[0] = 0;
-    playerReleaseCooldown[1] = 0;
+    SET_FOR_OTHERS(playerReleaseCooldown, 0);
     accelV = GRAVITY;
     alpha = 0xFF;
     fogFlag = false;
@@ -323,6 +327,12 @@ bool Trampoline::mainState()
                 updatePlayerJump(0);
             if (playerJumping[1])
                 updatePlayerJump(1);
+#ifdef PC_COOP
+            for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+                if (playerJumping[i])
+                    updatePlayerJump(i);
+            }
+#endif
         }
         if (contractTimer == 1) {
             stomping = false;

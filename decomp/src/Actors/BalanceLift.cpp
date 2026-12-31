@@ -21,7 +21,7 @@ WeighedLift::~WeighedLift()
 bool WeighedLift::isAnyPlayerOn() const
 {
     bool any = false;
-    for (u32 i = 0; i < 2; i++)
+    for (u32 i = 0; i < PLAYER_SLOTS; i++)
         any |= playersOn[i];
     return any;
 }
@@ -56,7 +56,7 @@ s32 WeighedLift::onCreate()
     torque = 0;
     hasPlatform = true;
     playersOn[0] = false;
-    playersOn[1] = false;
+    SET_FOR_OTHERS(playersOn, false);
     u32 tiles = settings & SETTING_WIDTH;
     width = tiles * TILE_SIZE;
     pictureOffset.x = -tiles * (TILE_SIZE / 2);
@@ -87,7 +87,7 @@ bool WeighedLift::weighState(void*)
         renderFunction = &WeighedLift::render;
         platform.link();
         playersOn[0] = false;
-        playersOn[1] = false;
+        SET_FOR_OTHERS(playersOn, false);
     } else if (updateStep != -1) {
         updateWeight();
         platform.angle = rotation.z;
@@ -100,7 +100,7 @@ void WeighedLift::updateWeight()
 {
     torque = 0;
     playersOn[0] = false;
-    playersOn[1] = false;
+    SET_FOR_OTHERS(playersOn, false);
     for (PlatformMgr* manager = platform.managers; manager != NULL; manager = manager->next) {
         StageActor& rider = *manager->owner;
         if (rider.actorType != ACTOR_PLAYER)

@@ -71,7 +71,7 @@ inline void MontyTank::move()
 void MontyTank::explodeState()
 {
     if (tankStep == 0) {
-        Player* player = Game::getPlayer(0);
+        Player* player = Game::getPlayer(FIRST_PLAYER);
         Vec3 place = position;
         place.y += bodyHeights[topBody];
         spawnActor(OBJECT_KEY, 1, &place, NULL, NULL, NULL);
@@ -350,7 +350,7 @@ void MontyTank::driveState()
 
 void MontyTank::introState()
 {
-    Player* player = Game::getPlayer(0);
+    Player* player = Game::getPlayer(FIRST_PLAYER);
     if (tankStep == 0) {
         accelH = FX32(0.00390625);
         velocity.x = FX32(2);

@@ -324,7 +324,7 @@ bool Flagpole::checkGrabbed()
         switchState(slideFunction);
     }
 
-    Stage::endFlags |= Stage::END_PLAYER_0 << grabbedPlayerID;
+    Stage::endFlags |= Stage::END_PLAYER_0 << PICTURE(grabbedPlayerID);
     if (Game::getPlayerCount() == 2)
         Game::getPlayer(grabbedPlayerID ^ 1)->tryEnterTransition(true);
     Stage::stageClearerID = grabbedPlayerID;

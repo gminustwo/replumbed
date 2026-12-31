@@ -257,7 +257,7 @@ bool Flipper::openState(void*)
         Vec2 distance;
         getClosestPlayer(&distance.x, &distance.y);
         s32 height = NEAR_HEIGHT;
-        if (Game::getPlayer(0)->isMega())
+        if (Game::getPlayer(FIRST_PLAYER)->isMega())
             height = NEAR_HEIGHT_MEGA;
         bool away = false;
         switch (direction) {

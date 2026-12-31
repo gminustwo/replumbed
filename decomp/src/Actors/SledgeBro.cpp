@@ -119,7 +119,8 @@ bool SledgeBro::updateMain()
             turning = true;
     }
     updateState();
-    if (paralyzedPlayers[0] == NO_PLAYER && paralyzedPlayers[1] == NO_PLAYER)
+    if (paralyzedPlayers[0] == NO_PLAYER && paralyzedPlayers[1] == NO_PLAYER
+        COOP_AND(paralyzedPlayers[2] == NO_PLAYER && paralyzedPlayers[3] == NO_PLAYER))
         destroyInactive(0);
     return true;
 }
@@ -175,7 +176,7 @@ s32 SledgeBro::onCreate()
     throwing = false;
     turning = false;
     paralyzedPlayers[0] = NO_PLAYER;
-    paralyzedPlayers[1] = NO_PLAYER;
+    SET_FOR_OTHERS(paralyzedPlayers, NO_PLAYER);
     shockTimer = 0;
     hammerTimer = 0;
     throwStep = THROW_NOTHING;
@@ -247,7 +248,14 @@ bool SledgeBro::jumpState()
                 switchState(landFunction);
                 ViewShaker::start(SHAKE_KIND, viewID);
                 SND::playSFX(SFX_POUND, &position);
+#ifdef PC_COOP
+                for (s32 i = 0; i < Coop::count; i++) {
+                    if (Coop::isLiving(i))
+                        paralyzePlayer(i);
+                }
+#else
                 paralyzePlayer(Game::getLocalPlayer()->linkedPlayerID);
+#endif
             } else {
                 jumpKind = NO_JUMP;
                 switchState(walkFunction);

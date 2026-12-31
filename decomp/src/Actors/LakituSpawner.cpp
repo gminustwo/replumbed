@@ -27,7 +27,7 @@ s32 LakituSpawner::onUpdate()
 void LakituSpawner::updateDestroy()
 {
     if (Game::getPlayerCount() == 1) {
-        if (Game::getPlayer(Net::localAid)->viewID != viewID)
+        if (Game::getPlayer(VIEWER)->viewID != viewID)
             destroy(true);
         return;
     }
@@ -53,14 +53,14 @@ bool LakituSpawner::mainState()
     if (updateStep == 0) {
         updateStep++;
         spawnCooldowns[0] = 0;
-        spawnCooldowns[1] = 0;
+        SET_FOR_OTHERS(spawnCooldowns, 0);
         cooldownA = 0;
         lakituGUIDs[0] = 0;
-        lakituGUIDs[1] = 0;
+        SET_FOR_OTHERS(lakituGUIDs, 0);
     } else if (updateStep != -1) {
         lakitus[0] = (Lakitu*)ProcessManager::getObjectByID(lakituGUIDs[0]);
         if (Game::getPlayerCount() == 1) {
-            Player* player = Game::getLocalPlayer();
+            Player* player = PLAYER_IN_ZONE(zoneID);
             if (targetAvailable(player))
                 updateSpawner(player, 0);
             else

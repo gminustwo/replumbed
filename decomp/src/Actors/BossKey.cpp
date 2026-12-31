@@ -360,7 +360,7 @@ bool BossKey::takenState()
     case PHASE_WAITS_FOR_WALK:
         timer--;
         if (timer == 0) {
-            Vec3 player = Game::getPlayer(0)->position;
+            Vec3 player = Game::getPlayer(FIRST_PLAYER)->position;
             SND::playSFX(SFX_VOICE_WONDERS, &player);
             ((Peach*)ProcessManager::getNextObjectByObjectID(Peach::PEACH_ID, NULL))->told = true;
             timer = 60;

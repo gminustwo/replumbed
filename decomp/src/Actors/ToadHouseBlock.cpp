@@ -160,9 +160,9 @@ s32 ToadHouseBlock::onUpdate()
     collider.updatePosition();
     hit = HIT_NONE;
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
     playersBelow[0] = -1;
-    playersBelow[1] = -1;
+    SET_FOR_OTHERS(playersBelow, -1);
     simplePlayerCollisionResult = 0;
     return 1;
 }

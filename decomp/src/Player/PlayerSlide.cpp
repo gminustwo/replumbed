@@ -214,6 +214,10 @@ fx32 Player::getSlideSpeed(u8 direction) const
 
 void Player::playDeathMusic(s32 seqID) const
 {
+#ifdef PC_COOP
+    if (Coop::active() && !Coop::isLastLiving(*this))
+        return;
+#endif
     if (isLocal())
         Game::playTransitionMusic(seqID);
 }

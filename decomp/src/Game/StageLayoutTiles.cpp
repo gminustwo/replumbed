@@ -225,7 +225,7 @@ void StageLayout::readTileBehavior(u16 tile)
         if (tile == replacements[14] && !(Stage::events >> EVENT_OF_HIDDEN_TILE & 1))
             behavior = TILE_EMPTY;
         if (tile >= TILE_HIDDEN_BLOCK_FIRST && tile <= TILE_HIDDEN_BLOCK_LAST) {
-            Player* player = Game::getPlayer(0);
+            Player* player = Game::getPlayer(FIRST_PLAYER);
             if (player != NULL && player->isMega())
                 behavior = TILE_EMPTY;
         }

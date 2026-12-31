@@ -22,7 +22,11 @@ bool Game::loadPlayerResources()
         FS::Cache::loadFile(FILE_PLNOVS, true);
     FS::Cache::loadFile(FILE_MARIO, true);
     FS::Cache::loadFile(FILE_LUIGI, true);
+#ifdef PC_COOP
+    if (!Coop::active()) {
+#else
     if (getPlayerCount() == 1) {
+#endif
         if (getPlayerCharacter(0) == LUIGI) {
             FS::Cache::loadFile(FILE_PL_LUIGI, true);
             setupLuigiResources();

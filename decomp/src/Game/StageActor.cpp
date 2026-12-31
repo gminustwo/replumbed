@@ -71,8 +71,8 @@ Player* StageActor::getClosestPlayerWrap(u32 x, u32 y, s32* distanceX, s32* dist
     Player* closest = NULL;
     s32 closestDistance = 0x7FFFFFFF;
     x &= Game::wrapX >> 12;
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
-        Player* player = Game::getPlayer(i);
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
+        Player* player = SEEN_PLAYER(i);
         if (player == NULL)
             continue;
         s32 half = (Game::wrapX + 1) / 2 >> 12;
@@ -101,8 +101,8 @@ Player* StageActor::getClosestPlayerNoWrap(u32 x, u32 y, s32* distanceX, s32* di
 {
     Player* closest = NULL;
     s32 closestDistance = 0x7FFFFFFF;
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
-        Player* player = Game::getPlayer(i);
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
+        Player* player = SEEN_PLAYER(i);
         if (player == NULL)
             continue;
         s32 dx = (player->getCenterX() >> 12) - x;
@@ -133,7 +133,7 @@ bool StageActor::isOutOfViewVertical(const FxRect& boundingBox, s32 playerID) co
 
 bool StageActor::isInActiveView() const
 {
-    for (s32 i = 0; i < 2; i++) {
+    for (s32 i = 0; i < PLAYER_SLOTS; i++) {
         Player* player = Game::getPlayer(i);
         if (player != NULL && player->viewID == viewID)
             return true;

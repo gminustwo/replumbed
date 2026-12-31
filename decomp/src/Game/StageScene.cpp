@@ -130,6 +130,13 @@ s32 Stage::waterAlpha;
 #define GROUND_POUNDS_1 (COLLISION_GROUND_POUND_1 | COLLISION_AIR_GROUND_POUND_1)
 
 #define OBJECT_LIST_END 0x181
+#ifdef PC_COOP
+#define PAUSING_CONSOLE pausingConsole      // whoever paused has the menu
+#define PAUSING_CONSOLE_KEYS pausingConsole
+#else
+#define PAUSING_CONSOLE 0
+#define PAUSING_CONSOLE_KEYS Input::localConsoleID
+#endif
 #define PALETTE_KINDS 4                 // that go with the backgrounds
 #define SETUP_HEAP_SIZE 0x60
 #define MARKER_STAGE_READY 0
@@ -494,7 +501,7 @@ void StageScene::updateEnding()
     if (Stage::endFlags & Stage::END_SHOWS_CLEAR) {
         Stage::endFlags &= ~Stage::END_SHOWS_CLEAR;
         u32 playerID = Game::localPlayerID;
-        bool won = (Stage::endFlags & Stage::END_PLAYER_0 << playerID) != 0;
+        bool won = (Stage::endFlags & Stage::END_PLAYER_0 << PICTURE(playerID)) != 0;
         Vec3 position(128, endingViews[Game::getLocalPlayer()->getHeight()].clearY, 0);
         if (won)
             Actor::spawnActor(OBJECT_STAGE_FX, StageFX::getSettings(StageFX::CLEAR, Game::getPlayerCharacter(playerID), 0),
@@ -503,7 +510,7 @@ void StageScene::updateEnding()
     if (Stage::endFlags & Stage::END_SHOWS_LOSE) {
         Stage::endFlags &= ~Stage::END_SHOWS_LOSE;
         u32 playerID = Game::localPlayerID;
-        bool won = (Stage::endFlags & Stage::END_PLAYER_0 << playerID) != 0;
+        bool won = (Stage::endFlags & Stage::END_PLAYER_0 << PICTURE(playerID)) != 0;
         Vec3 position(128, endingViews[Game::getLocalPlayer()->getHeight()].loseY, 0);
         if (!won)
             Actor::spawnActor(OBJECT_STAGE_FX, StageFX::getSettings(StageFX::LOSE, Game::getPlayerCharacter(playerID), 0),
@@ -595,7 +602,7 @@ inline bool StageScene::updatePage()
     u16 pressed;
     switch (menuPage) {
     case PAGE_PAUSED: {
-        u16 repeated = Input::getRepeatedKeys(0);
+        u16 repeated = Input::getRepeatedKeys(PAUSING_CONSOLE);
         if (repeated & PAD_KEY_DOWN) {
             if (menuLine < LINE_QUIT) {
                 SND::playSFX(SFX_CURSOR, NULL);
@@ -611,7 +618,7 @@ inline bool StageScene::updatePage()
                 menuLine--;
         }
 
-        pressed = Input::getPressedKeys(Input::localConsoleID);
+        pressed = Input::getPressedKeys(PAUSING_CONSOLE_KEYS);
         if (pressed & PAD_BUTTON_A) {
             if (menuLine == LINE_CONTINUE) {
                 menuCloses = true;
@@ -641,9 +648,9 @@ inline bool StageScene::updatePage()
     }
     case PAGE_LEAVE:
     case PAGE_QUIT:
-        updateMenuChoice(Input::getRepeatedKeys(0));
+        updateMenuChoice(Input::getRepeatedKeys(PAUSING_CONSOLE));
 
-        pressed = Input::getPressedKeys(Input::localConsoleID);
+        pressed = Input::getPressedKeys(PAUSING_CONSOLE_KEYS);
         if (pressed & PAD_BUTTON_A) {
             SND::playSFX(SFX_ACCEPT, NULL);
             if (menuChoice == CHOICE_YES) {
@@ -669,9 +676,9 @@ inline bool StageScene::updatePage()
     case PAGE_BUY_BG2:
     case PAGE_BUY_BG3:
     case PAGE_BUY_BG4:
-        updateMenuChoice(Input::getRepeatedKeys(0));
+        updateMenuChoice(Input::getRepeatedKeys(PAUSING_CONSOLE));
 
-        pressed = Input::getPressedKeys(Input::localConsoleID);
+        pressed = Input::getPressedKeys(PAUSING_CONSOLE_KEYS);
         if (pressed & PAD_BUTTON_A) {
             SND::playSFX(SFX_ACCEPT, NULL);
             offerAccepted = menuChoice == CHOICE_YES;
@@ -685,7 +692,7 @@ inline bool StageScene::updatePage()
         break;
     case PAGE_TOO_FEW_STAR_COINS:
     case PAGE_STUCK:
-        if (Input::getPressedKeys(Input::localConsoleID) & PAD_BUTTON_A) {
+        if (Input::getPressedKeys(PAUSING_CONSOLE_KEYS) & PAD_BUTTON_A) {
             SND::playSFX(SFX_ACCEPT, NULL);
             offerAccepted = false;
             menuCloses = true;
@@ -828,13 +835,16 @@ void StageScene::updatePlaying()
     if (Input::updatePlayerInput())
         Scene::switchScene(SCENE_TITLE, 0);
     Touch::updatePlayers();
-    for (s32 i = 0; i < 2; i++) {
+    for (s32 i = 0; i < PLAYER_SLOTS; i++) {
         if (dropsKeys[i]) {
             dropsKeys[i] = false;
             Input::playerKeysPressed[i] = 0;
         }
     }
 
+#ifdef PC_COOP
+    Coop::update();
+#endif
     GFX::updateToonTable();
     if (!(Stage::actorFreezeFlag & Stage::FREEZE_ACTORS)) {
         Game::actorTimer++;
@@ -869,7 +879,7 @@ void StageScene::updatePlaying()
                     pauses = true;
                 }
                 else if (!pausePressed) {
-                    for (u32 i = 0; i < (u32)Game::getPlayerCount(); i++) {
+                    for (u32 i = 0; i < (u32)ALL_PLAYERS; i++) {
                         if (Input::getPressedKeys(i) & PAD_BUTTON_START) {
                             pausingConsole = i;
                             pausePressed = true;
@@ -913,7 +923,9 @@ void StageScene::updateStarting()
 {
     if (Game::fader.fadedIn()) {
         Game::fader.fadeMaskShape[0] = FadeMask::getCharacterFadeMaskID(Game::getPlayerCharacter(0));
+#ifndef PC_COOP
         Game::fader.fadeMaskShape[1] = FadeMask::getCharacterFadeMaskID(Game::getPlayerCharacter(1));
+#endif
         state = PLAYING;
     }
     updatePlaying();

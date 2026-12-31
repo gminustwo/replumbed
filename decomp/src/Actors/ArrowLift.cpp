@@ -98,7 +98,7 @@ void ArrowLift::crush(StageEntity& entity)
     Vec3 center(entity.position);
     entity.permanentDestroy = true;
     VecFx32 offset = entity.centerOffset;
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
         Player* player = Game::getPlayer(i);
         if (player != NULL && player->linkedActor == &entity)
             player->removeLinkedActor(entity);
@@ -183,14 +183,14 @@ s32 ArrowLift::onCreate()
     if (start == START_ONE_PLAYER)
         ridersToStart = 1;
     else if (start == START_ALL_PLAYERS)
-        ridersToStart = Game::getPlayerCount();
+        ridersToStart = ALL_PLAYERS;
     stays = settings & SETTING_STAYS;
     destroyTried = false;
     timeout = (settings & SETTING_TIMEOUT) >> 12;
     if (timeout == TIMEOUT_EMPTY)
         ridersToStay = 1;
     else if (timeout == TIMEOUT_NOT_ALL)
-        ridersToStay = Game::getPlayerCount();
+        ridersToStay = ALL_PLAYERS;
     u32 time = (settings & SETTING_TIME) >> 16;
     if (time == 0)
         time = DEFAULT_TIME;

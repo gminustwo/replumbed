@@ -75,7 +75,7 @@ s32 StageLayoutObject::onUpdate()
 
     Vec3 focus;
     for (u8 i = 0; i < Wifi::getCommunicatingConsoleCount(); i++) {
-        if (Game::getPlayer(i) == NULL)
+        if (Game::getPlayer(VIEW_PLAYER(i)) == NULL)
             continue;
         fx32 oldX = Stage::scrollX[i][Stage::BG_TILES];
         fx32 oldY = Stage::scrollY[i][Stage::BG_TILES];

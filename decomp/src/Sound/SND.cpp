@@ -166,7 +166,11 @@ void loadStageSounds()
     if (currentSfxGroupID != group) {
         Internal::unloadAll();
         Internal::loadSFXGroup(group);
+#ifdef PC_COOP
+        Internal::setPlayerVoiceCount(Coop::count > 1 ? 2 : 1);
+#else
         Internal::setPlayerVoiceCount(Game::getPlayerCount());
+#endif
         currentSfxGroupID = group;
     }
     resetUnused();

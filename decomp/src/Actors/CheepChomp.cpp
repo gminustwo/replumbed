@@ -159,9 +159,9 @@ s32 CheepChomp::onCreate()
     fogFlag = false;
     unk49C = 255;
     pushedPlayerIDs[0] = -1;
-    pushedPlayerIDs[1] = -1;
+    SET_FOR_OTHERS(pushedPlayerIDs, -1);
     pushTimers[0] = 0;
-    pushTimers[1] = 0;
+    SET_FOR_OTHERS(pushTimers, 0);
     playerInMouth = false;
     cooldownA = 0;
     velocity.x = spawnVelocitiesX[direction];
@@ -459,7 +459,7 @@ bool CheepChomp::swimToAndFro()
 
 void CheepChomp::defeat(fx32 velocityX, fx32 velocityY, fx32 accelY, u8 arg)
 {
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
         Player* player = Game::getPlayer(i);
         if (player != NULL && player->linkedActor == this)
             player->removeLinkedActor(*this);
@@ -499,6 +499,12 @@ void CheepChomp::updatePushes()
         updatePush(0);
     if (pushedPlayerIDs[1] >= 0)
         updatePush(1);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+        if (pushedPlayerIDs[i] >= 0)
+            updatePush(i);
+    }
+#endif
 }
 
 void CheepChomp::updatePush(s32 index)

@@ -253,7 +253,7 @@ void KoopaTroopa::updateAnimation()
 
 s32 KoopaTroopa::onDestroy()
 {
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
         Player* player = Game::getPlayer(i);
         if (player != NULL && player->linkedActor == this)
             player->removeLinkedActor(*this);

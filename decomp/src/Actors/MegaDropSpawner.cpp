@@ -40,7 +40,7 @@ s32 MegaDropSpawner::onUpdate()
 void MegaDropSpawner::destroyOutOfView()
 {
     if (Game::getPlayerCount() == 1) {
-        if (Game::getPlayer(Net::localAid)->viewID != viewID)
+        if (Game::getPlayer(VIEWER)->viewID != viewID)
             destroy(true);
     } else {
         u8 view0 = Game::getPlayer(0)->viewID;
@@ -56,7 +56,7 @@ s32 MegaDropSpawner::onCreate()
     zoneID = bits >> SETTING_ZONE_SHIFT;
     once = bits >> SETTING_ONCE_SHIFT & 0xF;
     dropsLeft[0] = 0;
-    dropsLeft[1] = 0;
+    SET_FOR_OTHERS(dropsLeft, 0);
     visible = false;
     collisionType = COLLISION_UNK1;
     for (s32 i = 0; i < ACTIVE_MAX; i++)
@@ -111,7 +111,7 @@ bool MegaDropSpawner::zoneState()
     } else if (updateStep != -1) {
         if (Game::getPlayerCount() == 1) {
             if (Stage::globalCollisionTrigger & (MEGA_POUND_0 | MEGA_POUND_1))
-                startInZone(*Game::getLocalPlayer());
+                startInZone(*PLAYER_IN_ZONE(zoneID));
         } else {
             if (Stage::globalCollisionTrigger & MEGA_POUND_0)
                 startInZone(*Game::getPlayer(0));

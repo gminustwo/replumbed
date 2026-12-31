@@ -372,7 +372,7 @@ EntranceUseResult tryUseEntrance(fx32 x, fx32 y, s32 playerID)
     s32 count = getEntranceCount();
     for (s32 i = 0; i < count; i++, entrance++) {
         u8 flags = entrance->flags;
-        if (flags & ENTRANCE_EXIT_ONLY || flags & lockedEntranceFlags[playerID])
+        if (flags & ENTRANCE_EXIT_ONLY || flags & lockedEntranceFlags[PICTURE(playerID)])
             continue;
         fx32 left = entrance->x << 12;
         fx32 top = entrance->y << 12;

@@ -147,7 +147,7 @@ else()
 endif()
 
 # Runs the game without a window (for work on pc/host and pc/game).
-add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/host/resources.cpp pc/host/asia.cpp pc/host/europe.cpp pc/frontend/platform.cpp)
+add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/host/resources.cpp pc/host/asia.cpp pc/host/europe.cpp pc/host/own_game.cpp pc/frontend/platform.cpp)
 target_include_directories(boot-test PRIVATE pc/melonDS/src pc/frontend pc/host ${NSMB_ROOT}/decomp/include)
 target_link_libraries(boot-test PRIVATE core ZLIB::ZLIB Threads::Threads)
 if(NOT NSMB_ARM64)

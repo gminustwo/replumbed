@@ -167,6 +167,9 @@ bool Player::viewTransitState(void* arg)
         }
 
         viewID = Entrance::spawnEntrance[playerID]->viewID;
+#ifdef PC_COOP
+        Coop::onTravelMoves(*this);
+#endif
         if (local) {
             Stage::loadBackgroundPalettes(viewID);
             StageCamera::setPlayerLighting(playerID);
@@ -354,6 +357,9 @@ void Player::beginEntrancePose(EntranceType type)
 // On to where the entrance leads: the world map, another part of the stage or another area.
 void Player::transitEntranceWarp(EntranceType type)
 {
+#ifdef PC_COOP
+    Coop::onTravelBegins(*this);
+#endif
     u8 node = Entrance::spawnEntrance[linkedPlayerID]->targetWorldmapNode;
     if (node != 0) {
         if (node != 0xFF)

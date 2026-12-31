@@ -66,7 +66,7 @@ void addZoomPoint(fx32 x)
 void focusBetween(const Vec3& point, u32 flags, s32 viewID)
 {
     for (u8 i = 0; i < PLAYER_VIEWS; i++) {
-        Player* player = Game::getPlayer(i);
+        Player* player = Game::getPlayer(VIEW_PLAYER(i));
         if (player == NULL)
             continue;
         if (viewID != player->viewID) {
@@ -127,7 +127,7 @@ void focusBetween(const Vec3& point, u32 flags, s32 viewID)
 void resetFocus()
 {
     for (s32 i = 0; i < PLAYER_VIEWS; i++) {
-        Player* player = Game::getPlayer(i);
+        Player* player = Game::getPlayer(VIEW_PLAYER(i));
         if (player != NULL)
             focusX[i] = player->position.x;
     }
@@ -236,7 +236,7 @@ void updateZoom()
         }
         if (request < ZOOM_REQUEST_COUNT) {
             fx32 zoom = requestZooms[request];
-            u8 viewID = Game::getPlayer(i)->viewID;
+            u8 viewID = Game::getPlayer(VIEW_PLAYER(i))->viewID;
             if (StageView::getWidth(viewID) <= SCREEN_WIDTH || StageView::getHeight(viewID) <= SCREEN_HEIGHT)
                 zoom = FX32(1);
             if (zoom > maxCameraZoom[i])
@@ -253,6 +253,15 @@ void updateZoom()
         }
 
         lastCameraZoom[i] = cameraZoom[i];
+#ifdef PC_COOP
+        if (Coop::active()) {
+            fx32 zoom = FX_Mul(baseZoom[i], requestedZoom[i]);
+            if (zoomClamped[i])
+                zoom = StageLayout::clampZoom(zoom);
+            cameraZoom[i] = Coop::getZoom(zoom);
+            continue;
+        }
+#endif
         if (changed) {
             fx32 zoom = FX_Mul(baseZoom[i], requestedZoom[i]);
             if (zoomClamped[i])
@@ -310,7 +319,7 @@ static void updatePointsZoom()
         clearZoomPoints();
         return;
     }
-    if (Game::getPlayer(0) != NULL) {
+    if (Game::getPlayer(FIRST_PLAYER) != NULL) {
         fx32 right = zoomPoints[1];
         fx32 left = zoomPoints[0];
         if (right == 0)

@@ -50,11 +50,11 @@ bool SwingingBlock::updateMain()
     side = HitBlockBase::SIDE_NONE;
     hit = HitBlockBase::HIT_NONE;
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
     playersBelow[0] = -1;
-    playersBelow[1] = -1;
+    SET_FOR_OTHERS(playersBelow, -1);
     megaPlayers[0] = -1;
-    megaPlayers[1] = -1;
+    SET_FOR_OTHERS(megaPlayers, -1);
     megaHit = false;
     destroyInactive(0);
     return true;
@@ -100,11 +100,11 @@ s32 SwingingBlock::onCreate()
     knocksOff = false;
     hit = HitBlockBase::HIT_NONE;
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
     playersBelow[0] = -1;
-    playersBelow[1] = -1;
+    SET_FOR_OTHERS(playersBelow, -1);
     megaPlayers[0] = -1;
-    megaPlayers[1] = -1;
+    SET_FOR_OTHERS(megaPlayers, -1);
     megaHit = false;
     if (*Stage::spawningFlags & ROPE_BLOCK_SPAWN_FLAG_USED) {
         rope.hit();

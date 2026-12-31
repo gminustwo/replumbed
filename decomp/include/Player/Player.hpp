@@ -1044,6 +1044,11 @@ public:
 
     // Transitions: what the player does on its own.
     bool areaTransitState(void* arg);
+#ifdef PC_COOP
+    bool coopTransitState(void* arg);               // whatever Coop has it do
+    void coopReset();                               // out of whatever it was doing
+    void applyNewPowerup(PowerupState powerup);     // without a word
+#endif
     bool viewTransitState(void* arg);               // arg not NULL: comesBack
     static void purgeInactiveActors();
     void beginEntranceTransition(EntranceType type);

@@ -451,7 +451,7 @@ bool MegaGoomba::growState(void*)
         scale.y = scale.x;
         scale.z = scale.x;
         if (model.finished()) {
-            Game::getPlayer(0)->endCutscene();
+            Game::getPlayer(FIRST_PLAYER)->endCutscene();
             Stage::busyFlags &= ~Stage::BUSY_BOSS_SCENE;
             Stage::clockStops &= ~Stage::CLOCK_BOSS;
             initTopPlatform();

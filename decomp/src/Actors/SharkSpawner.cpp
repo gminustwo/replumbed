@@ -35,7 +35,7 @@ s32 SharkSpawner::onUpdate()
 void SharkSpawner::destroyWithoutPlayer()
 {
     if (Game::getPlayerCount() == 1) {
-        if (Game::getPlayer(Net::localAid)->viewID != viewID)
+        if (Game::getPlayer(VIEWER)->viewID != viewID)
             destroy(true);
     } else {
         u8 firstViewID = Game::getPlayer(0)->viewID;
@@ -63,13 +63,13 @@ bool SharkSpawner::spawnState()
     if (updateStep == 0) {
         updateStep++;
         spawnTimers[0] = 0;
-        spawnTimers[1] = 0;
+        SET_FOR_OTHERS(spawnTimers, 0);
         spawnCount = 0;
         unk410 = 0;
         unk414 = 0;
     } else if (updateStep != -1) {
         if (Game::getPlayerCount() == 1) {
-            Player* player = Game::getLocalPlayer();
+            Player* player = PLAYER_IN_ZONE(zoneID);
             if (isInZone(*player))
                 updateTimer(*player, 0);
         } else {

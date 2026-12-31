@@ -362,7 +362,7 @@ void Bowser::raiseHeadAfterDash()
 
 void Bowser::raiseHeadToHighPlayer()
 {
-    Vec3 head = Game::getPlayer(0)->getHeadPosition();
+    Vec3 head = Game::getPlayer(FIRST_PLAYER)->getHeadPosition();
     if (head.y - FX32(16) >= mouth.y)
         Math::stepFx<fx16>(headAngle, HEAD_RAISED_ANGLE, HEAD_SPEED);
     else
@@ -386,7 +386,7 @@ void Bowser::levelHeadBreathing()
 
 void Bowser::lookAtPlayer()
 {
-    Vec3 head = Game::getPlayer(0)->getHeadPosition();
+    Vec3 head = Game::getPlayer(FIRST_PLAYER)->getHeadPosition();
     s16 angle = Math::atan2(head.x - mouth.x, -(head.y - mouth.y));
     angle = rotation.y < 0 ? angle + HEAD_REST_ANGLE : HEAD_REST_ANGLE - angle;
     Math::stepFx<fx16>(headAngle, angle, HEAD_SPEED);

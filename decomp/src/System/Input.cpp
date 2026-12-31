@@ -129,6 +129,9 @@ static inline void updateRepeatedKeys(u16 held, u16 pressed, u16* repeated, u16*
 void update()
 {
     softResetHeld = false;
+#ifdef PC_COOP
+    Coop::tell();
+#endif
     if (SoftReset::requested) {
         for (u32 i = 0; i < 4; i++)
             updateConsoleInput(i, 0);
@@ -136,7 +139,11 @@ void update()
     }
     localConsoleID = Net::localAid;
     for (u32 i = 0; i < 4; i++)
+#ifdef PC_COOP
+        updateConsoleInput(i, Coop::getKeys(i));
+#else
         updateConsoleInput(i, Net::getConsoleKeys(i));
+#endif
     for (u32 i = 0; i < 4; i++) {
         updateRepeatedKeys(consoleKeys[i].held, consoleKeys[i].pressed, &consoleKeysRepeated[i], &consoleKeysTimer[i],
                            INPUT_REPEAT_DELAY, INPUT_REPEAT_RATE);

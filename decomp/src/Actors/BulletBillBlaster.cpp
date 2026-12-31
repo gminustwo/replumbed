@@ -173,7 +173,7 @@ s32 BulletBillBlaster::onUpdate()
         destroyInactive(0);
     megaCollided = false;
     megaPlayerIDs[0] = -1;
-    megaPlayerIDs[1] = -1;
+    SET_FOR_OTHERS(megaPlayerIDs, -1);
     return true;
 }
 
@@ -346,6 +346,12 @@ bool BulletBillBlaster::mainState()
                 playerID = megaPlayerIDs[0];
             if (megaPlayerIDs[1] != -1)
                 playerID = megaPlayerIDs[1];
+#ifdef PC_COOP
+            for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+                if (megaPlayerIDs[i] != -1)
+                    playerID = megaPlayerIDs[i];
+            }
+#endif
             Game::addMegaDestructionScore(playerID, 100);
             switchState(sDestroyed);
         } else if (updateShoot()) {
