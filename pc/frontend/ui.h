@@ -99,7 +99,8 @@ enum class Act
     PlayTogether,     // slot: 0 not after all, 1 on the local network, 2 online
     EnterCode,        // key: the room's
     LeaveCode,
-    CoopHost, CoopJoin,             // a room for co-op; slot: 1 online, 0 on the local network
+    ChooseRoom,       // the host's room online: slot: 1 for everybody, 0 with its code
+    CoopHost, CoopJoin,             // a room for co-op; slot: 1 online, 0 on the local network (who can come in: "online.open")
     CoopStart, CoopLeave,
     OpenTogether,                   // (in the game) to the start screen's page for co-op
     UseRom, UseDeluxe, UseWiiU, UseWii, UseWiiTextures,  // key: the file, the folder

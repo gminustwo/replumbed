@@ -3033,15 +3033,52 @@ void DrawCountdown(ImDrawList* dl, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- playing together
 
-// Over the running game: how to play Mario vs. Luigi or the minigames with others, and the code of the room to join.
-enum class Sheet { None, Way, Code } sheet = Sheet::None;
+// Over the running game: how to play Mario vs. Luigi or the minigames with others, who can come into the host's room, and the
+// room to join: one of the open ones, or by its code.
+enum class Sheet { None, Way, Who, Code } sheet = Sheet::None;
 double sheetSince = 0;
 int wayChosen = 0;                      // 0: local, 1: online
+int whoChosen = 0;                      // 0: with the code, 1: everybody
+bool byCode = false;                    // joining: the letters are there in place of the list (co-op's page too)
+std::string roomOn;                     // in the list: the code of the one that the cursor is on, "": on "Enter a code"
+size_t roomTop = 0;                     // the first one that is shown
 std::string codeTyped;                  // (stays for the next time)
 int codeAt = 0;                         // of the letters, then Paste and Delete
 bool codeBusy = false;                  // that room is looked for
 const char* const kCodeLetters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const int kCodeAcross = 8, kCodeCount = 31, kCodePaste = kCodeCount, kCodeDelete = kCodeCount + 1;
+
+bool OpensRoom() { return Get("online.open", "0") == "1"; }
+void SetOpensRoom(bool open_) { Set("online.open", open_ ? "1" : "0", "0"); }
+
+// The list of the open rooms: where the cursor is (rooms.size(): "Enter a code"), and which of them are shown.
+size_t RoomAt(const std::vector<together::OpenRoom>& rooms, size_t fit)
+{
+    size_t at = 0;
+    while (at < rooms.size() && rooms[at].code != roomOn) at++;
+    if (at == rooms.size()) roomOn.clear();
+    if (at < rooms.size()) roomTop = std::clamp(roomTop, at + 1 > fit ? at + 1 - fit : 0, at);
+    roomTop = std::min(roomTop, rooms.size() > fit ? rooms.size() - fit : 0);
+    return at;
+}
+size_t MoveInRooms(const std::vector<together::OpenRoom>& rooms, size_t fit, bool up, bool down)
+{
+    size_t at = RoomAt(rooms, fit);
+    if (up && at) at--;
+    else if (down && at < rooms.size()) at++;
+    else return at;
+    roomOn = at < rooms.size() ? rooms[at].code : "";
+    return RoomAt(rooms, fit);
+}
+// What there is to say in place of the rooms, or below them.
+std::string RoomsText(const together::OnlineView& v)
+{
+    if (v.list == together::OnlineView::Asking) return tr("Looking for open rooms...");
+    if (v.list == together::OnlineView::NoList) return tr("The room service can't be reached.");
+    if (v.others) return tr(v.rooms.empty() ? "The open rooms are all for another version or mode." : "Other open rooms are for another version or mode.");
+    return v.rooms.empty() ? tr("No open rooms right now.") : "";
+}
+std::string Dots(const char* text, double now) { return std::string(tr(text)) + std::string(1 + (size_t)(now * 2.5) % 3, '.'); }
 
 void CodeAdd(const std::string& more)
 {
@@ -3098,27 +3135,95 @@ void SheetBack(ImDrawList* dl, ImVec2 size, double now)
     dl->AddRectFilled(ImVec2(0, 0), size, C(0x000000, 0.5f));
 }
 
-void DrawWay(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+// One of two. Gives the one that was picked, -1: none yet.
+int DrawTwo(ImDrawList* dl, ImVec2 size, double now, const char* title, const char* first, const char* second, int& chosen)
 {
     SheetBack(dl, size, now);
     const float w = 560 * K, h = 218 * K, slide = (1 - shown) * 18 * K;
     const ImVec2 a((size.x - w) / 2, (size.y - h) / 2 + slide), b(a.x + w, a.y + h);
     const float y = Card(dl, a, b);
-    Middle(dl, 34 * K, size.x / 2, y + 22 * K, C(menu::kYellow), tr(m.ask));
+    Middle(dl, 34 * K, size.x / 2, y + 22 * K, C(menu::kYellow), tr(title));
     int picked = -1;
-    if (nav[Left] || nav[Up]) wayChosen = 0;
-    if (nav[Right] || nav[Down]) wayChosen = 1;
-    if (nav[Accept]) picked = wayChosen;
+    if (nav[Left] || nav[Up]) chosen = 0;
+    if (nav[Right] || nav[Down]) chosen = 1;
+    if (nav[Accept]) picked = chosen;
     const float gap = 20 * K, bw = (w - 60 * K - gap) / 2, by = y + 68 * K, bh = 78 * K;
     for (int i = 0; i < 2; i++)
     {
         const ImVec2 ba(a.x + 30 * K + i * (bw + gap), by), bb(ba.x + bw, by + bh);
+        const std::string text = tr(i ? second : first);
+        const float px = std::min(36 * K, 36 * K * (bw - 24 * K) / std::max(1.0f, look::Measure(36 * K, text.c_str()).x));
         bool over = false;
-        if (SheetButton(dl, ba, bb, 36 * K, i ? tr("Online") : tr("Local"), wayChosen == i, over)) picked = wayChosen = i;
-        if (over) wayChosen = i;
+        if (SheetButton(dl, ba, bb, px, text, chosen == i, over)) picked = chosen = i;
+        if (over) chosen = i;
     }
+    shown = 1.0f;
+    return picked;
+}
+
+void DrawWay(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+{
+    const int picked = DrawTwo(dl, size, now, m.ask.c_str(), "Local", "Online", wayChosen);
     if (nav[Back]) requests.push_back({Act::PlayTogether, 0, {}});
     else if (picked >= 0) requests.push_back({Act::PlayTogether, 1 + picked, {}});
+}
+
+void DrawWhoCan(ImDrawList* dl, ImVec2 size, double now)
+{
+    const int picked = DrawTwo(dl, size, now, "Who can join?", "With the code", "Everybody", whoChosen);
+    if (nav[Back]) return requests.push_back({Act::LeaveCode, 0, {}});
+    if (picked < 0) return;
+    SetOpensRoom(picked == 1);
+    requests.push_back({Act::ChooseRoom, picked, {}});
+}
+
+// The open rooms, and below them the way to the letters.
+void DrawRooms(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+{
+    SheetBack(dl, size, now);
+    const together::OnlineView& v = m.online;
+    const bool busy = v.phase == together::OnlineView::Connecting;
+    constexpr size_t kFit = 5;
+    const float w = 620 * K, h = 442 * K, rh = 48 * K, gap = 6 * K;
+    const ImVec2 a((size.x - w) / 2, (size.y - h) / 2 + (1 - shown) * 18 * K), b(a.x + w, a.y + h);
+    float y = Card(dl, a, b);
+    Middle(dl, 32 * K, size.x / 2, y + 16 * K, C(menu::kYellow), tr("Open rooms"));
+    y += 42 * K;
+    size_t at = MoveInRooms(v.rooms, kFit, !busy && nav[Up], !busy && nav[Down]);
+    std::string join;
+    if (!busy && nav[Accept] && at < v.rooms.size()) join = v.rooms[at].code;
+    bool letters = !busy && nav[Accept] && at == v.rooms.size();
+    const float before = shown;
+    if (busy) shown *= 0.45f;
+    for (size_t i = roomTop; i < std::min(v.rooms.size(), roomTop + kFit); i++)
+    {
+        const together::OpenRoom& r = v.rooms[i];
+        const ImVec2 ra(a.x + 30 * K, y + (float)(i - roomTop) * (rh + gap)), rb(b.x - 30 * K, ra.y + rh);
+        bool over = false;
+        const bool click = SheetButton(dl, ra, rb, 27 * K, "", at == i, over);
+        const ImU32 color = C(at == i ? menu::kInk : menu::kWhite);
+        const std::string many = std::to_string(r.players) + "/" + std::to_string(r.most);
+        const float mw = look::Measure(27 * K, many.c_str()).x;
+        look::Text(dl, 27 * K, ImVec2(ra.x + 18 * K, ra.y + (rh - 27 * K) / 2), color, look::Fit(27 * K, r.name.empty() ? tr("Player") : r.name, w - 120 * K - mw).c_str());
+        look::Text(dl, 27 * K, ImVec2(rb.x - 18 * K - mw, ra.y + (rh - 27 * K) / 2), color, many.c_str());
+        if (busy) continue;
+        if (over || click) roomOn = r.code;
+        if (click) join = r.code;
+    }
+    shown = before;
+    if (v.rooms.empty()) Middle(dl, 25 * K, size.x / 2, y + 2.5f * (rh + gap) - gap, C(menu::kWhite), look::Fit(25 * K, RoomsText(v), w - 60 * K));
+    y += kFit * (rh + gap);
+    std::string line = v.rooms.empty() ? "" : RoomsText(v);
+    if (busy) line = Dots("Connecting", now);
+    else if (!v.trouble.empty()) line = tr(v.trouble);
+    if (!line.empty()) Middle(dl, 22 * K, size.x / 2, y + 12 * K, C(busy || v.trouble.empty() ? menu::kWhite : menu::kYellow), look::Fit(22 * K, line, w - 60 * K));
+    y += 30 * K;
+    bool over = false;
+    if (SheetButton(dl, ImVec2(a.x + 30 * K, y), ImVec2(b.x - 30 * K, y + rh), 27 * K, tr("Enter a code"), !busy && at == v.rooms.size(), over)) letters = !busy;
+    if (over) roomOn.clear();
+    if (nav[Back]) requests.push_back({Act::LeaveCode, 0, {}});
+    else if (!join.empty()) requests.push_back({Act::EnterCode, 0, join});
+    else if (letters) byCode = true, codeTyped.clear(), codeAt = 0;
     shown = 1.0f;
 }
 
@@ -3189,7 +3294,8 @@ void DrawCode(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     if (nav[Back])
     {
         if (!codeBusy && !codeTyped.empty() && usingPad) CodeDelete();
-        else requests.push_back({Act::LeaveCode, 0, {}});
+        else if (codeBusy) requests.push_back({Act::LeaveCode, 0, {}});
+        else byCode = false;            // (to the open rooms)
     }
     shown = 1.0f;
 }
@@ -3215,7 +3321,7 @@ void DrawRoom(ImDrawList* dl, const Model& m)
         Middle(dl, 25 * K, x, (a.y + b.y) / 2 + 4 * K, C(menu::kWhite), look::Fit(25 * K, text, w - 40 * K));
         return;
     }
-    Middle(dl, 28 * K, x, y + 12 * K, C(menu::kYellow), tr("Room code"));
+    Middle(dl, 28 * K, x, y + 12 * K, C(menu::kYellow), look::Fit(28 * K, tr(v.open ? "Everybody can join." : "Room code"), w - 40 * K));
     DrawCodeLetters(dl, x, y + 40 * K, 60 * K, v.code, false);
 }
 
@@ -3281,7 +3387,8 @@ void DrawTexts(ImDrawList* dl, const Model& m)
 void DrawTogether(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 {
     const bool joining = !m.online.host && (m.online.phase == together::OnlineView::AskCode || m.online.phase == together::OnlineView::Connecting);
-    const Sheet wanted = open ? Sheet::None : !m.ask.empty() ? Sheet::Way : joining ? Sheet::Code : Sheet::None;
+    const bool asksWho = m.online.host && m.online.phase == together::OnlineView::AskWho && m.looksForOther;
+    const Sheet wanted = open ? Sheet::None : !m.ask.empty() ? Sheet::Way : joining ? Sheet::Code : asksWho ? Sheet::Who : Sheet::None;
     if (wanted != sheet)
     {
         sheet = wanted;
@@ -3290,13 +3397,15 @@ void DrawTogether(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         keysSkip = 1;
         memset(navHeld, 0, sizeof navHeld);
         memset(nav, 0, sizeof nav);
-        if (sheet == Sheet::Code) codeTyped.clear(), codeAt = 0;
+        if (sheet == Sheet::Code) codeTyped.clear(), codeAt = 0, byCode = false, roomOn.clear(), roomTop = 0;
+        if (sheet == Sheet::Who) whoChosen = OpensRoom();
     }
     if (open) return;
     if (sheet != Sheet::Code) DrawGameMessage(dl, m);
     DrawRoom(dl, m);
     if (sheet == Sheet::Way) DrawWay(dl, m, size, now);
-    if (sheet == Sheet::Code) DrawCode(dl, m, size, now);
+    if (sheet == Sheet::Who) DrawWhoCan(dl, size, now);
+    if (sheet == Sheet::Code) byCode ? DrawCode(dl, m, size, now) : DrawRooms(dl, m, size, now);
 }
 // ---------------------------------------------------------------- co-op: the start screen's page for it
 
@@ -3305,7 +3414,8 @@ bool naming = false;                    // the name is being typed
 bool typesCode = false;                 // the room's code is
 int padAt = 0;                          // of the letters to choose, then the buttons below them
 const char* const kNameLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-enum { TogetherBack = ItemBack, TogetherName = 20000, TogetherWho, TogetherHostOnline, TogetherJoinOnline, TogetherHostLocal, TogetherJoinLocal, TogetherCopy, TogetherGo, TogetherLeave, TogetherLetter = 20100 };
+enum { TogetherBack = ItemBack, TogetherName = 20000, TogetherWho, TogetherHostOnline, TogetherJoinOnline, TogetherHostLocal, TogetherJoinLocal, TogetherCopy, TogetherGo, TogetherLeave, TogetherOpen, TogetherByCode,
+       TogetherLetter = 20100, TogetherRoom = 20200 };
 
 std::string PlayerName() { return Get("coop.name"); }
 void SetPlayerName(const std::string& name) { Set("coop.name", name.substr(0, coop::kNameLength), ""); }
@@ -3497,7 +3607,9 @@ void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         typesCode = coding;
         codeTyped.clear();
         padAt = 0;
-        item = coding ? (int)TogetherLetter : (int)TogetherJoinOnline;
+        byCode = false;
+        roomOn.clear(), roomTop = 0;
+        item = coding ? (int)TogetherByCode : (int)TogetherJoinOnline;
     }
     if (naming && !lobby) naming = false;
     const float w = std::min(size.x - 112 * S, 860 * S), x = (size.x - w) / 2, cx = size.x / 2, bh = 48 * S;
@@ -3507,7 +3619,7 @@ void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     if (!naming && !coding)
     {
         std::vector<std::vector<int>> rows = {{TogetherBack}};
-        if (lobby) rows.push_back({TogetherName, TogetherWho}), rows.push_back({TogetherHostOnline, TogetherJoinOnline, TogetherHostLocal, TogetherJoinLocal});
+        if (lobby) rows.push_back({TogetherName, TogetherWho}), rows.push_back({TogetherOpen}), rows.push_back({TogetherHostOnline, TogetherJoinOnline, TogetherHostLocal, TogetherJoinLocal});
         else if (inRoom)
         {
             if (v.host && v.online) rows.push_back({TogetherCopy});
@@ -3521,13 +3633,28 @@ void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         for (size_t i = 0; i < rows.size(); i++)
             for (size_t k = 0; k < rows[i].size(); k++)
                 if (rows[i][k] == item) r = i, c = k, found = true;
-        if (!found) r = rows.size() - 1, c = rows[r].size() - 1;
+        if (!found) r = rows.size() - 1, c = lobby ? 0 : rows[r].size() - 1;
         // (once everybody can begin, the cursor goes to it)
         static bool wasReady = false;
         if (ready_ && !wasReady) r = rows.size() - 1, c = 1;
         wasReady = ready_;
-        if (nav[Up] && r) r--, c = lobby && r == 1 ? c / 2 : std::min(c, rows[r].size() - 1);
-        else if (nav[Down] && r + 1 < rows.size()) r++, c = lobby && r == 2 ? c * 2 : rows[r].size() - 1;
+        // (in the lobby who can come in belongs to the left half only)
+        if (nav[Up] && r)
+        {
+            const bool right = lobby && r == 3 && c >= 2;
+            r -= right ? 2 : 1;
+            c = right ? 1 : lobby && r <= 2 ? 0 : std::min(c, rows[r].size() - 1);
+        }
+        else if (nav[Down] && r + 1 < rows.size())
+        {
+            const bool right = lobby && r == 1 && c == 1;
+            r += right ? 2 : 1;
+            c = right ? 2 : lobby ? 0 : rows[r].size() - 1;
+        }
+        else if (rows[r][c] == TogetherOpen)
+        {
+            if (nav[Left] || nav[Right]) SetOpensRoom(!OpensRoom());
+        }
         else if (rows[r][c] != TogetherWho || !inRoom)
         {
             // (in the lobby the character is beside the name: left and right change it, and lead out of it with nothing before it)
@@ -3540,6 +3667,12 @@ void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     const float bz = 36 * S;
     const bool back = DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, tr("Back"), size.x) || nav[Back];
     if (back && naming) return NameDone();
+    if (back && coding && byCode && !codeBusy)
+    {
+        byCode = false;                 // (to the open rooms)
+        item = TogetherByCode;
+        return;
+    }
     if (back && !lobby) { requests.push_back({Act::CoopLeave}); return; }
     if (back)
     {
@@ -3566,6 +3699,59 @@ void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         else if (i == count) NameAdd(" ");
         else if (i == count + 1) NameDelete();
         else if (i == count + 2) NameDone();
+        return;
+    }
+    if (coding && !byCode)
+    {
+        const together::OnlineView& o = m.online;
+        codeBusy = v.phase == Phase::Joining || o.phase == together::OnlineView::Connecting;
+        look::TextCentered(dl, look::SemiBold, 17 * S, cx, y + 8 * S, C(start::kTextDim), tr("Open rooms"));
+        y += 42 * S;
+        const float rh = 52 * S, gap = 8 * S, below = 34 * S + bh + 30 * S, rw = std::min(w, 620 * S), rx = cx - rw / 2;
+        const size_t fit = (size_t)std::clamp((size.y - y - below) / (rh + gap), 1.0f, 8.0f);
+        // (the cursor stays on its room when the list changes; with the mouse item is what was pressed)
+        static std::vector<std::string> were;
+        if (item >= TogetherRoom && item < TogetherRoom + (int)were.size()) roomOn = were[(size_t)(item - TogetherRoom)];
+        else if (item == TogetherByCode) roomOn.clear();
+        const size_t at = MoveInRooms(o.rooms, fit, !codeBusy && nav[Up] && item != ItemBack, !codeBusy && nav[Down] && item != ItemBack);
+        if (item != ItemBack || nav[Down]) item = at < o.rooms.size() ? TogetherRoom + (int)at : (int)TogetherByCode;
+        were.clear();
+        for (const together::OpenRoom& r : o.rooms) were.push_back(r.code);
+        const float before = shown;
+        if (codeBusy) shown *= 0.45f;
+        std::string join;
+        for (size_t i = roomTop; i < std::min(o.rooms.size(), roomTop + fit); i++)
+        {
+            const together::OpenRoom& r = o.rooms[i];
+            const ImVec2 a(rx, y + (float)(i - roomTop) * (rh + gap)), b(rx + rw, a.y + rh);
+            bool hot = false;
+            const bool hit = Pressable(TogetherRoom + (int)i, a, b, hot);
+            dl->AddRectFilled(a, b, C(hot ? start::kSurfaceHigh : start::kSurface), 10 * S);
+            dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
+            Ring(dl, TogetherRoom + (int)i, a, b, 10 * S);
+            const std::string many = std::to_string(r.players) + "/" + std::to_string(r.most);
+            const float mw = look::Measure(look::SemiBold, 17 * S, many.c_str()).x;
+            look::Text(dl, look::SemiBold, 17 * S, ImVec2(a.x + 20 * S, a.y + rh / 2 - 11 * S), C(start::kText), look::Fit(look::SemiBold, 17 * S, r.name.empty() ? tr("Player") : r.name, rw - 70 * S - mw).c_str());
+            look::Text(dl, look::SemiBold, 17 * S, ImVec2(b.x - 20 * S - mw, a.y + rh / 2 - 11 * S), C(start::kTextDim), many.c_str());
+            if (hit && !codeBusy) join = r.code;
+        }
+        shown = before;
+        const size_t lines = std::max<size_t>(std::min(o.rooms.size(), fit), std::min<size_t>(fit, 3));
+        if (o.rooms.empty()) look::TextCentered(dl, look::Regular, 16 * S, cx, y + (float)lines * (rh + gap) / 2 - 14 * S, C(start::kTextDim), look::Fit(look::Regular, 16 * S, RoomsText(o), w).c_str());
+        y += (float)lines * (rh + gap);
+        std::string line = o.rooms.empty() ? "" : RoomsText(o);
+        if (codeBusy) line = Dots("Connecting", now);
+        else if (!o.trouble.empty()) line = tr(o.trouble);
+        if (!line.empty()) look::TextCentered(dl, look::Regular, 15 * S, cx, y, C(codeBusy ? start::kText : o.trouble.empty() ? start::kTextFaint : start::kBad), look::Fit(look::Regular, 15 * S, line, w).c_str());
+        y += 34 * S;
+        if (DrawButton(dl, TogetherByCode, tr("Enter a code"), ImVec2(cx - 115 * S, y), ImVec2(230 * S, bh), Kind::Secondary, look::None, 15.5f * S) && !codeBusy)
+        {
+            byCode = true;
+            codeTyped.clear();
+            padAt = 0;
+            item = TogetherLetter;
+        }
+        else if (!join.empty()) requests.push_back({Act::EnterCode, 0, join});
         return;
     }
     if (coding)
@@ -3615,9 +3801,9 @@ void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         DrawWho(dl, m, x + half + 16 * S, y, half);
         y += h + 22 * S;
         struct Way { const char *name, *about; int host, join; const char* joins; };
-        const Way ways[] = {{tr("Online"), tr("With a room code, from anywhere."), TogetherHostOnline, TogetherJoinOnline, tr("Enter a code")},
+        const Way ways[] = {{tr("Online"), tr("From anywhere."), TogetherHostOnline, TogetherJoinOnline, tr("Join a room")},
                             {tr("Local network"), tr("Everybody on the same network."), TogetherHostLocal, TogetherJoinLocal, tr("Join a room")}};
-        const float ph = 176 * S;
+        const float ph = 206 * S;
         for (int i = 0; i < 2; i++)
         {
             const Way& o = ways[i];
@@ -3626,6 +3812,22 @@ void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
             dl->AddRect(ImVec2(px, y), ImVec2(px + half, y + ph), C(start::kBorder), 12 * S, 0, std::max(1.0f, S));
             look::Text(dl, look::Bold, 20 * S, ImVec2(px + in, y + 20 * S), C(start::kText), o.name);
             look::Text(dl, look::Regular, 14 * S, ImVec2(px + in, y + 52 * S), C(start::kTextDim), look::Fit(look::Regular, 14 * S, o.about, half - 2 * in).c_str());
+            if (!i)
+            {
+                // Who can come into the room: a press or left and right change it.
+                const ImVec2 a(px + in - 8 * S, y + 82 * S), b(px + half - in + 8 * S, a.y + 38 * S);
+                bool hot = false;
+                if (Pressable(TogetherOpen, a, b, hot)) SetOpensRoom(!OpensRoom());
+                if (hot) dl->AddRectFilled(a, b, C(start::kSurfaceHigh), 8 * S);
+                Ring(dl, TogetherOpen, a, b, 8 * S);
+                const std::string label = tr("Who can join?"), value = tr(OpensRoom() ? "Everybody" : "With the code");
+                const float vw = look::Measure(look::SemiBold, 15 * S, value.c_str()).x, ty = a.y + 9 * S, my = (a.y + b.y) / 2, right = b.x - 8 * S;
+                look::Text(dl, look::Regular, 15 * S, ImVec2(a.x + 8 * S, ty), C(start::kTextDim), look::Fit(look::Regular, 15 * S, label, b.x - a.x - vw - 70 * S).c_str());
+                look::Text(dl, look::SemiBold, 15 * S, ImVec2(right - 16 * S - vw, ty), C(start::kText), value.c_str());
+                dl->AddTriangleFilled(ImVec2(right - 7 * S, my - 5 * S), ImVec2(right - 7 * S, my + 5 * S), ImVec2(right, my), C(start::kGold));
+                const float lx = right - 25 * S - vw;
+                dl->AddTriangleFilled(ImVec2(lx, my - 5 * S), ImVec2(lx, my + 5 * S), ImVec2(lx - 7 * S, my), C(start::kGold));
+            }
             const float by = y + ph - in - bh;
             if (DrawButton(dl, o.host, tr("Create a room"), ImVec2(px + in, by), ImVec2(bw, bh), Kind::Primary, look::None, 15.5f * S)) requests.push_back({Act::CoopHost, i == 0});
             if (DrawButton(dl, o.join, o.joins, ImVec2(px + in + bw + 12 * S, by), ImVec2(bw, bh), Kind::Secondary, look::None, 15.5f * S)) requests.push_back({Act::CoopJoin, i == 0});
@@ -3660,6 +3862,11 @@ void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
         {
             SDL_SetClipboardText(v.room.code.c_str());
             copied = now;
+        }
+        if (v.room.open)
+        {
+            const float fx = from + 6 * (across + gap) + 158 * S;
+            look::Text(dl, look::Regular, 15 * S, ImVec2(fx, y + 23 * S), C(start::kTextDim), look::Fit(look::Regular, 15 * S, tr("Everybody can join."), x + w - fx).c_str());
         }
     }
     else look::Text(dl, look::Regular, 16 * S, ImVec2(x, y + 22 * S), C(start::kTextDim), tr(!v.host ? "You're in the room." : "Others on this network can join now."));
@@ -3755,9 +3962,9 @@ bool Event(const SDL_Event& e)
         TypeEvent(e);
         return true;
     }
-    if (Asks() && sheet == Sheet::Code && e.type == SDL_KEYDOWN && CodeKey(e)) return true;
+    if (Asks() && sheet == Sheet::Code && e.type == SDL_KEYDOWN && (byCode || !codeBusy) && CodeKey(e)) return byCode = true;   // (from the list too)
     if (open && screen == Screen::Together && naming && (e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT) && NameKey(e)) return true;
-    if (open && screen == Screen::Together && typesCode && e.type == SDL_KEYDOWN && CodeKey(e)) return true;
+    if (open && screen == Screen::Together && typesCode && e.type == SDL_KEYDOWN && (byCode || !codeBusy) && CodeKey(e)) return byCode = true;
     ImGui_ImplSDL2_ProcessEvent(&e);
     if (!open && !Asks()) return false;
     switch (e.type)

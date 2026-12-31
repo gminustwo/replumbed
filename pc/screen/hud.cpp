@@ -415,28 +415,56 @@ HudState ReadHudState(const render::Frame* before, const render::Frame& frame, f
     return h;
 }
 
+namespace
+{
+enum { CoopPlays, CoopDying, CoopBubble, CoopFollows };         // (Coop::Phase)
+struct CoopPlace
+{
+    bool there = false;                                 // to be seen: playing, or in a bubble
+    uint32_t phase = CoopPlays;
+    float x = 0, y = 0, high = 0;                       // the middle, in the view
+};
+CoopPlace PlaceOf(int player, const render::Frame* before, const render::Frame& frame, float alpha)
+{
+    CoopPlace p;
+    p.phase = frame.coop >> (4 * player) & 15;
+    p.there = (frame.coop >> 24 & 1) && frame.coopPlaces[player] && (p.phase == CoopPlays || p.phase == CoopBubble);
+    if (!p.there) return p;
+    const auto place = [](uint32_t v, float& x, float& y, float& high) { x = (float)((int32_t)(v << 8) >> 20), y = (float)((int32_t)(v << 20) >> 20), high = (v >> 24) / 4.0f; };
+    place(frame.coopPlaces[player], p.x, p.y, p.high);
+    if (!before || !(before->coop >> 24 & 1) || before->number + 1 != frame.number || !before->coopPlaces[player]) return p;
+    float px, py, was;
+    place(before->coopPlaces[player], px, py, was);
+    if (std::fabs(p.x - px) < 24.0f && std::fabs(p.y - py) < 24.0f) p.x = px + (p.x - px) * alpha, p.y = py + (p.y - py) * alpha, p.high = was + (p.high - was) * alpha;
+    return p;
+}
+}
+
+std::vector<HudState::Body> PlayerBodies(const render::Frame* before, const render::Frame& frame, float alpha)
+{
+    std::vector<HudState::Body> out;
+    for (int i = 0; i < render::kPlayers; i++)
+    {
+        const CoopPlace p = PlaceOf(i, before, frame, alpha);
+        const float w = 18.0f, h = std::max(p.high, 18.0f);
+        if (p.there) out.push_back({p.x - w / 2, p.y - h / 2, w, h});
+    }
+    return out;
+}
+
 PlayersNow LayoutPlayers(const render::Frame* before, const render::Frame& frame, float alpha, float width, const std::string* names, const uint32_t* colors, int me)
 {
-    enum { Plays, Dying, Bubble, Follows };             // (Coop::Phase)
     PlayersNow out;
     if (!(frame.coop >> 24 & 1)) return out;
-    const auto place = [](uint32_t v, float& x, float& y, float& high) { x = (float)((int32_t)(v << 8) >> 20), y = (float)((int32_t)(v << 20) >> 20), high = (v >> 24) / 4.0f; };
-    const bool follows = before && (before->coop >> 24 & 1) && before->number + 1 == frame.number;
     const uint32_t mb = frame.engine[frame.engineAOnTop ? 0 : 1].lines[96].masterBright;
     const float seen = mb >> 14 == 1 || mb >> 14 == 2 ? 1.0f - std::min(mb & 31, 16u) / 16.0f : 1.0f;
     for (int i = 0; i < render::kPlayers; i++)
     {
-        const uint32_t phase = frame.coop >> (4 * i) & 15;
-        if (!frame.coopPlaces[i] || (phase != Plays && phase != Bubble)) continue;
-        float x, y, high;
-        place(frame.coopPlaces[i], x, y, high);
-        if (float px, py, was; follows && before->coopPlaces[i])
-        {
-            place(before->coopPlaces[i], px, py, was);
-            if (std::fabs(x - px) < 24.0f && std::fabs(y - py) < 24.0f) x = px + (x - px) * alpha, y = py + (y - py) * alpha, high = was + (high - was) * alpha;
-        }
+        const CoopPlace is = PlaceOf(i, before, frame, alpha);
+        if (!is.there) continue;
+        const float x = is.x, y = is.y, high = is.high;
         float up = high / 2;
-        if (phase == Bubble)
+        if (is.phase == CoopBubble)
         {
             const float r = std::max(high * 0.5f + 6.0f, 13.0f), t = ((float)(frame.number % 100000) + alpha) / 60.0f;
             HudPiece p;
@@ -1070,11 +1098,21 @@ std::vector<HudPiece> LayoutLevel(const HudSettings& s, const HudState& now, flo
             if (!top) l.ox += column == 0 ? std::max(0.0f, s.left - inset) : column == 2 ? -std::max(0.0f, s.right - inset) : 0.0f;
             // (all of a stack leaves together: by the way of the one furthest in, and more)
             l.oy = ((top ? edge : high - edge - h) + (top ? -1.0f : 1.0f) * away * (edge + h + 8)) * unit;
+            const size_t pieces = l.out.size(), texts = now.texts ? now.texts->size() : 0;
+            const float x = l.ox, y = l.oy;
             l.Draw(i);
             if (beside && i == PC_HUD_TIME)
             {
                 l.ox += (column == 2 ? -(kScoreGap + l.Width(PC_HUD_SCORE)) : w + kScoreGap) * unit;
                 l.Draw(PC_HUD_SCORE);
+            }
+            if (now.clear)
+            {
+                const bool behind = std::any_of(now.bodies.begin(), now.bodies.end(), [&](const HudState::Body& b) { return b.x < x + w * unit && b.x + b.w > x && b.y < y + h * unit && b.y + b.h > y; });
+                now.clear[i] += ((behind ? 1.0f : 0.0f) - now.clear[i]) * now.clearStep;
+                const float opaque = 1.0f - 0.75f * now.clear[i];
+                for (size_t n = pieces; n < l.out.size(); n++) l.out[n].sprites *= opaque, l.out[n].ground *= opaque;
+                for (size_t n = texts; now.texts && n < now.texts->size(); n++) (*now.texts)[n].opacity *= opaque;
             }
             edge += h + kGap;
         }
@@ -1095,6 +1133,7 @@ int MegaMeterDrop(const HudSettings& s, HudState now, float width)
 {
     if (!s.show || now.match || width <= 256.0f) return 0;      // (4:3: the DS's place, which is between the lives and the time)
     now.drawn |= (1u << PC_HUD_PIECE_COUNT) - 1;                // (there or not at the moment)
+    now.texts = nullptr, now.clear = nullptr;
     const std::vector<HudPiece> pieces = LayoutLevel(s, now, width, 0.0f, true);
     const float left = (width - kMegaMeterWidth) / 2, right = left + kMegaMeterWidth;
     float drop = 0;

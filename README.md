@@ -135,8 +135,8 @@ The main game for two to four players in one picture, as in New Super Mario Bros
 **Play together** on the start screen, or on the "Gameplay" page of the settings over the game:
 
 1. Type a name (it is shown over your player) and choose who you play as.
-2. One player creates a room, "Online" or on the "Local network". Online the others join with its code of six letters and digits; in
-   the same network they find it by themselves.
+2. One player creates a room, "Online" or on the "Local network". Online "Who can join?" says whether the others need its code of six
+   letters and digits, or everybody finds it in the list of [open rooms](#open-rooms); in the same network they find it by themselves.
 3. The player who created it starts the game once all are there. Nobody can join after that.
 
 - **Everybody can play as anybody**: Mario, Luigi or a [character](#characters) of their own, the same one twice too. Who plays as somebody
@@ -146,7 +146,7 @@ The main game for two to four players in one picture, as in New Super Mario Bros
   they are.
 - **One camera** shows everybody and moves back a little when they are apart. Who is left behind, or loses a life while others go on,
   comes back in a bubble, which floats to the others. L (LB on a controller) gets into one at any time. The course is lost only when nobody
-  is left in it.
+  is left in it. What the screen shows over the picture, such as the way to the course's end, is see-through while somebody is behind it.
 - Everybody has lives of their own; who has none left watches until the course is over. Coins, Star Coins and the stored item are for all.
   Players can't hurt each other. Whoever goes through a pipe or a door takes the others along, and anyone can finish the course.
 - The game is paused for all, by anyone.
@@ -159,10 +159,17 @@ Mario vs. Luigi, for two, and the minigames' Vs. Battle, for two to four, ask fi
 
 - **Local**: PCs in the same network find each other. In Mario vs. Luigi one player chooses Mario and waits, the other chooses Luigi. In
   Vs. Battle one starts a game and the others join. Windows may ask once whether the program may use the network.
-- **Online**: who chooses Mario, or starts the game, gets a room code of six letters and digits; the others type it in, with the keyboard or
-  the controller, or paste it. Rooms are private: nobody finds one without its code. The rooms are kept by a small service, which only
-  brings the players together: after that the programs talk to each other through a relay, encrypted from end to end, so that nobody
-  learns another player's address.
+- **Online**: who chooses Mario, or starts the game, says who can join: whoever has the room's code of six letters and digits, or
+  everybody. The others choose one of the [open rooms](#open-rooms), or "Enter a code", with the keyboard or the controller, or paste it.
+
+### Open rooms
+
+- An open room is in the list of everybody who joins a game online, with the name its host has given on the "Play together" page
+  ("Player" without one) and how many are in it. It has a code too. It leaves the list once it is full or the game has started.
+- The list shows only the rooms that can be joined: for the same game (co-op, Mario vs. Luigi or the minigames), release, ROM and mod.
+- A room with a code is in no list: nobody finds it without the code. That is what a room is unless its host says otherwise.
+- The rooms are kept by a small service, which only brings the players together: after that the programs talk to each other through a
+  relay, encrypted from end to end, so that nobody learns another player's address.
 
 ### All of them
 

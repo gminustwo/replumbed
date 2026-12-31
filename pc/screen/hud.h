@@ -60,6 +60,12 @@ struct HudState
     std::vector<Mate> mates;
     int leads = 0;                          // of them: who is on the way to the level's end
     std::vector<struct HudText>* texts = nullptr;       // gets the numbers that there is no sheet for
+    // Co-op, where the camera is not always around this player: a piece with somebody behind it is see-through. The players, where
+    // the pieces are; for each piece how far it is (0 to 1), which goes on from picture to picture, by so much of the way.
+    struct Body { float x, y, w, h; };
+    std::vector<Body> bodies;
+    float* clear = nullptr;
+    float clearStep = 1.0f;
     float extra = 0.0f;                     // how much wider than the DS's the view is
 };
 // Of a frame, between it and the one before (alpha: 0 to 1); item, sheet, face and extra are the caller's.
@@ -89,7 +95,9 @@ std::vector<render::HudPiece> LayoutResults(const render::Frame& frame, float wi
 std::vector<render::HudPiece> LayoutMessage(const render::Frame& frame, float width);
 std::vector<render::HudPiece> LayoutWindow(const render::Frame* before, const render::Frame& frame, float alpha, bool ownTexts);
 
-// Co-op: the bubbles that players wait in, and their names above them (names[i]; "": none).
+// Co-op: where the players are in the view, for HudState::bodies.
+std::vector<HudState::Body> PlayerBodies(const render::Frame* before, const render::Frame& frame, float alpha);
+// The bubbles that players wait in, and their names above them (names[i]; "": none).
 struct PlayersNow { std::vector<render::HudPiece> bubbles; std::vector<HudText> names; };
 PlayersNow LayoutPlayers(const render::Frame* before, const render::Frame& frame, float alpha, float width, const std::string* names, const uint32_t* colors, int me);
 // Where everything is now: width is the view's in DS pixels, away how far the pieces are out of the picture (0: not, 1: all).
