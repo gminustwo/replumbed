@@ -342,6 +342,9 @@ bool playSFX(s32 seqArcNo, s32 seqArcIndex, const Vec3* pos, s32 arg, SFXMode mo
 {
     if (seqArcNo == SFX_NONE)
         return false;
+#ifdef PC_COOP
+    Coop::soundFrom(pos);
+#endif
 
     Internal::SFXParams params;
     if (pos != NULL) {

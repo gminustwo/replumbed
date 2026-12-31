@@ -17,6 +17,7 @@
 #include "GPU3D.h"
 #include "game_host.h"
 #include "level_layer.h"
+#include "players.h"
 #include "PC/Link.hpp"
 
 namespace melonDS { class GPU; namespace GPU2D { class SoftRenderer; } }
@@ -153,6 +154,8 @@ struct Frame
     PCMatchHud matchHud = {};
     uint32_t message = 0;                   // PC_message
     uint32_t files[2] = {0, 0};             // PC_OUT_FILES and PC_OUT_FILES_MORE
+    uint32_t coop = 0, coopLives = 0;       // co-op: PC_OUT_COOP_PHASES and so on
+    uint32_t coopPlaces[4] = {0, 0, 0, 0};
     int loops[4] = {0, 0, 0, 0};            // how far the coins, the ? blocks and the bricks are in their motion, of 256; 128: Luigi plays
 };
 const int kHudSlide = 20;                   // (COUNTER_HEIGHT)
@@ -194,6 +197,9 @@ public:
     void PrepareCaptureFrame() override { InnerRenderer->PrepareCaptureFrame(); }
     void BindOutputTexture(int buffer) override { InnerRenderer->BindOutputTexture(buffer); }
 
+    // Co-op: how each player's colors are changed (players.h).
+    void SetLooks(const PlayerLooks& l) { for (int i = 0; i < kPlayers; i++) Looks[i] = l.look[i]; }
+
     // The last scene given to the renderer (it shows in the next frame).
     const Frame3D& Last() const { return Done; }
 
@@ -201,6 +207,7 @@ private:
     std::unique_ptr<melonDS::Renderer3D> InnerRenderer;
     Frame3D Done;
     uint64_t Count = 0;
+    std::atomic<int> Looks[kPlayers] = {};
 };
 
 class Capture : public melonDS::GPU2D::Renderer2D

@@ -498,6 +498,7 @@ void Scene3D::Emit(const SentPolygon& p)
     out.TexPalette = p.TexPalette;
     out.FacingView = dot <= 0;
     out.Ordinal = (u32)Polys.size();
+    out.Look = p.Look;
     const u32 format = p.TexParam >> 26 & 7, alpha = p.Attr >> 16 & 0x1F;
     out.Translucent = format == 1 || format == 6 || (alpha > 0 && alpha < 31);
     out.IsShadowMask = (p.Attr & 0x3F000030) == 0x30;

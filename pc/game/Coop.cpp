@@ -267,6 +267,37 @@ s32 touchesItem()
     return -1;
 }
 
+// A player's sounds come from its place. (What comes from nowhere is said for the one who leads.)
+void soundFrom(const Vec3* place)
+{
+    s32 who = Game::localPlayerID;
+    for (s32 i = 0; i < count; i++) {
+        if (get(i) != NULL && place == &get(i)->position)
+            who = i;
+    }
+    PC_shared.values[PC_OUT_COOP_VOICE] = who;
+}
+
+bool isLuigiSounding() { return Game::getPlayerCharacter(PC_shared.values[PC_OUT_COOP_VOICE] & Game::PLAYER_MAX - 1) == 1; }
+
+bool isPlayedAs(s32 characterID)
+{
+    for (s32 i = 0; i < count; i++) {
+        if (Game::getPlayerCharacter(i) == characterID)
+            return true;
+    }
+    return false;
+}
+
+u32 ownerOf(const Base& object)
+{
+    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+        if (&object == (const Base*)Game::getPlayer(i))
+            return PC_OWNER_PLAYER | i;
+    }
+    return object.guid;
+}
+
 // The same on all PCs if the same has happened there: where everything is, and what random numbers come next.
 static u32 sumUp()
 {
@@ -300,7 +331,8 @@ static void tell()
         fx32 y = -(player.position.y + player.centerOffset.y) - Stage::cameraY[0];
         s32 screenX = (FX_Div(x, zoom) + PC_playerViewWidth(0) / 2) >> 12;
         s32 screenY = FX_Div(y, zoom) >> 12;
-        values[PC_OUT_COOP_PLACES + i] = (screenX & 0xFFFF) << 16 | (screenY & 0xFFFF);
+        s32 high = FX_Div(player.centerOffset.y * 2, zoom) >> 10;
+        values[PC_OUT_COOP_PLACES + i] = PC_clamp(high, 1, 255) << 24 | (PC_clamp(screenX, -2048, 2047) & 0xFFF) << 12 | PC_clamp(screenY, -2048, 2047) & 0xFFF;
     }
     if (shown)
         phases |= Game::localPlayerID << 16 | 1 << 24;

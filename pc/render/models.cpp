@@ -69,7 +69,8 @@ void main()
 }
 )";
 
-const char* kFragment = R"(#version 330 core
+const char* kFragmentTop = "#version 330 core\n";
+const char* kFragment = R"(
 in vec3 normal;
 in vec2 place;
 in vec3 shade;
@@ -80,6 +81,7 @@ uniform uint flags;
 uniform float alpha;
 uniform vec4 attributes;
 uniform bool wBuffer;
+uniform int look;
 uniform vec3 star[32];
 in float inside;
 layout(location = 0) out vec4 oColor;
@@ -91,7 +93,9 @@ void main()
     if ((flags & 1u) != 0u && c.a < 0.5) discard;
     vec3 n = normalize(normal);
     vec2 s = vec2(n.x, -n.y) * 0.5 + 0.5;
-    vec3 color = c.rgb * tint.rgb * shade;
+    vec3 color = c.rgb * tint.rgb;
+    if (look != 0) color = Recolor(color, look);
+    color *= shade;
     if ((flags & 0x100u) != 0u) color *= texture(light, s).rgb;
     vec3 gloss = vec3(0.0);
     if ((flags & 0x200u) != 0u) gloss += texture(shine, s).rgb;
@@ -138,7 +142,9 @@ unsigned Compile(std::string& why)
     for (auto [kind, text] : {std::pair{GL_VERTEX_SHADER, kVertex}, std::pair{GL_FRAGMENT_SHADER, kFragment}})
     {
         unsigned s = glCreateShader(kind);
-        glShaderSource(s, 1, &text, nullptr);
+        const char* const parts[] = {kFragmentTop, kRecolor, text};
+        if (kind == GL_FRAGMENT_SHADER) glShaderSource(s, 3, parts, nullptr);
+        else glShaderSource(s, 1, &text, nullptr);
         glCompileShader(s);
         int fine = 0;
         glGetShaderiv(s, GL_COMPILE_STATUS, &fine);
@@ -461,6 +467,7 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, uint32_t 
     UWBuffer = glGetUniformLocation(Program, "wBuffer");
     UStar = glGetUniformLocation(Program, "star");
     USeen = glGetUniformLocation(Program, "seen");
+    ULook = glGetUniformLocation(Program, "look");
     glUseProgram(0);
     if (const GLenum error = glGetError())
     {
@@ -591,6 +598,8 @@ void Models::InPipe(const melonDS::SentModel& s, Thing& t)
         for (size_t i = 7; i < t.bones.size(); i += 12) t.bones[i] -= away * 0.15f;
 }
 
+bool Models::Has(const melonDS::SentModel& s) const { return IsOpen() && Whose >> PlayerOf(s.Owner) & 1 && Bindings.count(KeyOf(s.Own, s.Key)); }
+
 void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
 {
     out.clear();
@@ -601,7 +610,7 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         // (what the game hides has no polygons)
         if (it == Bindings.end() || (!s.Own && (s.End <= s.First || s.End > f.Sent.size()))) continue;
         if (s.FirstJoint + s.JointCount > f.Joints.size()) continue;
-        if (Above && Above->IsOpen() && Above->Bindings.count(KeyOf(s.Own, s.Key))) continue;
+        if (!(Whose >> PlayerOf(s.Owner) & 1) || std::any_of(Above.begin(), Above.end(), [&](const Models* m) { return m->Has(s); })) continue;
         const Model& m = List[it->second];
         Thing& t = out.emplace_back();
         t.model = it->second;
@@ -614,6 +623,7 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         t.mask = ~0u;
         t.attributes = s.Own ? 0x3E1F0000 : f.Sent[s.First].Attr;
         t.wBuffer = s.WBuffer;
+        t.look = List[it->second].player || FaceTexture ? Looks.look[PlayerOf(s.Owner)] : 0;
         t.first = s.First;
         t.end = s.End;
         for (int r = 0; r < 4; r++)
@@ -742,6 +752,7 @@ void Models::Draw(bool fog)
         glUniform4f(UAttributes, (float)polygon / 63.0f, 0.0f, t.attributes >> 15 & 1 ? 1.0f : 0.0f, 1.0f);
         glUniform1i(UWBuffer, t.wBuffer);
         glUniform1f(UAlpha, alpha);
+        glUniform1i(ULook, t.look);
         float seen[4];
         const bool both = q && std::memcmp(q->seen, t.seen, 3 * sizeof(float)) == 0;
         for (int i = 0; i < 4; i++) seen[i] = both ? q->seen[i] + (t.seen[i] - q->seen[i]) * Alpha : t.seen[i];

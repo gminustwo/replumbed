@@ -12,6 +12,7 @@
 #include <cstdlib>
 
 #include "game_host.h"
+#include "players.h"
 #include "state.h"
 
 namespace nsmb
@@ -62,6 +63,7 @@ void Own(HudPiece& p, int which)
 }
 
 const float kStarWidth = 46;                            // a star coin in its cell, in units
+const float kMateWidth = 116;                           // from one player's lives to the next's (co-op)
 const float kDigit = 25.6f, kGoldDigit = 23.04f, kSpaced = 27.6f;       // from one digit to the next
 
 // The strip on the DS's lower screen: its panel, and in it the line from the start to the end.
@@ -144,7 +146,7 @@ struct Layout
         case PC_HUD_COINS: return 47 + 2 * kGoldDigit;
         case PC_HUD_TIME: return 124;
         case PC_HUD_PROGRESS: return kPanelW * strip;
-        case PC_HUD_LIVES: return 62 + (now.lives > 9 ? 2 : 1) * kDigit;
+        case PC_HUD_LIVES: return now.mates.empty() ? 62 + (now.lives > 9 ? 2 : 1) * kDigit : now.mates.size() * kMateWidth;
         case PC_HUD_SCORE: return 8 * kSpaced + kDigit;
         case PC_HUD_STAR_COINS: return 141;
         default: return kSources[piece].height;
@@ -152,8 +154,38 @@ struct Layout
     }
     float Height(int piece) const { return piece == PC_HUD_PROGRESS ? kPanelH * strip : kSources[piece].height; }
 
+    // Somebody's head around a place. 62 units are as large as the lives have it.
+    void Head(const HudState::Mate& m, float x, float y, float size)
+    {
+        HudPiece& p = Picture(m.luigi ? Luigi : Mario, x, y, size);
+        if (m.face) Own(p, HudPiece::OwnHead);
+        p.look = m.look;
+        p.who = m.pack;
+        if (m.out) p.sprites = 0.35f;
+    }
+    // Co-op: everybody's lives, next to each other.
+    void DrawMates()
+    {
+        float x = 0;
+        for (const HudState::Mate& m : now.mates)
+        {
+            const float show = m.out ? 0.35f : 1.0f;
+            if (now.sheet || m.face) Head(m, x + 24, 31, 0.86f);
+            else Circle(x + 24, 31, 34, m.color, 4, 0xFFFFFF, show);
+            if (now.sheet)
+            {
+                Picture(Times, x + 48, 39, 0.8f).sprites = show;
+                if (m.lives > 9) Picture(White + m.lives / 10 % 10, x + 54 + kDigit * 0.4f, 39, 0.86f).sprites = show;
+                Picture(White + m.lives % 10, x + 54 + kDigit * (m.lives > 9 ? 1.25f : 0.45f), 39, 0.86f).sprites = show;
+            }
+            else if (now.texts) now.texts->push_back({ox + (x + 64) * unit, oy + 35 * unit, 30 * unit, "x" + std::to_string(m.lives), 0xFFFFFF, false, show});
+            x += kMateWidth;
+        }
+    }
+
     void Draw(int piece)
     {
+        if (piece == PC_HUD_LIVES && !now.mates.empty()) return DrawMates();
         if (piece == PC_HUD_PROGRESS) DrawStrip();
         else if (piece == PC_HUD_ITEM) DrawItem();
         else if (now.sheet) DrawCounter(piece);
@@ -290,7 +322,10 @@ struct Layout
             HudPiece& arrow = Add(HudPiece::Arrow, (x - 8 - kPanelX) * k, (66 - kPanelY) * k, 16 * k, 15 * k);
             arrow.color = 0xF7E300;
             arrow.border = 1.2f * k * unit;
-            picture(now.luigi ? Luigi : Mario, x, 54, 22.5f);
+            if (now.mates.empty()) picture(now.luigi ? Luigi : Mario, x, 54, 22.5f);
+            else
+                for (const HudState::Mate& m : now.mates)
+                    if (m.who == now.leads) Head(m, (x - kPanelX) * k, (54 - kPanelY) * k, 22.5f * k / 62);
         }
     }
 };
@@ -374,6 +409,45 @@ HudState ReadHudState(const render::Frame* before, const render::Frame& frame, f
         if (std::fabs(h.progress - from) < 0.02f) h.progress = from + (h.progress - from) * alpha;     // (else through a pipe)
     }
     return h;
+}
+
+PlayersNow LayoutPlayers(const render::Frame* before, const render::Frame& frame, float alpha, float width, const std::string* names, const uint32_t* colors, int me)
+{
+    enum { Plays, Dying, Bubble, Follows };             // (Coop::Phase)
+    PlayersNow out;
+    if (!(frame.coop >> 24 & 1)) return out;
+    const auto place = [](uint32_t v, float& x, float& y, float& high) { x = (float)((int32_t)(v << 8) >> 20), y = (float)((int32_t)(v << 20) >> 20), high = (v >> 24) / 4.0f; };
+    const bool follows = before && (before->coop >> 24 & 1) && before->number + 1 == frame.number;
+    const uint32_t mb = frame.engine[frame.engineAOnTop ? 0 : 1].lines[96].masterBright;
+    const float seen = mb >> 14 == 1 || mb >> 14 == 2 ? 1.0f - std::min(mb & 31, 16u) / 16.0f : 1.0f;
+    for (int i = 0; i < render::kPlayers; i++)
+    {
+        const uint32_t phase = frame.coop >> (4 * i) & 15;
+        if (!frame.coopPlaces[i] || (phase != Plays && phase != Bubble)) continue;
+        float x, y, high;
+        place(frame.coopPlaces[i], x, y, high);
+        if (float px, py, was; follows && before->coopPlaces[i])
+        {
+            place(before->coopPlaces[i], px, py, was);
+            if (std::fabs(x - px) < 24.0f && std::fabs(y - py) < 24.0f) x = px + (x - px) * alpha, y = py + (y - py) * alpha, high = was + (high - was) * alpha;
+        }
+        float up = high / 2;
+        if (phase == Bubble)
+        {
+            const float r = std::max(high * 0.5f + 6.0f, 13.0f), t = ((float)(frame.number % 100000) + alpha) / 60.0f;
+            HudPiece p;
+            p.kind = HudPiece::Bubble;
+            p.w = 2 * r * (1.0f + 0.035f * std::sin(t * 4.0f + i)), p.h = 2 * r * (1.0f - 0.035f * std::sin(t * 4.0f + i));
+            p.x = x - p.w / 2, p.y = y - p.h / 2;
+            p.color = colors[i];
+            p.radius = t * 0.6f;                        // (how far its colors have turned)
+            out.bubbles.push_back(p);
+            up = r;
+        }
+        if (names[i].empty() || seen <= 0.0f) continue;
+        out.names.push_back({std::clamp(x, 14.0f, width - 14.0f), std::clamp(y - up - 7.0f, 6.0f, 186.0f), 7.5f, names[i], colors[i], i == me, seen, i + 1});
+    }
+    return out;
 }
 
 bool OnMapFrame(const render::Frame& frame) { return frame.hudDrawn >> PC_HUD_MAP_CIRCLE & 1; }

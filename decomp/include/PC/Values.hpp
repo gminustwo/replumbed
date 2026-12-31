@@ -63,9 +63,11 @@ enum PCValue {
     PC_COOP_SEED,               // for its random numbers
     PC_OUT_COOP_LIVES,          // 8 bits for each player
     PC_OUT_COOP_PHASES,         // 4 bits for each player: Coop::Phase; bits 16-18: who leads; bit 24: in a course
-    PC_OUT_COOP_PLACES,         // for each player: where its middle is in the picture, x and y in pixels of the screen, 16 bits each
+    PC_OUT_COOP_PLACES,         // for each player, in the picture: where its middle is, x and y in pixels of the screen (12 bits each, with a sign),
+                                // and how high it is, in quarters of a pixel (8 bits)
     PC_OUT_COOP_PLACES_LAST = PC_OUT_COOP_PLACES + 3,
     PC_OUT_COOP_SUM,            // the same on all PCs, if all goes the same way there
+    PC_OUT_COOP_VOICE,          // whose sound was started last
     PC_VALUE_COUNT
 };
 
@@ -114,6 +116,7 @@ enum PCMotion {
 enum PCOwnerKind {
     PC_OWNER_PARTICLE = 0x10000000,
     PC_OWNER_TILE = 0x20000000,         // of the terrain that is 3D: its column << 12 | its row
+    PC_OWNER_PLAYER = 0x30000000,       // in co-op: which of the players
     PC_OWNER_HUD = 0x80000000           // PCHudPiece
 };
 

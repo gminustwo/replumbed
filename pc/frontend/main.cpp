@@ -2890,6 +2890,9 @@ int main(int argc, char** argv)
     const bool coopOn = coop::Now().phase == coop::Phase::Begins;
     const coop::Package shared = coopOn ? coop::Begun() : coop::Package();
     const int coopMe = coopOn ? coop::Now().me : 0;
+    uint32_t coopThere = 0;         // a bit for each player at the start
+    if (coopOn)
+        for (int i = 0; i < coop::kPlayers; i++) coopThere |= (uint32_t)coop::Now().players[(size_t)i].there << i;
     if (coopOn)
     {
         game::SetCoop();
@@ -3095,6 +3098,7 @@ int main(int argc, char** argv)
     // Where the screens are in the window (drawable pixels, from the top): for the mouse.
     // (botWide, botShift: the bottom screen's width in DS pixels and its picture's place, when it is
     // drawn wide: a menu of the title screen's in the middle of a wide screen)
+    std::vector<nsmb::HudText> hudTexts;         // (co-op) names, and numbers that no pack has pictures for
     std::vector<render::HudPiece> tapPieces;     // of the bottom screen's, over the top one: the mouse can press them
     struct { int topX, topY, botX, botY, w, h, dw, dh; float botWide, botShift; } screenLayout = {0, 0, 0, 0, 0, 0, 1, 1, 256.0f, 0.0f};
     // The world's overview panel (screen/bottom.h): how far it is in (0 out of sight, 1 in place,
@@ -4237,10 +4241,66 @@ int main(int argc, char** argv)
         lookChanged = true;
     };
     applyModels();
+    // Co-op: everybody's, as they said in the room. A character that this PC has no file of is Mario here (the files never go from one PC to
+    // another: they can be made of other games). Who is somebody that an earlier player is already gets other colors (render/players.h).
+    uint32_t coopColors[coop::kPlayers] = {};
+    auto applyPlayers = [&]() {
+        const coop::View v = coop::Now();
+        render::PlayerLooks looks;
+        std::array<std::shared_ptr<const melonDS::SoundSwaps>, 4> voices;
+        std::vector<std::string> is((size_t)coop::kPlayers);
+        uint32_t jumps = 0;
+        std::string why, music, words;
+        character::Parts first;
+        for (int i = 0; i < coop::kPlayers; i++) playGL->Character(i).Close();
+        for (int i = 0; i < coop::kPlayers; i++)
+        {
+            const coop::Player& p = v.players[(size_t)i];
+            looks.pack[i] = -1;
+            const std::string own = i == v.me && !opt.character.empty() ? opt.character : "";
+            const bool has = !p.character.empty() && playGL->High3DActive() && (!own.empty() || std::find(characters.begin(), characters.end(), p.character) != characters.end());
+            const std::string file = !own.empty() ? own : host::UserDir + "/characters/" + p.character + ".nsmbcharacter";
+            is[(size_t)i] = has ? "a character: " + p.character : p.luigi ? "Luigi" : "Mario";
+            int same = 0, before = -1;
+            for (int k = 0; k < i; k++)
+                if (is[(size_t)k] == is[(size_t)i]) same++, before = before < 0 ? k : before;
+            character::Parts parts;
+            if (has)
+            {
+                if (before >= 0) looks.pack[i] = looks.pack[before];
+                else if (playGL->Character(i).Open(file, true, true, 0, why)) looks.pack[i] = i;
+                else fprintf(stderr, "character: error: player %d's is not used: %s\n", i + 1, why.c_str());
+                parts = character::Read(file);
+                voices[(size_t)i] = parts.sounds;
+                if (parts.sounds && parts.jumps) jumps |= 1u << i;
+            }
+            else if (!p.character.empty()) fprintf(stderr, "character: player %d has one that isn't on this PC: Mario here\n", i + 1);
+            if (i == 0) first = parts, music = parts.musicSize ? file : "", words = has ? p.character : "";
+            looks.look[i] = !same ? render::LookOwn : (has ? render::LookOther2 : p.luigi ? render::LookLuigi2 : render::LookMario2) + std::min(same, 3) - 1;
+            const auto part = [&](int c) { return (uint32_t)std::lround(std::clamp(first.color[(size_t)c], 0.0f, 1.0f) * 255.0f); };
+            if (i) first.color = parts.color;
+            coopColors[i] = render::Recolor(has ? part(0) << 16 | part(1) << 8 | part(2) : p.luigi ? 0x2FB140 : 0xE8281E, looks.look[i]);
+            if (p.there || i < v.Count()) fprintf(stderr, "coop: player %d is %s, colors %d\n", i + 1, is[(size_t)i].c_str(), looks.look[i]);
+        }
+        playGL->SetPlayers(looks);
+        if (auto* scenes = dynamic_cast<render::Capture3D*>(&nds->GPU.GetRenderer3D())) scenes->SetLooks(looks);
+        nds->SPU.SetSwaps(voices, [] { return (int)game::GetValue(PC_OUT_COOP_VOICE); });
+        const bool any = std::any_of(voices.begin(), voices.end(), [](const auto& s) { return s != nullptr; });
+        sounds::SetOwnVoice(any);
+        game::SetValue(PC_OWN_JUMP, jumps);
+        // (what a course is won with: the first player's)
+        const character::Parts host = music.empty() ? character::Parts() : character::Read(music);
+        if (music.empty() || !sounds::OpenOwnMusic(music, host.musicAt, host.musicSize, why)) sounds::OpenOwnMusic("", 0, 0, why);
+        if (!clearWords.Set(words, host.color, why)) fprintf(stderr, "character: \"Mario Clear\" stays: %s\n", why.c_str());
+        addClearWords();
+        game::SetValue(PC_MODELS, playGL->ModelsForTheGame());
+        lookChanged = true;
+    };
     // The character that plays in Mario's place: user/characters/NAME.nsmbcharacter.
     auto applyCharacter = [&]() {
         if (!playGL) return;
         SDL_GL_MakeCurrent(window, playContext);
+        if (coopOn) return applyPlayers();
         const int who = ownProgram ? 0 : host::playerChosen.load();
         const std::string file = !opt.character.empty() ? opt.character : who < 2 ? "" : host::UserDir + "/characters/" + playerName(who) + ".nsmbcharacter";
         std::string why;
@@ -4252,7 +4312,7 @@ int main(int argc, char** argv)
         else fprintf(stderr, "character: \"%s\" (opened in %.0f ms)\n", who < 2 ? file.c_str() : playerName(who).c_str(), (Now() - t) * 1000.0);
         const bool plays = playGL->Character().IsOpen();
         const character::Parts parts = plays ? character::Read(file) : character::Parts();
-        nds->SPU.SetSwaps(parts.sounds);
+        nds->SPU.SetSwaps({parts.sounds});
         sounds::SetOwnVoice(parts.sounds != nullptr);
         const bool ownMusic = parts.musicSize != 0 && sounds::OpenOwnMusic(file, parts.musicAt, parts.musicSize, why);
         if (!ownMusic) sounds::OpenOwnMusic("", 0, 0, why);
@@ -5143,7 +5203,7 @@ int main(int argc, char** argv)
                     const bool room = area.Width() - left - right > 110.0f;
                     hudSettings.left = room ? left : 0, hudSettings.right = room ? right : 0;
                 }
-                const bool face = playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
+                const bool face = !coopOn && playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
                 const bool map = on && nsmb::OnMapFrame(*playGL->Shown()), files = on && nsmb::OnFilesFrame(*playGL->Shown());
                 fingerMap = map;
                 if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
@@ -5158,7 +5218,23 @@ int main(int argc, char** argv)
                     now.ownFlag = face && playGL->Character().Flag();
                     // The source sprites still use the full view. Only their destinations move.
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
+                    hudTexts.clear();
+                    if (coopOn)
+                    {
+                        const render::Frame& f = *playGL->Shown();
+                        const coop::View v = coop::Now();
+                        now.leads = (int)(f.coop >> 16 & 3);
+                        now.texts = &hudTexts;
+                        for (int i = 0; i < coop::kPlayers; i++)
+                            if (coopThere >> i & 1)
+                            {
+                                const render::Models* m = playGL->CharacterOf(i);
+                                now.mates.push_back({i, std::max(0, playGL->Looks().pack[i]), (int)(f.coopLives >> (8 * i) & 255), playGL->Looks().look[i], v.players[(size_t)i].luigi, m && m->Face(),
+                                                     !v.players[(size_t)i].there || (f.coop >> (4 * i) & 15) == 5, coopColors[i]});
+                            }
+                    }
                     pieces = nsmb::LayoutHud(hudSettings, now, area.Width(), playGL->HudAway(alpha));
+                    for (auto& text : hudTexts) text.x += area.left;
                     for (auto& piece : pieces) piece.x += area.left;
                     game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, area.Width()));
                 }
@@ -5189,9 +5265,21 @@ int main(int argc, char** argv)
                 if (on && !playGL->HasHudSheet())
                     for (render::HudPiece& p : nsmb::LayoutMessage(*playGL->Shown(), playGL->TopWidth())) pieces.push_back(p);
                 // (Luigi's is told from Mario's only in a pack's pictures)
-                if (playGL->Character().Face() && (files ? host::playerChosen != 1 : playGL->HasHudSheet() || face))
+                if ((!coopOn || !on || map || files || card) && playGL->Looks().pack[0] >= 0 && playGL->Character().Face() && (files ? host::playerChosen != 1 : playGL->HasHudSheet() || face))
                     nsmb::GiveFace(pieces);
                 if (maker) pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [&](const render::HudPiece& p) { return !maker->Hud() || p.y > 96.0f; }), pieces.end());
+                if (coopOn && on && !map && !files && !card)
+                {
+                    std::string names[coop::kPlayers];
+                    if (setting("coop.names", "1") == "1")
+                        for (int i = 0; i < coop::kPlayers; i++) names[i] = coop::NameOf(i);
+                    nsmb::PlayersNow now = nsmb::LayoutPlayers(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->TopWidth(), names, coopColors, coopMe);
+                    pieces.insert(pieces.begin(), now.bubbles.begin(), now.bubbles.end());
+                    hudTexts.insert(hudTexts.end(), now.names.begin(), now.names.end());
+                }
+                else if (coopOn) hudTexts.clear();
+                uiModel.texts = hudTexts;
+                uiModel.textsX = (float)screenLayout.topX, uiModel.textsY = (float)screenLayout.topY, uiModel.textsScale = dot;
                 playGL->SetHud(on, std::move(pieces));
             }
             // (the world's overview is the bottom screen's)
@@ -5354,6 +5442,7 @@ int main(int argc, char** argv)
                     if (both && !lowerApart) pointer.Draw(*overlay, {(float)sx[1], (float)sy[1], (float)w, (float)th[1]}, Now());
                     overlay->End();
                 }
+                ui::Render();
                 if (windowShot >= 0 && i == 0)
                 {
                     // (tests) The whole window as drawn, screens in their layout.
@@ -5368,7 +5457,6 @@ int main(int argc, char** argv)
                             opt.shotDir.c_str(), name, dw, dh);
                     windowShot = -1;
                 }
-                ui::Render();
                 if (i == 0 && !uiScriptAfter(dw, dh)) quit = true;
                 if (uiPages && opt.uiShotAt >= 0 && ui::IsOpen() && i == 0)
                 {

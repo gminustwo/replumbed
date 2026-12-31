@@ -868,10 +868,11 @@ void SPUCaptureUnit::Run(u32 cycles, s32 sample)
 }
 
 
-void SPU::SetSwaps(std::shared_ptr<const SoundSwaps> swaps)
+void SPU::SetSwaps(std::array<std::shared_ptr<const SoundSwaps>, 4> swaps, int (*who)())
 {
     std::lock_guard<std::mutex> l(SwapsLock);
     NextSwaps = std::move(swaps);
+    NextWhoSounds = who;
     SwapsChanged = true;
 }
 
@@ -880,13 +881,17 @@ void SPU::TakeSwaps()
     std::lock_guard<std::mutex> l(SwapsLock);
     for (Voice& v : Voices) v = Voice();
     Swaps = std::move(NextSwaps);
-    NextSwaps = nullptr;
+    NextSwaps = {};
+    WhoSounds = NextWhoSounds;
+    AnySwaps = Swaps[0] || Swaps[1] || Swaps[2] || Swaps[3];
     SwapsChanged = false;
     for (SPUChannel& c : Channels) c.Check = true;
 }
 
 bool SPU::Swap(const SPUChannel& channel, bool started)
 {
+    if (!AnySwaps) return false;
+    const std::shared_ptr<const SoundSwaps>& Swaps = this->Swaps[WhoSounds ? WhoSounds() & 3 : 0];
     if (!Swaps) return false;
     // (tools/characters/voice.py has the same)
     const u32 size = channel.LoopPos + channel.Length;
@@ -978,7 +983,7 @@ void SPU::Mix(u32 spucycles)
             s32 channel = chan->DoRun(spucycles);
             chan->PanOutput(channel, left, right);
         }
-        if (Swaps) MixVoices(spucycles, left, right);
+        if (AnySwaps) MixVoices(spucycles, left, right);
 
         // sound capture
         // TODO: other sound capture sources, along with their bugs

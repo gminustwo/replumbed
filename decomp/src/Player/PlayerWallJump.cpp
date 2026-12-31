@@ -58,7 +58,11 @@ bool Player::wallJumpState(void* arg)
         switchMainState(&Player::jumpState, &jump);
         playSFXUnique(wallJumpSFXs[characterID][Net::getRandomBelow(3)], &position);
 #ifdef NSMB_PC
+#ifdef PC_COOP
+        if ((PC_shared.values[PC_OWN_JUMP] >> playerID & 1) != 0 && characterID == 0)
+#else
         if (PC_shared.values[PC_OWN_JUMP] != 0 && characterID == 0)
+#endif
             playJumpSFX();
 #endif
         wallSlideLeftTimer = 0;

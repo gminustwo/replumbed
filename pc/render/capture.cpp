@@ -128,6 +128,11 @@ void Capture3D::RenderFrame(melonDS::GPU& gpu)
     f.Sent = g.RenderSentPolygons;
     f.Models = g.RenderSentModels;
     f.Joints = g.RenderSentJoints;
+    if (Looks[0] | Looks[1] | Looks[2] | Looks[3])
+    {
+        for (melonDS::SentPolygon& p : f.Sent) p.Look = (u32)Looks[PlayerOf(p.Owner)].load();
+        for (Polygon& p : f.Polys) p.Look = p.Ordinal < f.Sent.size() ? f.Sent[p.Ordinal].Look : 0;
+    }
     f.ManualSort = g.RenderFlushAttributes & 1;
     memcpy(f.Texture.data(), gpu.VRAMFlat_Texture, 512 * 1024);
     memcpy(f.TexPal.data(), gpu.VRAMFlat_TexPal, 96 * 1024);
@@ -338,6 +343,12 @@ void Capture::DrawSprites(u32 line, GPU2D::Unit* unit)
     if (Building.match) Building.matchHud = game::At<PCMatchHud>(matchHud);
     Building.message = game::At<uint32_t>(message);
     for (int i = 0; i < 2; i++) Building.files[i] = game::GetValue(PC_OUT_FILES + i);
+    if (game::IsCoop())
+    {
+        Building.coop = game::GetValue(PC_OUT_COOP_PHASES);
+        Building.coopLives = game::GetValue(PC_OUT_COOP_LIVES);
+        for (int i = 0; i < 4; i++) Building.coopPlaces[i] = game::GetValue(PC_OUT_COOP_PLACES + i);
+    }
     for (int i = 0; i < 3; i++) Building.loops[i] = game::GetValue(PC_OUT_LOOPS) >> (8 * i) & 255;
     Building.loops[3] = game::GetValue(PC_OUT_HUD_LIVES) & 0x10000 ? 128 : 0;
     memcpy(e.palette + 512, &GPU.Palette[n ? 0x600 : 0x200], 512);

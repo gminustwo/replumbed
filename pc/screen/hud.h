@@ -35,6 +35,9 @@ int HudOrder(int n);                        // the pieces from the top down, whe
 const char* HudPlaceKey(int place);         // "top-left"
 HudSettings ReadHudSettings(const std::map<std::string, std::string>& settings);
 
+// Words that go over the picture in the program's own letters: around a place, in DS pixels.
+struct HudText { float x = 0, y = 0, size = 0; std::string text; uint32_t color = 0xFFFFFF; bool mine = false; float opacity = 1.0f; int name = 0; };       // (name: whose it is, from 1; 0: a number)
+
 // What the pieces show.
 struct HudState
 {
@@ -52,6 +55,11 @@ struct HudState
     bool match = false;                     // Mario vs. Luigi's: what it shows, and in the frame before
     PCMatchHud vs = {}, vsBefore = {};
     float alpha = 1.0f;                     // where between the two the picture is
+    // Co-op: who plays, each with its lives in place of the one who leads. (None: nobody but that one.)
+    struct Mate { int who = 0, pack = 0, lives = 0, look = 0; bool luigi = false, face = false, out = false; uint32_t color = 0; };
+    std::vector<Mate> mates;
+    int leads = 0;                          // of them: who is on the way to the level's end
+    std::vector<struct HudText>* texts = nullptr;       // gets the numbers that there is no sheet for
     float extra = 0.0f;                     // how much wider than the DS's the view is
 };
 // Of a frame, between it and the one before (alpha: 0 to 1); item, sheet, face and extra are the caller's.
@@ -81,6 +89,9 @@ std::vector<render::HudPiece> LayoutResults(const render::Frame& frame, float wi
 std::vector<render::HudPiece> LayoutMessage(const render::Frame& frame, float width);
 std::vector<render::HudPiece> LayoutWindow(const render::Frame* before, const render::Frame& frame, float alpha, bool ownTexts);
 
+// Co-op: the bubbles that players wait in, and their names above them (names[i]; "": none).
+struct PlayersNow { std::vector<render::HudPiece> bubbles; std::vector<HudText> names; };
+PlayersNow LayoutPlayers(const render::Frame* before, const render::Frame& frame, float alpha, float width, const std::string* names, const uint32_t* colors, int me);
 // Where everything is now: width is the view's in DS pixels, away how far the pieces are out of the picture (0: not, 1: all).
 std::vector<render::HudPiece> LayoutHud(const HudSettings& s, const HudState& now, float width, float away);
 // How much further down than on the DS Mega Mario's meter has to be, in DS pixels: it is in the middle of the top, and on a narrower

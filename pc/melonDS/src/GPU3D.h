@@ -83,6 +83,7 @@ struct Polygon
     // Replumbed: the polygon's place among all the game sent this frame, culled ones too
     // (the same polygon has the same place from frame to frame while the same models are drawn).
     u32 Ordinal;
+    u32 Look = 0;       // Replumbed: how its colors are changed (pc/render/players.h)
 
     void DoSavestate(Savestate* file) noexcept;
 };
@@ -98,6 +99,7 @@ struct SentPolygon
     u32 Viewport[6];
     bool WBuffer;
     int NumVertices;
+    u32 Look = 0;
     struct { s32 Position[4]; s32 Color[3]; s16 TexCoords[2]; } Vertices[4];
 };
 

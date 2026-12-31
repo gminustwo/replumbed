@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "hud.h"
 #include "link.h"
 #include "menu_text.h"
 #include "store.h"
@@ -85,6 +86,8 @@ struct Model
     bool looksForOther = false;     // connecting for Mario vs. Luigi: the other player isn't there yet
     bool lost = false;              // ... or isn't anymore: only the message is on the screen
     std::string message;            // connecting for Mario vs. Luigi: what the game says
+    std::vector<nsmb::HudText> texts;       // over the game's picture, which begins there and has so many pixels for one of the DS's
+    float textsX = 0, textsY = 0, textsScale = 0;
 };
 
 // The player's choices, for the program to carry out.

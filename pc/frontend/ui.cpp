@@ -3204,6 +3204,52 @@ void DrawGameMessage(ImDrawList* dl, const Model& m)
         Middle(dl, px, m.pictureX, (a.y + b.y) / 2, IM_COL32(255, 255, 255, 255), message);
 }
 
+// Co-op: the players' names above them, and numbers that there are no pictures for.
+void DrawTexts(ImDrawList* dl, const Model& m)
+{
+    // Names of players who stand close together go above each other: this player's own stays lowest.
+    static float risen[8] = {};
+    float rise[8] = {};
+    std::vector<std::pair<ImVec2, ImVec2>> taken;
+    std::vector<const nsmb::HudText*> order;
+    for (const nsmb::HudText& t : m.texts) order.push_back(&t);
+    std::stable_sort(order.begin(), order.end(), [](const nsmb::HudText* a, const nsmb::HudText* b) { return a->mine > b->mine; });
+    for (const nsmb::HudText* t : order)
+    {
+        if (t->name <= 0 || t->name >= 8) continue;
+        const ImVec2 z = look::Measure(t->size * m.textsScale, t->text.c_str());
+        const float x = std::max(m.textsX + t->x * m.textsScale - z.x / 2, m.textsX + 2 * m.textsScale), high = z.y * 0.92f, gap = z.y * 0.25f;
+        float y = m.textsY + t->y * m.textsScale;
+        for (bool again = true; again;)
+        {
+            again = false;
+            for (const auto& [a, b] : taken)
+                if (x - gap < b.x && x + z.x + gap > a.x && y < b.y - 0.5f && y + high > a.y + 0.5f) y = a.y - high, again = true;
+        }
+        taken.push_back({ImVec2(x, y), ImVec2(x + z.x, y + high)});
+        rise[t->name] = m.textsY + t->y * m.textsScale - y;
+    }
+    for (int i = 0; i < 8; i++) risen[i] += (rise[i] - risen[i]) * Ease();
+    for (const nsmb::HudText& t : m.texts)
+    {
+        const float k = m.textsScale, px = t.size * k;
+        const ImVec2 middle(m.textsX + t.x * k, m.textsY + t.y * k);
+        const int alpha = (int)(t.opacity * 255.0f);
+        const ImVec2 z = look::Measure(px, t.text.c_str());
+        const ImVec2 at(std::max(middle.x - z.x / 2, m.textsX + 2 * k), middle.y - z.y / 2 - (t.name > 0 && t.name < 8 ? risen[t.name] : px * 0.07f));
+        const float e = std::max(1.0f, px * 0.085f);
+        for (int i = 0; i < 8; i++) look::Text(dl, px, ImVec2(at.x + e * std::cos(i * 0.7854f), at.y + e * std::sin(i * 0.7854f)), IM_COL32(12, 14, 20, alpha), t.text.c_str());
+        // (so that it can be read, the color is a light one)
+        const auto light = [&](int shift) { const int c = (int)(t.color >> shift & 255); return c + (255 - c) * 35 / 100; };
+        const ImU32 color = IM_COL32(light(16), light(8), light(0), alpha);
+        look::Text(dl, px, at, color, t.text.c_str());
+        if (!t.mine) continue;
+        const float w = px * 0.32f, y = at.y + z.y + px * 0.02f;
+        dl->AddTriangleFilled(ImVec2(middle.x - w - e, y - e * 0.6f), ImVec2(middle.x + w + e, y - e * 0.6f), ImVec2(middle.x, y + w * 0.9f + e), IM_COL32(12, 14, 20, alpha));
+        dl->AddTriangleFilled(ImVec2(middle.x - w, y), ImVec2(middle.x + w, y), ImVec2(middle.x, y + w * 0.9f), color);
+    }
+}
+
 void DrawTogether(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 {
     const bool joining = !m.online.host && (m.online.phase == together::OnlineView::AskCode || m.online.phase == together::OnlineView::Connecting);
@@ -3415,6 +3461,7 @@ void Frame(Model& m, int dw, int dh, double now)
     }
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     listens = {};
+    DrawTexts(dl, m);
     if (open)
     {
         ReadNav(m, now);

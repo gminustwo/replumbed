@@ -6,6 +6,7 @@
 #include "Math/Vec.hpp"
 #include "System/Touch.hpp"
 
+class Base;
 class Player;
 
 namespace Coop {
@@ -48,6 +49,10 @@ TPData getTouch(u32 playerID);
 void getMusicEvents(s32 events[4]);                     // SND::bgmVariables
 bool isMusicOver();
 bool hasLeft(s32 playerID);                             // its PC is gone
+void soundFrom(const Vec3* place);      // before a sound starts: whose it is
+bool isLuigiSounding();
+bool isPlayedAs(s32 characterID);
+u32 ownerOf(const Base& object);         // for PC_setOwner: a player is told by which it is
 s32 touchesItem();                                      // who wants the stored item, -1: nobody
 
 void spawnForOthers(u32 itemSettings, const Vec3& place);        // a block opens: what grows a player comes out for each

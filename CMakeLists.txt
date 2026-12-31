@@ -223,6 +223,7 @@ target_sources(replumbed PRIVATE
     pc/net/frames.cpp
     pc/net/lan.cpp
     pc/net/coop.cpp
+    pc/render/players.cpp
     pc/net/link.cpp
     pc/net/online.cpp
     pc/net/netrelay.cpp

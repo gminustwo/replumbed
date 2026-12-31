@@ -149,7 +149,7 @@ int main(int argc, char** argv)
                 for (int i = 0; i < 4; i++)
                 {
                     const u32 place = game::GetValue(PC_OUT_COOP_PLACES + i);
-                    printf("  %d,%d", (s16)(place >> 16), (s16)place);
+                    printf("  %d,%d", (s32)(place << 8) >> 20, (s32)(place << 20) >> 20);
                 }
                 printf("\n");
             }
