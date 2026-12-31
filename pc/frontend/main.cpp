@@ -2144,10 +2144,12 @@ int main(int argc, char** argv)
         fprintf(stderr, "start: the page with mods: %s\n", address.c_str());
         if (!opt.hidden && SDL_OpenURL(address.c_str()) != 0) ui::Toast(address, 8.0);      // (no browser: where it is)
     };
-    // Co-op (coop.h). What all players need the same: the game's program for it, and the mod.
+    // Co-op (coop.h). What all players need the same: the game's program for it, the release of the game (their files aren't the same size, so
+    // things lie elsewhere in memory), and the mod.
     const auto coopSetup = [&] {
         together::Setup s = linkSetup;
         s.program = game::CoopProgram();
+        if (const auto* edition = cartridge::Identify(selectedSha1); edition && strcmp(edition->code, "A2DE")) s.program ^= (u32)crc32(0, (const Bytef*)edition->code, 4);
         std::vector<u8> patch;
         if (const std::string file = mods::FileOf(modFolder, setting("game.mod")); !file.empty() && ReadFile(file, patch)) s.program ^= (u32)crc32(0, patch.data(), (uInt)patch.size());
         return s;

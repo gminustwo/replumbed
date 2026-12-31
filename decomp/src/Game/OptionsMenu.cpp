@@ -11,6 +11,20 @@
 #include "System/Save.hpp"
 #include "System/Touch.hpp"
 
+#ifdef PC_COOP
+// Whoever paused may be the one to choose here.
+static inline u16 pressedKeys()
+{
+    u16 keys = 0;
+    for (s32 i = 0; i < ALL_PLAYERS; i++)
+        keys |= Input::getPressedKeys(i);
+    return keys;
+}
+#define PRESSED_KEYS(consoleID) pressedKeys()
+#else
+#define PRESSED_KEYS(consoleID) Input::getPressedKeys(consoleID)
+#endif
+
 #define SFX_CURSOR 0xE5
 #define SFX_ACCEPT 0xE9
 #define SFX_BACK 0xEA
@@ -296,7 +310,7 @@ void update()
             break;
         }
     } else {
-        u16 keys = Input::getPressedKeys(0);
+        u16 keys = PRESSED_KEYS(0);
         if ((keys & PAD_BUTTON_A && row == ROW_OK) || keys & PAD_BUTTON_B) {
             selectOK();
             if (keys & PAD_BUTTON_B) {
@@ -306,7 +320,7 @@ void update()
                 saveOptions();
             }
         } else {
-            keys = Input::getPressedKeys(Input::localConsoleID);
+            keys = PRESSED_KEYS(Input::localConsoleID);
             if (keys & (PAD_KEY_DOWN | PAD_BUTTON_A)) {
                 if (row < ROW_OK) {
                     row++;
