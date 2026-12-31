@@ -430,6 +430,10 @@ void BossSwitch::onTouchTop(StageActor& self, StageActor& other)
     if (other.actorType != ACTOR_PLAYER)
         return;
     BossSwitch& bossSwitch = static_cast<BossSwitch&>(self);
+#ifdef PC_COOP
+    if (bossSwitch.unk4A6 == 0 && !bossSwitch.pressed)
+        Coop::setLeader(other.linkedPlayerID);          // the scene is with whoever pressed it
+#endif
     if (bossSwitch.unk4A6 == 0)
         bossSwitch.pressed = true;
 }

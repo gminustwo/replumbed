@@ -251,7 +251,7 @@ static inline void stopLineInterrupts()
 
 void Fader::update()
 {
-    s32 localID = Game::localPlayerID;
+    s32 localID = PICTURE(Game::localPlayerID);
     bool localFading = false;
     for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         if (fadingState[i] == 0)
@@ -345,7 +345,7 @@ static inline void setMaskBlending()
 
 void Fader::setupSceneFading(FadingType type, bool fadeBright, bool staticBlend)
 {
-    s32 localID = Game::localPlayerID;
+    s32 localID = PICTURE(Game::localPlayerID);
     targetBrightness = fadeBright ? 16 : -16;
     for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         fadingState[i] = FADING_IN | START_IN;
