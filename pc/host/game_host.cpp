@@ -1,6 +1,8 @@
 #include "game_host.h"
 #include "asia.h"
 #include "europe.h"
+#include "host_parts.h"
+#include "own_game.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -782,7 +784,12 @@ bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::vector
     u32 params = Get32(rom + arm9 + length + 4);
     const bool marked = Get32(rom + arm9 + length) == 0xDEC00621;
     if (!marked && like) params = Get32(like + Get32(like + 0x20) + Get32(like + 0x2C) + 4);
-    if ((!marked && !like) || (u64)params + 0x24 > length) { why = "the ROM has no module parameters"; return false; }
+    // (they end with a mark of their own; a tool that lengthens the program, as Newer's was, can leave the one behind it wrong)
+    const auto there = [&](u32 at) { return (u64)at + 0x24 <= length && Get32(rom + arm9 + at + 0x1C) == 0xDEC00621 && Get32(rom + arm9 + at + 0x20) == 0x2106C0DE; };
+    if (!there(params))
+        for (u32 at = 0; at < 0x4000; at += 4)
+            if (there(at)) { params = at; break; }
+    if ((!marked && !like && !there(params)) || (u64)params + 0x24 > length) { why = "the ROM has no module parameters"; return false; }
     const u32 list = Get32(rom + arm9 + params), listEnd = Get32(rom + arm9 + params + 4), dataAt = Get32(rom + arm9 + params + 8);
     const u32 packedEnd = Get32(rom + arm9 + params + 20);
     Block main{ ram, {} };
@@ -1295,6 +1302,33 @@ std::string FaultPlaces(int count)
     return out;
 }
 
+namespace parts
+{
+bool Read(const uint8_t* rom, size_t size, const uint8_t* like, Program& out, std::string& why)
+{
+    std::vector<Block> blocks;
+    std::vector<Overlay> overlays;
+    if (!ReadRom(rom, size, blocks, overlays, why, like)) return false;
+    for (Block& b : blocks) out.parts.push_back({ -1, b.ram, std::move(b.data) });
+    for (size_t i = 0; i < overlays.size(); i++) out.parts.push_back({ (int)i, overlays[i].ram, ReadOverlay(rom, overlays[i]) });
+    return true;
+}
+
+void PlayOther(NDS& nds, const std::unordered_map<std::string, uint32_t>& places)
+{
+    static Shared own;
+    own = {};
+    shared = &own;
+    memcpy(shared->values, values, sizeof values);
+    started = true;                             // (SetValue changes them at once)
+    symbolAddress = places;
+    memset(Ptr<void>(kMain), 0, kMainSize);
+    nds.MainRAM = Ptr<u8>(kMain);
+}
+void Tell(int index, uint32_t value) { shared->values[index] = value; }
+SpriteOwner* Owners(int engine) { return shared->sprites[engine & 1]; }
+}
+
 void OnFatal(long (*handler)(void*)) { fatal = handler; }
 void OnEvent(u32 (*handler)(u32, u32, u32, u32)) { eventHandler = handler; }
 u64 CallStack() { return callStack ? *callStack : 0; }
@@ -1319,7 +1353,7 @@ constexpr struct { u32 start, size; } kKept[] = { { kItcm, 0x10000 }, { kDtcm, 0
 
 void SaveState(std::vector<u8>& out)
 {
-    if (!Plays()) return;
+    if (!Plays()) return SaveAdapted(out);
     static const u8 nothing[kPage] = {};
     const size_t countAt = out.size();
     u32 count = 0;
@@ -1339,7 +1373,7 @@ void SaveState(std::vector<u8>& out)
 
 bool CheckState(const u8* data, size_t size)
 {
-    if (!Plays()) return size == 0;
+    if (!Plays()) return AdaptedStateFits(data, size);
     if (size < 8 || Get32(data) != 1 || size != 8 + (u64)Get32(data + 4) * (4 + kPage)) return false;
     for (size_t at = 8; at < size; at += 4 + kPage)
     {
@@ -1353,7 +1387,7 @@ bool CheckState(const u8* data, size_t size)
 
 void LoadState(const u8* data, size_t size)
 {
-    if (!Plays()) return;
+    if (!Plays()) return LoadAdapted(data, size);
     for (const auto& part : kKept) memset(Ptr<void>(part.start), 0, part.size);
     for (size_t at = 8; at < size; at += 4 + kPage) memcpy(Ptr<void>(Get32(data + at)), data + at + 4, kPage);
     // The program's own things in the game's memory are those of now, and so are its constants: another version's have the places

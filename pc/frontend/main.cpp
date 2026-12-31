@@ -103,6 +103,7 @@ extern "C" {
 #include "files.h"
 #include "menu_sound.h"
 #include "minigames.h"
+#include "own_game.h"
 #include "second_screen.h"
 #include "widescreen.h"
 #include "capture.h"
@@ -223,6 +224,7 @@ struct Options
     std::string elements;       // --elements FILE|off: likewise, the pack of the coins, the blocks and the HUD
     std::string character;      // --character FILE: this one in Mario's place (tests)
     std::string mod;            // --mod FILE|none (tests): this mod of the game (mods.h) instead of the settings'
+    bool noAdapt = false;       // --no-adapt (tests): a mod with a program of its own is shown as it is, never in one wide screen (own_game.h)
     bool ownProgram = false;    // --own-program (tests): the mod's program on the emulated CPU, even if it is the game's
     std::string models;         // --models FILE|off: this model pack instead of the settings' (tests)
     std::string scenes;         // --scenes FILE|off: these backgrounds instead of the settings' (tests)
@@ -996,14 +998,15 @@ std::unique_ptr<NDS> MakeConsole(const std::vector<u8>& rom, const std::vector<u
     args.Interpolation = AudioInterpolation::Cubic;
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
     if (!ownProgram) game::Attach(*nds);
+    else if (game::Adapted()) game::AttachAdapted(*nds);
     if (auto* soft = dynamic_cast<SoftRenderer*>(&nds->GPU.GetRenderer3D())) soft->SetThreaded(true, nds->GPU);
     // The 2D picture goes through the capture (melonDS's software renderer inside it), for the GPU renderer.
     {
         auto cap = std::make_unique<render::Capture>(nds->GPU);
         theCapture = cap.get();
-        if (!ownProgram) cap->SetFinish([](render::Frame& f) {
+        if (!ownProgram || game::Adapted()) cap->SetFinish([](render::Frame& f) {
             nsmb::MarkMapCounters(f);
-            nsmb::MarkStartCard(f);
+            if (!game::Adapted()) nsmb::MarkStartCard(f);
             nsmb::MarkWindow(f);
             if (nsmb::HudLate()) f.hudDrawn &= ~(1u << PC_HUD_IN_PLAY);
         });
@@ -1300,6 +1303,7 @@ int main(int argc, char** argv)
         else if (a == "--character") opt.character = next();
         else if (a == "--mod") opt.mod = next();
         else if (a == "--own-program") opt.ownProgram = true;
+        else if (a == "--no-adapt") opt.noAdapt = true;
         else if (a == "--models") opt.models = next();
         else if (a == "--scenes") opt.scenes = next();
         else if (a == "--music") opt.music = next();
@@ -2757,18 +2761,25 @@ int main(int argc, char** argv)
             host::modPlays = true;
             ownProgram = !game::SameProgram(source.data(), source.size(), made.data(), made.size(), why, language >= 0);
             if (opt.ownProgram && !ownProgram) ownProgram = true, why = "nothing (--own-program)";
+            std::string whyNot = "a test";
+            const bool adapted = ownProgram && !opt.noAdapt && game::Adapt(source.data(), source.size(), made.data(), made.size(), whyNot);
             rom.swap(made);
             memcpy(code, rom.data() + 12, 4);
             const std::string modSha1 = Sha1Hex(rom.data(), rom.size());
             fprintf(stderr, "mods: \"%s\" (%s), sha1 of its ROM %s, %zu MB, ready in %.0f ms\n", modName.c_str(), std::filesystem::u8path(modFile).extension().u8string().c_str(),
                     modSha1.c_str(), rom.size() >> 20, (Now() - t) * 1000.0);
             fprintf(stderr, "mods: its program: %s%s\n", ownProgram ? "its own, on the emulated CPU: it differs in " : "the game's", ownProgram ? why.c_str() : "");
+            if (adapted) fprintf(stderr, "mods: it is played in one wide screen%s%s\n", whyNot.empty() ? "" : "; ", whyNot.c_str());
+            else if (ownProgram) fprintf(stderr, "mods: it is played with both of the DS's screens: %s\n", whyNot.c_str());
             game::SetLenient(!ownProgram);
             // All languages of the same mod share its network ID, before any file remapping.
             together::SetMod((u32)crc32(0, rom.data(), (uInt)rom.size()));
             if (!ownProgram && !loadGame(original.empty() ? made.data() : original.data())) return 1;
         }
     }
+
+    // (a mod whose own program is shown as the DS shows it; one that was adapted is shown as the game is)
+    const bool ownScreens = ownProgram && !game::Adapted();
 
     // ---- the console
     MakeDirs(host::UserDir + "/saves");
@@ -2778,7 +2789,7 @@ int main(int argc, char** argv)
     fprintf(stderr, "save: %s\n", haveSave ? ("the save file, " + std::to_string(save.size()) + " bytes").c_str()
                                            : "no save file yet (a new game)");
     // The view's width follows the setting or the window (4:3: the game as it is on the DS).
-    nsmb::Enable(opt.aspect != "4:3" && !ownProgram);
+    nsmb::Enable(opt.aspect != "4:3" && !ownScreens);
     nsmb::SetTileColumns(opt.tileColumns);
     if (opt.testWorld > 0) nsmb::SetTestLevel(opt.testWorld, opt.testLevel, opt.testArea);
     if (opt.testPlace) game::SetValue(PC_TEST_PLACE, opt.testPlace);
@@ -2792,14 +2803,14 @@ int main(int argc, char** argv)
         log_finish("bad ROM");
         return 1;
     }
-    if (ownProgram) nsmb::SetOwnProgram(nds->MainRAM, !strcmp(code, "A2DE"));
+    if (ownScreens) nsmb::SetOwnProgram(nds->MainRAM, !strcmp(code, "A2DE"));
     saveWriter.Start(savePath);
     // Save states: user/states, for this ROM and this build.
     useStates(modName, modFile, romSha1);
     // Any button on the title screen goes to the Mario game's file select (scripted tests keep the
     // game's own menus unless --title-skip on).
     nsmb::SetTitleSkip(opt.titleSkip.empty() ? opt.script.empty() : opt.titleSkip == "on");
-    fprintf(stderr, "display: %s, %s\n", ownProgram ? "both screens" : "one screen (the bottom one only for the game's menus there)",
+    fprintf(stderr, "display: %s, %s\n", ownScreens ? "both screens" : "one screen (the bottom one only for the game's menus there)",
             opt.aspect == "auto" ? "the window's shape" : opt.aspect.c_str());
     nds->Start();
     fprintf(stderr, "game: started (direct boot, melonDS's free BIOS, generated firmware%s)\n",
@@ -2883,8 +2894,9 @@ int main(int argc, char** argv)
     bool lowerApart = false;           // the lower one is on a display of its own (second_screen.h)
     render::Rect lowerPlace;           // where in its window there
     // The game's view is as wide as the player wants, but beside the lower screen in DS mode it is the DS's.
+    auto bothWanted = [&]() { return dsMode || game::Adapted(); };
     auto applyView = [&]() {
-        nsmb::Enable(opt.aspect != "4:3" && !ownProgram && (!dsMode || lowerApart));
+        nsmb::Enable(opt.aspect != "4:3" && !ownScreens && (!dsMode || lowerApart));
         if (AspectWidth(opt.aspect) > 0.0f) nsmb::SetViewWidth(AspectWidth(opt.aspect));
     };
     bool rightMouse = false;
@@ -3117,9 +3129,9 @@ int main(int argc, char** argv)
         sounds::Reset();
         // What the program keeps about the game's memory: as the state has it now.
         lastState = nsmb::ReadState();
-        if (!ownProgram)
+        if (!ownScreens)
         {
-            if (nsmb::TitleHoldsLogo()) lastState.bottomMenu = false;
+            if (!ownProgram && nsmb::TitleHoldsLogo()) lastState.bottomMenu = false;
             nsmb::BottomAfterFrame(lastState);
         }
         gameMenu = lastState.menu;
@@ -3167,7 +3179,7 @@ int main(int argc, char** argv)
         theCapture->SetTopWidth(nsmb::FrameViewWidth());
         theCapture->SetGameWidth(nsmb::FrameGameWidth());
         // In a level: its whole terrain for the renderer (screen/level.cpp).
-        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage && !gs.stopped && !ownProgram;
+        const bool inLevel = gs.scene == (uint16_t)nsmb::Scene::Stage && !gs.stopped && !ownScreens;
         const nsmb::Room room = inLevel && opt.levelLayer && nsmb::FrameShift() == 0.0f ? nsmb::FindRoom() : nsmb::Room();
         theCapture->SetTopShift(nsmb::FrameShift() + room.shift, room.left, room.right);
         // (Fader::fadingMode, FadeMask::Mode: in the middle of the screen, or around who is in the room)
@@ -3219,7 +3231,7 @@ int main(int argc, char** argv)
         theCapture->SetLevelLayer(levelLayerShown);
         render::Backdrop backdrop;
         if (inLevel) nsmb::ReadBackdrop(backdrop);
-        else if (gs.scene == (uint16_t)nsmb::Scene::TitleScreen && !gs.bottomMenu && !ownProgram) nsmb::ReadTitleBackdrop(backdrop, nsmb::FrameViewWidth());
+        else if (gs.scene == (uint16_t)nsmb::Scene::TitleScreen && !gs.bottomMenu && !ownScreens) nsmb::ReadTitleBackdrop(backdrop, nsmb::FrameViewWidth());
         if (backdrop.back < 0 || backdropShown.back < 0) backdropShown = backdrop;
         theCapture->SetBackdrop(backdropShown);
         backdropShown = backdrop;
@@ -3227,7 +3239,7 @@ int main(int argc, char** argv)
         theCapture->SetBottomFocus(gs.bottomMenu);
         if (opt.testPlace && gs.scene == (uint16_t)nsmb::Scene::Stage) game::SetValue(PC_TEST_PLACE, opt.testPlace = 0);     // (the pipes in it lead where they do)
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
-        theCapture->SetHud(ownProgram || nsmb::DsMode() ? false : inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.scene == (uint16_t)nsmb::Scene::StageIntro || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
+        theCapture->SetHud(ownScreens || nsmb::DsMode() ? false : inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.scene == (uint16_t)nsmb::Scene::StageIntro || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
     };
     past::Input playedInput{0, 0};        // what the last frame was played with
     auto runGameFrame = [&]() -> bool
@@ -3246,12 +3258,15 @@ int main(int argc, char** argv)
                 for (const auto& step : opt.touch)
                     if (step.frame <= frame) touch = step.down ? 0x80000000u | (u32)(step.x & 0xFF) << 8 | (u32)(step.y & 0xFF) : 0u;
             }
-            if (ownProgram) keys = nsmb::OwnKeys(lastState, keys, touch);
+            if (ownScreens) keys = nsmb::OwnKeys(lastState, keys, touch);
             else
             {
                 // The title screen: any button goes to the file select (screen/title.cpp).
-                keys = nsmb::TitleKeys(lastState, keys, (touch & 0x80000000u) != 0, liveClick.exchange(false));
-                if (!nsmb::TitleTouch()) touch = 0;
+                if (!ownProgram)
+                {
+                    keys = nsmb::TitleKeys(lastState, keys, (touch & 0x80000000u) != 0, liveClick.exchange(false));
+                    if (!nsmb::TitleTouch()) touch = 0;
+                }
                 // Select: the world's overview on the map, the stored item in a level (screen/bottom.h).
                 keys = nsmb::BottomKeys(lastState, keys, touch);
             }
@@ -3365,7 +3380,7 @@ int main(int argc, char** argv)
                 // (the title screen shown while it waits for a button, not the game's menu below it)
                 if (!ownProgram) nsmb::TitleAfterFrame(gs);
                 lastState = gs;
-                if (!ownProgram) nsmb::BottomAfterFrame(gs);
+                if (!ownScreens) nsmb::BottomAfterFrame(gs);
                 gameMenu = gs.menu;
                 if (const u32 saves = game::GetValue(PC_OUT_AUTOSAVES); saves != autosavesSeen)
                 {
@@ -3374,7 +3389,7 @@ int main(int argc, char** argv)
                     gameMessage(tr("Game saved"));
                 }
                 // Levels and the world map show the wide view.
-                if (!ownProgram) nsmb::AfterFrame(gs);
+                if (!ownScreens) nsmb::AfterFrame(gs);
                 if (gs.scene != lastSceneId)
                 {
                     fprintf(stderr, "state: scene: %s (%u), frame %ld" "\n", nsmb::SceneName(gs.scene), (unsigned)gs.scene, frame + 1);
@@ -3625,6 +3640,7 @@ int main(int argc, char** argv)
     auto memorySum = [&]() {
         // (less the program's own stack, which is remembered in it)
         const u32 at = game::Symbol("PC_hostStack") - 0x02000000, end = at + 8;
+        if (at > nds->MainRAMMask) return crc32(0, nds->MainRAM, nds->MainRAMMask + 1);     // (a mod's program has none in it)
         return crc32(crc32(0, nds->MainRAM, at), nds->MainRAM + end, nds->MainRAMMask + 1 - end);
     };
     // After a frame of play, when its picture has been handed on.
@@ -3647,7 +3663,7 @@ int main(int argc, char** argv)
         nds->RunFrame();
         host::SaveWritesBlocked = replaying = false;
         const nsmb::GameState gs = nsmb::ReadState();
-        if (!ownProgram) nsmb::BottomAfterFrame(gs), nsmb::AfterFrame(gs);
+        if (!ownScreens) nsmb::BottomAfterFrame(gs), nsmb::AfterFrame(gs);
         showFrame(gs, false);
         while (nds->SPU.GetOutputSize() > 0 && nds->SPU.ReadOutput(sound.data(), (int)sound.size() / 2) > 0) {}
         return gs;
@@ -3837,12 +3853,12 @@ int main(int argc, char** argv)
     applySmallRooms();
     bool hudApart = false;
     auto applyDsMode = [&]() {
-        const bool on = playGL && !ownProgram && (opt.dsMode || setting("display.ds_mode") == "1");
+        const bool on = playGL && !ownScreens && (opt.dsMode || setting("display.ds_mode") == "1");
         if (on != dsMode) fprintf(stderr, "display: DS mode %s\n", on ? "on: both screens, as on the DS" : "off");
         dsMode = on;
         nsmb::SetDsMode(on);
         nsmb::SetTitleSkip(!on && (opt.titleSkip.empty() ? opt.script.empty() : opt.titleSkip == "on"));
-        hudApart = !opt.dsHud && playGL && !ownProgram && !on;
+        hudApart = !opt.dsHud && playGL && !ownScreens && !on;
         game::SetValue(PC_HUD_PIECES, hudApart ? 1 : 0);
         applyView();
     };
@@ -4144,6 +4160,7 @@ int main(int argc, char** argv)
     uiModel.mods = gameMods;
     uiModel.mod = modName;
     uiModel.ownProgram = ownProgram;
+    uiModel.ownScreens = ownScreens;
     uiModel.dsMode = playGL != nullptr;
     uiModel.settings = &settings;
     uiModel.inGame = true;
@@ -4256,7 +4273,7 @@ int main(int argc, char** argv)
                 int w = 0, h = 0;
                 SDL_GetWindowSize(window, &w, &h);
                 using touch::Place;
-                touch::Show(ui::IsOpen() || ui::Asks() ? Place::Menu : playGL && playGL->Both() && !ownProgram && !(dsMode && lastState.scene < (uint16_t)nsmb::Scene::MinigameMenu) ? Place::Minigames : fingerMap ? Place::Map : gameMenu.load() ? Place::Other : Place::Level, w, h);
+                touch::Show(ui::IsOpen() || ui::Asks() ? Place::Menu : playGL && playGL->Both() && !ownScreens && !(bothWanted() && lastState.scene < (uint16_t)nsmb::Scene::MinigameMenu) ? Place::Minigames : fingerMap ? Place::Map : gameMenu.load() ? Place::Other : Place::Level, w, h);
             }
             uiScriptBefore();
             if (!opt.hidden) steampad::Poll();
@@ -4318,7 +4335,7 @@ int main(int argc, char** argv)
                         break;
                     }
                     if (menuTook || ui::IsOpen() || ui::Asks()) break;
-                    if (ownProgram && press && sc == SDL_SCANCODE_TAB && !ui::IsOpen() && !ui::Asks() && !controls::KeyBits({SDL_SCANCODE_TAB})) otherScreen = !otherScreen;
+                    if (ownScreens && press && sc == SDL_SCANCODE_TAB && !ui::IsOpen() && !ui::Asks() && !controls::KeyBits({SDL_SCANCODE_TAB})) otherScreen = !otherScreen;
                     if (e.key.keysym.scancode == SDL_SCANCODE_F8 && e.type == SDL_KEYDOWN && !e.key.repeat && !opt.hidden)
                     {
                         // A marker for bug reports: the moment and where the game was.
@@ -4401,9 +4418,11 @@ int main(int argc, char** argv)
             if (opt.hidden && opt.uiScript.empty()) in = Input();   // tests never read the keyboard or mouse
             // (the game's lists of the palettes for them, whose last ones are theirs once they have flashed: the game's program stays on the
             // very last, which its lists leave 0; a save state has its own)
-            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearMarioPalettesE"); rows[11] != clearWords.Row())
+            if (ownProgram) {}
+            else if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearMarioPalettesE"); rows[11] != clearWords.Row())
                 std::fill(rows + 8, rows + 12, (uint8_t)clearWords.Row());
-            if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearLuigiPalettesE"); rows[11] != 3) std::fill(rows + 8, rows + 12, (uint8_t)3);
+            if (ownProgram) {}
+            else if (uint8_t* rows = &game::Var<uint8_t>("_ZN7StageFX23stageClearLuigiPalettesE"); rows[11] != 3) std::fill(rows + 8, rows + 12, (uint8_t)3);
             // On the player's Discord profile (discord.h).
             nsmb::Place place;
             {
@@ -4638,7 +4657,7 @@ int main(int argc, char** argv)
             }
             blockedKeys &= k;
             k &= ~blockedKeys;
-            const bool minigames = playGL && playGL->Both() && !ownProgram && !(dsMode && lastState.scene < (uint16_t)nsmb::Scene::MinigameMenu);
+            const bool minigames = playGL && playGL->Both() && !ownScreens && !(bothWanted() && lastState.scene < (uint16_t)nsmb::Scene::MinigameMenu);
             if (lowerApart)
             {
                 // (fingers and the mouse on the second display)
@@ -4648,7 +4667,7 @@ int main(int argc, char** argv)
                 in.touchY = std::clamp((int)((y - lowerPlace.y) * 192.0f / lowerPlace.h), 0, 191);
             }
             // (the bottom screen of a mod's, or in DS mode: the right stick and its button, everything else is the game's)
-            if (ownProgram || (dsMode && !minigames)) pointer.Update(playGL != nullptr && !ui::IsOpen(), false, Now(), rightPress, rightX, rightY);
+            if (ownScreens || (bothWanted() && !minigames)) pointer.Update(playGL != nullptr && !ui::IsOpen(), false, Now(), rightPress, rightX, rightY);
             else pointer.Update(minigames, minigames && playGL->Shown()->touchBack, Now(), k, stickX, stickY);
             host::Blowing = minigames && (pointer.Blows() || rightMouse);
             if (Now() < backUntil) k = 1 << 1;
@@ -4781,11 +4800,11 @@ int main(int argc, char** argv)
             const int focus = playGL->Focus();
             const bool both = playGL->Both();       // (the minigames: one above the other)
             // (a mod's, or in DS mode: the one with the play and the other beside it, or as the player wants them)
-            const bool arranged = ownProgram || (dsMode && both);
+            const bool arranged = ownScreens || (both && (dsMode || (game::Adapted() && lastState.scene < (uint16_t)nsmb::Scene::MinigameMenu)));
             const std::string way = setting("display.screens", "auto");
             nsmb::TwoScreens two;
             int lowerW = 0, lowerH = 0;     // (the second display's window)
-            second::Want(window, playContext, (ownProgram || dsMode) && way == "two", opt.secondTest);
+            second::Want(window, playContext, (ownScreens || dsMode) && way == "two", opt.secondTest);
             if (const bool there = second::Ready(lowerW, lowerH) && arranged; there != lowerApart)
             {
                 lowerApart = there;
@@ -4808,7 +4827,7 @@ int main(int argc, char** argv)
                 // (only one: the one with the game's menu, or the other after Tab; the lower one while the right stick points there)
                 const int inUse = lastState.lowerInUse ? 1 : main;
                 if (inUse != screenInUse) screenInUse = inUse, otherScreen = false;
-                if (way == "one" && ownProgram && !lastState.minigames) two = nsmb::PlaceOneScreen(dw, dh, pointer.Used(Now()) ? 1 : otherScreen ? 1 - inUse : inUse);
+                if (way == "one" && ownScreens && !lastState.minigames) two = nsmb::PlaceOneScreen(dw, dh, pointer.Used(Now()) ? 1 : otherScreen ? 1 - inUse : inUse);
                 else two = nsmb::PlaceScreens(dw, dh, way == "same" || (way != "above" && !play) ? -1 : main, way == "above");
             }
             const float scale = arranged ? std::max(0.25f, std::max(two.h[0], two.h[1]) / 192.0f)
@@ -4927,7 +4946,7 @@ int main(int argc, char** argv)
             uiModel.pictureY = (float)sy[both ? 0 : focus];
             uiModel.twoPictures = both;
             uiModel.pictureH = (float)h;
-            if (arranged && !ownProgram)
+            if (arranged && !ownScreens)
             {
                 uiModel.pictureX = sx[0] + tw[0] * 0.5f;
                 uiModel.twoPictures = false;
@@ -4939,7 +4958,7 @@ int main(int argc, char** argv)
             {
                 // The layout in the log once it holds for half a second (not every step of a resize).
                 char line[200];
-                int n = snprintf(line, sizeof line, "the %s screen, %dx%d in %dx%d (%.2f:1)", ownProgram ? "top and the bottom (a mod's), at most" : lowerApart ? "top (DS mode)" : arranged ? "top and the bottom (DS mode), at most" : both ? "top and the bottom (minigames), each" : focus ? "bottom (a menu of the game's)" : "top",
+                int n = snprintf(line, sizeof line, "the %s screen, %dx%d in %dx%d (%.2f:1)", ownScreens ? "top and the bottom (a mod's), at most" : lowerApart ? "top (DS mode)" : arranged ? "top and the bottom (DS mode), at most" : both ? "top and the bottom (minigames), each" : focus ? "bottom (a menu of the game's)" : "top",
                          sw[focus], h, dw, dh, sw[focus] / (double)std::max(1, h));
                 if (shownH != h) n += snprintf(line + n, sizeof line - n, ", drawn at %dx%d", shownW, shownH);
                 if (lowerApart) snprintf(line + n, sizeof line - n, "; the bottom one %dx%d on the second display", two.w[1], two.h[1]);

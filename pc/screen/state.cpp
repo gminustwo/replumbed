@@ -6,6 +6,7 @@
 #include "PC/Link.hpp"
 #include "PC/Values.hpp"
 #include "game_host.h"
+#include "own_game.h"
 
 #include <atomic>
 #include <cstring>
@@ -124,7 +125,16 @@ GameState ReadState()
 {
     if (ownRam) return ReadOwn();
     GameState s = ReadGame();
-    if (dsMode && game::Loaded())
+    // An adapted mod (own_game.h) has one screen where it shows what the game does there. Elsewhere it may have changed anything (Newer's
+    // file select takes both screens): there both are shown.
+    bool both = dsMode;
+    if (game::Adapted() && !s.bothScreens) switch ((Scene)s.scene)
+    {
+    case Scene::Stage: case Scene::Worldmap: case Scene::StageIntro: case Scene::TitleScreen: case Scene::Ending: case Scene::GameOver:
+    case Scene::Save: case Scene::CorruptedSave: break;
+    default: both = true;
+    }
+    if (both && game::Loaded())
     {
         s.lowerInUse = s.bottomMenu;
         s.bottomMenu = false;

@@ -71,6 +71,7 @@ struct Model
     std::string saveFile;                    // of the game, or of the mod that is chosen ("": none yet)
     std::string mod;                         // the one that is played ("": none)
     bool ownProgram = false;                 // ... which has a program of its own
+    bool ownScreens = false;                 // and is shown with both of the DS's screens (else it was adapted: own_game.h)
     bool dsMode = false;                     // DS mode can be had
     // the title screen's "Press any button to start", and where the game's picture is in the window (its middle, top and height)
     nsmb::TitlePrompt prompt = nsmb::TitlePrompt::None;
