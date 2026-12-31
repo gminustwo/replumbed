@@ -267,6 +267,7 @@ struct Options
     bool linkDirect = false;    // --link-direct (tests)
     bool linkLan = false;       // --link-lan (tests)
     std::string linkWay;        // --link-way (tests)
+    bool linkOpen = false;      // --link-open (tests)
     int linkLag = 0, linkJitter = 0, linkLoss = 0;      // --link-faults MS:MS:PERCENT (tests): of what goes to other consoles
     std::string uiShots;        // --ui-shots DIR (tests): pictures of the launcher's pages (and the menu's)
     long uiShotAt = -1;         // --ui-shot-at F: the in-game menu's pages at frame F (else the launcher's only)
@@ -474,7 +475,8 @@ void Usage()
         "  --link-way local|online (tests) without asking\n"
         "  --link-service URL (tests) another room service, --link-direct: without its relay\n"
         "  --link-lan         (tests) looks for players in the whole network, as a normal run does, not only on this computer\n"
-        "  --link-code FILE   (tests) the host writes its room's code there, who joins reads it\n"
+        "  --link-code FILE   (tests) the host writes its room's code there, who joins reads it (list: the first open room)\n"
+        "  --link-open        (tests) the host lets everybody in\n"
         "  --link-log FILE    (tests) writes where all that is in a level is, for each frame of a match\n"
         "  --link-faults A:B:C  (tests) what goes to other consoles is A ms late, up to B more, and C in 100 are lost\n"
         "  --rewind-script S  (tests) \"F:N,F:N\": after frame F rewind for N pictures\n"
@@ -1092,7 +1094,8 @@ void PassCode()
     else if (v.phase == together::OnlineView::AskCode)
     {
         std::string code;
-        std::ifstream(linkCode) >> code;
+        if (linkCode != "list") std::ifstream(linkCode) >> code;
+        else if (!v.rooms.empty()) code = v.rooms[0].code;
         if (code != last && together::EnterCode(code)) last = code;
     }
 }
@@ -1308,7 +1311,7 @@ int main(int argc, char** argv)
         else if (a == "--shot-dir") opt.shotDir = next();
         else if (a == "--scale") { opt.scale = std::max(1, atoi(next().c_str())); opt.scaleGiven = true; }
         else if (a == "--test-crash") opt.testCrash = true;
-        else if (a == "--gl-test") opt.glTest = true;
+        else if (a == "--gl-test") opt.glTest = opt.hidden = opt.mute = true;    // (never a window that takes the keyboard)
         else if (a == "--gles") opt.gles = true;
         else if (a == "--fingers") opt.fingers = true;
         else if (a == "--shot-between") opt.shotBetween = true;
@@ -1475,6 +1478,7 @@ int main(int argc, char** argv)
         else if (a == "--link-lan") opt.linkLan = true;
         else if (a == "--link-way") opt.linkWay = next();
         else if (a == "--link-code") linkCode = next();
+        else if (a == "--link-open") opt.linkOpen = true;
         else if (a == "--coop-host") opt.coopHost = std::max(1, atoi(next().c_str())), opt.play = true;
         else if (a == "--coop-join") opt.coopJoin = opt.play = true;
         else if (a == "--match-poke")
@@ -1604,6 +1608,7 @@ int main(int argc, char** argv)
     together::Begin(linkSetup);
     wayGiven = !opt.linkWay.empty();
     together::SetWay(opt.linkWay == "online" ? together::Way::Online : together::Way::Local);
+    together::SetRoom(opt.linkOpen ? together::Room::Open : together::Room::Private, setting("coop.name"));
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
         if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
         if (event == PC_EVENT_SOUND) return sounds::FromGame(a, b, c, together::Together() && !game::IsCoop());
@@ -2729,6 +2734,7 @@ int main(int argc, char** argv)
                 case ui::Act::CoopJoin:
                     if (playsAlone()) { ui::Toast(tr("This mod can't be played together."), 6.0); break; }
                     coopTell();
+                    together::SetRoom(setting("online.open") == "1" ? together::Room::Open : together::Room::Private, setting("coop.name"));
                     if (r.act == ui::Act::CoopHost) coop::Host(coopSetup(), r.slot);
                     else coop::Join(coopSetup(), r.slot);
                     break;
@@ -4932,11 +4938,16 @@ int main(int argc, char** argv)
                     case ui::Act::Resume: setMenu(false, "in it"); break;
                     case ui::Act::PlayTogether:
                         if (r.slot) together::SetWay(r.slot == 2 ? together::Way::Online : together::Way::Local);
+                        together::SetRoom(together::Room::Ask, setting("coop.name"));
                         fprintf(stderr, "input: play together: %s\n", r.slot == 2 ? "online" : r.slot ? "on the local network" : "not after all");
                         askAnswer = r.slot ? PC_LINK_CHOSEN : PC_LINK_BACK;
                         break;
                     case ui::Act::EnterCode: together::EnterCode(r.key); break;
                     case ui::Act::LeaveCode: backUntil = Now() + 0.1; break;
+                    case ui::Act::ChooseRoom:
+                        fprintf(stderr, "input: a room %s\n", r.slot ? "for everybody" : "with a code");
+                        together::ChooseRoom(r.slot ? together::Room::Open : together::Room::Private);
+                        break;
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
                     case ui::Act::OpenTogether: quit = toStart = toTogether = true; break;
@@ -5071,6 +5082,7 @@ int main(int argc, char** argv)
             }
             blockedKeys &= k;
             k &= ~blockedKeys;
+            if (Now() < backUntil) k = 1 << 1;          // (in the minigames' menus the pointer makes a touch of it)
             const bool minigames = playGL && playGL->Both() && !ownScreens && !(bothWanted() && lastState.scene < (uint16_t)nsmb::Scene::MinigameMenu);
             if (lowerApart)
             {
@@ -5084,7 +5096,6 @@ int main(int argc, char** argv)
             if (ownScreens || (bothWanted() && !minigames)) pointer.Update(playGL != nullptr && !ui::IsOpen(), false, Now(), rightPress, rightX, rightY);
             else pointer.Update(minigames, minigames && playGL->Shown()->touchBack, Now(), k, stickX, stickY);
             host::Blowing = minigames && (pointer.Blows() || rightMouse);
-            if (Now() < backUntil) k = 1 << 1;
             liveKeys.Set(k);
             if (ui::IsOpen() || ui::Asks()) liveKeys.Forget();
             if (pointer.Touches()) liveTouch = 0x80000000u | (u32)pointer.X() << 8 | (u32)pointer.Y();
@@ -5296,6 +5307,13 @@ int main(int argc, char** argv)
                                 now.mates.push_back({i, std::max(0, playGL->Looks().pack[i]), (int)(f.coopLives >> (8 * i) & 255), playGL->Looks().look[i], v.players[(size_t)i].luigi, m && m->Face(),
                                                      !v.players[(size_t)i].there || (f.coop >> (4 * i) & 15) == 5, coopColors[i]});
                             }
+                        now.bodies = nsmb::PlayerBodies(playGL->ShownBefore(), f, alpha);
+                        for (auto& b : now.bodies) b.x -= area.left;
+                        static float clear[PC_HUD_PIECE_COUNT] = {};
+                        static double clearAt = 0;
+                        const double t = Now();
+                        now.clear = clear, now.clearStep = 1.0f - std::exp((float)(clearAt - t) * 9.0f);
+                        clearAt = t;
                     }
                     pieces = nsmb::LayoutHud(hudSettings, now, area.Width(), playGL->HudAway(alpha));
                     for (auto& text : hudTexts) text.x += area.left;

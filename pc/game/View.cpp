@@ -1,6 +1,17 @@
+#include "Game/StageLayout.hpp"
+#include "PC/LayoutPlaces.hpp"
 #include "PC/View.hpp"
 
 // What the wide screen needs to work out.
+
+// The program around the game finds the level's map by these numbers: they have to be right in both builds.
+#ifdef PC_COOP
+#define PLACES(check) PC_LAYOUT_PLACES_COOP(check)
+#else
+#define PLACES(check) PC_LAYOUT_PLACES(check)
+#endif
+#define CHECK_PLACE(member, place) typedef char member##_place[__builtin_offsetof(StageLayout, member) == (place) ? 1 : -1];
+PLACES(CHECK_PLACE)
 
 #ifdef PC_ARM64
 static double root(double x)

@@ -6,6 +6,10 @@
 // service: each connection is encrypted from end to end and goes through Cloudflare's TURN relay, so that no player learns another's
 // address. Of its two channels only "play" is used, unordered and never sent again: the link sees to what is lost.
 //
+// A host may let everybody in: then the service has the room in its list for this game, which who joins is shown until there is a
+// code. The service lists a room for as long as it is there, full or not, and whatever version it is for: a room's "info" says both
+// (about; shut while nobody can come in), and only those that can be joined are shown.
+//
 // The log names no address, and shows two characters of a code.
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
@@ -44,6 +48,8 @@ constexpr double kAttempt = 30;                         // to connect, once the 
 constexpr double kTries[] = {6, 10, kAttempt};          // so long each try has: some networks (VPNs) never answer one connection and do the next
 constexpr int kMostTries = (int)(sizeof kTries / sizeof kTries[0]);
 constexpr double kRoomWaits = 55;                       // so long the service keeps a room whose host is gone
+constexpr double kListEvery = 4, kListAgain = 10;       // seconds between two looks at the list, and before the next try after a failure
+constexpr size_t kMostRooms = 50, kMostName = 32;
 enum { PlayChannel = 1 };
 
 const char* const kNoService = "The room service can't be reached.";
@@ -57,6 +63,9 @@ std::mutex viewLock;
 OnlineView view;
 std::string entered;                                    // the code to join, once there is one
 int enteredNumber = 0;
+Room roomKind = Room::Ask;                              // of a host's next room
+std::string roomName;
+Room chosen = Room::Ask;                                // AskWho's answer
 
 std::string Base64(const std::string& s)
 {
@@ -67,6 +76,24 @@ std::string Base64(const std::string& s)
         uint32_t v = 0;
         for (size_t k = 0; k < 3; k++) v = v << 8 | (i + k < s.size() ? (uint8_t)s[i + k] : 0);
         for (size_t k = 0; k < 4; k++) out += i + k > s.size() ? '=' : kLetters[v >> (18 - 6 * k) & 63];
+    }
+    return out;
+}
+
+// What someone else typed, for the screen: one line, and whole letters.
+std::string CleanName(const std::string& s)
+{
+    std::string out;
+    for (size_t i = 0; i < s.size();)
+    {
+        const uint8_t c = (uint8_t)s[i];
+        const size_t n = c < 0x80 ? 1 : c >= 0xC2 && c < 0xE0 ? 2 : c >= 0xE0 && c < 0xF0 ? 3 : c >= 0xF0 && c < 0xF5 ? 4 : 0;
+        bool whole = n && i + n <= s.size();
+        for (size_t k = 1; whole && k < n; k++) whole = ((uint8_t)s[i + k] & 0xC0) == 0x80;
+        if (!whole) { i++; continue; }
+        if (out.size() + n > kMostName) break;
+        if (c >= 0x20 && c != 0x7F) out += s.substr(i, n);
+        i += n;
     }
     return out;
 }
@@ -90,6 +117,7 @@ public:
         char text[24];
         snprintf(text, sizeof text, "NV1 %08X", mark);
         about = Base64(text);
+        shut = Base64(std::string(text) + " shut");
     }
 
     ~Online() override
@@ -97,6 +125,7 @@ public:
         const std::lock_guard<std::mutex> hold(lock);
         for (auto& c : ways) nr_pc_close(c.second.pc);
         CloseService();
+        CloseList();
         Show(OnlineView::Off, "");
     }
 
@@ -112,16 +141,24 @@ public:
         most = std::clamp(players, 2, 8);
         if (host)
         {
-            Show(OnlineView::Opening, "");
-            CallService(std::string("/v1/host?game=") + kGame + "&proto=" + kProto);
-            if (!socket) Fail(kNoService);
+            Room kind;
+            {
+                const std::lock_guard<std::mutex> see(viewLock);
+                kind = roomKind;
+                chosen = Room::Ask;                     // (an answer from before doesn't count)
+            }
+            if (kind == Room::Ask) Show(OnlineView::AskWho, "");
+            else OpenRoomFor(kind);
         }
         else
         {
-            const std::lock_guard<std::mutex> see(viewLock);
-            enteredSeen = enteredNumber;                // (one from before doesn't count)
-            view.phase = OnlineView::AskCode;
-            view.trouble.clear();
+            {
+                const std::lock_guard<std::mutex> see(viewLock);
+                enteredSeen = enteredNumber;            // (one from before doesn't count)
+                view = OnlineView();
+                view.phase = OnlineView::AskCode;
+            }
+            CallList();
         }
         return true;
     }
@@ -191,8 +228,8 @@ private:
 
     std::mutex lock;
     Setup setup;
-    std::string service, about;
-    bool host = false, failed = false;
+    std::string service, about, shut;
+    bool host = false, failed = false, listed = false;
     int most = 2, inRoom = 1;
     bool roomOpen = true;
     int socket = 0;                                     // the service's
@@ -204,6 +241,9 @@ private:
     std::map<uint64_t, Way> ways;
     uint64_t lastAddress = 0;
     double joinedAt = 0;                                // (joining: when the seat was taken)
+    int list = 0;                                       // the socket for the open rooms
+    bool listOpen = false, listAsked = false;           // asked: there is no answer yet
+    double listAt = 0;                                  // when it was called or asked last; closed: when to try again
     std::vector<uint64_t> gone;
 
     void Show(OnlineView::Phase phase, const std::string& trouble)
@@ -212,7 +252,77 @@ private:
         view.phase = phase;
         view.trouble = trouble;
         view.host = host;
+        view.open = host && listed;
         view.code = phase == OnlineView::Off || !host ? std::string() : code;
+        if (phase != OnlineView::AskCode && phase != OnlineView::Connecting) view.rooms.clear(), view.others = 0, view.list = OnlineView::Asking;
+    }
+
+    // ---- the open rooms, while there is no code yet
+    void CallList()
+    {
+        CloseList();
+        listAt = Now();
+        list = nr_ws_open((service + "/v1/lobby?game=" + kGame + "&proto=" + kProto).c_str());
+        if (!list) ListLost();
+    }
+    void CloseList()
+    {
+        if (list) nr_ws_close(list);
+        list = 0;
+        listOpen = listAsked = false;
+    }
+    void ListLost()
+    {
+        CloseList();
+        listAt = Now() + kListAgain;
+        const std::lock_guard<std::mutex> see(viewLock);
+        view.rooms.clear(), view.others = 0;
+        view.list = OnlineView::NoList;
+    }
+    void AskList()
+    {
+        listAt = Now();
+        listAsked = true;
+        nr_ws_send(list, "{\"t\":\"list\"}");
+    }
+    void FromList(const std::string& text)
+    {
+        const json::Value m = json::Parse(text);
+        if (m["t"].text == "error") return ListLost();
+        if (m["t"].text != "rooms") return;
+        listAsked = false;
+        std::vector<OpenRoom> rooms;
+        int others = 0;
+        for (const json::Value& r : m["rooms"].items)
+        {
+            OpenRoom one;
+            one.code = CleanCode(r["code"].text), one.name = CleanName(r["name"].text);
+            one.players = r["players"].Int(1), one.most = r["max"].Int(2);
+            const std::string& info = r["info"].text;
+            if (one.code.size() != kCodeLength || one.code != r["code"].text || rooms.size() >= kMostRooms) continue;
+            if (info == about && one.players < one.most) rooms.push_back(std::move(one));
+            else if (info != about && info != shut) others++;
+        }
+        // (the service has the newest first and moves a room up with each change: here a room keeps its place)
+        const std::lock_guard<std::mutex> see(viewLock);
+        std::vector<OpenRoom> in;
+        for (const OpenRoom& before : view.rooms)
+            for (OpenRoom& r : rooms)
+                if (r.code == before.code) in.push_back(std::move(r)), r.code.clear();
+        for (OpenRoom& r : rooms)
+            if (!r.code.empty()) in.push_back(std::move(r));
+        if (view.list != OnlineView::Here || in.size() != view.rooms.size() || others != view.others)
+            fprintf(stderr, "online: %zu open rooms, %d for another game or version\n", in.size(), others);
+        view.rooms = std::move(in), view.others = others;
+        view.list = OnlineView::Here;
+    }
+
+    void OpenRoomFor(Room kind)
+    {
+        listed = kind == Room::Open;
+        Show(OnlineView::Opening, "");
+        CallService(std::string("/v1/host?game=") + kGame + "&proto=" + kProto);
+        if (!socket) Fail(kNoService);
     }
 
     // ---- the service
@@ -237,7 +347,7 @@ private:
     {
         if (!host || !created || !socketOpen) return;
         Say("{\"t\":\"info\",\"players\":" + std::to_string(std::clamp(inRoom, 1, 8)) + ",\"open\":" + (roomOpen ? "true" : "false") +
-            ",\"info\":" + json::Quote(about) + "}");
+            ",\"info\":" + json::Quote(roomOpen ? about : shut) + "}");
     }
     void TakeIce(const json::Value& m)
     {
@@ -274,12 +384,21 @@ private:
         const json::Value m = json::Parse(text);
         const std::string& t = m["t"].text;
         if (t == "hello" && host)
-            Say("{\"t\":\"create\",\"scene\":0,\"max\":" + std::to_string(most) + ",\"name\":\"Player\",\"public\":false,\"info\":" + json::Quote(about) + "}");
+        {
+            std::string name;
+            if (listed)                                 // (a room that nobody sees has none)
+            {
+                const std::lock_guard<std::mutex> see(viewLock);
+                name = CleanName(roomName);
+            }
+            Say("{\"t\":\"create\",\"scene\":0,\"max\":" + std::to_string(most) + ",\"name\":" + json::Quote(name.empty() ? "Player" : name) +
+                ",\"public\":" + (listed ? "true" : "false") + ",\"info\":" + json::Quote(about) + "}");
+        }
         else if (t == "created" && host)
         {
             code = m["code"].text, token = m["token"].text;
             TakeIce(m);
-            fprintf(stderr, "online: room %.2s**** open (%.0f ms); relay %s\n", code.c_str(), 1000 * (Now() - socketAt), relay ? "ready" : "not available");
+            fprintf(stderr, "online: %s room %.2s**** (%.0f ms); relay %s\n", listed ? "an open" : "a private", code.c_str(), 1000 * (Now() - socketAt), relay ? "ready" : "not available");
             if (!relay && !setup.direct) return Fail(kNoRelay);
             created = true;
             Show(OnlineView::Waiting, "");
@@ -305,7 +424,7 @@ private:
         else if (t == "room" && !host)
         {
             if (!ways.empty()) return;
-            if (m["info"].text != about) return Fail("That room has another game or version.");
+            if (m["info"].text != about && m["info"].text != shut) return Fail("That room has another game or version.");
             if (m["open"].type == json::Value::Bool && !m["open"].yes) return Fail(Why("full"));
             Say("{\"t\":\"join\"}");
         }
@@ -397,6 +516,13 @@ private:
 
     void OnEvent(const NrEvent& e, const Take& take)
     {
+        if (e.kind <= NR_WS_CLOSED && list && e.id == list)
+        {
+            if (e.kind == NR_WS_OPEN) listOpen = true, AskList();
+            else if (e.kind == NR_WS_CLOSED) list = 0, ListLost();
+            else if (e.text) FromList(e.text);
+            return;
+        }
         if (e.kind <= NR_WS_CLOSED)
         {
             if (!socket || e.id != socket) return;
@@ -466,6 +592,17 @@ private:
         }
         if (host)
         {
+            if (!created && !socket)                    // the player has yet to say who can come in
+            {
+                Room answer;
+                {
+                    const std::lock_guard<std::mutex> see(viewLock);
+                    if (view.phase != OnlineView::AskWho) return;
+                    answer = std::exchange(chosen, Room::Ask);
+                }
+                if (answer != Room::Ask) OpenRoomFor(answer);
+                return;
+            }
             if (!created && socket && now - socketAt > kAnswer) return Fail(kNoService);
             if (created && !socket && now >= retryAt)   // back to the room, with its token
             {
@@ -481,6 +618,11 @@ private:
             return;
         }
         if (socket && ways.empty() && now - socketAt > kAnswer) return Fail(kNoService);
+        // (the list goes on until a seat is taken)
+        if (!ways.empty()) CloseList();
+        else if (!list && now >= listAt) CallList();
+        else if (list && !listOpen && now - listAt > kAnswer) ListLost();
+        else if (list && listOpen && now - listAt > (listAsked ? kAnswer : kListEvery)) { if (listAsked) ListLost(); else AskList(); }
         std::string wanted;
         {
             const std::lock_guard<std::mutex> see(viewLock);
@@ -497,6 +639,18 @@ private:
 }
 
 std::unique_ptr<Carrier> MakeOnline(const Setup& setup, uint32_t mark) { return std::make_unique<Online>(setup, mark); }
+
+void SetRoom(Room room, const std::string& name)
+{
+    const std::lock_guard<std::mutex> see(viewLock);
+    roomKind = room, roomName = name;
+}
+
+void ChooseRoom(Room room)
+{
+    const std::lock_guard<std::mutex> see(viewLock);
+    chosen = room;
+}
 
 OnlineView OnlineNow()
 {

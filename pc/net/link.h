@@ -34,6 +34,10 @@ void Finish();                          // at the program's end
 
 void SetWay(Way way);
 Way GetWay();
+// Way::Online, for who hosts: others need the room's code, or everybody finds it in the list. Ask: the player says so first
+// (OnlineView::AskWho, ChooseRoom). name: the host's, for the list.
+enum class Room { Ask, Private, Open };
+void SetRoom(Room room, const std::string& name);
 
 // ---- the game's
 // (game: a number of its own for each kind, only the same find each other)
@@ -57,17 +61,28 @@ bool Failed();                          // the others are gone
 int Quality();                          // 0 to 3
 
 // ---- the program's
+struct OpenRoom                         // of a host who lets everybody in
+{
+    std::string code, name;
+    int players = 1, most = 2;
+};
 struct OnlineView                       // Way::Online, for the screen
 {
-    enum Phase { Off, Opening, Waiting, AskCode, Connecting, Linked, Failed } phase = Off;
+    enum Phase { Off, AskWho, Opening, Waiting, AskCode, Connecting, Linked, Failed } phase = Off;
     bool host = false;
+    bool open = false;                  // the host's room is in the list
     std::string code;                   // the host's room
     std::string trouble;                // why it failed, or the last try did
+    // AskCode: the open rooms that can be joined, and how many there are for other versions, games or mods.
+    enum List { Asking, Here, NoList } list = Asking;
+    std::vector<OpenRoom> rooms;
+    int others = 0;
 };
 OnlineView OnlineNow();
 constexpr size_t kCodeLength = 6;
 std::string CleanCode(const std::string& typed);        // what of it can be a code's
 bool EnterCode(const std::string& typed);               // to join; false: that isn't one
+void ChooseRoom(Room room);                             // AskWho's answer
 
 bool Open();                            // as a host, looking, or linked
 bool Together();                        // with someone: the game must not stop, nor go back
