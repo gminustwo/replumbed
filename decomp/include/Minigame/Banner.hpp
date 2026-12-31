@@ -2,6 +2,7 @@
 
 #include "Math/Vec.hpp"
 #include "Minigame/ScreenPicture.hpp"
+#include "System/App.hpp"
 
 namespace Minigame {
 
@@ -196,5 +197,15 @@ extern GXOamAttr* turnPictures[4];                      // for the player whose 
 extern GXOamAttr* otherTurnPictures[4];                 // for the others; a name goes to its left end
 extern GXOamAttr* winnerPictures[WINNER_PICTURE_COUNT];
 extern const void* bannerTiles[Banner::KIND_COUNT];     // compressed
+
+inline bool hasWinnerSeparators()
+{
+#ifdef NSMB_PC
+    // Japan, Korea and China have a six-entry list with no "&" or comma.
+    return winnerPictures[WINNER_AND] != NULL;
+#else
+    return App::region != 'J';
+#endif
+}
 
 }

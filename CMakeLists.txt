@@ -147,8 +147,8 @@ else()
 endif()
 
 # Runs the game without a window (for work on pc/host and pc/game).
-add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/host/europe.cpp pc/frontend/platform.cpp)
-target_include_directories(boot-test PRIVATE pc/melonDS/src pc/frontend pc/host)
+add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/host/resources.cpp pc/host/asia.cpp pc/host/europe.cpp pc/frontend/platform.cpp)
+target_include_directories(boot-test PRIVATE pc/melonDS/src pc/frontend pc/host ${NSMB_ROOT}/decomp/include)
 target_link_libraries(boot-test PRIVATE core ZLIB::ZLIB Threads::Threads)
 if(NOT NSMB_ARM64)
     target_link_options(boot-test PRIVATE -static-libgcc -static-libstdc++)
@@ -164,10 +164,14 @@ set_source_files_properties(pc/host/game_program.S PROPERTIES
     COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${GAME_PROGRAM}\";NSMB_GAME_FITS=\"${GAME_PROGRAM}.fits\""
     OBJECT_DEPENDS "${GAME_PROGRAM};${GAME_PROGRAM}.fits")
 
-# The program's icon and Inter, for its screens.
+# The program's icon and menu fonts.
+set(MENU_FONTS
+    ${NSMB_ROOT}/pc/third_party/fonts/NotoSans/MenuJP.ttf
+    ${NSMB_ROOT}/pc/third_party/fonts/NotoSans/MenuKR.ttf
+    ${NSMB_ROOT}/pc/third_party/fonts/NotoSans/MenuSC.ttf)
 set_source_files_properties(pc/frontend/look_files.S PROPERTIES
     COMPILE_OPTIONS "-Wa,-I${NSMB_ROOT}/pc"
-    OBJECT_DEPENDS "${NSMB_ROOT}/pc/icon/icon.png")
+    OBJECT_DEPENDS "${NSMB_ROOT}/pc/icon/icon.png;${MENU_FONTS}")
 set_source_files_properties(pc/icon/icon.rc PROPERTIES OBJECT_DEPENDS "${NSMB_ROOT}/pc/icon/icon.ico;${NSMB_ROOT}/pc/icon/program.manifest")
 if(WIN32)
     set(PROGRAM_ICON pc/icon/icon.rc)
@@ -219,6 +223,8 @@ target_sources(replumbed PRIVATE
     pc/achievements/phone.cpp
     pc/achievements/http.cpp
     pc/host/game_host.cpp
+    pc/host/resources.cpp
+    pc/host/asia.cpp
     pc/host/europe.cpp
     pc/runtime/crash.cpp
     pc/runtime/in_memory.cpp

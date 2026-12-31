@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "imgui.h"
+#include "rom_info.h"
 
 namespace look
 {
@@ -37,7 +38,7 @@ constexpr int kAccent = 0xE24141, kAccentHigh = 0xEF5757, kGold = 0xF9BC1B, kGoo
 void Init();
 void Shutdown();
 void UseLettering(const std::string& pack);     // of this elements pack ("": none)
-void BuildFonts(float scale);                   // Inter's, for the start screen at this scale (1 at 720 lines)
+void BuildFonts(float scale, cartridge::Locale locale);
 
 // The game's lettering: px is a line's height.
 ImVec2 Measure(float px, const char* text);

@@ -1846,13 +1846,16 @@ int main(int argc, char** argv)
     // The launcher and the game must agree on the slot folder, including when a mod is selected.
     // The EU archives are rebuilt at different addresses for each language.
     auto useStates = [&](const std::string& name, const std::string& file, const std::string& sha) {
-        tr.language = cartridge::LanguageIndex(sha, setting("game.eu_language"));
+        const int euLanguage = cartridge::LanguageIndex(sha, setting("game.eu_language"));
+        tr.locale = cartridge::MenuLocale(sha, euLanguage);
         std::string folder = host::UserDir + "/states", identity = sha, language;
-        if (tr.language >= 0)
+        if (euLanguage >= 0)
         {
-            language = cartridge::kLanguages[tr.language].code;
+            language = cartridge::kLanguages[euLanguage].code;
             folder += "/A2DP-" + language;
         }
+        else if (const auto* edition = cartridge::Identify(sha); edition && sha != cartridge::kUsa)
+            folder += std::string("/") + edition->code;
         std::vector<u8> patch;
         if (!file.empty() && ReadFile(file, patch))
         {
@@ -1864,7 +1867,8 @@ int main(int argc, char** argv)
     };
     auto chosenSave = [&] {
         const std::string mod = setting("game.mod");
-        const std::string code = selectedSha1 == cartridge::kEurope ? "A2DP" : "A2DE";
+        const auto* edition = cartridge::Identify(selectedSha1);
+        const std::string code = edition ? edition->code : "A2DE";
         return host::UserDir + "/saves/" + (mods::FileOf(modFolder, mod).empty() ? code : mod) + ".sav";
     };
 
@@ -1886,7 +1890,7 @@ int main(int argc, char** argv)
         memcpy(c, data.data() + 12, 4);
         for (char& ch : t) if (ch && (ch < 32 || ch > 126)) ch = '?';
         for (char& ch : c) if (ch && (ch < 32 || ch > 126)) ch = '?';
-        return std::string("Expected New Super Mario Bros. (USA or Europe), got ") + t + " (" + c + "), SHA-1 " + sha + ".";
+        return std::string("Expected New Super Mario Bros. (USA, Europe, Japan, Korea or China), got ") + t + " (" + c + "), SHA-1 " + sha + ".";
     };
     // The HD graphics from the other games (hd.h): made while the start screen or the game goes on. whenReady: they are there, and nothing may
     // have the old ones open until they have their place.
@@ -2195,7 +2199,8 @@ int main(int argc, char** argv)
             settings["game.rom"] = m.romPath;
             saveSettings();
             refreshRom();
-            ui::Toast(selectedSha1 == cartridge::kEurope ? tr("New Super Mario Bros. (Europe): ready") : "New Super Mario Bros. (USA): ready");
+            if (const auto* edition = cartridge::Identify(selectedSha1))
+                ui::Toast(tr.Region("New Super Mario Bros. ({region}): ready", *edition));
         };
         auto chooseRom = [&](const std::string& path) {
             if (path.empty()) return;
@@ -2639,12 +2644,13 @@ int main(int argc, char** argv)
         return 1;
     }
     const std::string romSha1 = Sha1Hex(rom.data(), rom.size());
-    // Direct launches skip the picker. Never apply the fixed A2DP layout to a different revision.
-    if (!memcmp(rom.data() + 12, "A2DP", 4) && romSha1 != cartridge::kEurope)
+    // Direct launches skip the picker. Never apply a regional layout to an unknown revision.
+    const std::string_view gameCode(reinterpret_cast<const char*>(rom.data() + 12), 4);
+    if (cartridge::NeedsMapping(gameCode) && !cartridge::Supported(romSha1))
     {
-        const char* message = "Unsupported European ROM. Use an unmodified A2DP revision 0 copy.";
+        const char* message = "Unsupported regional ROM. Use an unmodified revision 0 copy.";
         fprintf(stderr, "game: error: %s SHA-1 %s\n", message, romSha1.c_str());
-        log_finish("unsupported European ROM");
+        log_finish("unsupported regional ROM");
         if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", message, nullptr);
         return 1;
     }
@@ -2686,9 +2692,9 @@ int main(int argc, char** argv)
     }
     else
     {
-        // Patches refer to the original cartridge, before Load remaps the European file table.
+        // Patches refer to the original cartridge, before Load remaps regional file numbers.
         std::vector<u8> original;
-        if (language >= 0) original = rom;
+        if (cartridge::Supported(romSha1) && romSha1 != cartridge::kUsa) original = rom;
         if (!loadGame(nullptr)) return 1;
         const auto& source = original.empty() ? rom : original;
         const double t = Now();

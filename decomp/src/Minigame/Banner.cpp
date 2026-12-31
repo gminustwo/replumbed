@@ -402,12 +402,12 @@ void Banner::setup(s32 kind, s32 x, s32 y, s32 side, s32 priority, s16 motion)
         nameSpriteCounts[i] = copyPicture(winnerPictures[WINNER_NAMES + i], &sprites[next], tile);
         named++;
         next += nameSpriteCounts[i];
-        if (App::region != 'J' && named == winnerCount - 1) {
+        if (hasWinnerSeparators() && named == winnerCount - 1) {
             andSpriteCount = copyPicture(winnerPictures[WINNER_AND], &sprites[next], tile);
             next += andSpriteCount;
         }
     }
-    if (App::region != 'J' && winnerCount > 2) {
+    if (hasWinnerSeparators() && winnerCount > 2) {
         commaSprite = next;
         copyPicture(winnerPictures[WINNER_COMMA], &sprites[next], tile);
     }

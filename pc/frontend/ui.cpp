@@ -400,7 +400,7 @@ std::vector<Row> GameRows(const Model& m)
     std::vector<Row> rows;
     if (!m.ownProgram) rows = {Make(Row::Heading, tr("Saving")), SwitchRow(tr("Autosave"), "game.autosave", true)};
     rows.push_back(Make(Row::Heading, tr("Play")));
-    if (!m.mod.empty()) rows.push_back(Make(Row::Info, "Mod", m.mod));
+    if (!m.mod.empty()) rows.push_back(Make(Row::Info, tr("Mod"), m.mod));
     rows.push_back(SwitchRow(tr("Rewind"), "game.rewind", true));
 #ifndef __ANDROID__             // (its Discord app takes no status)
     rows.push_back(Make(Row::Heading, "Discord"));
@@ -879,6 +879,19 @@ void TypeEvent(const SDL_Event& e)
 std::vector<std::string> Lines(float px, const std::string& text, float w)
 {
     if (look::Measure(px, text.c_str()).x <= w) return {text};
+    // Japanese and Chinese don't need spaces between words. Break at a
+    // character boundary and keep closing punctuation with the preceding text.
+    if (tr.locale == cartridge::Locale::Japanese || tr.locale == cartridge::Locale::Chinese)
+    {
+        size_t split = 0;
+        for (size_t i = 1; i < text.size(); ++i)
+        {
+            if (((unsigned char)text[i] & 0xC0) == 0x80) continue;
+            if (look::Measure(px, text.substr(0, i).c_str()).x > w) break;
+            if (text.compare(i, 3, "。") && text.compare(i, 3, "、") && text.compare(i, 3, "，")) split = i;
+        }
+        if (split) return {text.substr(0, split), look::Fit(px, text.substr(split), w)};
+    }
     size_t cut = 0;
     for (size_t at = text.find(' '); at != std::string::npos && look::Measure(px, text.substr(0, at).c_str()).x <= w; at = text.find(' ', at + 1)) cut = at;
     if (!cut) return {look::Fit(px, text, w)};
@@ -1592,7 +1605,7 @@ struct
     hd::Finder files;                       // what is in the folder that is looked for
     Act use;
     Item item;                              // on the page with the files
-} const kPicks[] = {{"New Super Mario Bros. (USA or Europe)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
+} const kPicks[] = {{"New Super Mario Bros. (Nintendo DS)", nullptr, Act::UseRom, ItemRom}, {"New Super Mario Bros. U Deluxe", hd::GameFiles, Act::UseDeluxe, ItemDeluxe},
                     {"New Super Mario Bros. U (Wii U)", hd::WiiUFiles, Act::UseWiiU, ItemWiiU}, {"New Super Mario Bros. Wii", hd::WiiFiles, Act::UseWii, ItemWii},
                     {"New Super Mario Bros. Wii: HD textures", hd::WiiTextures, Act::UseWiiTextures, ItemWiiTextures},
                     {"Characters", nullptr, Act::AddFile, ItemAdd}, {"Levels and games", nullptr, Act::AddFile, ItemAddMod},
@@ -1833,15 +1846,18 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     const ImVec2 ia(std::floor(cx - hero / 2 + e), std::floor(y + e));
     dl->AddImage(look::ProgramIcon(), ia, ImVec2(ia.x + hero - 2 * e, ia.y + hero - 2 * e));
     y += hero + 30 * S;
-    look::TextCentered(dl, look::Bold, title, cx, y, C(start::kText), "New Super Mario Bros.");
+    look::TextCentered(dl, look::Bold, title, cx, y, C(start::kText), tr("New Super Mario Bros."));
     y += title * 1.25f + 10 * S;
     const std::string mod = Get("game.mod");
     if (game && std::find(m.mods.begin(), m.mods.end(), mod) != m.mods.end())
-        look::TextCentered(dl, look::SemiBold, sub, cx, y, C(start::kGold), look::Fit(look::SemiBold, sub, "Mod: " + mod, size.x - 80 * S).c_str());
+        look::TextCentered(dl, look::SemiBold, sub, cx, y, C(start::kGold), look::Fit(look::SemiBold, sub, std::string(tr("Mod")) + ": " + mod, size.x - 80 * S).c_str());
     else
-        look::TextCentered(dl, look::Regular, sub, cx, y, C(start::kTextDim),
-                           !game ? "Choose your Nintendo DS .nds file (USA or Europe)." :
-                           m.romSha1 == cartridge::kEurope ? tr("Running from your own copy (Nintendo DS, Europe).") : "Running from your own copy (Nintendo DS, USA).");
+    {
+        const auto* edition = cartridge::Identify(m.romSha1);
+        const std::string detail = !game || !edition ? "Choose your Nintendo DS .nds file." :
+                                   tr.Region("Running from your own copy (Nintendo DS, {region}).", *edition);
+        look::TextCentered(dl, look::Regular, sub, cx, y, C(start::kTextDim), detail.c_str());
+    }
     y += sub + 30 * S;
     if (DrawButton(dl, ItemPlay, game ? tr("Play") : "Choose the game", ImVec2(cx - bw / 2, y), ImVec2(bw, bh), Kind::Primary, game ? look::Play : look::Folder, 17 * S))
     {
@@ -1953,9 +1969,10 @@ void DrawFiles(ImDrawList* dl, const Model& m, ImVec2 size)
         const float left = h >= 56 * S ? 60 * S : 300 * S;
         Bar(dl, ImVec2(x + left, h >= 56 * S ? at + h - 11 * S : at + h / 2 + 8 * S), w - left - 156 * S, share);
     };
-    const char* label = !game ? tr("New Super Mario Bros. (USA or Europe)") :
-                        m.romSha1 == cartridge::kEurope ? tr("New Super Mario Bros. (Europe)") : "New Super Mario Bros. (USA)";
-    if (card(ItemRom, look::Box, label, game ? m.romPath : m.romProblem, game, game ? tr("Change") : tr("Choose")))
+    const auto* edition = cartridge::Identify(m.romSha1);
+    const std::string label = !game || !edition ? tr("New Super Mario Bros. (Nintendo DS)") :
+                              tr.Region("New Super Mario Bros. ({region})", *edition);
+    if (card(ItemRom, look::Box, label.c_str(), game ? m.romPath : m.romProblem, game, game ? tr("Change") : tr("Choose")))
         return Browse(m, Pick::Rom);
     if (m.canMakeHd)
     {
@@ -2777,16 +2794,17 @@ void Frame(Model& m, int dw, int dh, double now)
 {
     if (!ready) return;
     settings = m.settings;
+    const bool localeChanged = tr.locale != m.text.locale;
     tr = m.text;
     modded = !m.mod.empty(), ownProgram = m.ownProgram;
     windowH = dh;
-    // Inter for this window's size (made again when it changes).
+    // Rebuild the atlas when switching cartridges or resizing the window.
     // (on a phone's small screen all of it is a little larger)
     const float larger = touch::Here() ? 1.25f : 1.0f;
     const float want = std::clamp(std::min(std::max(1, dh) * larger / 720.0f, std::max(1, dw) / 1100.0f), 0.4f, 6.0f);
-    if (std::fabs(want - fontsFor) > fontsFor * 0.01f)
+    if (localeChanged || std::fabs(want - fontsFor) > fontsFor * 0.01f)
     {
-        look::BuildFonts(want);
+        look::BuildFonts(want, tr.locale);
         ImGui_ImplOpenGL3_DestroyFontsTexture();
         ImGui_ImplOpenGL3_CreateFontsTexture();
         fontsFor = want;

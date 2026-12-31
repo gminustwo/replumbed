@@ -9,5 +9,13 @@ decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerReadVariable 0x4c
 decomp/src/Nitro/NnsSndPlayer.cpp NNS_SndPlayerWriteGlobalVariable 0x14
 decomp/src/Player/PlayerAreaChange.cpp _ZN6Player16viewTransitStateEPv 0x80c
 decomp/src/WorldMap/WorldMapScene.cpp _ZN13WorldMapScene8onRenderEv 0x718
+decomp/src/Title/TitleLogo.cpp _ZN9TitleLogo6renderEv 0x278
+decomp/src/Minigame/Games/OnePlayerGame.cpp _ZN8Minigame13OnePlayerGame15openPauseScreenEv 0x1dc
+decomp/src/Graphics/TileTextSetup.cpp _ZN8TileText10initializeEv 0xd0
+decomp/src/Graphics/TileTextDrawing.cpp _ZN8TileText13drawCharacterEth 0x1b0
+decomp/src/Nitro/TpInit.cpp TP_GetUserInfo 0xe8
+decomp/src/Minigame/Banner.cpp _ZN8Minigame6Banner5setupEllllls 0xdb8
+decomp/src/Minigame/BannerMotions.cpp _ZN8Minigame6Banner11drawWinnersEv 0x1bc
+decomp/src/Minigame/Games/GameResults.cpp _ZN8Minigame13OnePlayerGame10drawRecordEl 0x58
 added pc/game/Sounds.cpp
 added pc/game/WorldMap.cpp

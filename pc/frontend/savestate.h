@@ -1,5 +1,5 @@
-// Save states: the whole console in a file (user/states/slot_N.state, user/states/A2DP-xx for Europe), to go back to later, also
-// in a later session.
+// Save states keep the whole console for a later session. The US version uses user/states directly.
+// Other editions use a subfolder named after the game code, with a language suffix for Europe.
 //
 // A state is taken and put back between two game frames, on the game's thread: melonDS's own
 // snapshot of the console (both CPUs, memory, the 2D and 3D engines, sound, timers), plus the

@@ -20,13 +20,11 @@ static inline void drawRow(u32* line, u32 pixels, s32 shift)
     }
 }
 
-void drawCharacter(u16 character, u8 darker)
+static inline void drawColumn(u16 column, s32 shift, u32 mask)
 {
-    u32 mask = colorMasks[darker & 1];
-    s32 tile = (character & (FONT_ROW_CHARACTERS - 1)) + (character & 0x1E0) * 2;
+    s32 tile = column + (column & ~(FONT_ROW_CHARACTERS - 1));
     const u32* upper = (const u32*)(fontTiles + tile * 32);
     const u32* lower = upper + FONT_ROW_CHARACTERS * TILE_WORDS;
-    s32 shift = pixelX;
     for (s32 i = 0; i < 8; i++) {
         u32 upperPixels = *upper & mask;
         u32 lowerPixels = *lower & mask;
@@ -37,6 +35,25 @@ void drawCharacter(u16 character, u8 darker)
         lineRow++;
     }
     lineRow -= 8;
+}
+
+void drawCharacter(u16 character, u8 darker)
+{
+    u32 mask = colorMasks[darker & 1];
+    s32 shift = pixelX;
+#ifdef NSMB_PC
+    // Korean and Chinese glyphs follow the original 13 rows of 32 characters.
+    // Each occupies two adjacent tile columns, even for narrow punctuation.
+    const u16 firstWide = 13 * FONT_ROW_CHARACTERS;
+    if (character >= firstWide) {
+        u16 column = firstWide + (character - firstWide) * 2;
+        drawColumn(column, shift, mask);
+        lineRow += TILE_WORDS;
+        drawColumn(column + 1, shift, mask);
+        lineRow -= TILE_WORDS;
+    } else
+#endif
+        drawColumn(character, shift, mask);
 
     s32 x = shift + characterWidths[character];
     if (x >= 8) {

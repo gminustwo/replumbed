@@ -1,6 +1,9 @@
 // ov009
 #include "Title/TitleDemo.hpp"
 #include "Graphics/UI.hpp"
+#ifdef NSMB_PC
+#include "Graphics/SpriteFiles.hpp"
+#endif
 #include "Math/Vec.hpp"
 #include "Sound/SND.hpp"
 #include "System/Cache.hpp"
@@ -294,9 +297,16 @@ static inline void drawStill(s32 object, const GXOamAttr* oamAttrs, s32 x)
 void TitleLogo::render()
 {
     if (complete) {
+#ifdef NSMB_PC
+        // The localized subtitle and copyright can use more sprites than the US arrays.
+        drawStill(OBJECT_EMPTY, SpriteFiles::titleLogoPictures[4], 1);
+        drawStill(OBJECT_COPYRIGHT, SpriteFiles::titleLogoPictures[3], 0);
+        drawStill(OBJECT_LOGO, SpriteFiles::titleLogoPictures[5], 3);
+#else
         drawStill(OBJECT_EMPTY, TitlePictures::emptyPicture, 1);
         drawStill(OBJECT_COPYRIGHT, TitlePictures::copyrightPicture, 0);
         drawStill(OBJECT_LOGO, TitlePictures::logoPicture, 3);
+#endif
     }
     for (s32 i = 0; i < PIECE_COUNT; i++)
         pieces[i].render(i);

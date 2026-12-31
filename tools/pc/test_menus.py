@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from test_roms import LANGUAGES
+from test_roms import LANGUAGES, SINGLE_LANGUAGE
 
 
 def run(exe, rom, profile, *options):
@@ -95,13 +95,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('exe', type=Path)
     parser.add_argument('--eu', type=Path)
-    parser.add_argument('--us', type=Path)
+    for flag in SINGLE_LANGUAGE:
+        parser.add_argument(f'--{flag}', type=Path)
     args = parser.parse_args()
-    if not (args.eu or args.us):
-        parser.error('Supply --eu, --us, or both')
+    single = {flag: getattr(args, flag) for flag in SINGLE_LANGUAGE if getattr(args, flag)}
+    if not args.eu and not single:
+        parser.error('Supply at least one of --us, --eu, --jp, --kr or --cn')
     with tempfile.TemporaryDirectory(prefix='replumbed-ui-') as folder:
         root = Path(folder)
-        room_rom = args.eu or args.us
+        room_rom = args.eu or next(iter(single.values()))
         check_small_rooms(args.exe.resolve(), room_rom.resolve(), profile_for(root, 'rooms', 'en'))
         print('Small rooms selector passed')
         if sys.platform == 'win32':
@@ -111,9 +113,19 @@ def main():
             check_selector(args.exe.resolve(), args.eu.resolve(), profile_for(root, 'eu', 'fr'), True)
             check_pages(args.exe.resolve(), args.eu.resolve(), root)
             print('European language selector and menu pages passed')
-        if args.us:
-            check_selector(args.exe.resolve(), args.us.resolve(), profile_for(root, 'us', 'fr'), False)
-            print('US menu ignored the saved European preference')
+        gameplay = set()
+        for flag, path in single.items():
+            profile = profile_for(root, flag, 'fr')
+            check_selector(args.exe.resolve(), path.resolve(), profile, False)
+            run(args.exe.resolve(), path.resolve(), profile, '--ui-shot-at', '320', '--frames', '930')
+            # The Gameplay page has no file names or game artwork. A fallback to
+            # English would produce the same image as the US release.
+            gameplay.add(hashlib.sha256((profile / 'launcher_page4.png').read_bytes()).digest())
+            if not (profile / 'menu_page0.png').is_file():
+                raise RuntimeError(f'Missing in-game menu for {flag}')
+            print(f'{SINGLE_LANGUAGE[flag]} menu ignored the saved European preference')
+        if len(gameplay) != len(single):
+            raise RuntimeError('Expected a different menu language for each single-language ROM')
 
 
 if __name__ == '__main__':
