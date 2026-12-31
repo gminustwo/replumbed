@@ -54,6 +54,7 @@ struct Model
     // what the program runs with
     std::string displayInfo;        // "5120x2160 at 120 Hz"
     int displayHz = 60;
+    const char* windowMode = "0";   // actual mode, including command line overrides
     std::string where;              // where the game is now
     std::vector<SDL_GameController*> pads;
     std::vector<std::string> texturePacks;   // in user/textures, by name

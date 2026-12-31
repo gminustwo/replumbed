@@ -347,10 +347,11 @@ Row SwitchRow(const char* label, const char* key, bool def)
     return r;
 }
 
-Row ChoiceRow(const char* label, const char* key, const std::vector<std::pair<std::string, std::string>>& values)
+Row ChoiceRow(const char* label, const char* key, const std::vector<std::pair<std::string, std::string>>& values,
+              const char* current = nullptr)
 {
     // values: (setting, label); the first is the default
-    const std::string now = Get(key, values[0].first.c_str());
+    const std::string now = current ? current : Get(key, values[0].first.c_str());
     int at = 0;
     for (size_t i = 0; i < values.size(); i++)
         if (values[i].first == now) at = (int)i;
@@ -464,7 +465,10 @@ std::vector<Row> VideoRows(const Model& m)
         rows.push_back(ChoiceRow(tr("Aspect ratio"), "display.aspect", {{"auto", tr("Window")}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", tr("4:3 (original)")}}));
         rows.push_back(ChoiceRow(tr("Small rooms"), "display.small_rooms", {{"extend", tr("Extend walls")}, {"pillarbox", tr("Pillarbox")}}));
     }
-#ifndef __ANDROID__
+#ifdef _WIN32
+    rows.push_back(ChoiceRow(tr("Display mode"), "display.fullscreen",
+                             {{"0", tr("Windowed")}, {"borderless", tr("Windowed fullscreen")}, {"1", tr("Fullscreen")}}, m.windowMode));
+#elif !defined(__ANDROID__)
     rows.push_back(SwitchRow(tr("Fullscreen"), "display.fullscreen", false));
 #endif
     rows.push_back(ChoiceRow(tr("Resolution"), "display.resolution",

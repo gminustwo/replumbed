@@ -97,6 +97,7 @@ extern "C" {
 #include "steam_pad.h"
 #include "touch.h"
 #include "ui.h"
+#include "window_mode.h"
 #include "update.h"
 #include "title.h"
 #include "files.h"
@@ -173,7 +174,7 @@ struct Options
     std::set<long> shotAt;      // frames to capture (the game's two screens, nothing else)
     std::string shotDir = "test/shots";
     int scale = 2;
-    bool fullscreen = false;
+    WindowMode::Mode windowMode = WindowMode::Windowed;
     std::string userDir;
     bool scaleGiven = false;
     bool testCrash = false;     // crash on purpose (a test of the crash report)
@@ -435,6 +436,9 @@ void Usage()
         "                     save the first 60 in --shot-dir (the frame before, halfway, the frame)\n"
         "  --scale N          window size, in multiples of the DS screens (default 2)\n"
         "  --fullscreen       borderless fullscreen\n"
+#ifdef _WIN32
+        "  --borderless       windowed fullscreen (keeps the window visible when switching apps)\n"
+#endif
         "  --user DIR         the user folder (default: user/ beside the program)\n"
         "  --input SCRIPT     hold keys from given frames on: \"120:A,130:-,400:START+RIGHT\" (tests)\n"
         "  --gl-test          also draw every frame with the GPU renderer (a hidden window) and,\n"
@@ -1384,7 +1388,10 @@ int main(int argc, char** argv)
             if (is != std::string::npos) SDL_setenv(v.substr(0, is).c_str(), v.c_str() + is + 1, 1);
         }
         else if (a == "--gl-scale") opt.glScale = std::max(1, atoi(next().c_str()));
-        else if (a == "--fullscreen") opt.fullscreen = true;
+        else if (a == "--fullscreen") opt.windowMode = WindowMode::Fullscreen;
+#ifdef _WIN32
+        else if (a == "--borderless") opt.windowMode = WindowMode::Borderless;
+#endif
         else if (a == "--user") opt.userDir = next();
         else if (a == "--input")
         {
@@ -1467,7 +1474,6 @@ int main(int argc, char** argv)
     // keeps for it.
     const char* const launchersData = getenv("RECOMPLAUNCHER_DATA");
     host::UserDir = !opt.userDir.empty() ? opt.userDir : launchersData && *launchersData ? launchersData : place::UserFolder();
-    if (const char* mode = getenv("RECOMPLAUNCHER_MODE"); mode && !strcmp(mode, "bigpicture") && opt.previews.empty()) opt.fullscreen = true;
     MakeDirs(host::UserDir);
     log_start((host::UserDir + "/logs").c_str());
     log_start_lines();
@@ -1522,7 +1528,10 @@ int main(int argc, char** argv)
         opt.scale = std::max(1, atoi(setting("display.scale").c_str()));
         opt.scaleGiven = true;
     }
-    const bool aspectGiven = !opt.aspect.empty(), menuButtonsGiven = !opt.menuButtons.empty(), fullscreenGiven = opt.fullscreen;
+    const bool aspectGiven = !opt.aspect.empty(), menuButtonsGiven = !opt.menuButtons.empty();
+    if (opt.windowMode == WindowMode::Windowed) opt.windowMode = WindowMode::Read(setting("display.fullscreen"));
+    if (const char* mode = getenv("RECOMPLAUNCHER_MODE"); mode && !strcmp(mode, "bigpicture") && opt.previews.empty()
+        && opt.windowMode == WindowMode::Windowed) opt.windowMode = WindowMode::Fullscreen;
     std::atomic<bool> soundMuted{false};   // audio.mute: the sound device stays open, silent
     std::atomic<int> soundVolume{100};     // audio.volume, percent
     std::atomic<double> soundRate{48000.0};     // for a second of the console's
@@ -1530,7 +1539,6 @@ int main(int argc, char** argv)
     // (again after the launcher, whose settings the game starts with)
     auto applyTouch = [&]() { touch::Set(setting("touch.on", "1") == "1", std::clamp(atoi(setting("touch.size", "100").c_str()), 50, 200) / 100.0f); };
     auto applySettings = [&]() {
-        if (!fullscreenGiven) opt.fullscreen = setting("display.fullscreen") == "1";
         // The screen's shape: the setting, or the window's; tests keep the DS's own unless told.
         if (!aspectGiven) opt.aspect = setting("display.aspect", testRun ? "4:3" : "auto");
         if (opt.aspect != "auto" && AspectWidth(opt.aspect) == 0.0f)
@@ -1657,10 +1665,17 @@ int main(int argc, char** argv)
             }
         return nullptr;
     };
-    auto setFullscreen = [&](bool on) {
+    WindowMode windowMode;
+    auto changeWindowMode = [&](WindowMode::Mode next) {
         if (!window) return;
-        SDL_SetWindowFullscreen(window, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-        fprintf(stderr, "display: %s\n", on ? "borderless fullscreen" : "a window");
+        if (!windowMode.Set(window, next))
+            fprintf(stderr, "display: could not change window mode: %s\n", SDL_GetError());
+        if (windowMode.Current() == WindowMode::Windowed) settings.erase("display.fullscreen");
+        else settings["display.fullscreen"] = windowMode.Setting();
+    };
+    auto toggleFullscreen = [&]() {
+        changeWindowMode(windowMode.Toggled());
+        saveSettings();
     };
     if (!opt.headless)
     {
@@ -1671,8 +1686,8 @@ int main(int argc, char** argv)
                 opt.scale = std::max(1, (int)(usable.h * 0.8) / 192);
         }
         Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_OPENGL;
-        if (opt.hidden) flags |= SDL_WINDOW_HIDDEN;
-        if (opt.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+        if (opt.hidden || opt.windowMode == WindowMode::Borderless) flags |= SDL_WINDOW_HIDDEN;
+        if (opt.windowMode == WindowMode::Fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 #ifdef __ANDROID__
         flags |= SDL_WINDOW_FULLSCREEN;             // (without the system's bars)
 #endif
@@ -1683,6 +1698,9 @@ int main(int argc, char** argv)
         if (!opt.size.empty()) sscanf(opt.size.c_str(), "%dx%d", &windowW, &windowH);
         window = SDL_CreateWindow(windowTitle.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, windowW, windowH, flags);
         if (!window) { fprintf(stderr, "display: error: no window: %s\n", SDL_GetError()); log_finish("no window"); return 1; }
+        if (!windowMode.Set(window, opt.windowMode))
+            fprintf(stderr, "display: could not apply initial window mode: %s\n", SDL_GetError());
+        if (opt.windowMode == WindowMode::Borderless && !opt.hidden) SDL_ShowWindow(window);
         // The picture: the GPU renderer (OpenGL 3.3), drawn at the window's size; without it, melonDS's
         // own picture through SDL's renderer.
         std::string glWhy;
@@ -2371,6 +2389,7 @@ int main(int argc, char** argv)
             if (!opt.hidden) steampad::Poll();
             while (touch::Poll(&e))
             {
+                windowMode.OnDisplayChange(window, e);
                 ui::Event(e);
                 switch (e.type)
                 {
@@ -2398,13 +2417,7 @@ int main(int argc, char** argv)
                 case SDL_KEYDOWN:
                     if (!e.key.repeat && (e.key.keysym.scancode == SDL_SCANCODE_F11 ||
                                           (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT))))
-                    {
-                        const bool on = setting("display.fullscreen") != "1";
-                        if (on) settings["display.fullscreen"] = "1";
-                        else settings.erase("display.fullscreen");
-                        saveSettings();
-                        setFullscreen(on);
-                    }
+                        toggleFullscreen();
                     break;
 #endif
                 default: break;
@@ -2489,6 +2502,7 @@ int main(int argc, char** argv)
                 ui::ShowUpdate();
                 update::Install();
             }
+            m.windowMode = windowMode.Setting();
             ui::Frame(m, dw, dh, Now());
             listenTo(true);
             for (const ui::Request& r : ui::Take())
@@ -2533,10 +2547,10 @@ int main(int argc, char** argv)
                 case ui::Act::Quit: quitLauncher = true; break;
                 case ui::Act::OpenUserFolder: ui::OpenFolder(host::UserDir); break;
                 case ui::Act::SettingChanged:
+                    if (r.key == "display.fullscreen") changeWindowMode(WindowMode::Read(setting("display.fullscreen")));
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
                     if (r.key == "game.eu_language" || r.key == "game.mod") refreshRom();
-                    if (r.key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
                     if (r.key == "display.hud") ui::UseElements(menuElements());
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
                     if (r.key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
@@ -2879,7 +2893,8 @@ int main(int argc, char** argv)
         int ww = 0, wh = 0;
         SDL_GetWindowSize(window, &ww, &wh);
         fprintf(stderr, "display: %dx%d at %d Hz, window %dx%d%s, renderer %s, V-Sync %s%s, pacing: %s\n", dm.w, dm.h,
-                dm.refresh_rate, ww, wh, opt.fullscreen ? " (borderless fullscreen)" : "",
+                dm.refresh_rate, ww, wh, windowMode.Current() == WindowMode::Borderless ? " (windowed fullscreen)" :
+                                         windowMode.Current() == WindowMode::Fullscreen ? " (borderless fullscreen)" : "",
                 ri.name ? ri.name : "?", vsync ? "on" : "off", vsyncWanted ? "" : " (the setting)", pacing.c_str());
         vsyncOn = vsync;
         if (renderer)
@@ -3760,13 +3775,6 @@ int main(int argc, char** argv)
         const states::Info info = states::ReadInfo(slot);
         ui::Toast(std::string(tr("Slot")) + " " + std::to_string(slot) + (info.used ? ": " + info.when : tr(": empty")));
     };
-    auto toggleFullscreen = [&]() {
-        const bool on = setting("display.fullscreen") != "1";
-        if (on) settings["display.fullscreen"] = "1";
-        else settings.erase("display.fullscreen");
-        saveSettings();
-        setFullscreen(on);
-    };
     // The HUD of a level (screen/hud.h): in pieces on the one screen (--ds-hud, a test: as the game has it).
     nsmb::HudSettings hudSettings = nsmb::ReadHudSettings(settings);
     auto applySmallRooms = [&]() {
@@ -4014,6 +4022,7 @@ int main(int argc, char** argv)
 #endif
     };
     auto applyLive = [&](const std::string& key) {
+        if (key == "display.fullscreen") changeWindowMode(WindowMode::Read(setting("display.fullscreen")));
         saveSettings();
         fprintf(stderr, "settings: changed in the menu: %s -> %s\n", key.c_str(), setting(key.c_str(), "(the default)").c_str());
         if (key == "display.aspect" && !aspectGiven)
@@ -4024,7 +4033,6 @@ int main(int argc, char** argv)
             if (AspectWidth(a) > 0.0f) nsmb::SetViewWidth(AspectWidth(a));
         }
         else if (key == "display.small_rooms") applySmallRooms();
-        else if (key == "display.fullscreen") setFullscreen(setting("display.fullscreen") == "1");
         else if (key == "discord.status") discord::SetOn(setting("discord.status", "1") == "1");
         else if (key == "audio.volume") soundVolume = std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100);
         else if (key == "audio.mute")
@@ -4206,6 +4214,7 @@ int main(int argc, char** argv)
                         if (polledAt - start > slowest) { slowest = polledAt - start; slowestType = type; }
                     }
                 } timer{got, e.type, slowestEventTime, slowestEventType, polled};
+                windowMode.OnDisplayChange(window, e);
                 const bool menuTook = ui::Event(e);   // (the menu's, while it is open)
                 switch (e.type)
                 {
@@ -4423,6 +4432,7 @@ int main(int argc, char** argv)
                 makePreviews(opt.rom, ui::IsOpen() && gamePaused.load());
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
+                uiModel.windowMode = windowMode.Setting();
                 ui::Frame(uiModel, udw, udh, Now());
                 listenTo(gamePaused.load());
                 for (const ui::Request& r : ui::Take())

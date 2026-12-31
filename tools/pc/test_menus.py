@@ -2,7 +2,9 @@
 import argparse
 import hashlib
 from pathlib import Path
+import struct
 import subprocess
+import sys
 import tempfile
 
 from test_roms import LANGUAGES
@@ -50,6 +52,26 @@ def check_small_rooms(exe, rom, profile):
             raise RuntimeError(f'Could not set Small rooms to {value}')
 
 
+def check_window_mode(exe, rom, profile):
+    # Video > Display mode. Select windowed fullscreen and reopen the launcher.
+    video = '10:key Up,20:key Return,26:key Right,32:key Right,40:key Down,50:key Down,60:key Down'
+    log = run(exe, rom, profile, '--ui-script', f'5:shot initial,{video},70:key Right,84:quit')
+    if 'display.fullscreen -> borderless' not in log:
+        raise RuntimeError('Could not select windowed fullscreen')
+    log = run(exe, rom, profile, '--ui-script',
+              '6:shot start,12:key F11,27:shot window,34:key F11,47:shot back,55:quit')
+    modes = [s for s in log.splitlines() if s in ('display: windowed fullscreen', 'display: a window')]
+    if modes != ['display: windowed fullscreen', 'display: a window', 'display: windowed fullscreen']:
+        raise RuntimeError(f'Unexpected display modes after restart and F11: {modes}')
+
+    def size(name):
+        with (profile / f'{name}.png').open('rb') as image:
+            return struct.unpack('>II', image.read(24)[16:])
+
+    if size('window') != size('initial') or size('start') != size('back'):
+        raise RuntimeError('F11 did not restore the window size')
+
+
 def check_pages(exe, rom, root):
     seen = {}
     for language in LANGUAGES:
@@ -79,8 +101,12 @@ def main():
         parser.error('Supply --eu, --us, or both')
     with tempfile.TemporaryDirectory(prefix='replumbed-ui-') as folder:
         root = Path(folder)
-        check_small_rooms(args.exe.resolve(), (args.eu or args.us).resolve(), profile_for(root, 'rooms', 'en'))
+        room_rom = args.eu or args.us
+        check_small_rooms(args.exe.resolve(), room_rom.resolve(), profile_for(root, 'rooms', 'en'))
         print('Small rooms selector passed')
+        if sys.platform == 'win32':
+            check_window_mode(args.exe.resolve(), room_rom.resolve(), profile_for(root, 'window', 'en'))
+            print('Windowed fullscreen and F11 passed')
         if args.eu:
             check_selector(args.exe.resolve(), args.eu.resolve(), profile_for(root, 'eu', 'fr'), True)
             check_pages(args.exe.resolve(), args.eu.resolve(), root)

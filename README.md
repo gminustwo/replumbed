@@ -100,8 +100,12 @@ programs to read them.)
 | Save a state, load it, change the slot | F5, F7, F6 | Back + RB, Back + LB |
 | Rewind | hold R | hold L2 |
 | HD or the game's own graphics | Shift + F1 | L3 |
-| Fullscreen | F11 | |
+| Fullscreen | F11 or Alt + Enter | |
 | A mark in the log | F8 | |
+
+On Windows, choose **Settings → Video → Display mode → Windowed fullscreen** to fill the current monitor
+and keep the game visible when you click another window. You can also launch with `--borderless`.
+F11 switches between a regular window and the last fullscreen mode you used in that session.
 
 On a touchscreen (Android) the DS's buttons are on the screen, and the gear between Select and Start opens the settings. In a level the d-pad
 goes where the thumb is put down, and the stored item is dropped with a tap on it. They go away while a controller is used. Their size, and
