@@ -95,6 +95,7 @@ extern "C" {
 #include "savestate.h"
 #include "sounds.h"
 #include "steam_pad.h"
+#include "store.h"
 #include "touch.h"
 #include "ui.h"
 #include "window_mode.h"
@@ -1610,6 +1611,7 @@ int main(int argc, char** argv)
     // (RecompLauncher updates what it starts; a test looks for a newer version only when it brings its own list of them)
     const bool updates = !getenv("RECOMPLAUNCHER") && (!testRun || getenv("NSMB_UPDATE_LIST"));
     if (updates) update::Start(ProgramDir(), NSMB_VERSION);
+    store::Start(host::UserDir, update::Agent(NSMB_VERSION), !testRun);
     if (updates && (opt.update || setting("update.check", "1") == "1")) update::Check();
     if (opt.testCrash) fprintf(stderr, "test: --test-crash: the program will crash on purpose after 60 frames\n");
 
@@ -2287,8 +2289,8 @@ int main(int argc, char** argv)
         };
         // What the player adds (added.h): patches of the game, packs, characters, a save file, or an archive with them, one file after the
         // other. A large one takes its time to be unpacked, so that is done beside the picture. What is added is in use from then on.
-        struct Adding { std::string path; bool picked; };           // (picked: a copy of the program's own, which goes when it is done)
-        struct Opened { std::string path, work, why; std::vector<added::File> files; bool picked; };
+        struct Adding { std::string path; bool picked; std::string id; };       // (picked: a copy of the program's own, which goes when it is done; id: the site's, store.h)
+        struct Opened { std::string path, work, why; std::vector<added::File> files; bool picked; std::string id; };
         static std::atomic<bool> stopAdding{false};
         stopAdding = false;
         std::deque<Adding> toAdd;
@@ -2307,9 +2309,9 @@ int main(int argc, char** argv)
 #endif
         if (!hd::Running()) removeAll(host::UserDir + "/.unpacked");        // (the maker's, if the program was ended meanwhile)
         const auto makesCharacter = [] { return hd::Running() && hd::MakesCharacter(); };
-        auto addFile = [&](const std::string& path, bool picked = false) {
+        auto addFile = [&](const std::string& path, bool picked = false, const std::string& id = "") {
             fprintf(stderr, "start: a file to add: %s\n", std::filesystem::u8path(path).filename().u8string().c_str());
-            if (!hd::IsCharacter(path)) toAdd.push_back({path, picked});
+            if (!hd::IsCharacter(path)) toAdd.push_back({path, picked, id});
             else if (canMakeHd && m.romProblem.empty()) addCharacter(path);
             else
             {
@@ -2318,8 +2320,36 @@ int main(int argc, char** argv)
                 if (picked) std::filesystem::remove(std::filesystem::u8path(path), e);
             }
         };
+        // Takes these files off again ("characters/Bolt.nsmbcharacter", in the user folder). A mod's save file and save states stay.
+        auto removeMods = [&](const std::vector<std::string>& files) {
+            namespace fs = std::filesystem;
+            ui::UseElements("");            // (nothing may have them open)
+            previews::Stop();
+            std::string names, trouble;
+            for (const std::string& file : files)
+            {
+                const fs::path path = fs::u8path(host::UserDir) / fs::u8path(file);
+                const std::string name = path.stem().u8string(), folder = file.substr(0, file.find('/'));
+                std::error_code e;
+                fs::remove(path, e);
+                fprintf(stderr, "start: %s %s%s%s\n", e ? "error: could not remove" : "removed", file.c_str(), e ? ": " : "", e ? e.message().c_str() : "");
+                if (e) { trouble = name + tr(" could not be removed."); continue; }
+                store::Removed(file);
+                const char* const key = folder == "mods" ? "game.mod" : folder == "characters" ? "game.player" : "display.textures";
+                if (setting(key) == name) settings.erase(key);
+                names += (names.empty() ? "" : ", ") + name;
+            }
+            previews::Forget();
+            saveSettings();
+            findPacks();
+            refreshRom();
+            ui::UseElements(menuElements());
+            if (!names.empty()) ui::Toast(names + ": " + tr("removed"), 3.5);
+            if (!trouble.empty()) ui::Toast(trouble, 6.0);
+        };
         auto addOpened = [&](const Opened& a) {
             namespace fs = std::filesystem;
+            std::vector<std::string> placed;            // for store.h
             const auto has = [&](added::Kind kind) { return std::any_of(a.files.begin(), a.files.end(), [&](const added::File& f) { return f.kind == kind; }); };
             std::vector<std::string> done;
             const std::string called = fs::u8path(a.path).filename().u8string();
@@ -2339,6 +2369,7 @@ int main(int argc, char** argv)
                     if (e) { trouble = tr("The packs could not be put in their place."); fs::remove(from, e); continue; }
                     const std::string name = to.stem().u8string();
                     done.push_back(name);
+                    placed.push_back(f.folder + "/" + f.name);
                     if (f.folder == "textures") settings["display.textures"] = name;
                     if (f.folder == "characters") settings["game.player"] = name;
                 }
@@ -2351,6 +2382,7 @@ int main(int argc, char** argv)
                 if (!m.romProblem.empty() || !ReadFile(m.romPath, rom)) trouble = tr("Choose the game's ROM first.");
                 else if (const std::string why = mods::Add(a.files, called, modFolder, rom, names); !why.empty()) trouble = why;
                 if (!names.empty()) settings["game.mod"] = names[0], done.insert(done.end(), names.begin(), names.end());
+                for (const std::string& n : names) placed.push_back("mods/" + fs::u8path(mods::FileOf(modFolder, n)).filename().u8string());
             }
             // (the maker unpacks it again, only what it needs, and it stays where the player has it)
             if (a.why.empty() && has(added::Kind::Game))
@@ -2379,6 +2411,14 @@ int main(int argc, char** argv)
                 if (mods::ReadSave(f->path, save)) importSave(save);
                 else trouble = tr("The file could not be read.");
             }
+            if (!a.id.empty())
+            {
+                // (an older version may have had others)
+                std::vector<std::string> old = store::FilesOf(a.id);
+                old.erase(std::remove_if(old.begin(), old.end(), [&](const std::string& f) { return std::find(placed.begin(), placed.end(), f) != placed.end(); }), old.end());
+                if (!placed.empty() && !old.empty()) removeMods(old);
+                store::Added(a.id, placed);
+            }
             if (!keeps) removeAll(a.work);
             if (a.picked) fs::remove(fs::u8path(a.path), e);
             if (!trouble.empty()) fprintf(stderr, "start: not added: %s: %s\n", called.c_str(), trouble.c_str());
@@ -2390,13 +2430,15 @@ int main(int argc, char** argv)
         };
         // Once for every picture of the start screen.
         auto addNext = [&]() {
+            if (store::Loaded mod; store::Take(mod)) addFile(mod.file, true, mod.id);
+            if (const std::string why = store::Problem(); !why.empty()) ui::Toast(tr(why), 6.0);
             if (adding.valid() && adding.wait_for(std::chrono::seconds(0)) == std::future_status::ready) addOpened(adding.get());
             if (!adding.valid() && !toAdd.empty())
             {
                 const Adding next = toAdd.front();
                 toAdd.pop_front();
                 adding = std::async(std::launch::async, [next, work = addingFolder + "/" + std::to_string(++addings), user = host::UserDir] {
-                    Opened a{next.path, work, "", {}, next.picked};
+                    Opened a{next.path, work, "", {}, next.picked, next.id};
                     a.why = added::Open(a.path, a.work, a.files, stopAdding);
                     if (a.why.empty()) a.why = added::Place(a.files, a.work, user);
                     return a;
@@ -2550,6 +2592,7 @@ int main(int argc, char** argv)
                 update::Install();
             }
             m.windowMode = windowMode.Setting();
+            if (ui::ShowsStore()) m.store = store::Now();
             ui::Frame(m, dw, dh, Now());
             listenTo(true);
             for (const ui::Request& r : ui::Take())
@@ -2574,6 +2617,18 @@ int main(int argc, char** argv)
                     fprintf(stderr, "start: the page with mods: %s\n", r.key.c_str());
                     if (!opt.hidden && SDL_OpenURL(r.key.c_str()) != 0) ui::Toast(r.key, 8.0);      // (no browser: where it is)
                     break;
+                case ui::Act::LookForMods: store::Look(); break;
+                case ui::Act::DownloadMod: store::Download(r.key); break;
+                case ui::Act::StopMod: store::Stop(r.key); break;
+                case ui::Act::TakeOffMod: removeMods(store::FilesOf(r.key)); break;
+                case ui::Act::RemoveMod:
+                {
+                    // (its ending: a patch's can be any of several)
+                    const std::string folder = r.key.substr(0, r.key.find('/') + 1), name = r.key.substr(folder.size());
+                    if (folder != "mods/") removeMods({r.key + (folder == "characters/" ? ".nsmbcharacter" : ".nsmbhd")});
+                    else if (const std::string file = mods::FileOf(modFolder, name); !file.empty()) removeMods({folder + std::filesystem::u8path(file).filename().u8string()});
+                    break;
+                }
                 case ui::Act::StopHd:
 #ifdef __ANDROID__
                     if (brings) droid::StopBringing();
@@ -2639,6 +2694,7 @@ int main(int argc, char** argv)
         }
         menu_sound::Stop();
         // (left while a file was being added: nothing of it stays)
+        store::Finish();
         stopAdding = true;
         if (adding.valid())
             for (const added::File& f : adding.get().files)

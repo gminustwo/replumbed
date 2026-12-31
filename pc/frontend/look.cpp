@@ -231,6 +231,7 @@ bool ReadPng(const unsigned char* d, size_t n, int& w, int& h, std::vector<unsig
         if (p + 12 + len > n) return false;
         if (!memcmp(d + p + 4, "IHDR", 4))
         {
+            if (len < 13) return false;
             w = (int)be(p + 8);
             h = (int)be(p + 12);
             if (d[p + 16] != 8 || d[p + 17] != 6 || d[p + 20]) return false;
@@ -668,6 +669,16 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float z, ImU32 col)
     }
 }
 
+ImTextureID Picture(const std::string& png)
+{
+    int w = 0, h = 0;
+    std::vector<unsigned char> px;
+    return ReadPng((const unsigned char*)png.data(), png.size(), w, h, px) ? (ImTextureID)(intptr_t)MakeTexture(w, h, px.data(), false) : (ImTextureID)0;
+}
+void Drop(ImTextureID picture)
+{
+    if (const GLuint t = (GLuint)(intptr_t)picture) glDeleteTextures(1, &t);
+}
 ImTextureID ProgramIcon() { return (ImTextureID)(intptr_t)iconTex; }
 ImTextureID Glow() { return (ImTextureID)(intptr_t)glowTex; }
 }
