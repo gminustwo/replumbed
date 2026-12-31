@@ -2,6 +2,7 @@
 #include "asia.h"
 #include "europe.h"
 #include "host_parts.h"
+#include "own_game.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -1352,7 +1353,7 @@ constexpr struct { u32 start, size; } kKept[] = { { kItcm, 0x10000 }, { kDtcm, 0
 
 void SaveState(std::vector<u8>& out)
 {
-    if (!Plays()) return;
+    if (!Plays()) return SaveAdapted(out);
     static const u8 nothing[kPage] = {};
     const size_t countAt = out.size();
     u32 count = 0;
@@ -1372,7 +1373,7 @@ void SaveState(std::vector<u8>& out)
 
 bool CheckState(const u8* data, size_t size)
 {
-    if (!Plays()) return size == 0;
+    if (!Plays()) return AdaptedStateFits(data, size);
     if (size < 8 || Get32(data) != 1 || size != 8 + (u64)Get32(data + 4) * (4 + kPage)) return false;
     for (size_t at = 8; at < size; at += 4 + kPage)
     {
@@ -1386,7 +1387,7 @@ bool CheckState(const u8* data, size_t size)
 
 void LoadState(const u8* data, size_t size)
 {
-    if (!Plays()) return;
+    if (!Plays()) return LoadAdapted(data, size);
     for (const auto& part : kKept) memset(Ptr<void>(part.start), 0, part.size);
     for (size_t at = 8; at < size; at += 4 + kPage) memcpy(Ptr<void>(Get32(data + at)), data + at + 4, kPage);
     // The program's own things in the game's memory are those of now, and so are its constants: another version's have the places

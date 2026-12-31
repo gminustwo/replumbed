@@ -10,6 +10,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace melonDS { class NDS; }
 
@@ -22,8 +23,10 @@ bool Adapt(const uint8_t* original, size_t originalSize, const uint8_t* mod, siz
 bool Adapted();
 // The console's main memory at the DS's address in this process, and the places. Before NDS::Reset and SetupDirectBoot, in place of Attach.
 void AttachAdapted(melonDS::NDS& nds);
-// After a save state was loaded: what was going on in a function then is over.
-void AdaptedStateLoaded();
+// Its part of a save state, which SaveState, CheckState and LoadState (game_host.h) ask for: what was going on in a function then.
+void SaveAdapted(std::vector<uint8_t>& out);
+bool AdaptedStateFits(const uint8_t* data, size_t size);
+void LoadAdapted(const uint8_t* data, size_t size);
 // Whether the game drew a level's HUD on the lower screen for the picture that was loaded last. (Newer's title is a level without one.)
 bool AdaptedHudDrawn();
 }

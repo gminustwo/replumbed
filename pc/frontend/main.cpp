@@ -3129,7 +3129,6 @@ int main(int argc, char** argv)
         sounds::Reset();
         // What the program keeps about the game's memory: as the state has it now.
         lastState = nsmb::ReadState();
-        game::AdaptedStateLoaded();
         if (!ownScreens)
         {
             if (!ownProgram && nsmb::TitleHoldsLogo()) lastState.bottomMenu = false;
@@ -3641,6 +3640,7 @@ int main(int argc, char** argv)
     auto memorySum = [&]() {
         // (less the program's own stack, which is remembered in it)
         const u32 at = game::Symbol("PC_hostStack") - 0x02000000, end = at + 8;
+        if (at > nds->MainRAMMask) return crc32(0, nds->MainRAM, nds->MainRAMMask + 1);     // (a mod's program has none in it)
         return crc32(crc32(0, nds->MainRAM, at), nds->MainRAM + end, nds->MainRAMMask + 1 - end);
     };
     // After a frame of play, when its picture has been handed on.

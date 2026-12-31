@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -433,23 +435,26 @@ void AutoScrollTarget(ARMv5* cpu)               // hasAutoScrolledX
 // ---------------------------------------------------------------- the terrain that is 3D
 
 // Its grid has 28 columns. StageLayoutObject::onRender draws a wider view in strips of that, each as if the camera were there; the one
-// where it is comes last.
+// where it is comes last. Stage::cameraX and cameraWidth stay as they are, only the instructions that read them here get the strip's: a
+// picture or a save state can be taken while the emulated CPU is in the middle of this.
 struct Strips
 {
     bool running = false;
     int strip = 0, columns = 0, most = 28;
-    u32 self = 0, back = 0, sp = 0, player = 0;
-    s32 x = 0, width = 0;
+    u32 self = 0, back = 0, sp = 0;
+    s32 x = 0;
 } strips;
 u32 tilePlaces[0x400];                          // PC_modelTilePlaces
 constexpr u32 kRenderTiles = 0x020BB430, kModelTileMap = 0x020CAD44, kDrawnPlayer = 0x020887F0;
 
-void TilesAt(int strip)
+s32 TilesX(u32 player) { return strips.running ? strips.x + strips.strip * strips.most * Fx(16) : Word(kCameraX + player * 4); }
+s32 TilesWidth(u32 player)
 {
-    const int count = std::min(strips.most, strips.columns - strip * strips.most);
-    At<s32>(kCameraX + strips.player * 4) = strips.x + strip * strips.most * Fx(16);
-    At<s32>(kCameraWidth + strips.player * 4) = count * Fx(16) - (strips.x & 0xFFFF);
+    if (!strips.running) return Word(kCameraWidth + player * 4);
+    return std::min(strips.most, strips.columns - strips.strip * strips.most) * Fx(16) - (strips.x & 0xFFFF);
 }
+template <int r> void ReadTilesX(ARMv5* cpu) { if (strips.running) cpu->R[r] = (u32)TilesX(0), Skip(cpu); }          // r = cameraX[playerID]
+template <int r> void ReadTilesWidth(ARMv5* cpu) { if (strips.running) cpu->R[r] = (u32)TilesWidth(0), Skip(cpu); }
 void RenderTiles(ARMv5* cpu)
 {
     Strips& s = strips;
@@ -460,13 +465,11 @@ void RenderTiles(ARMv5* cpu)
     }
     else
     {
-        if (s.running) At<s32>(kCameraX + s.player * 4) = s.x, At<s32>(kCameraWidth + s.player * 4) = s.width;
         s.running = false;
-        s.player = At<u8>(kDrawnPlayer) & 1;
-        s.x = Word(kCameraX + s.player * 4);
-        s.width = Word(kCameraWidth + s.player * 4);
+        const u32 player = At<u8>(kDrawnPlayer) & 1;
+        s.x = Word(kCameraX + player * 4);
         s.most = std::clamp(Value(PC_TILE_COLUMNS), 4, 28);
-        s.columns = (int)(((u32)s.width + (u32)(s.x & 0xFFFF) + 0xFFFF) >> 16);
+        s.columns = (int)(((u32)Word(kCameraWidth + player * 4) + (u32)(s.x & 0xFFFF) + 0xFFFF) >> 16);
         if (s.columns <= s.most || s.columns > 8 * s.most) return;
         s.strip = (s.columns - 1) / s.most;
         s.self = cpu->R[0];
@@ -508,13 +511,11 @@ u32 TileIndex(u32 x, u32 y) { return (y & 0xF0) + (x & 0x100) + ((y & 0x100) << 
 
 void BuildTiles(ARMv5* cpu)                     // updateModelTiles
 {
-    const Strips& s = strips;
-    if (s.running) TilesAt(s.strip);
     // modelTileMap holds the 32 columns around the DS's screen: a wide view shows some that aren't there.
     const u32 p = cpu->R[1] & 1, layout = Fold(cpu->R[0]), map = (u32)Word(kModelTileMap);
     if (ViewWidth() <= Fx(256) || At<u8>(0x020CAC74) != 0 || At<u8>(0x020CACD8 + p) != 0 || map >> 22 != 0x02000000 >> 22) return;
-    const u32 left = (u32)Word(kCameraX + p * 4) >> 12 & ~15u, top = (u32)Word(0x020CAD94 + p * 4) >> 12 & ~15u;
-    const u32 columns = ((u32)Word(kCameraWidth + p * 4) + 0x1EFFF) >> 16, rows = ((u32)Word(kCameraHeight + p * 4) + 0x1EFFF) >> 16;
+    const u32 left = (u32)TilesX(p) >> 12 & ~15u, top = (u32)Word(0x020CAD94 + p * 4) >> 12 & ~15u;
+    const u32 columns = ((u32)TilesWidth(p) + 0x1EFFF) >> 16, rows = ((u32)Word(kCameraHeight + p * 4) + 0x1EFFF) >> 16;
     const bool around = GoesAround();
     for (u32 row = 0; row < std::min(rows, 32u); row++)
         for (u32 column = 0; column < std::min(columns, 32u); column++)
@@ -528,13 +529,7 @@ void BuildTiles(ARMv5* cpu)                     // updateModelTiles
             tilePlaces[index] = TilePlace(at, y);
         }
 }
-void DrawTiles(ARMv5*)                          // renderModelTiles: it reads where the camera is, but not its width
-{
-    Strips& s = strips;
-    if (!s.running) return;
-    At<s32>(kCameraWidth + s.player * 4) = s.width;
-    if (s.strip == 0) s.running = false;        // (that strip is where the camera is)
-}
+void DrawTiles(ARMv5*) { if (strips.strip == 0) strips.running = false; }      // renderModelTiles (that strip is where the camera is)
 void ShowTile(ARMv5* cpu) { tilePlaces[TileIndex(cpu->R[2], cpu->R[3])] = TilePlace(cpu->R[2], cpu->R[3]); }
 void ChangeTile(ARMv5* cpu)                     // changeTile(x, y, id): the game knows only whether the DS's screen shows it
 {
@@ -656,6 +651,10 @@ void PlantsTexture(ARMv5* cpu) { cpu->R[2] = cpu->R[5] + (u32)Fx(kPlants); Skip(
 void PlantsLower(ARMv5* cpu) { cpu->R[1] = 0xF8000000 | (u32)(kPlants * 4096 / 128); }
 void PlantsUpper(ARMv5* cpu) { cpu->R[2] = (u32)(kPlants * 4096 / 128); }
 
+// Newer Super Mario Bros. DS: its title is a level, with the logo and the line below it as wide as the DS's screen. First they stand in
+// the level, in the middle; then they go where the camera's left end is.
+template <int r> void NewerTitle(ARMv5* cpu) { if ((s32)cpu->R[r] == Word(kCameraX)) cpu->R[r] += (u32)ViewSide(); }
+
 // (--test-level) Game::loadLevel(scene, vs, group, stage, act, ...)
 void TestLevel(ARMv5* cpu)
 {
@@ -686,6 +685,7 @@ Hook hooks[] = {
     {0x020B5FC4, 0, AutoScrollStop, "levels that scroll by themselves", false, {}}, {0x020B6560, 0, AutoScrollRight, "", false, {}},
     {0x020B6340, 0, AutoScrollMiddle, "", false, {}}, {0x020B6348, 0, AutoScrollTarget, "", false, {}},
     {kRenderTiles, 0, RenderTiles, "the terrain that is 3D", true, {}}, {0x020AF0CC, 0, BuildTiles, "", true, {}}, {0x020AEF4C, 0, DrawTiles, "", true, {}},
+    {0x020AF0FC, 0, ReadTilesX<10>, "", true, {}}, {0x020AF114, 0, ReadTilesWidth<9>, "", true, {}}, {0x020AEF88, 0, ReadTilesX<3>, "", true, {}},
     {0x020AFF70, 0, ShowTile, "", false, {}}, {0x020AF30C, 0, ChangeTile, "", false, {}}, {0x020B035C, 0, LoadTiles, "", false, {}},
 
     {0x0200D388, -1, LeftEdge<8, 8, PC_SPRITE_LEFT>, "sprites at the sides", true, {}}, {0x0200D394, -1, RightEdge<7, PC_SPRITE_RIGHT>, "", true, {}},
@@ -735,6 +735,14 @@ Hook hooks[] = {
 
     {0x020D1B4C, 8, MapAspect, "the world map", true, {}}, {0x020D1B80, 8, MapAspect, "", true, {}},
     {0x020D18B0, 8, MapLimit<1, false>, "", false, {}}, {0x020D18C8, 8, MapLimit<0, true>, "", false, {}}};
+// Places in a mod's own code: known by the 32 bytes on either side (FNV-1a).
+struct ModHook
+{
+    u32 at, hash;
+    void (*run)(ARMv5*);
+};
+const ModHook modHooks[] = {{0x02193728, 0x8AB8645C, NewerTitle<3>}, {0x02193800, 0xD3E1F4BA, NewerTitle<0>}};
+std::vector<Hook> found;
 std::unordered_multimap<u32, const Hook*> hookAt;
 bool adapted = false;
 
@@ -786,7 +794,7 @@ bool Adapt(const uint8_t* original, size_t originalSize, const uint8_t* mod, siz
         // (the instruction, those around it and the next ones)
         const auto same = [&]() {
             if (!a || !b || a->ram != b->ram) return false;
-            const u32 first = std::max(h.at - 16, a->ram) - a->ram, last = std::min<u32>(h.at + 32 - a->ram, (u32)std::min(a->data.size(), b->data.size()));
+            const u32 first = std::max(h.at - 16, a->ram) - a->ram, last = std::min<u32>(h.at + (h.run == TestLevel ? 12 : 32) - a->ram, (u32)std::min(a->data.size(), b->data.size()));
             const u32 here = h.at - a->ram, begin = a->data[here + 2] == 0x2D && a->data[here + 3] == 0xE9 ? here : first;     // (push: a function begins)
             return !memcmp(&a->data[begin], &b->data[begin], last - begin);
         };
@@ -800,6 +808,21 @@ bool Adapt(const uint8_t* original, size_t originalSize, const uint8_t* mod, siz
         memcpy(h.words, &b->data[h.at - b->ram], sizeof h.words);
         hookAt.emplace(h.at, &h);
     }
+    found.clear();
+    found.reserve(std::size(modHooks));
+    for (const ModHook& m : modHooks)
+        for (const auto& part : to.parts)
+        {
+            if (m.at < part.ram + 32 || m.at + 32 > part.ram + part.data.size()) continue;
+            const u8* const code = &part.data[m.at - part.ram];
+            u32 hash = 0x811C9DC5;
+            for (int i = -32; i < 32; i++) hash = (hash ^ code[i]) * 0x01000193;
+            if (hash != m.hash) continue;
+            found.push_back({m.at, part.overlay, m.run, "", false, {}});
+            memcpy(found.back().words, code, sizeof found.back().words);
+            hookAt.emplace(m.at, &found.back());
+            break;
+        }
     why = changed ? "it changed " + missing + ", which stay as they are" : "";
     return adapted = true;
 }
@@ -827,15 +850,81 @@ void AttachAdapted(NDS& nds)
     nds.ARM9.Hook = OnHook;
 }
 
-void AdaptedStateLoaded()
+// What a save state has of this. A state is taken where the emulated CPU happens to be, also in the middle of a function that is stopped
+// at again when it returns.
+namespace
+{
+struct Kept
+{
+    u32 mark, size, busy;                       // busy: in the middle of something, which can only go on as it was
+    Strips strips;
+    u32 tilePlaces[0x400];
+    Drawn owners[2][128], drawing[2];
+    u32 filledFrom[2], filledTo[2], owner, picture, hudDrawn, sentOwner, sentPart, gridX, gridY;
+    s32 held;
+    u32 lowerHud, lowerHudShown, returnCount;
+    Return returns[32];
+};
+static_assert(std::is_trivially_copyable_v<Kept>);
+constexpr u32 kKeptMark = 0x31504441;           // "ADP1"
+}
+
+void SaveAdapted(std::vector<uint8_t>& out)
+{
+    if (!adapted) return;
+    const size_t at = out.size();
+    out.resize(at + sizeof(Kept));              // (zeros, also between the fields)
+    const auto keep = [&](size_t field, const void* from, size_t size) { memcpy(&out[at + field], from, size); };
+    const u32 count = (u32)std::min<size_t>(returns.size(), 32), head[3] = {kKeptMark, sizeof(Kept), strips.running || count};
+    const u32 hud[3] = {lowerHud, lowerHudShown, count};
+    keep(0, head, sizeof head);
+    keep(offsetof(Kept, strips), &strips, sizeof strips);
+    keep(offsetof(Kept, tilePlaces), tilePlaces, sizeof tilePlaces);
+    keep(offsetof(Kept, owners), owners, sizeof owners);
+    keep(offsetof(Kept, drawing), drawing, sizeof drawing);
+    keep(offsetof(Kept, filledFrom), filledFrom, sizeof filledFrom);
+    keep(offsetof(Kept, filledTo), filledTo, sizeof filledTo);
+    const u32 now[7] = {owner, picture, hudDrawn, sentOwner, sentPart, gridX, gridY};
+    keep(offsetof(Kept, owner), now, sizeof now);
+    keep(offsetof(Kept, held), &held, sizeof held);
+    keep(offsetof(Kept, lowerHud), hud, sizeof hud);
+    if (count) keep(offsetof(Kept, returns), returns.data(), count * sizeof(Return));
+}
+
+bool AdaptedStateFits(const uint8_t* data, size_t size)
+{
+    if (!size) return true;                     // (of a version that didn't adapt mods, or played with both screens)
+    u32 head[3];
+    if (size < sizeof head) return false;
+    memcpy(head, data, sizeof head);
+    return head[0] == kKeptMark && (!head[2] || (adapted && size == sizeof(Kept) && head[1] == size));
+}
+
+void LoadAdapted(const uint8_t* data, size_t size)
 {
     if (!adapted) return;
     returns.clear();
-    strips.running = false;
+    strips = {};
     memset(tilePlaces, 0, sizeof tilePlaces);
     for (int e = 0; e < 2; e++) filledFrom[e] = 0, filledTo[e] = 127, drawing[e] = {};
     owner = picture = hudDrawn = 0;
     held = 0;
+    if (size != sizeof(Kept) || !AdaptedStateFits(data, size)) return;
+    Kept k;
+    memcpy(&k, data, sizeof k);
+    strips = k.strips;
+    memcpy(tilePlaces, k.tilePlaces, sizeof tilePlaces);
+    memcpy(owners, k.owners, sizeof owners);
+    memcpy(drawing, k.drawing, sizeof drawing);
+    for (int e = 0; e < 2; e++) filledFrom[e] = std::min(k.filledFrom[e], 128u), filledTo[e] = std::min(k.filledTo[e], 127u);
+    owner = k.owner, picture = k.picture, hudDrawn = k.hudDrawn, sentOwner = k.sentOwner, sentPart = k.sentPart, gridX = k.gridX, gridY = k.gridY;
+    held = std::clamp(k.held, 0, 32);
+    lowerHud = k.lowerHud, lowerHudShown = k.lowerHudShown;
+    for (u32 i = 0; i < std::min(k.returnCount, 32u); i++)
+    {
+        returns.push_back(k.returns[i]);
+        Stop(k.returns[i].at);
+    }
 }
 
 bool AdaptedHudDrawn() { return lowerHudShown; }
