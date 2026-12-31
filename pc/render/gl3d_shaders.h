@@ -476,7 +476,9 @@ vec4 TextureLookup_Nearest(vec2 st)
 
     int tw = 8 << ((attr >> 20) & 0x7);
     int th = 8 << ((attr >> 23) & 0x7);
-    ivec4 st_full = ivec4(ivec2(st), tw, th);
+    // Match the DS's arithmetic shift before wrapping. Truncating negative UVs
+    // selects an opaque row under the shells of Spike Tops and Buzzy Beetles.
+    ivec4 st_full = ivec4(ivec2(floor(st)), tw, th);
 
     ivec2 vramaddr = ivec2((attr & 0xFFFF) << 3, paladdr);
     int wrapmode = (attr >> 16);
@@ -493,7 +495,7 @@ vec4 TextureLookup_Nearest(vec2 st)
 
 vec4 TextureLookup_Linear(vec2 texcoord)
 {
-    ivec2 intpart = ivec2(texcoord);
+    ivec2 intpart = ivec2(floor(texcoord));
     vec2 fracpart = fract(texcoord);
 
     int attr = int(fPolygonAttr.y);
