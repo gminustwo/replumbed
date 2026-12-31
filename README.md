@@ -218,10 +218,14 @@ turn mods on and off too, on their "Mods" page, which requires a restart. Every 
 
 - **A mod that changes levels, graphics or music** plays like the game itself: wide, with the HUD, characters and HD graphics.
 - **A mod with a program of its own** (Newer Super Mario Bros. DS and most of the large ones) can't use this port's, so its own runs on melonDS's
-  emulated processor, with both of the DS's screens. "Screens" on the settings' Video page places them; the lower one is touched with the mouse, or
-  with the right stick and a press on it. "Only the one in use" there shows a single large one, which changes to the lower one for the menus that
-  the game has there; Tab changes it too, and the right stick brings the lower one. Save states, rewinding, high frame rates and texture packs
-  work; the wide view, the HUD, characters and saving by itself don't.
+  emulated processor, which takes a faster computer than the game itself does. The port adapts it while it runs: where it still has the
+  original game's functions, it plays **in one wide screen** too, with the HUD, the wide camera, DS mode, save states, rewinding, high frame
+  rates and texture packs. That works for patches for the US release, and is made and tried with Newer Super Mario Bros. DS; its file
+  menu shows both of the DS's screens. Characters and saving by itself don't work in such a mod.
+  One that changed too much of the camera or the level drawing is played with both screens throughout (the log says what it changed):
+  "Screens" on the settings' Video page places them, and the lower one is touched with the mouse, or with the right stick and a press on it.
+  "Only the one in use" there shows a single large one, which changes to the lower one for the menus that the game has there; Tab
+  changes it too, and the right stick brings the lower one.
 - Use a patch made for your ROM. A patch for the US release may not work with the European release, and vice versa.
 - Achievements are off in a mod. Online, everyone needs the same one, of the first kind.
 
