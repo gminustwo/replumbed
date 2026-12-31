@@ -254,6 +254,10 @@ public:
     // Replumbed: when set, it runs in place of the interpreter until ARM9Target: the game compiled for this
     // computer (pc/host/game_host.cpp).
     void (*NativeRun)(ARMv5* cpu) = nullptr;
+    // And for a mod's program, which the interpreter runs: a bit for each word of main memory. Before an ARM instruction that has one
+    // (CurInstr, with R[15] 8 bytes further on) Hook is called; it can change it or jump (pc/host/own_game.cpp).
+    const u8* HookBits = nullptr;
+    void (*Hook)(ARMv5* cpu) = nullptr;
 
     // all code accesses are forced nonseq 32bit
     u32 CodeRead32(u32 addr, bool branch);

@@ -266,11 +266,11 @@ Listening listens;                    // Listens()
 
 // The program has no Quit page before the game, and no Prelaunch page in it; the start screen has its own for the mods. A mod of the
 // game earns no achievements, and what has a program of its own doesn't have this one's HUD.
-bool modded = false, ownProgram = false, dsMode = false;
+bool modded = false, ownScreens = false, dsMode = false;
 bool Shows(int t)
 {
     if (launcher) return t != TabQuit && t != TabMods;
-    return t != TabPrelaunch && !(modded && t == TabAwards) && !((ownProgram || dsMode) && t == TabHud);
+    return t != TabPrelaunch && !(modded && t == TabAwards) && !((ownScreens || dsMode) && t == TabHud);
 }
 
 // The save state slots: what each holds, its picture as a texture.
@@ -453,18 +453,18 @@ std::vector<Row> VideoRows(const Model& m)
         return r;
     };
     std::vector<Row> rows = {Make(Row::Heading, tr("Display"))};
-    if (!m.ownProgram && m.dsMode) rows.push_back(SwitchRow(tr("DS mode"), "display.ds_mode", false));
-    const bool two = m.ownProgram || (m.dsMode && Get("display.ds_mode", "0") == "1"), apart = Get("display.screens", "auto") == "two";
+    if (!m.ownScreens && m.dsMode) rows.push_back(SwitchRow(tr("DS mode"), "display.ds_mode", false));
+    const bool two = m.ownScreens || (m.dsMode && Get("display.ds_mode", "0") == "1"), apart = Get("display.screens", "auto") == "two";
     if (two)
     {
         std::vector<std::pair<std::string, std::string>> ways = {{"auto", tr("One large")}, {"same", tr("Same size")}, {"above", tr("One above the other")}};
 #ifndef __ANDROID__         // (nothing there would bring the other one)
-        if (m.ownProgram) ways.insert(ways.begin() + 1, {"one", tr("Only the one in use")});
+        if (m.ownScreens) ways.insert(ways.begin() + 1, {"one", tr("Only the one in use")});
 #endif
         if (second::There() || apart) ways.push_back({"two", tr("On two displays")});
         rows.push_back(ChoiceRow(tr("Screens"), "display.screens", ways));
     }
-    if (!m.ownProgram && (!two || apart))
+    if (!m.ownScreens && (!two || apart))
     {
         rows.push_back(ChoiceRow(tr("Aspect ratio"), "display.aspect", {{"auto", tr("Window")}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"4:3", tr("4:3 (original)")}}));
         rows.push_back(ChoiceRow(tr("Small rooms"), "display.small_rooms", {{"extend", tr("Extend walls")}, {"pillarbox", tr("Pillarbox")}}));
@@ -2800,7 +2800,7 @@ void Frame(Model& m, int dw, int dh, double now)
     settings = m.settings;
     const bool localeChanged = tr.locale != m.text.locale;
     tr = m.text;
-    modded = !m.mod.empty(), ownProgram = m.ownProgram, dsMode = m.dsMode && Get("display.ds_mode", "0") == "1";
+    modded = !m.mod.empty(), ownScreens = m.ownScreens, dsMode = m.dsMode && Get("display.ds_mode", "0") == "1";
     windowH = dh;
     // Rebuild the atlas when switching cartridges or resizing the window.
     // (on a phone's small screen all of it is a little larger)

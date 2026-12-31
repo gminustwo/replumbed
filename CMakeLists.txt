@@ -224,6 +224,7 @@ target_sources(replumbed PRIVATE
     pc/achievements/phone.cpp
     pc/achievements/http.cpp
     pc/host/game_host.cpp
+    pc/host/own_game.cpp
     pc/host/resources.cpp
     pc/host/asia.cpp
     pc/host/europe.cpp
