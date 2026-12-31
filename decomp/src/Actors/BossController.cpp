@@ -720,6 +720,11 @@ bool BossController::setupState()
     Player* player = getClosestPlayer(&distanceX, &distanceY);
     if (distanceX < 0)
         distanceX = -distanceX;
+#ifdef PC_COOP
+    // Somebody who is ahead of the picture comes before the tank does.
+    if (boss == MONTY_TANK && ProcessManager::getNextObjectByObjectID(OBJECT_MONTY_TANK, NULL) == NULL)
+        return true;
+#endif
     if (distanceX < triggerDistances[boss]) {
         player->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
         player->velH = 0;

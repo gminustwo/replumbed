@@ -875,7 +875,7 @@ void Item::storePowerup(s32 playerID, u8 powerup, u8 stored)
         StageHUD::giveItem(playerID, powerup);
         return;
     }
-    if (playerID == (s32)Game::localPlayerID)
+    if (playerID == (s32)Game::localPlayerID COOP_OR(true))
         SND::playSFX(SFX_ITEM_STORED);
     getCollectablePoints(4, playerID);
 }

@@ -95,7 +95,7 @@ Room FindRoom()
     const float width = frameGameWidth;
     if (width <= 256.0f || !player || !vsMode || !sides || !camera || !cameraWidth || !blocks || game::At<int32_t>(vsMode)) return room;
     const uint32_t p = game::Picture(game::At<uint32_t>(player)), area = game::At<uint32_t>(blocks);
-    if (area < 0x02000000u || area >= 0x02400000u || (game::At<uint16_t>(area + 2) & 0x20)) return room;     // (one that goes around)
+    if (area < 0x02000000u || area >= 0x027E0000u || (game::At<uint16_t>(area + 2) & 0x20)) return room;     // (one that goes around)
     const int32_t left = game::At<int32_t>(sides + p * 8), right = game::At<int32_t>(sides + p * 8 + 4);
     const float zoom = game::At<int32_t>(cameraWidth + p * 4) / 4096.0f / width;
     if (right - left < 0x100000 || zoom < 0.1f) return room;

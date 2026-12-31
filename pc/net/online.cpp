@@ -183,7 +183,8 @@ public:
 private:
     struct Way                                          // to another player
     {
-        int pc = 0, seat = 0, go = 1;                   // go: which try to connect this is; who joins counts
+        int pc = 0, seat = 0, go = 1;                   // seat: on the service, 0 once it is free again; go: which try to connect this is,
+                                                        // who joins counts
         bool up = false, channel[2] = {false, false};
         double since = 0;
     };
@@ -293,7 +294,12 @@ private:
         else if (t == "left" && host)
         {
             for (auto& c : ways)
-                if (c.second.seat == m["id"].Int() && !c.second.up) { Drop(c.first); break; }       // (they gave up)
+            {
+                if (c.second.seat != m["id"].Int()) continue;
+                if (c.second.up) c.second.seat = 0;     // (they are connected and need the service no more: whoever comes next gets the seat)
+                else Drop(c.first);                     // (they gave up)
+                break;
+            }
         }
         else if (t == "signal") OnSignal(m);
         else if (t == "room" && !host)

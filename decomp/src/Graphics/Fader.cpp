@@ -193,7 +193,7 @@ bool Fader::updateFadeOut(s32 frames, s32 playerID)
             brightnessIncrement[playerID] = FX32(1);
         else
             brightnessIncrement[playerID] = FX_Div(FX32(1), frames << 12);
-        if (playerID == (s32)Game::localPlayerID && (fadingTarget[playerID] & MAIN_SCREEN)) {
+        if ((playerID == (s32)Game::localPlayerID COOP_OR(true)) && (fadingTarget[playerID] & MAIN_SCREEN)) {
             switch (fadingType) {
             case STATIC_MASK:
                 setupStaticMask(MASK_OPEN, playerID);
@@ -224,7 +224,7 @@ bool Fader::updateFadeIn(s32 frames, s32 playerID)
             brightnessIncrement[playerID] = FX32(-1);
         else
             brightnessIncrement[playerID] = FX_Div(FX32(-1), frames << 12);
-        if (playerID == (s32)Game::localPlayerID && (fadingTarget[playerID] & MAIN_SCREEN)) {
+        if ((playerID == (s32)Game::localPlayerID COOP_OR(true)) && (fadingTarget[playerID] & MAIN_SCREEN)) {
             GX_SetVisiblePlane(Game::visiblePlaneMain);
             switch (fadingType) {
             case STATIC_MASK:

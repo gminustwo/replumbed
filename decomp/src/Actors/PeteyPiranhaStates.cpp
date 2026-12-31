@@ -128,7 +128,7 @@ bool PeteyPiranha::defeatedState(s32 arg)
 {
     if (updateStep == 0) {
         Game::getPlayer(FIRST_PLAYER)->scoreComboStandard = 0;
-        Stage::stageClearerID = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
         forceUpdate = true;
@@ -227,7 +227,7 @@ bool PeteyPiranha::squashedState(s32 arg)
 {
     if (updateStep == 0) {
         Game::getPlayer(FIRST_PLAYER)->scoreComboStandard = 0;
-        Stage::stageClearerID = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         Stage::clockStops |= Stage::CLOCK_BOSS;
         SND::stopBGM(60);
         forceUpdate = true;

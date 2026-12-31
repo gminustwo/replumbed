@@ -666,7 +666,7 @@ void StageLayout::enterView(Vec3& focus, u8 playerID, bool areaStarts)
         = FX_Mul(width, screenScrollSpeeds[backgrounds[playerID].scrollSpeedX & SCREEN_SCROLL_SPEED_MASK]);
     foregroundScrollWidth[playerID]
         = FX_Mul(width, screenScrollSpeeds[foregrounds[playerID].scrollSpeedX & SCREEN_SCROLL_SPEED_MASK]);
-    if (playerID == Game::localPlayerID) {
+    if (playerID == Game::localPlayerID COOP_OR(true)) {
         setupBackground(playerID);
         setupForeground(playerID);
     }
@@ -690,7 +690,7 @@ void StageLayout::enterView(Vec3& focus, u8 playerID, bool areaStarts)
     updateAffineCenters(focus, playerID);
     unk534[playerID] = 0;
     unk53C[playerID] = 0;
-    if (playerID == Game::localPlayerID) {
+    if (playerID == Game::localPlayerID COOP_OR(true)) {
         setupTileset(playerID);
         if (rasterPage != RASTER_OFF) {
             buildRaster(playerID);      // both pages

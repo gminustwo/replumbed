@@ -104,7 +104,7 @@ void StageLayout::resetScroll()
             updateCameraSize(playerID);
             updateScroll(focus, Stage::cameraSpeed[playerID], playerID);
         }
-        if (playerID == (u8)Game::localPlayerID) {
+        if (playerID == (u8)Game::localPlayerID COOP_OR(true)) {
             if (rasterPage != RASTER_OFF) {
                 buildRaster(playerID);          // both pages
                 buildRaster(playerID);

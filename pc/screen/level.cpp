@@ -49,7 +49,7 @@ const Places& Where()
 }
 const int kTerrainBG = 2;
 
-bool InRam(uint32_t a, uint32_t size) { return a >= 0x02000000u && a + size <= 0x02400000u; }
+bool InRam(uint32_t a, uint32_t size) { return a >= 0x02000000u && a + size <= 0x027E0000u; }       // (above 4 MB: in co-op)
 
 // The tile drawTileColumn draws for a tile number:
 // the number itself, but for some number ranges in some tilesets, and for tiles the game animates by

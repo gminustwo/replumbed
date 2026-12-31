@@ -145,7 +145,7 @@ const fx32 StageHUD::starCoinBeat[STAR_COIN_BEAT_FRAMES] = {
 
 u32 StageHUD::powersOfTen[7] = { 10000000, 1000000, 100000, 10000, 1000, 100, 10 };
 
-static inline bool isLocalPlayer(s32 playerID) { return playerID == (s32)Game::localPlayerID; }
+static inline bool isLocalPlayer(s32 playerID) { return playerID == (s32)Game::localPlayerID COOP_OR(true); }
 
 static inline void setScale(Vec2& scale, fx32 factor)
 {

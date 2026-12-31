@@ -2,7 +2,10 @@
 // boot_test game.elf|original rom out_dir frames [every] [keys...]
 // Keys: "300:A", "400-420:RIGHT+B", of another player in co-op "2@300:A". "=5:123" sets the PCValue 5, "300=5:123" from
 // frame 300 on. With COOP=1 what the
-// game tells of the players is printed with each picture. With SOUND=file the sound goes there (16-bit stereo, 32768 Hz). For work on pc/host and
+// game tells of the players is printed with each picture. DROP="3000:90:1:0x71:40:4000,..." puts player 1 40 pixels above the object
+// 0x71 every 90 frames from 3000 to 4000, as if it fell on it; with a seventh number, the place of a word in the object, only while that
+// is 0, and the player hangs high above it the rest of the time. HEAPS=1 prints what is left
+// of the game's memory. With SOUND=file the sound goes there (16-bit stereo, 32768 Hz). For work on pc/host and
 // pc/game.
 #include <cstdio>
 #include <cstdlib>
@@ -34,6 +37,43 @@ extern "C" { extern const unsigned char nsmb_game_elf[1] = { 0 }; extern const u
 
 struct Input { long from, to; u32 keys; int player; };
 struct Value { long from; int index; u32 value; };
+struct Drop { long from, every; int player; u32 object; int above; long to; int guard, falls; };
+
+// Of a class of the game's: its first one's address, 0: there is none. (Entity/Base.hpp, List.hpp, Actor.hpp)
+static u32 Find(u32 objectID)
+{
+    static const u32 lists = game::Symbol("_ZN4Game17idLookupProcessesE");
+    for (int i = 0; lists && i < 8; i++)
+        for (u32 node = game::At<u32>(lists + 8 * i); node; node = game::At<u32>(node + 4))
+            if (const u32 base = game::At<u32>(node + 8); base && game::At<u16>(base + 0xC) == objectID) return base;
+    return 0;
+}
+// What is left of the game's memory: all of a heap's free blocks, and the largest. (System/Heap.hpp, Nitro/FndInternal.hpp)
+static void PrintHeaps(long frame)
+{
+    for (const char* name : { "_ZN6Memory11rootHeapPtrE", "_ZN6Memory11gameHeapPtrE" })
+    {
+        const u32 at = game::Symbol(name), heap = at ? game::At<u32>(at) : 0;
+        if (!heap) continue;
+        u32 all = 0, largest = 0;
+        for (u32 block = game::At<u32>(game::At<u32>(heap + 0x14) + 0x24); block; block = game::At<u32>(block + 0xC))
+        {
+            const u32 size = game::At<u32>(block + 4);
+            all += size, largest = std::max(largest, size);
+        }
+        printf("%ld: %s has %u of %u bytes left, the largest block %u\n", frame, strstr(name, "root") ? "root heap" : "game heap", all, game::At<u32>(heap + 8), largest);
+    }
+}
+static bool DropOn(const Drop& d, int above)
+{
+    static const u32 players = game::Symbol("_ZN4Game7playersE");
+    const u32 object = Find(d.object), player = players ? game::At<u32>(players + 4 * (d.player - 1)) : 0;
+    if (!object || !player) return false;
+    game::At<s32>(player + 0x60) = game::At<s32>(object + 0x60);
+    game::At<s32>(player + 0x64) = game::At<s32>(object + 0x64) + (above << 12);
+    game::At<s32>(player + 0xD0) = 0, game::At<s32>(player + 0xD4) = -(2 << 12);
+    return true;
+}
 
 static u32 Keys(const std::string& text)
 {
@@ -121,6 +161,16 @@ int main(int argc, char** argv)
         nds->Start();
     };
     boot(0);
+    std::vector<Drop> drops;
+    if (const char* text = getenv("DROP"))
+    {
+        std::stringstream s(text);
+        for (std::string part; std::getline(s, part, ',');)
+        {
+            Drop d{};
+            if (sscanf(part.c_str(), "%ld:%ld:%d:%i:%d:%ld:%i", &d.from, &d.every, &d.player, (int*)&d.object, &d.above, &d.to, &d.guard) >= 6 && d.every > 0) drops.push_back(d);
+        }
+    }
     FILE* sound = getenv("SOUND") ? fopen(getenv("SOUND"), "wb") : nullptr;
     const auto start = std::chrono::steady_clock::now();
     for (long frame = 0; frame < frames; frame++)
@@ -134,6 +184,20 @@ int main(int argc, char** argv)
             game::SetValue(PC_COOP_KEYS_01, keys[0] | keys[1] << 16);
             game::SetValue(PC_COOP_KEYS_23, keys[2] | keys[3] << 16);
         }
+        for (Drop& d : drops)
+        {
+            if (frame < d.from || frame > d.to) continue;
+            const bool now = (frame - d.from) % d.every == 0;
+            const u32 object = d.guard ? Find(d.object) : 0;
+            if (now && !(object && game::At<u32>(object + d.guard)))
+            {
+                const bool done = DropOn(d, d.above);
+                if (d.every > 1) printf("%ld: player %d %s\n", frame, d.player, done ? "dropped" : "not dropped: no such object");
+                d.falls = 45;
+            }
+            else if (d.falls > 0) d.falls--;
+            else if (object) DropOn(d, 120);
+        }
         nds->RunFrame();
         s16 samples[4096];
         for (int n; sound && (n = nds->SPU.ReadOutput(samples, 2048)) > 0;) fwrite(samples, 4, n, sound);
@@ -142,6 +206,7 @@ int main(int argc, char** argv)
             char name[64];
             snprintf(name, sizeof name, "/%05ld.ppm", frame + 1);
             WritePicture(*nds, out + name);
+            if (getenv("HEAPS") && !original) PrintHeaps(frame + 1);
             if (getenv("COOP") && !original)
             {
                 const u32 phases = game::GetValue(PC_OUT_COOP_PHASES);

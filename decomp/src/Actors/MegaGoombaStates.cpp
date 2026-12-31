@@ -83,7 +83,7 @@ bool MegaGoomba::defeatedState(void*)
     if (updateStep == 0) {
         cooldownB = 2;
         updateStep++;
-        Stage::stageClearerID = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         zooms = false;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);

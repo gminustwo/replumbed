@@ -441,7 +441,7 @@ void StageLayout::updateLookAhead(fx32 focusX, const Vec3& speed, s32 playerID)
     lookAheadPixels[playerID] = look >> 12;
 }
 
-static inline bool isLocal(s32 playerID) { return playerID == (s32)Game::localPlayerID; }
+static inline bool isLocal(s32 playerID) { return playerID == (s32)Game::localPlayerID COOP_OR(true); }
 
 static inline void endLookSound(StageLayout& layout, s32 playerID)
 {

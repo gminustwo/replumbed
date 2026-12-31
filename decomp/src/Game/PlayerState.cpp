@@ -190,12 +190,12 @@ void Game::setPlayerDead(s32 playerID, bool dead)
 
 u8 Game::getPlayerInventoryPowerup(s32 playerID)
 {
-    return playerInventoryPowerup[playerID];
+    return playerInventoryPowerup[PICTURE(playerID)];
 }
 
 void Game::setPlayerInventoryPowerup(s32 playerID, u8 powerup)
 {
-    playerInventoryPowerup[playerID] = powerup;
+    playerInventoryPowerup[PICTURE(playerID)] = powerup;
 }
 
 u8 Game::getPlayerCharacter(s32 playerID)

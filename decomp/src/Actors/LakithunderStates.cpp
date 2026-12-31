@@ -157,7 +157,7 @@ bool Lakithunder::defeatedState()
         unk564 = 0x10;
         unk566 = 0;
         playOnce(ANIMATION_DEAD);
-        Stage::stageClearerID = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
         forceUpdate = true;

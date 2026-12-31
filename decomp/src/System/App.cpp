@@ -38,7 +38,11 @@ u32 App::bootTarget;
 u32 App::bootScene;
 void* App::exceptionContext;
 
+#ifdef PC_COOP
+#define GAME_HEAP_SIZE 0x60000
+#else
 #define GAME_HEAP_SIZE 0x38000
+#endif
 #define STOP_DELAY 180   // frames with the picture on after the card was pulled out
 #define WAKE_UP_DELAY 30
 #define LID_CLOSED_SFX 0xEF

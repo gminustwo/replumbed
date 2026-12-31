@@ -351,7 +351,7 @@ bool BossSwitch::pressedState(s32 arg)
     if (updateStep == 0) {
         Player* player = Game::getPlayer(FIRST_PLAYER);
         player->scoreComboStandard = 0;
-        Stage::stageClearerID = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
         forceUpdate = true;
