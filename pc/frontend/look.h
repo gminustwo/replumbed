@@ -63,6 +63,8 @@ std::string Fit(Weight weight, float px, const std::string& text, float w);     
 enum Icon { None, Play, Gear, Close, Folder, Box, Check, Heart, Back, Star, Download, Discord };
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 middle, float size, ImU32 color);
 
+ImTextureID Picture(const std::string& png);    // of a .png with 8 bits a channel and opacity (0: it is none)
+void Drop(ImTextureID picture);
 ImTextureID ProgramIcon();
 ImTextureID Glow();                             // around the icon
 }

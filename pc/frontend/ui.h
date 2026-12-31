@@ -13,6 +13,7 @@
 
 #include "link.h"
 #include "menu_text.h"
+#include "store.h"
 #include "title.h"
 #include "update.h"
 
@@ -68,6 +69,7 @@ struct Model
     bool makesCharacter = false;             // another one is being made
     bool adds = false;                       // a file is being added
     std::vector<std::string> mods;           // of the game itself (mods.h), in user/mods, by name
+    store::View store;                       // those on the project's own site
     std::string saveFile;                    // of the game, or of the mod that is chosen ("": none yet)
     std::string mod;                         // the one that is played ("": none)
     bool ownProgram = false;                 // ... which has a program of its own
@@ -97,6 +99,9 @@ enum class Act
     PickGame,         // (Android) a game that the HD graphics are made from; key: "deluxe", "wiiu", "wii", "wii_textures"
     AddFile,          // key: what is added (added.h), or what a character is made from
     GetMods,          // key: the page with mods, for the browser
+    LookForMods,      // the list of those on the project's site (store.h)
+    DownloadMod, StopMod, TakeOffMod,       // key: its name there
+    RemoveMod,        // key: its file without the ending, in the user folder ("characters/Bolt")
     StopHd,
     Update, StopUpdate,             // to the newer version (in the game: back to the start screen for it)
     SettingChanged,   // key: the setting ("display.aspect", "controls", ...), already changed in Model::settings
@@ -141,6 +146,7 @@ bool WantsMouse();
 void ShowPage(int page);
 int PageCount();
 bool AddsMods();        // the start screen's page of the mods is up
+bool ShowsStore();      // the page with the mods on the project's site
 // The cursor is on the Audio page's music or effects: 0 the DS's are chosen, from 1 on a pack of Model::soundPacks; -1: it isn't.
 struct Listening { int pack = -1; bool effect = false; };
 Listening Listens();

@@ -19,6 +19,8 @@ struct View
     std::string problem;                // Failed
 };
 
+// What the program calls itself when it asks a server.
+std::string Agent(const std::string& version);
 // At the start: clears away what the last update left.
 void Start(const std::string& programDir, const std::string& version);
 void Check();                           // looks for a newer version (on a thread of its own)
