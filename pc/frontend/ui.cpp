@@ -258,7 +258,7 @@ int tab = TabGame;
 int sel[TabCount] = {};
 float scrollY[TabCount] = {};
 bool onTabs = true;                   // the cursor is on the tab bar, not in the page
-int quitAsked = 0;                    // the Quit page: 1 to the start screen, 2 to the desktop, 3 to the start screen for the newer version
+int quitAsked = 0;                    // the Quit page: 1 to the start screen, 2 to the desktop, 3 to the start screen for the newer version, 4 (also on the Mods page) to start again
 double pageSince = 0;                 // when the page came (it slides in)
 double changedAt = 0;                 // when a value last changed (its plate pops)
 bool bringIntoView = true;
@@ -535,6 +535,14 @@ std::vector<Row> AudioRows(const Model& m)
     return rows;
 }
 
+// Asked before it is done, as quitting is: what wasn't saved is lost.
+constexpr int kAskedRestart = 4;
+void AskRestart(std::vector<Row>& rows)
+{
+    rows.push_back(Action(tr("Yes, restart"), [] { requests.push_back({Act::Restart}); }));
+    rows.push_back(Action(tr("Cancel"), [] { quitAsked = 0; }));
+}
+
 std::vector<Row> QuitRows(const Model& m)
 {
 #ifdef __ANDROID__
@@ -547,7 +555,13 @@ std::vector<Row> QuitRows(const Model& m)
     {
         rows.push_back(Action(tr("Quit to Start Screen"), [] { quitAsked = 1; }));
         rows.push_back(Action(kQuit, [] { quitAsked = 2; }));
+        rows.push_back(Action(tr("Restart the Game"), [] { quitAsked = kAskedRestart; }));
         if (m.update.state == update::State::Found) rows.push_back(Action(tr("Update to ") + m.update.version, [] { quitAsked = 3; }));
+        return rows;
+    }
+    if (quitAsked == kAskedRestart)
+    {
+        AskRestart(rows);
         return rows;
     }
     rows.push_back(Action(quitAsked == 1 ? tr("Yes, quit to Start Screen") : quitAsked == 2 ? kQuitYes : tr("Yes, quit and update"),
@@ -1001,7 +1015,14 @@ std::vector<Row> ModRows(const Model& m)
         }
     };
     list(tr("Levels and games"), m.mods, "game.mod");
-    if (!m.mods.empty()) r.push_back(Make(Row::Info, tr("Turning one on or off requires a restart"), Get("game.mod") != m.mod ? tr("Restart required") : ""));
+    if (!m.mods.empty())
+    {
+        const bool other = Get("game.mod") != m.mod;
+        r.push_back(Make(Row::Info, tr("Turning one on or off requires a restart"), other ? tr("Restart required") : ""));
+        if (!other) quitAsked = 0;
+        else if (quitAsked == kAskedRestart) AskRestart(r);
+        else r.push_back(Action(tr("Restart Now"), [] { quitAsked = kAskedRestart; }));
+    }
     if (!m.ownProgram) list(tr("Characters"), m.characters, "game.player");
     return r;
 }

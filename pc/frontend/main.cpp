@@ -243,6 +243,7 @@ struct Options
     // --input: from each frame on, these DS keys are held (tests). Empty: the player's input.
     std::vector<std::pair<long, u32>> script;
     bool launcher = false;      // --launcher: the launcher, even when it is set to be skipped
+    bool again = false;         // --play-again: the game was running and starts once more (StartAgain)
     bool asStarted = false;     // --as-started (tests): the launcher, unless it is set to be skipped
     bool update = false;        // --update: the launcher, which installs the newest version if there is a newer one
     bool play = false;          // --play: the game at once, without the launcher
@@ -1168,19 +1169,24 @@ std::string Placed(const std::string& file, const std::string& folder)
 }
 #endif
 
-// From the game back to the start screen: the program starts again with it. The first one stays, without a window, until the last
-// one ends: whatever started it (Steam) sees the game running.
-// update: it loads and installs the newer version first. (After that the program's file is the new one.)
-int StartAgain(char** argv, bool update)
+// From the game back to the start screen, or into the game once more: the program starts again. The first one stays, without a window,
+// until the last one ends: whatever started it (Steam) sees the game running.
+enum class Again
+{
+    Launcher,
+    Update,         // it loads and installs the newer version first. (After that the program's file is the new one.)
+    Play            // the game at once, with what is chosen now (another mod)
+};
+int StartAgain(char** argv, Again how)
 {
 #ifdef _WIN32
-    const DWORD kAgain = 77, kAgainToUpdate = 78;       // (what the ones after the first end with, for the next)
-    DWORD code = update ? kAgainToUpdate : kAgain;
+    const DWORD kAgain = 77, kAgainToUpdate = 78, kAgainToPlay = 79;        // (what the ones after the first end with, for the next)
+    DWORD code = how == Again::Update ? kAgainToUpdate : how == Again::Play ? kAgainToPlay : kAgain;
     if (GetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", nullptr, 0)) return (int)code;
     SetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", L"1");
-    while (code == kAgain || code == kAgainToUpdate)
+    while (code == kAgain || code == kAgainToUpdate || code == kAgainToPlay)
     {
-        std::wstring command = std::wstring(GetCommandLineW()) + L" --launcher" + (code == kAgainToUpdate ? L" --update" : L"");
+        std::wstring command = std::wstring(GetCommandLineW()) + (code == kAgainToPlay ? L" --play-again" : code == kAgainToUpdate ? L" --launcher --update" : L" --launcher");
         STARTUPINFOW si{};
         si.cb = sizeof si;
         PROCESS_INFORMATION pi{};
@@ -1196,9 +1202,9 @@ int StartAgain(char** argv, bool update)
     // (the same process, so whatever started it goes on seeing it)
     std::vector<char*> args;
     for (char** a = argv; *a; a++)
-        if (strcmp(*a, "--launcher") && strcmp(*a, "--update")) args.push_back(*a);
-    args.push_back((char*)"--launcher");
-    if (update) args.push_back((char*)"--update");
+        if (strcmp(*a, "--launcher") && strcmp(*a, "--update") && strcmp(*a, "--play-again")) args.push_back(*a);
+    args.push_back((char*)(how == Again::Play ? "--play-again" : "--launcher"));
+    if (how == Again::Update) args.push_back((char*)"--update");
     args.push_back(nullptr);
 #ifdef __APPLE__
     const char* const files = "/dev/fd";
@@ -1427,6 +1433,8 @@ int main(int argc, char** argv)
         }
         else if (a == "--ui-shot-at") opt.uiShotAt = atol(next().c_str());
         else if (a == "--play") opt.play = true;
+        // (the last option, from StartAgain: whatever the first start was, a state to load or the launcher, isn't meant again)
+        else if (a == "--play-again") opt.play = opt.again = true, opt.launcher = opt.asStarted = opt.update = false, opt.loadState = 0;
         else if (a == "--load-state") { opt.loadState = std::clamp(atoi(next().c_str()), 1, states::kSlots); opt.play = true; }
         else if (a == "--state-script")
         {
@@ -1997,6 +2005,7 @@ int main(int argc, char** argv)
     };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
     bool showLauncher = ui::Ready() && (opt.launcher || opt.asStarted || (!testRun && !opt.play)) && !opt.glTest;
+    if (opt.again) fprintf(stderr, "start: the game at once: it was restarted from its menu\n");
     long uiPass = 0;
     std::vector<std::pair<long, Options::UiStep>> uiHeld;   // (until which pass)
     if (!opt.uiScript.empty() && SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0) < 0)
@@ -2655,7 +2664,7 @@ int main(int argc, char** argv)
             discord::Finish();
             RecordEnd();
             log_finish(updated ? "the new version starts" : "closed in the launcher");
-            return updated && !quitLauncher ? StartAgain(argv, false) : 0;
+            return updated && !quitLauncher ? StartAgain(argv, Again::Launcher) : 0;
         }
         opt.rom = m.romPath;
         applySettings();
@@ -3013,6 +3022,7 @@ int main(int argc, char** argv)
     bool quit = false, gameFailed = false;
     bool toStart = false;         // (quit: to the start screen)
     bool toUpdate = false;        // (... for the newer version)
+    bool toPlay = false;          // (quit: and the game starts once more)
     // Drawing between game frames: the clock's start, the game frames run, the last two frames.
     std::atomic<double> gameStart{0};
     std::atomic<long> gameDone{0}, perfGameFrames{0};
@@ -4536,6 +4546,7 @@ int main(int argc, char** argv)
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
                     case ui::Act::Update: quit = toStart = toUpdate = true; break;
+                    case ui::Act::Restart: quit = toPlay = true; break;
                     case ui::Act::SaveState: askState(true, r.slot); break;
                     case ui::Act::LoadState:
                         askState(false, r.slot);
@@ -5239,7 +5250,7 @@ int main(int argc, char** argv)
     if (gameThread.joinable()) gameThread.join();
     together::Finish();
     past::Stop();
-    const char* how = gameFailed ? "the game stopped" : toStart ? "back to the start screen" : host::StopRequested ? "the console stopped itself"
+    const char* how = gameFailed ? "the game stopped" : toStart ? "back to the start screen" : toPlay ? "it starts again" : host::StopRequested ? "the console stopped itself"
                     : quit ? "the window was closed" : "the frames given ran";
     if (const std::string slow = game::FaultPlaces(8); !slow.empty())
         fprintf(stderr, "game: slow accesses to the DS's hardware, the most frequent: %s\n", slow.c_str());
@@ -5288,6 +5299,6 @@ int main(int argc, char** argv)
     nds.reset();
     SDL_Quit();
     log_finish(how);
-    if (toStart) return StartAgain(argv, toUpdate);
+    if (toStart || toPlay) return StartAgain(argv, toPlay ? Again::Play : toUpdate ? Again::Update : Again::Launcher);
     return gameFailed ? 3 : 0;
 }
