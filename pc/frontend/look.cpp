@@ -675,6 +675,7 @@ ImTextureID Picture(const std::string& png)
     std::vector<unsigned char> px;
     return ReadPng((const unsigned char*)png.data(), png.size(), w, h, px) ? (ImTextureID)(intptr_t)MakeTexture(w, h, px.data(), false) : (ImTextureID)0;
 }
+ImTextureID Picture(int w, int h, const unsigned char* rgba) { return (ImTextureID)(intptr_t)MakeTexture(w, h, rgba, false); }
 void Drop(ImTextureID picture)
 {
     if (const GLuint t = (GLuint)(intptr_t)picture) glDeleteTextures(1, &t);

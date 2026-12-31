@@ -17,6 +17,9 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <iterator>
+#include <set>
+#include <tuple>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -42,6 +45,7 @@
 #include "hotkeys.h"
 #include "hud.h"
 #include "look.h"
+#include "../render/models.h"
 #include "retro.h"
 #include "savestate.h"
 #include "second_screen.h"
@@ -997,36 +1001,6 @@ void Medal(ImDrawList* dl, ImVec2 c, float r, bool earned)
     dl->AddConvexPolyFilled(inner, 5, color);
 }
 
-// The mods of the game, which start with it, and the characters that play in Mario's place (a mod's own program has none): one or none
-// of each.
-std::vector<Row> ModRows(const Model& m)
-{
-    std::vector<Row> r;
-    const auto list = [&r](const char* title, const std::vector<std::string>& names, const char* key) {
-        r.push_back(Make(Row::Heading, title));
-        if (names.empty()) r.push_back(Make(Row::Info, tr("None yet")));
-        for (const std::string& name : names)
-        {
-            Row c = Make(Row::Switch, name);
-            c.on = Get(key) == name;
-            c.activate = [key, name, on = c.on] { Set(key, on ? "" : name, ""); };
-            c.step = [key, name, on = c.on](int d) { if ((d > 0) != on) Set(key, d > 0 ? name : "", ""); };
-            r.push_back(std::move(c));
-        }
-    };
-    list(tr("Levels and games"), m.mods, "game.mod");
-    if (!m.mods.empty())
-    {
-        const bool other = Get("game.mod") != m.mod;
-        r.push_back(Make(Row::Info, tr("Turning one on or off requires a restart"), other ? tr("Restart required") : ""));
-        if (!other) quitAsked = 0;
-        else if (quitAsked == kAskedRestart) AskRestart(r);
-        else r.push_back(Action(tr("Restart Now"), [] { quitAsked = kAskedRestart; }));
-    }
-    if (!m.ownProgram) list(tr("Characters"), m.characters, "game.player");
-    return r;
-}
-
 std::vector<Row> Rows(const Model& m, double now)
 {
     switch (tab)
@@ -1035,7 +1009,6 @@ std::vector<Row> Rows(const Model& m, double now)
     case TabGame: return GameRows(m);
     case TabStates: return StateRows(m);
     case TabVideo: return VideoRows(m);
-    case TabMods: return ModRows(m);
     case TabHud: return HudRows(m);
     case TabAudio: return AudioRows(m);
     case TabControls: return ControlRows(m, now);
@@ -1052,6 +1025,7 @@ void SwitchTab(int t)
 {
     if (t != tab) pageSince = Clock();
     tab = t;
+    if (tab == TabMods) requests.push_back({Act::LookForMods});
     quitAsked = 0;
     bringIntoView = true;
     if (hotkeys::Capturing()) hotkeys::CaptureCancel();
@@ -1204,6 +1178,454 @@ int DrawPictures(ImDrawList* dl, const std::vector<Row>& rows, int cur, bool onT
     return out;
 }
 
+// ---------------------------------------------------------------- the running game's page with the mods
+
+// Which characters can be played: all but those in game.characters_off (their names, with "/" between them). Mario or one of them is played.
+bool CharacterOn(const std::string& name) { return ("/" + Get("game.characters_off") + "/").find("/" + name + "/") == std::string::npos; }
+void SetCharacterOn(const std::string& name, bool on)
+{
+    if (on == CharacterOn(name)) return;
+    std::string off = "/" + Get("game.characters_off") + "/";
+    if (on) off.erase(off.find("/" + name + "/"), name.size() + 1);
+    else off += name + "/";
+    const size_t from = off.find_first_not_of('/');
+    Set("game.characters_off", from == std::string::npos ? "" : off.substr(from, off.find_last_not_of('/') + 1 - from), "");
+}
+void PlayAs(const std::string& name)        // "": Mario
+{
+    if (!name.empty() && name != "luigi") SetCharacterOn(name, true);
+    Set("game.player", name, "");
+}
+
+const char* KindName(const std::string& kind) { return tr(kind == "character" ? "Character" : kind == "level" ? "Levels and games" : "Texture packs"); }
+std::string Megabytes(uint64_t bytes)
+{
+    char text[24];
+    snprintf(text, sizeof text, "%.1f MB", std::max(0.1, (double)bytes / 1048576.0));
+    return text;
+}
+
+// The pictures of those on the site, and the heads of the characters that are here (0: there is none).
+std::map<std::string, std::pair<std::shared_ptr<const std::string>, ImTextureID>> storePictures;
+std::map<std::string, ImTextureID> faces;
+bool facesOld = false;
+
+ImTextureID StorePicture(const store::Mod& n)
+{
+    auto& [png, picture] = storePictures[n.id];
+    if (n.picture != png)
+    {
+        look::Drop(picture);
+        png = n.picture;
+        picture = png ? look::Picture(*png) : (ImTextureID)0;
+    }
+    return picture;
+}
+ImTextureID Face(const std::string& userDir, const std::string& name)
+{
+    const auto [at, fresh] = faces.try_emplace(name, (ImTextureID)0);
+    int side = 0;
+    std::vector<uint8_t> px;
+    if (fresh && render::Models::ReadFace(userDir + "/characters/" + name + ".nsmbcharacter", side, px)) at->second = look::Picture(side, side, px.data());
+    return at->second;
+}
+void DropFaces()
+{
+    for (const auto& [name, picture] : faces) look::Drop(picture);
+    faces.clear();
+    facesOld = false;
+}
+
+struct ModCard
+{
+    std::string key, name, kind;        // key: "characters/Bolt", or its name on the site
+    std::string folder, file;           // of what is here, a mod of the site too: "characters", "Bolt" ("": it isn't)
+    const store::Mod* mod = nullptr;    // on the site
+};
+// Those that are here, by kind and name; then what else the site has, as it has them.
+std::vector<ModCard> Cards(const Model& m, size_t& here)
+{
+    const struct { const char *folder, *kind; const std::vector<std::string>& names; } parts[] = {
+        {"characters", "character", m.characters}, {"mods", "level", m.mods}, {"textures", "textures", m.texturePacks}};
+    std::vector<ModCard> cards, others;
+    std::set<std::string> taken;        // (by one of the site's)
+    for (const store::Mod& n : m.store.mods)
+    {
+        ModCard c{n.id, n.name, n.kind, "", "", &n};
+        for (const std::string& path : n.files)
+        {
+            const size_t slash = path.find('/'), dot = path.rfind('.');
+            if (slash == std::string::npos || dot == std::string::npos || dot < slash) continue;
+            const std::string folder = path.substr(0, slash), file = path.substr(slash + 1, dot - slash - 1);
+            for (const auto& p : parts)
+                if (folder == p.folder && std::find(p.names.begin(), p.names.end(), file) != p.names.end())
+                {
+                    if (c.file.empty()) c.folder = folder, c.file = file;
+                    taken.insert(folder + "/" + file);
+                }
+        }
+        (c.file.empty() ? others : cards).push_back(std::move(c));
+    }
+    for (const auto& p : parts)
+        for (const std::string& name : p.names)
+            if (!taken.count(p.folder + std::string("/") + name)) cards.push_back({p.folder + std::string("/") + name, name, p.kind, p.folder, name, nullptr});
+    std::sort(cards.begin(), cards.end(), [](const ModCard& a, const ModCard& b) { return std::tie(a.folder, a.name) < std::tie(b.folder, b.name); });
+    here = cards.size();
+    cards.insert(cards.end(), std::make_move_iterator(others.begin()), std::make_move_iterator(others.end()));
+    return cards;
+}
+bool CardOn(const Model& m, const ModCard& c)
+{
+    if (c.folder == "characters") return CharacterOn(c.file);
+    if (c.folder == "mods") return Get("game.mod") == c.file;
+    const std::string used = Get("display.textures", "auto");       // (the first is in use until another is chosen)
+    return used == c.file || (used == "auto" && !m.texturePacks.empty() && m.texturePacks[0] == c.file);
+}
+// Any of the characters can be on, and who is turned on plays at once. Of the others one can be.
+void TurnCard(const ModCard& c, bool on)
+{
+    if (c.folder == "mods") return Set("game.mod", on ? c.file : "", "");
+    if (c.folder == "textures") return Set("display.textures", on ? c.file : "off", "auto");
+    if (on) return PlayAs(c.file);
+    SetCharacterOn(c.file, false);
+    if (Get("game.player") == c.file) PlayAs("");
+}
+
+// Its picture: the site's, a character's head (of one that is here), or a texture pack in the game (previews.h). What is too high for it is cut.
+void DrawCover(ImDrawList* dl, const Model& m, const ModCard& c, ImVec2 a, ImVec2 b, float round)
+{
+    dl->AddRectFilled(a, b, C(menu::kBackdrop), round, ImDrawFlags_RoundCornersTop);
+    const ImTextureID head = c.folder == "characters" ? Face(m.userDir, c.file) : (ImTextureID)0;
+    ImTextureID picture = c.mod && !head ? StorePicture(*c.mod) : (ImTextureID)0;
+    if (!picture && c.folder == "textures") picture = (ImTextureID)(intptr_t)previews::Get("Textures", c.file).texture;
+    const float cut = std::max(0.0f, 0.5f - (b.y - a.y) / (b.x - a.x) * 16 / 9 / 2);
+    if (picture) return dl->AddImageRounded(picture, a, b, ImVec2(0, cut), ImVec2(1, 1 - cut), C(0xFFFFFF), round, ImDrawFlags_RoundCornersTop);
+    const ImVec2 mid((a.x + b.x) / 2, (a.y + b.y) / 2);
+    const float h = b.y - a.y;
+    if (head)
+    {
+        dl->AddCircleFilled(mid, h * 0.47f, C(menu::kRow), 64);
+        dl->AddImage(head, ImVec2(mid.x - h * 0.41f, mid.y - h * 0.41f), ImVec2(mid.x + h * 0.41f, mid.y + h * 0.41f), ImVec2(0, 0), ImVec2(1, 1), C(0xFFFFFF));
+    }
+    else if (!c.mod || c.mod->picture) look::DrawIcon(dl, c.kind == "level" ? look::Star : look::Box, mid, h * 0.4f, C(menu::kLine));
+}
+
+// What can be pressed there.
+struct Stop
+{
+    enum Look { Button, Quiet, Cross, Switch, Choice } look = Button;
+    std::string key;                    // a card's, or "/..."
+    int part = 0;                       // of a card: 0 its button, 1 the one at the right of that
+    ImVec2 a, b;                        // in the page, which may be longer than the screen
+    std::string text, value;
+    bool on = false;
+    std::function<void(int)> press;     // 0: accepted. Switch and Choice: -1 or 1 for the left or the right of it. (None: it can't be pressed now.)
+};
+
+// As the site shows them: a card for each, with its picture. What is here can be turned on and off and removed; the rest is downloaded.
+void DrawModCards(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+{
+    static std::string at, asks;        // where the cursor is; the card that asks whether to remove its mod
+    static int part = 0, last = 0;
+    static float scroll = 0, want = 0;
+    if (facesOld) DropFaces();
+    ImGuiIO& io = ImGui::GetIO();
+    const float slide = std::pow(1.0f - (float)std::clamp((now - pageSince) / 0.16, 0.0, 1.0), 3.0f);
+    shown = 1 - slide * 0.8f;
+    const float px0 = size.x / 2 - 604 * K + slide * 40 * K, px1 = size.x / 2 + 604 * K + slide * 40 * K, x = px0 + 16 * K, w = px1 - x;
+    const float py0 = (kBarHeight + 26) * K, py1 = size.y - 20 * K, page = py1 - py0;
+    constexpr int kAcross = 4;
+    const float gap = 16 * K, cw = (w - gap * (kAcross - 1)) / kAcross, pad = 12 * K, strip = 36 * K, round = 9 * K, h = 38 * K;
+    const float text = 25 * K, small = 19 * K, value = 23 * K, line = std::max(1.0f, 1.3f * K);
+
+    // ---- where everything is
+    size_t here = 0;
+    const std::vector<ModCard> cards = Cards(m, here);
+    struct Box { const ModCard* card; ImVec2 a, b; float picture; };
+    struct Words { float y; std::string text; float line; };         // line: how far the one beside a heading goes (0: it is none)
+    std::vector<Box> boxes;
+    std::vector<Words> words;
+    std::vector<Stop> stops;
+    float y = 0, restartY = -1;
+    const float half = cw * 2 + gap;
+    const auto stop = [&](Stop::Look look, const std::string& key, int part, ImVec2 a, ImVec2 b, std::string text, std::function<void(int)> press) -> Stop& {
+        Stop s;
+        s.look = look, s.key = key, s.part = part, s.a = a, s.b = b, s.text = std::move(text), s.press = std::move(press);
+        stops.push_back(std::move(s));
+        return stops.back();
+    };
+    if (!m.ownProgram && !m.characters.empty())
+    {
+        const std::string plays = Get("game.player");
+        std::vector<std::string> names = {""};
+        if (plays == "luigi") names.push_back(plays);           // (he is chosen beside the files)
+        for (const std::string& n : m.characters) if (CharacterOn(n)) names.push_back(n);
+        const int count = (int)names.size(), now_ = (int)(std::find(names.begin(), names.end(), plays) - names.begin()) % count;
+        stop(Stop::Choice, "/player", 0, ImVec2(w - half, y), ImVec2(w, y + h), tr("Play as"), [names, now_, count](int d) { PlayAs(names[(size_t)((now_ + (d ? d : 1) + count) % count)]); })
+            .value = plays.empty() || !now_ ? "Mario" : plays == "luigi" ? "Luigi" : plays;
+        words.push_back({(h - text) / 2, tr("Installed"), w - half - 14 * K});
+        y += h + 9 * K;
+    }
+    if (Get("game.mod") == m.mod) quitAsked = 0;
+    else
+    {
+        restartY = y;
+        const float bw = 150 * K;
+        const bool sure = quitAsked == kAskedRestart;
+        if (sure) stop(Stop::Button, "/restart", 0, ImVec2(w - 2 * bw - 12 * K, y + 3 * K), ImVec2(w - bw - 12 * K, y + h - 3 * K), tr("Yes, restart"), [](int) { requests.push_back({Act::Restart}); });
+        stop(sure ? Stop::Quiet : Stop::Button, "/restart", sure ? 1 : 0, ImVec2(w - (sure ? bw : 200 * K) - 4 * K, y + 3 * K), ImVec2(w - 4 * K, y + h - 3 * K),
+             sure ? tr("Cancel") : tr("Restart Now"), [sure](int) { quitAsked = sure ? 0 : kAskedRestart; });
+        y += h + 9 * K;
+    }
+    const auto heading = [&](const char* name) {
+        if (y > 0) y += 9 * K;
+        words.push_back({y, name, w});
+        y += text + 10 * K;
+    };
+    const auto grid = [&](size_t first, size_t end) {
+        const bool more = first >= here;        // (what isn't here says more about itself)
+        const float ph = std::floor(cw * (more ? 0.5f : 0.36f)), high = ph + 9 * K + small + text + (more ? 2 * 21 * K + 4 * K : 0) + 12 * K + strip + pad;
+        for (size_t i = first; i < end; i++)
+        {
+            const ModCard& c = cards[i];
+            const size_t n = i - first;
+            const ImVec2 a((float)(n % kAcross) * (cw + gap), y + (float)(n / kAcross) * (high + gap)), b(a.x + cw, a.y + high);
+            boxes.push_back({&c, a, b, ph});
+            const ImVec2 sa(a.x + pad, b.y - pad - strip), sb(b.x - pad, b.y - pad);
+            const store::State state = !c.mod ? store::State::Installed : c.mod->state;
+            const auto send = [](Act act, const std::string& key) { return [act, key](int) { requests.push_back({act, 0, key}); }; };
+            if (state == store::State::Loading) stop(Stop::Quiet, c.key, 0, ImVec2(sb.x - 84 * K, sa.y), sb, tr("Stop"), send(Act::StopMod, c.key));
+            else if (state == store::State::Installing) stop(Stop::Quiet, c.key, 0, sa, sb, tr("Installing..."), {});
+            else if (c.file.empty()) stop(Stop::Button, c.key, 0, sa, sb, tr("Download") + ("  " + Megabytes(c.mod->size)), send(Act::DownloadMod, c.key));
+            else if (asks == c.key)
+            {
+                const float mid = (sa.x + sb.x) / 2;
+                const bool site = c.mod != nullptr;
+                stop(Stop::Button, c.key, 0, sa, ImVec2(mid - 4 * K, sb.y), tr("Remove"), [site, key = site ? c.key : c.folder + "/" + c.file](int) {
+                    asks.clear();
+                    requests.push_back({site ? Act::TakeOffMod : Act::RemoveMod, 0, key});
+                });
+                stop(Stop::Quiet, c.key, 1, ImVec2(mid + 4 * K, sa.y), sb, tr("Keep"), [](int) { asks.clear(); });
+            }
+            else
+            {
+                const ImVec2 to(sb.x - strip - 8 * K, sb.y);
+                if (state == store::State::Old) stop(Stop::Button, c.key, 0, sa, to, tr("Update"), send(Act::DownloadMod, c.key));
+                else
+                {
+                    const bool on = CardOn(m, c);
+                    stop(Stop::Switch, c.key, 0, sa, to, "", [c, on](int d) { if (!d || (d > 0) != on) TurnCard(c, !on); }).on = on;
+                }
+                stop(Stop::Cross, c.key, 1, ImVec2(to.x + 8 * K, sa.y), sb, "", [key = c.key](int) { asks = key; });
+            }
+        }
+        if (end > first) y += (float)((end - first + kAcross - 1) / kAcross) * (high + gap);
+    };
+    if (here)
+    {
+        if (words.empty()) heading(tr("Installed"));
+        grid(0, here);
+    }
+    heading(tr("Get mods"));
+    if (cards.size() > here) grid(here, cards.size());
+    else
+    {
+        const bool failed = !m.store.looking && !m.store.problem.empty();
+        words.push_back({y, failed ? tr(m.store.problem) : m.store.looking || m.store.mods.empty() ? tr(m.store.looking ? "Loading..." : "None yet") : tr("Everything on the site is installed."), 0});
+        y += 26 * K + 10 * K;
+        if (failed) stop(Stop::Button, "/again", 0, ImVec2(0, y), ImVec2(cw, y + h), tr("Try again"), [](int) { requests.push_back({Act::LookForMods}); }), y += h + gap;
+    }
+    stop(Stop::Quiet, "/site", 0, ImVec2(0, y), ImVec2(cw, y + h), tr("Website"), [](int) { requests.push_back({Act::GetMods, 0, store::kSite}); });
+    y += h;
+    const float all = y + 3 * K;
+
+    // ---- where the cursor goes
+    int cur = -1;
+    for (size_t i = 0; i < stops.size() && cur < 0; i++) if (stops[i].key == at && stops[i].part == part) cur = (int)i;
+    for (size_t i = 0; i < stops.size() && cur < 0; i++) if (stops[i].key == at) cur = (int)i;
+    if (cur < 0) cur = std::clamp(last, 0, (int)stops.size() - 1);
+    const auto go = [&](int dx, int dy) {
+        const auto mid = [](const Stop& s) { return ImVec2((s.a.x + s.b.x) / 2, (s.a.y + s.b.y) / 2); };
+        const ImVec2 from = mid(stops[(size_t)cur]);
+        const float same = 8 * K;
+        float row = from.y, near_ = 1e9f;
+        int to = -1;
+        if (dy)
+            for (const Stop& s : stops)
+                if (const float d = (mid(s).y - from.y) * (float)dy; d > same && d < near_) near_ = d, row = mid(s).y;
+        near_ = 1e9f;
+        for (size_t i = 0; i < stops.size(); i++)
+        {
+            const ImVec2 c = mid(stops[i]);
+            if ((int)i == cur || std::fabs(c.y - row) > same || (dx && (c.x - from.x) * (float)dx <= 0)) continue;
+            if (const float d = std::fabs(c.x - from.x); (dx || row != from.y) && d < near_) near_ = d, to = (int)i;
+        }
+        return to;
+    };
+    static bool follow = false;         // (the page moves to where the cursor went)
+    bool entered = false;
+    int press = 0;                      // 1: accepted; 2, 3: to the left, to the right
+    if (onTabs)
+    {
+        if (nav[Down] || nav[Accept]) onTabs = false, cur = 0, entered = follow = true;
+    }
+    else
+    {
+        const bool steps = stops[(size_t)cur].look == Stop::Choice;
+        int to = -1;
+        if (nav[Up] && (to = go(0, -1)) < 0) onTabs = true;
+        else if (nav[Down]) to = go(0, 1);
+        else if (steps && (nav[Left] || nav[Right])) press = nav[Left] ? 2 : 3;
+        else if (nav[Left] || nav[Right]) to = go(nav[Left] ? -1 : 1, 0);
+        if (to >= 0) cur = to;
+        if (nav[Up] || nav[Down] || nav[Left] || nav[Right]) follow = true;
+        if (nav[Accept] && !entered) press = 1;
+    }
+
+    // ---- the page moves
+    const float most = std::max(0.0f, all - page);
+    if (follow)
+    {
+        ImVec2 a = stops[(size_t)cur].a, b = stops[(size_t)cur].b;
+        for (const Box& box : boxes) if (box.card->key == stops[(size_t)cur].key) a = box.a, b = box.b;
+        const bool first = std::none_of(stops.begin(), stops.end(), [&](const Stop& s) { return s.b.y < stops[(size_t)cur].a.y - K; });
+        want = std::clamp(want, b.y + 6 * K - page, std::max(b.y + 6 * K - page, first ? 0.0f : a.y - 42 * K));
+        follow = false;
+    }
+    const bool inside = Over(ImVec2(px0, py0), ImVec2(px1, py1));
+    if (io.MouseWheel != 0 && inside) want -= io.MouseWheel * 90 * K;
+    want = std::clamp(want - drag, 0.0f, most);
+    if (drag != 0) scroll = want;
+    scroll += (want - scroll) * (slide > 0.9f ? 1.0f : Ease());
+    if (std::fabs(want - scroll) < 0.5f) scroll = want;
+    const float ox = x, oy = std::floor(py0 - scroll);
+
+    // ---- the mouse
+    const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0, click = io.MouseClicked[0] && !usingPad;
+    int hovered = -1;
+    for (size_t i = 0; i < stops.size() && inside; i++)
+        if (Over(ImVec2(ox + stops[i].a.x, oy + stops[i].a.y), ImVec2(ox + stops[i].b.x, oy + stops[i].b.y))) hovered = (int)i;
+    if (hovered >= 0 && (moved || click))
+    {
+        cur = hovered;
+        onTabs = cursor = false;
+        if (click)
+        {
+            const Stop& s = stops[(size_t)cur];
+            const float sx = (io.MousePos.x - ox - s.a.x) / (s.b.x - s.a.x);
+            press = s.look == Stop::Switch ? (sx < 0.5f ? 2 : 3) : s.look == Stop::Choice && sx > 0.45f ? (sx < 0.68f ? 2 : 3) : 1;
+        }
+    }
+    if (at != stops[(size_t)cur].key && !asks.empty()) asks.clear();        // (it went elsewhere: the mod stays)
+    at = stops[(size_t)cur].key, part = stops[(size_t)cur].part, last = cur;
+
+    // ---- the picture
+    dl->PushClipRect(ImVec2(px0, py0 - 4 * K), ImVec2(px1 + 8 * K, py1 + 4 * K), true);
+    const auto seen = [&](float a, float b) { return oy + b > py0 - 4 * K && oy + a < py1 + 4 * K; };
+    for (const Words& t : words)
+    {
+        if (!seen(t.y, t.y + text)) continue;
+        look::Text(dl, t.line ? text : value, ImVec2(ox + 4 * K, oy + t.y), C(t.line ? menu::kYellow : menu::kWhite), t.text.c_str());
+        const float from = ox + 18 * K + look::Measure(text, t.text.c_str()).x, ly = oy + t.y + text * 0.55f;
+        if (from < ox + t.line) dl->AddLine(ImVec2(from, ly), ImVec2(ox + t.line, ly), C(menu::kLine, 0.7f), std::max(1.0f, 1.2f * K));
+    }
+    if (restartY >= 0)
+    {
+        const ImVec2 a(ox, oy + restartY), b(ox + w, a.y + h);
+        dl->AddRectFilled(a, b, C(menu::kRow), 7 * K);
+        dl->AddRect(a, b, C(menu::kYellow), 7 * K, 0, line);
+        look::Text(dl, text, ImVec2(a.x + 18 * K, a.y + (h - text) / 2), C(menu::kWhite), look::Fit(text, tr("Levels and games") + std::string(": ") + tr("Restart required"), w - 350 * K).c_str());
+    }
+    for (const Box& box : boxes)
+    {
+        if (!seen(box.a.y, box.b.y)) continue;
+        const ModCard& c = *box.card;
+        const ImVec2 a(ox + box.a.x, oy + box.a.y), b(ox + box.b.x, oy + box.b.y);
+        const bool lit = !onTabs && at == c.key, plays = c.folder == "characters" && Get("game.player") == c.file && !m.ownProgram;
+        const float tx = a.x + pad, tw = cw - 2 * pad;
+        dl->AddRectFilled(a, b, C(lit ? menu::kRowHot : menu::kRow), round);
+        DrawCover(dl, m, c, a, ImVec2(b.x, a.y + box.picture), round);
+        dl->AddRect(a, b, C(lit ? menu::kYellow : menu::kLine), round, 0, lit ? 2.5f * K : line);
+        float ty = a.y + box.picture + 9 * K;
+        look::Text(dl, small, ImVec2(tx, ty), C(menu::kYellow), KindName(c.kind));
+        // (beside that who plays, or who made it)
+        const float room = tw - look::Measure(small, KindName(c.kind)).x - 14 * K;
+        const std::string side = plays ? tr("Playing") : c.mod && room > 0 ? look::Fit(small, c.mod->author, room) : "";
+        look::Text(dl, small, ImVec2(tx + tw - look::Measure(small, side.c_str()).x, ty), C(plays ? menu::kWhite : menu::kDim), side.c_str());
+        ty += small;
+        look::Text(dl, text, ImVec2(tx, ty), C(menu::kWhite), look::Fit(text, c.name, tw).c_str());
+        ty += text + 2 * K;
+        if (c.file.empty() && c.mod)
+            for (const std::string& s : Lines(small, c.mod->about, tw)) look::Text(dl, small, ImVec2(tx, ty), C(menu::kDim), s.c_str()), ty += 21 * K;
+        if (c.mod && c.mod->state == store::State::Loading)
+        {
+            const float by = b.y - pad - strip / 2 - 5 * K, bw = tw - 96 * K;
+            dl->AddRectFilled(ImVec2(tx, by), ImVec2(tx + bw, by + 10 * K), C(menu::kRowValue), 5 * K);
+            dl->AddRectFilled(ImVec2(tx, by), ImVec2(tx + std::max(10 * K, bw * std::min(c.mod->progress, 1.0f)), by + 10 * K), C(menu::kYellow), 5 * K);
+        }
+    }
+    for (size_t i = 0; i < stops.size(); i++)
+    {
+        const Stop& s = stops[i];
+        if (!seen(s.a.y, s.b.y)) continue;
+        const ImVec2 a(ox + s.a.x, oy + s.a.y), b(ox + s.b.x, oy + s.b.y);
+        const bool lit = !onTabs && (int)i == cur, over = (int)i == hovered;
+        const float cy = (a.y + b.y) / 2, r = 7 * K;
+        const auto middle = [&](const std::string& t, float from, float to, ImU32 color) {
+            const std::string f = look::Fit(value, t, to - from - 12 * K);
+            look::Text(dl, value, ImVec2((from + to - look::Measure(value, f.c_str()).x) / 2, cy - value / 2), color, f.c_str());
+        };
+        if (s.look == Stop::Choice)
+        {
+            const float vx = a.x + (b.x - a.x) * 0.36f;
+            dl->AddRectFilled(a, b, C(over && !lit ? menu::kRowHot : menu::kRow), r);
+            dl->AddRectFilled(ImVec2(vx, a.y), b, C(menu::kRowValue), r, ImDrawFlags_RoundCornersRight);
+            dl->AddRect(a, b, C(menu::kLine), r, 0, line);
+            if (lit) dl->AddRectFilled(a, ImVec2(vx, b.y), C(menu::kGreen), r, ImDrawFlags_RoundCornersLeft), Plate(dl, ImVec2(vx, a.y), b, r);
+            look::Text(dl, text, ImVec2(a.x + 18 * K, cy - text / 2), C(menu::kWhite), look::Fit(text, s.text, vx - a.x - 26 * K).c_str());
+            const ImU32 color = C(lit ? menu::kInk : menu::kWhite);
+            Arrow(dl, ImVec2(vx + 14 * K, cy), 6 * K, -1, color);
+            Arrow(dl, ImVec2(b.x - 14 * K, cy), 6 * K, 1, color);
+            middle(s.value, vx + 20 * K, b.x - 20 * K, color);
+            continue;
+        }
+        if (lit) Plate(dl, a, b, r);
+        else
+        {
+            dl->AddRectFilled(a, b, C(s.look == Stop::Button ? (over ? menu::kBar : menu::kGreen) : over ? menu::kRowHot : menu::kRowValue), r);
+            if (s.look != Stop::Button) dl->AddRect(a, b, C(menu::kLine), r, 0, line);
+        }
+        const ImU32 color = C(lit ? menu::kInk : menu::kWhite, s.press ? 1.0f : 0.6f);
+        if (s.look == Stop::Cross) look::DrawIcon(dl, look::Close, ImVec2((a.x + b.x) / 2, cy), 18 * K, color);
+        else if (s.look != Stop::Switch) middle(s.text, a.x, b.x, color);
+        else
+            for (int v = 0; v < 2; v++)
+            {
+                const float hw = (b.x - a.x) / 2;
+                const ImVec2 va(a.x + hw * (float)v + 4 * K, a.y + 4 * K), vb(va.x + hw - 8 * K, b.y - 4 * K);
+                const bool chosen = s.on == (v == 1);
+                if (chosen) dl->AddRectFilled(va, vb, C(v || lit ? menu::kGreen : menu::kGreenDark), 5 * K);
+                middle(v ? tr("On") : tr("Off"), va.x - 6 * K, vb.x + 6 * K, chosen ? C(menu::kWhite) : lit ? C(menu::kInk, 0.55f) : C(menu::kDim));
+            }
+    }
+    dl->PopClipRect();
+    if (most > 1)
+    {
+        const float t0 = py0 + 4 * K, len = page - 8 * K, vis = page / all, to = t0 + len * (1 - vis) * scroll / most;
+        dl->AddRectFilled(ImVec2(px0 + 4 * K, t0), ImVec2(px0 + 7 * K, t0 + len), C(menu::kLine, 0.5f), 2 * K);
+        dl->AddRectFilled(ImVec2(px0 + 4 * K, to), ImVec2(px0 + 7 * K, to + len * vis), C(menu::kYellow), 2 * K);
+    }
+    shown = 1.0f;
+
+    if (press && stops[(size_t)cur].press) stops[(size_t)cur].press(press == 1 ? 0 : press == 2 ? -1 : 1);
+    if (nav[Back])
+    {
+        if (!asks.empty()) asks.clear();
+        else if (quitAsked) quitAsked = 0;
+        else requests.push_back({Act::Resume});
+    }
+}
+
 void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -1215,6 +1637,7 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     const bool capturing = Capturing();
     if (onTabs && !capturing && (nav[Left] || nav[Right])) StepTab(nav[Left] ? -1 : 1);
     DrawTabs(dl, m, size);
+    if (tab == TabMods) return DrawModCards(dl, m, size, now);
 
     std::vector<Row> rows = Rows(m, now);
     int& cur = sel[tab];
@@ -2203,7 +2626,7 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
                 asks = 0;
                 requests.push_back({Act::RemoveMod, 0, std::string(p.first == ItemGameMod ? "mods/" : textures ? "textures/" : "characters/") + name});
             }
-            else if (button(p.first + i, tr(on ? p.on : p.off), to)) Set(p.key, !on ? name : textures ? "off" : "", textures ? "auto" : "");
+            else if (button(p.first + i, tr(on ? p.on : p.off), to)) p.pick == Pick::Character ? PlayAs(on ? "" : name) : Set(p.key, !on ? name : textures ? "off" : "", textures ? "auto" : "");
         }
         y = b.y + gap;
         if (add && !adds)
@@ -2220,21 +2643,23 @@ void DrawMods(ImDrawList* dl, const Model& m, ImVec2 size)
     }
 }
 
-// The mods on the project's own site (store.h): each is loaded, added and taken off again with one button.
-std::map<std::string, std::pair<std::shared_ptr<const std::string>, ImTextureID>> storePictures;
-
+// The mods on the project's own site (store.h), as it shows them: each is loaded, added and taken off again with one button.
 void DrawStore(ImDrawList* dl, const Model& m, ImVec2 size)
 {
     using store::State;
+    constexpr int kAcross = 3;
     const std::vector<store::Mod>& mods = m.store.mods;
     const int count = (int)mods.size();
-    // (the two buttons at the top are beside each other; below them the list, or the button to try again)
+    // (the two buttons at the top are beside each other; below them the cards, or the button to try again)
     const int last = ItemStore + std::max(count, 1) - 1;
     if (item != ItemBack && item != ItemSite && item != ItemOthers) item = std::clamp(item, (int)ItemStore, last);
-    if (nav[Down]) item = item == ItemBack ? ItemSite : item < ItemStore ? ItemStore : std::min(item + 1, last);
-    else if (nav[Up]) item = item == ItemStore ? ItemSite : item > ItemStore ? item - 1 : ItemBack;
+    const int n_ = item - ItemStore;
+    if (nav[Down]) item = item == ItemBack ? ItemSite : n_ < 0 ? (int)ItemStore : n_ / kAcross < (last - ItemStore) / kAcross ? std::min(item + kAcross, last) : item;
+    else if (nav[Up]) item = n_ >= kAcross ? item - kAcross : n_ >= 0 ? ItemSite : ItemBack;
     else if (nav[Right] && item == ItemOthers) item = ItemSite;
     else if (nav[Left] && item == ItemSite) item = ItemOthers;
+    else if (nav[Right] && n_ >= 0 && n_ % kAcross < kAcross - 1) item = std::min(item + 1, last);
+    else if (nav[Left] && n_ >= 0 && n_ % kAcross) item--;
     DrawBrand(dl);
     const float bz = 36 * S;
     if (DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, tr("Back"), size.x) || nav[Back])
@@ -2243,12 +2668,12 @@ void DrawStore(ImDrawList* dl, const Model& m, ImVec2 size)
         item = ItemGetMods;
         return;
     }
-    const float w = std::min(size.x - 112 * S, 820 * S), x = (size.x - w) / 2, cw = 130 * S, ch = 38 * S, gw = 130 * S;
+    const float w = std::min(size.x - 112 * S, 1040 * S), x = (size.x - w) / 2, ch = 38 * S, gw = 130 * S, gap = 20 * S, pad = 16 * S;
     look::Text(dl, look::Bold, 26 * S, ImVec2(x, 84 * S), C(start::kText), tr("Get mods"));
     if (DrawButton(dl, ItemOthers, "GameBanana", ImVec2(x + w - 2 * gw - 10 * S, 80 * S), ImVec2(gw, ch), Kind::Secondary, look::None, 15 * S)) requests.push_back({Act::GetMods, 0, kModsUrl});
     if (DrawButton(dl, ItemSite, tr("Website"), ImVec2(x + w - gw, 80 * S), ImVec2(gw, ch), Kind::Secondary, look::None, 15 * S)) requests.push_back({Act::GetMods, 0, store::kSite});
 
-    const float top = 140 * S, below = size.y - 24 * S, row = 96 * S;
+    const float top = 140 * S, below = size.y - 24 * S, cw = (w - gap * (kAcross - 1)) / kAcross, ph = std::floor(cw * 9 / 16), high = ph + 190 * S, row = high + gap;
     if (!count)
     {
         const std::string text = m.store.looking ? tr("Loading...") : m.store.problem.empty() ? tr("None yet") : tr(m.store.problem);
@@ -2257,54 +2682,56 @@ void DrawStore(ImDrawList* dl, const Model& m, ImVec2 size)
             requests.push_back({Act::LookForMods});
         return;
     }
-    const float all = (float)count * row, most = std::max(0.0f, all - (below - top)), wheel = ImGui::GetIO().MouseWheel;
+    const float all = (float)((count + kAcross - 1) / kAcross) * row - gap, most = std::max(0.0f, all - (below - top)), wheel = ImGui::GetIO().MouseWheel;
     static float scroll = 0, want = 0;
-    if (wheel != 0 || drag != 0) want -= wheel * row + drag;
-    else if (cursor && item >= ItemStore) want = std::clamp(want, (float)(item - ItemStore + 1) * row - (below - top), (float)(item - ItemStore) * row);
+    if (wheel != 0 || drag != 0) want -= wheel * 90 * S + drag;
+    else if (cursor && item >= ItemStore)
+    {
+        const float y = (float)((item - ItemStore) / kAcross) * row;
+        want = std::clamp(want, y + high - (below - top), std::max(y, y + high - (below - top)));
+    }
     want = std::clamp(want, 0.0f, most);
     scroll += (want - scroll) * Ease();
     if (std::fabs(want - scroll) < 0.5f) scroll = want;
 
-    const ImVec2 a(x, top - scroll), b(x + w, top - scroll + all);
     dl->PushClipRect(ImVec2(x - 8 * S, top - 4 * S), ImVec2(x + w + 8 * S, below), true);
-    dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
-    dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
     for (int i = 0; i < count; i++)
     {
         const store::Mod& n = mods[(size_t)i];
-        const float y = a.y + (float)i * row, ph = 64 * S, pw = ph * 16 / 9, tx = x + 16 * S + pw + 18 * S, tw = b.x - 20 * S - cw - 16 * S - tx;
-        if (y + row < top || y > below) continue;
-        if (i) dl->AddLine(ImVec2(x + 16 * S, y), ImVec2(b.x - 20 * S, y), C(start::kBorder), std::max(1.0f, S));
-        auto& [png, picture] = storePictures[n.id];
-        if (n.picture != png)
-        {
-            look::Drop(picture);
-            png = n.picture;
-            picture = png ? look::Picture(*png) : (ImTextureID)0;
-        }
-        const ImVec2 pa(x + 16 * S, y + (row - ph) / 2), pb(pa.x + pw, pa.y + ph);
-        if (picture) dl->AddImageRounded(picture, pa, pb, ImVec2(0, 0), ImVec2(1, 1), C(0xFFFFFF), 7 * S);
-        else dl->AddRectFilled(pa, pb, C(start::kSurfaceHigh), 7 * S);
+        const ImVec2 a(x + (float)(i % kAcross) * (cw + gap), top - scroll + (float)(i / kAcross) * row), b(a.x + cw, a.y + high);
+        if (b.y < top || a.y > below) continue;
+        dl->AddRectFilled(a, b, C(start::kSurface), 12 * S);
+        const ImVec2 pb(b.x, a.y + ph);
+        if (const ImTextureID picture = StorePicture(n)) dl->AddImageRounded(picture, a, pb, ImVec2(0, 0), ImVec2(1, 1), C(0xFFFFFF), 12 * S, ImDrawFlags_RoundCornersTop);
+        else dl->AddRectFilled(a, pb, C(start::kSurfaceHigh), 12 * S, ImDrawFlags_RoundCornersTop);
+        dl->AddRect(a, b, C(start::kBorder), 12 * S, 0, std::max(1.0f, S));
         const bool loads = n.state == State::Loading, adds = n.state == State::Installing, here = n.state == State::Installed || n.state == State::Old;
-        look::Text(dl, look::SemiBold, 16 * S, ImVec2(tx, y + 15 * S), C(start::kText), look::Fit(look::SemiBold, 16 * S, n.name, tw).c_str());
-        look::Text(dl, look::Regular, 13.5f * S, ImVec2(tx, y + 38 * S), C(start::kTextDim), look::Fit(look::Regular, 13.5f * S, n.about, tw).c_str());
-        if (loads) Bar(dl, ImVec2(tx, y + 68 * S), tw, n.progress);
-        else
+        const float tx = a.x + pad, tw = cw - 2 * pad;
+        float ty = pb.y + 12 * S;
+        look::Text(dl, look::SemiBold, 13 * S, ImVec2(tx, ty), C(start::kGold), KindName(n.kind));
+        if (here)
         {
-            char megabytes[24];
-            snprintf(megabytes, sizeof megabytes, "%.1f MB", std::max(0.1, (double)n.size / 1048576.0));
-            const char* const kind = n.kind == "character" ? "Character" : n.kind == "level" ? "Levels and games" : "Texture packs";
-            float lx = tx;
-            if (here) look::DrawIcon(dl, look::Check, ImVec2(lx + 7 * S, y + 68 * S), 14 * S, C(start::kGood)), lx += 20 * S;
-            const std::string line = std::string(here ? tr("Installed") + std::string("  \xC2\xB7  ") : "") + tr(kind) + "  \xC2\xB7  " + n.author + "  \xC2\xB7  " + megabytes;
-            look::Text(dl, look::Regular, 13 * S, ImVec2(lx, y + 60 * S), C(here ? start::kText : start::kTextFaint), look::Fit(look::Regular, 13 * S, line, tw - (lx - tx)).c_str());
+            const float iw = look::Measure(look::Regular, 13 * S, tr("Installed")).x;
+            look::DrawIcon(dl, look::Check, ImVec2(tx + tw - iw - 12 * S, ty + 8 * S), 14 * S, C(start::kGood));
+            look::Text(dl, look::Regular, 13 * S, ImVec2(tx + tw - iw, ty), C(start::kText), tr("Installed"));
         }
+        ty += 19 * S;
+        look::Text(dl, look::SemiBold, 18 * S, ImVec2(tx, ty), C(start::kText), look::Fit(look::SemiBold, 18 * S, n.name, tw).c_str());
+        ty += 27 * S;
+        // (in two lines, if it is longer than one)
+        size_t cut = look::Measure(look::Regular, 13.5f * S, n.about.c_str()).x <= tw ? n.about.size() : 0;
+        for (size_t to = 0; cut < n.about.size() && (to = n.about.find(' ', to + 1)) != std::string::npos && look::Measure(look::Regular, 13.5f * S, n.about.substr(0, to).c_str()).x <= tw;) cut = to;
+        look::Text(dl, look::Regular, 13.5f * S, ImVec2(tx, ty), C(start::kTextDim), look::Fit(look::Regular, 13.5f * S, cut ? n.about.substr(0, cut) : n.about, tw).c_str());
+        if (cut && cut < n.about.size()) look::Text(dl, look::Regular, 13.5f * S, ImVec2(tx, ty + 18 * S), C(start::kTextDim), look::Fit(look::Regular, 13.5f * S, n.about.substr(cut + 1), tw).c_str());
+        ty += 41 * S;
+        if (loads) Bar(dl, ImVec2(tx, ty + 7 * S), tw, n.progress);
+        else look::Text(dl, look::Regular, 13 * S, ImVec2(tx, ty), C(start::kTextFaint), look::Fit(look::Regular, 13 * S, n.author + "  \xC2\xB7  " + Megabytes(n.size), tw).c_str());
         // (what is scrolled away is not pressed)
-        const ImVec2 to(b.x - 20 * S - cw, y + (row - ch) / 2);
+        const ImVec2 to(tx, b.y - pad - ch);
         if (to.y + ch / 2 < top || to.y + ch / 2 > below) continue;
         const char* const name = loads ? "Stop" : adds ? "Installing..." : n.state == State::Installed ? "Remove" : n.state == State::Old ? "Update" : "Download";
         const bool get = n.state == State::Not || n.state == State::Old;
-        if (DrawButton(dl, ItemStore + i, tr(name), to, ImVec2(cw, ch), get ? Kind::Primary : Kind::Secondary, look::None, 15 * S) && !adds)
+        if (DrawButton(dl, ItemStore + i, tr(name), to, ImVec2(tw, ch), get ? Kind::Primary : Kind::Secondary, look::None, 15 * S) && !adds)
             requests.push_back({loads ? Act::StopMod : get ? Act::DownloadMod : Act::TakeOffMod, 0, n.id});
     }
     dl->PopClipRect();
@@ -2833,6 +3260,7 @@ void Shutdown()
         if (v.tex) glDeleteTextures(1, &v.tex), v.tex = 0;
     for (const auto& [id, p] : storePictures) look::Drop(p.second);
     storePictures.clear();
+    DropFaces();
     look::Shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL2_Shutdown();
@@ -2903,6 +3331,7 @@ void Open(bool asLauncher)
     padBlocked = true;
     keysSkip = 1;
     slotsDirty = true;
+    if (!launcher && tab == TabMods) requests.push_back({Act::LookForMods});
     memset(navHeld, 0, sizeof navHeld);
 }
 
@@ -3038,7 +3467,8 @@ bool WantsMouse() { return open || Asks(); }
 int PageCount() { return launcher ? 3 + TabCount - 2 : TabCount - 1; }
 
 bool AddsMods() { return open && launcher && screen == Screen::Mods; }
-bool ShowsStore() { return open && launcher && screen == Screen::Store; }
+bool ShowsStore() { return open && (launcher ? screen == Screen::Store : screen == Screen::Settings && tab == TabMods); }
+void ForgetFaces() { facesOld = true; }
 Listening Listens() { return listens; }
 
 void ShowPage(int page)

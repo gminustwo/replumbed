@@ -28,7 +28,7 @@ namespace fs = std::filesystem;
 
 namespace store
 {
-const char* const kSite = "https://gminustwo.github.io/mods/";
+const char* const kSite = "https://gminustwo.github.io/mods/replumbed/";
 
 namespace
 {
@@ -284,6 +284,7 @@ View Now()
         v.mods.push_back(m.mod);
         Mod& n = v.mods.back();
         const auto here = s.here.find(n.id);
+        if (here != s.here.end()) n.files = here->second.files;
         const auto wanted = std::find(s.wanted.begin(), s.wanted.end(), n.id);
         if (wanted != s.wanted.end()) n.state = State::Loading, n.progress = wanted == s.wanted.begin() ? s.progress : 0;
         else if (s.installing.count(n.id)) n.state = State::Installing;

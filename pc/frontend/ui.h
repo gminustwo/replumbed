@@ -147,6 +147,7 @@ void ShowPage(int page);
 int PageCount();
 bool AddsMods();        // the start screen's page of the mods is up
 bool ShowsStore();      // the page with the mods on the project's site
+void ForgetFaces();        // there are other characters: their pictures are read again
 // The cursor is on the Audio page's music or effects: 0 the DS's are chosen, from 1 on a pack of Model::soundPacks; -1: it isn't.
 struct Listening { int pack = -1; bool effect = false; };
 Listening Listens();

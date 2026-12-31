@@ -202,15 +202,20 @@ out, on the start screen too. (Not every effect is different: Deluxe has most of
 
 ## Mods
 
-Levels and games, characters and texture packs are on the start screen's "Mods" page.
+Levels and games, characters and texture packs are on the "Mods" page of the menu, in the game (F1, Back+Start) and on the start screen.
 
-"Get mods" there lists the mods of [Replumbed's own site](https://gminustwo.github.io/mods/): "Download" loads and adds one, "Update" gets
-its newer version, and "Remove" takes it off again. [Anyone can submit a mod](https://github.com/gminustwo/mods#adding-a-mod). The button
-"GameBanana" opens [its page for New Super Mario Bros.](https://gamebanana.com/games/6531) in the browser.
+In the game it shows the mods that are installed and, under "Get mods", those of [Replumbed's own site](https://gminustwo.github.io/mods/replumbed/),
+as cards with their pictures. "Download" loads and adds one while the game runs, "Update" gets its newer version, the switch turns it on and off,
+and the cross takes it off again. Any number of characters can be on: "Play as" chooses who plays, and so do the arrows beside the game's files.
+Levels and games start after a restart, which the page offers. [Anyone can submit a mod](https://github.com/gminustwo/mods#adding-a-mod).
 
-For a mod from elsewhere, "Add" asks for the file, or it is dropped on the start screen: a download as it is (`.zip`, `.7z`, `.rar`) or what is
-in it. All that an archive has for the game is added at once, and is in use from then on. The cross beside a mod, a character or a texture pack
-takes it off, after asking once more; a mod's save file and save states stay. No mod is part of this repository.
+The start screen has the same mods under "Mods", "Get mods". The button "GameBanana" there opens
+[its page for New Super Mario Bros.](https://gamebanana.com/games/6531) in the browser.
+
+For a mod from elsewhere, "Add" on the start screen asks for the file, or it is dropped on the start screen: a download as it is (`.zip`,
+`.7z`, `.rar`) or what is in it. All that an archive has for the game is added at once, and is in use from then on. The cross beside a mod,
+a character or a texture pack takes it off, after asking once more; a mod's save file and save states stay. No mod is part of this
+repository.
 
 `.7z` and `.rar` are unpacked with the system's own tool, which Windows 11, macOS and SteamOS have. Elsewhere, and on Android, unpack them first.
 

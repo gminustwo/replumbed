@@ -64,6 +64,7 @@ enum Icon { None, Play, Gear, Close, Folder, Box, Check, Heart, Back, Star, Down
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 middle, float size, ImU32 color);
 
 ImTextureID Picture(const std::string& png);    // of a .png with 8 bits a channel and opacity (0: it is none)
+ImTextureID Picture(int w, int h, const unsigned char* rgba);
 void Drop(ImTextureID picture);
 ImTextureID ProgramIcon();
 ImTextureID Glow();                             // around the icon
