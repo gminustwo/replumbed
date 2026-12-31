@@ -29,7 +29,8 @@ void SaveWritten(const uint8_t*, uint32_t, uint32_t, uint32_t, void*) {}
 }
 
 // The program comes from a file here.
-extern "C" { extern const unsigned char nsmb_game_elf[1] = { 0 }; extern const unsigned char nsmb_game_elf_end[1] = { 0 }; extern const unsigned nsmb_game_fits = 0; }
+extern "C" { extern const unsigned char nsmb_game_elf[1] = { 0 }; extern const unsigned char nsmb_game_elf_end[1] = { 0 }; extern const unsigned nsmb_game_fits = 0;
+             extern const unsigned char nsmb_coop_elf[1] = { 0 }; extern const unsigned char nsmb_coop_elf_end[1] = { 0 }; }
 
 struct Input { long from, to; u32 keys; int player; };
 struct Value { long from; int index; u32 value; };

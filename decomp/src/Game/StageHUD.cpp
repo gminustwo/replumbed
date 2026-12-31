@@ -605,13 +605,20 @@ void StageHUD::updatePlaying(s32 playerID)
     loadItemPalettes();
     updateGhostHouse();
 
-    if (!Touch::isPlayerPressed(playerID))
+#ifdef PC_COOP
+    s32 userID = Coop::active() ? Coop::touchesItem() : playerID;       // (there is one for all)
+    if (userID < 0)
         return;
-    if (UI::bnbl->getBox(Touch::playerX[playerID], Touch::playerY[playerID]) != BOX_ITEM)
+#else
+#define userID playerID
+#endif
+    if (!Touch::isPlayerPressed(userID))
         return;
-    Player* player = Game::getPlayer(playerID);
+    if (UI::bnbl->getBox(Touch::playerX[userID], Touch::playerY[userID]) != BOX_ITEM)
+        return;
+    Player* player = Game::getPlayer(userID);
     if (!canUseItem(playerID) || !player->isControllable()) {
-        if (Touch::isPlayerPressed(playerID) && GX_GetDispSelect() == 1 && !(Stage::endFlags & Stage::END_PLAYER_0) &&
+        if (Touch::isPlayerPressed(userID) && GX_GetDispSelect() == 1 && !(Stage::endFlags & Stage::END_PLAYER_0) &&
             (!Game::isVS() || playerID == Net::localAid))
             SND::playSFX(SFX_ITEM_REFUSED, NULL);
         return;
@@ -623,13 +630,14 @@ void StageHUD::updatePlaying(s32 playerID)
         return;
     Vec3 position = player->position;
     itemObjectID[playerID] = itemObjectIDs[item];
-    itemSettings[playerID] = itemSpawnSettings[item] | (playerID & 1) << ITEM_PLAYER_SHIFT;
+    itemSettings[playerID] = itemSpawnSettings[item] | (userID & (PLAYER_SLOTS - 1)) << ITEM_PLAYER_SHIFT;
     itemX[playerID] = position.x;
     itemY[playerID] = -ITEM_HEIGHT - Stage::cameraY[playerID];
     itemStates[playerID] = ITEM_GOES_DOWN;
     itemTimers[playerID] = ITEM_PRESS_FRAMES;
     if (isLocalPlayer(playerID))
         SND::playSFX(SFX_ITEM_DROPPED, NULL);
+#undef userID
 }
 
 void StageHUD::update(s32 playerID)

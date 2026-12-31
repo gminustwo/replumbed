@@ -830,14 +830,18 @@ bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::vector
 extern "C" const unsigned char nsmb_game_elf[];
 extern "C" const unsigned char nsmb_game_elf_end[];
 extern "C" const u32 nsmb_game_fits;
+extern "C" const unsigned char nsmb_coop_elf[];
+extern "C" const unsigned char nsmb_coop_elf_end[];
+
+bool coop = false;              // SetCoop
 
 bool ReadProgram(const std::string& path, std::vector<u8>& out)
 {
     if (path.empty())
     {
-        if (nsmb_game_elf_end - nsmb_game_elf < 52) return false;
-        out.assign(nsmb_game_elf, nsmb_game_elf_end);
-        return true;
+        if (coop) out.assign(nsmb_coop_elf, nsmb_coop_elf_end);
+        else out.assign(nsmb_game_elf, nsmb_game_elf_end);
+        return out.size() >= 52;
     }
     FILE* f = fopen(path.c_str(), "rb");
     if (!f) return false;
@@ -1120,7 +1124,7 @@ try
                                 (void*)StopGame, (void*)LogText, (void*)Event, (void*)nsmb_leave };
     memcpy(&image[table - kMain], functions, sizeof functions);
     hostTable = table;
-    programSum = nsmb_game_fits ? nsmb_game_fits : crc32(0, file.data(), (uInt)file.size());
+    programSum = nsmb_game_fits && !coop ? nsmb_game_fits : crc32(0, file.data(), (uInt)file.size());
     return true;
 }
 catch (const std::exception& error)
@@ -1336,6 +1340,10 @@ u64 CallStack() { return callStack ? *callStack : 0; }
 // ---------------------------------------------------------------- save states
 // The console's own state has the main memory, and with it the game's variables. The rest: the fast memories and the stacks,
 // of which only the pages that hold something.
+
+void SetCoop() { coop = true; }
+bool IsCoop() { return coop; }
+u32 CoopProgram() { return crc32(0, nsmb_coop_elf, (uInt)(nsmb_coop_elf_end - nsmb_coop_elf)); }
 
 u32 Program()
 {

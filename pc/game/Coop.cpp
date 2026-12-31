@@ -20,11 +20,14 @@
 #include "Graphics/Fader.hpp"
 #include "Math/Math.hpp"
 #include "Net/Net.hpp"
+#include "PC/Achievements.hpp"
+#include "PC/Link.hpp"
 #include "PC/View.hpp"
 #include "Physics/CollisionMgr.hpp"
 #include "Player/Player.hpp"
 #include "Player/PlayerAnimations.hpp"
 #include "Sound/SND.hpp"
+#include "Sound/SNDInternal.hpp"
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 
@@ -58,6 +61,8 @@ enum { OBJECT_ITEM = 0x1F };
 
 // Steps of Player::flagpoleTransitState().
 enum { GOAL_LANDS = 8, GOAL_REMOVES_CAP = 11, GOAL_PUTS_CAP_ON = 12, GOAL_WALKS = 15, GOAL_MEGA_POSES = 18 };
+
+extern "C" u32 PCH_event(u32 what, u32 a, u32 b, u32 c);
 
 namespace Coop {
 
@@ -183,11 +188,83 @@ bool isTraveling(const Player& but)
 
 // ---------------------------------------------------------------- from and to the program
 
-u16 getKeys(u32 playerID)
+// What a PC tells of its player, and the first one of the music, which each PC plays at a time of its own.
+struct Packet {
+    u16 keys;
+    u8 touch;
+    u8 touchX;
+    u8 touchY;
+    u8 music;                               // a bit for each of its events, and MUSIC_OVER
+    u8 unused[56];
+};
+enum { MUSIC_OVER = 0x80 };
+
+static Packet given;
+static Packet came[4];                      // WIFI_CONSOLE_COUNT
+static u32 there;                           // a bit for each player whose PC is in this step
+
+static void tell();
+
+void exchange()
 {
-    if (PC_value(PC_COOP_PLAYERS) < 2)
-        return Net::getConsoleKeys(playerID);
-    return PC_value(PC_COOP_KEYS_01 + playerID / 2) >> playerID % 2 * 16;
+    tell();
+    if (!PC_value(PC_COOP_LINKED)) {
+        s32 players = PC_clamp(PC_value(PC_COOP_PLAYERS), 1, Game::PLAYER_MAX);
+        there = (1 << players) - 1;
+        for (s32 i = 0; i < Game::PLAYER_MAX; i++)
+            came[i].keys = PC_value(PC_COOP_KEYS_01 + i / 2) >> i % 2 * 16;
+        came[0].music = SND::Internal::isSeqPlaying() ? 0 : MUSIC_OVER;
+        return;
+    }
+    TPData touch;
+    Input::readTouchPad(&touch);
+    given.keys = Input::readKeys();
+    given.touch = touch.touch;
+    given.touchX = touch.x;
+    given.touchY = touch.y;
+    given.music = SND::Internal::isSeqPlaying() ? 0 : MUSIC_OVER;
+    for (s32 i = 0; i < 4; i++)
+        given.music |= (SND::Internal::seqPlayerVariables[i] > 0) << i;
+    // (without the others the game waits here, and its music and picture go on. When they are gone for good the program ends it.)
+    while ((there = PCH_event(PC_EVENT_LINK, PC_LINK_STEP, (u32)&given, (u32)came)) == 0)
+        Game::waitVBlankIntr();
+    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+        if (hasLeft(i))
+            MI_CpuFill8(&came[i], 0, sizeof(Packet));
+    }
+}
+
+bool hasLeft(s32 playerID) { return !(there & 1 << playerID); }
+
+u16 getKeys(u32 playerID) { return came[playerID].keys; }
+
+TPData getTouch(u32 playerID)
+{
+    TPData data;
+    data.touch = came[playerID].touch != 0;
+    data.x = came[playerID].touchX;
+    data.y = came[playerID].touchY;
+    data.validity = 0;
+    return data;
+}
+
+void getMusicEvents(s32 events[4])
+{
+    if (isMusicOver())
+        return;
+    for (s32 i = 0; i < 4; i++)
+        events[i] = came[0].music >> i & 1;
+}
+
+bool isMusicOver() { return (came[0].music & MUSIC_OVER) != 0; }
+
+s32 touchesItem()
+{
+    for (s32 i = 0; i < count; i++) {
+        if (Touch::isPlayerPressed(i) && isLiving(i))
+            return i;
+    }
+    return -1;
 }
 
 // The same on all PCs if the same has happened there: where everything is, and what random numbers come next.
@@ -204,7 +281,7 @@ static u32 sumUp()
     return sum;
 }
 
-void tell()
+static void tell()
 {
     u32* values = PC_shared.values;
     values[PC_OUT_COOP_SUM] = sumUp();
@@ -257,6 +334,8 @@ void beginLevel()
         for (s32 i = 0; i < players; i++) {
             if (Game::getPlayerLives(i) <= 0)
                 Game::setPlayerLives(i, LIVES);
+            if (i > 0 && hasLeft(i))
+                states[i].phase = OUT;
         }
     }
     Game::setPlayerSpawnMask((1 << count) - 1);
@@ -980,10 +1059,24 @@ static void chooseLeader()
         setLeader(best);
 }
 
+// Whose PC is gone is taken out, as soon as somebody else is there to go on.
+static void letGo()
+{
+    for (s32 i = 0; i < count; i++) {
+        u8 phase = states[i].phase;
+        if (!hasLeft(i) || get(i) == NULL || !(phase == BUBBLE || (phase == PLAYS && countLiving() > 1)) || get(i)->transitioningFlag)
+            continue;
+        get(i)->coopReset();
+        hide(*get(i), OUT);
+    }
+}
+
 void update()
 {
     if (!active())
         return;
+    if (!sceneOn && !(Stage::endFlags & Stage::END_ANY_PLAYER))
+        letGo();
     Player* leader = Game::getLocalPlayer();
     if (sceneOn && !isSceneState(*leader) && !(Stage::endFlags & Stage::END_ANY_PLAYER))
         onSceneEnds();

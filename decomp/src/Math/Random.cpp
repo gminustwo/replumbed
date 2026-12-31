@@ -1,4 +1,8 @@
 #include "Math/Random.hpp"
+#ifdef PC_COOP
+#include "PC/Port.hpp"
+#include "PC/Values.hpp"
+#endif
 
 extern "C" {
 void OS_GetLowEntropyData(u32 out[8]);
@@ -14,6 +18,10 @@ u32 Random::update()
 
 u32 Random::generateSeed()
 {
+#ifdef PC_COOP
+    static u32 calls;
+    return PC_shared.values[PC_COOP_SEED] + ++calls * 0x9E3779B9;       // (the same on all PCs)
+#endif
     u32 noise[8];
     u32 digest[5];
     OS_GetLowEntropyData(noise);

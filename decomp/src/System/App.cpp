@@ -19,6 +19,9 @@
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 #include "System/Touch.hpp"
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 
 const char App::region = 'U';
 bool App::terminated;
@@ -66,7 +69,11 @@ void gameLoop()
     Game::waitVBlank();
     GX_DispOn();
     while (true) {
+#ifdef PC_COOP
+        Coop::exchange();
+#else
         updateSleep();
+#endif
         Touch::update();
         Input::update();
         GFX::resetOAM();

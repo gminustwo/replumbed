@@ -19,6 +19,13 @@ bool Reserve(std::string& why);
 bool Load(const std::string& path, std::vector<uint8_t>& rom, std::string& why, int euLanguage = -1,
           const uint8_t* like = nullptr);
 bool Loaded();
+// The program for co-op (decomp/include/PC/Coop.hpp) in place of the usual one, from the next Load on: before the first one, as
+// everything here keeps where the variables are.
+void SetCoop();
+bool IsCoop();
+uint32_t CoopProgram();         // its checksum: only the same ones play together
+// The number of the player whose picture it is, among those that the game keeps something for by picture (Types.hpp: PER_PICTURE).
+inline uint32_t Picture(uint32_t player) { return IsCoop() ? 0 : player & 1; }
 // Whether it is what the console plays (Attach). If not, the ROM is a mod with a program of its own, which runs on the emulated CPU:
 // this one's memory is there, but stays empty.
 bool Plays();

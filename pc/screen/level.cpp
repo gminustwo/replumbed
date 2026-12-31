@@ -228,7 +228,7 @@ bool ReadBackdrop(render::Backdrop& out)
         told = true;
         return false;
     }
-    const uint32_t p = game::At<uint32_t>(player) & 1;
+    const uint32_t p = game::Picture(game::At<uint32_t>(player));
     const auto pixels = [&](uint32_t at, uint32_t i) { return (float)game::At<int32_t>(at + i * 4) / 4096.0f; };
     const uint16_t back = game::At<uint16_t>(backs + p * 2);
     if (back == 0xFFFF) return false;

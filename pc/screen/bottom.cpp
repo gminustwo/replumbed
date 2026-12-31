@@ -171,7 +171,7 @@ void BottomAfterFrame(const GameState& s)
     hudLate = s.hudLate;
     MapBox box;
     cursorBox = onMap && panelOpen && WorldBox(cursor, box) ? (uint32_t)(box.x & 0xFF) << 24 | (uint32_t)(box.y & 0xFF) << 16 | (uint32_t)box.w << 8 | (uint32_t)box.h : 0u;
-    storedItem = scene == Scene::Stage ? (&game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE"))[game::Var<uint32_t>("_ZN4Game13localPlayerIDE") & 1] : 0;
+    storedItem = scene == Scene::Stage ? (&game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE"))[game::Picture(game::Var<uint32_t>("_ZN4Game13localPlayerIDE"))] : 0;
 }
 
 bool MapPanelOpen() { return panelOpen; }

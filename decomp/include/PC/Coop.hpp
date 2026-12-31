@@ -4,6 +4,7 @@
 // the code is in pc/game/Coop.cpp. The game itself keeps to its rules for a single player, and the one that it takes for it (the
 // local player) is whoever leads: the picture's own things are about that one.
 #include "Math/Vec.hpp"
+#include "System/Touch.hpp"
 
 class Player;
 
@@ -39,8 +40,15 @@ Player* inZone(u32 zoneID);                             // of those in a zone th
 Player* between(fx32 left, fx32 right);
 Player* closestTo(const Vec3& position);
 
-u16 getKeys(u32 playerID);                              // what its buttons are on its own PC
-void tell();                                            // the program around the game how things are
+// The game runs on each player's PC, and all come to the same as long as they are given the same: in each step of its loop
+// every PC gives a packet, and the game goes on with all of them.
+void exchange();
+u16 getKeys(u32 playerID);
+TPData getTouch(u32 playerID);
+void getMusicEvents(s32 events[4]);                     // SND::bgmVariables
+bool isMusicOver();
+bool hasLeft(s32 playerID);                             // its PC is gone
+s32 touchesItem();                                      // who wants the stored item, -1: nobody
 
 void spawnForOthers(u32 itemSettings, const Vec3& place);        // a block opens: what grows a player comes out for each
 

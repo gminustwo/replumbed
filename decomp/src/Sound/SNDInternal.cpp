@@ -1,4 +1,7 @@
 #include "Sound/SNDInternal.hpp"
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 #include "Nitro/Mi.hpp"
 
 s32 SND::Internal::musicOverride;
@@ -162,6 +165,10 @@ void setPlayerVoiceCount(u32 playerCount)
 
 void updateMusicEvents(s32 events[4])
 {
+#ifdef PC_COOP
+    Coop::getMusicEvents(events);
+    return;
+#endif
     if (!isSeqPlaying())
         return;
     if (currentSeqID == BGM_SAMPLE || currentSeqID == BGM_WORLD1 || currentSeqID == BGM_WORLD2

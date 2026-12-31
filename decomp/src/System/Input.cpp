@@ -129,9 +129,6 @@ static inline void updateRepeatedKeys(u16 held, u16 pressed, u16* repeated, u16*
 void update()
 {
     softResetHeld = false;
-#ifdef PC_COOP
-    Coop::tell();
-#endif
     if (SoftReset::requested) {
         for (u32 i = 0; i < 4; i++)
             updateConsoleInput(i, 0);

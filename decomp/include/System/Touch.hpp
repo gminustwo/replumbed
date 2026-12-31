@@ -5,7 +5,7 @@
 // The touch screens of all consoles, and what they mean for the players: like the buttons in Input.
 namespace Touch {
 
-enum { CONSOLE_COUNT = 4, PLAYER_COUNT = 2 };
+enum { CONSOLE_COUNT = 4, PLAYER_COUNT = PLAYER_SLOTS };
 
 struct State {
     u8 down;                        // 1 or 0

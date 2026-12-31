@@ -54,9 +54,17 @@ GXOamAttr* StageIntroScene::nodePictures[24] = {
 };
 const ObjectProfile StageIntroScene::profile = { construct, SCENE_STAGE_INTRO, 20 };
 
+#ifdef PC_COOP
+static s32 coopFrames;
+#endif
+
 s32 StageIntroScene::onUpdate()
 {
+#ifdef PC_COOP
+    if (++coopFrames > LEAST_MILLISECONDS * 60 / 1000)                  // (the same on all PCs)
+#else
     if (OS_GetTick() - startTime > OS_MilliSecondsToTicks(LEAST_MILLISECONDS))
+#endif
         switchScene(SCENE_STAGE, settings);
     return 1;
 }
@@ -160,6 +168,9 @@ s32 StageIntroScene::onCreate()
     GXS_LoadBGPltt(&backdropColorSub, 0, sizeof(backdropColorSub));
 
     startTime = OS_GetTick();
+#ifdef PC_COOP
+    coopFrames = 0;
+#endif
     Game::fader.disableSubScreenFading();
     Fader::fadeFrames = FADE_FRAMES;
     Game::runTask(loadStage, this, TASK_PRIORITY, NULL, TASK_STACK_SIZE);

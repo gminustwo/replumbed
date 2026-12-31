@@ -1,4 +1,7 @@
 #include "Sound/SND.hpp"
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 #include "Entity/Scene.hpp"
 #include "Game/Entrance.hpp"
 #include "Game/Game.hpp"
@@ -262,6 +265,9 @@ void requestSpecialBGM(s32 seqID)
 
 bool isBGMStopped()
 {
+#ifdef PC_COOP
+    return Coop::isMusicOver();                 // (the first player's: the PCs play it at different times)
+#endif
     return !Internal::isSeqPlaying();
 }
 

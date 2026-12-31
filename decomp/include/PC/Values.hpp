@@ -57,8 +57,10 @@ enum PCValue {
     // Co-op, only in the build of the game for it (decomp/include/PC/Coop.hpp).
     PC_COOP_PLAYERS,            // how many play
     PC_COOP_CHARACTERS,         // 8 bits for each player: bit 0 Luigi, bit 1 the layout of the buttons (OptionSave::Controls)
-    PC_COOP_KEYS_01,            // the DS's buttons that the first two hold, 16 bits each
+    PC_COOP_LINKED,             // the players are on PCs of their own: what each one's buttons are comes over the link
+    PC_COOP_KEYS_01,            // else (tests): the DS's buttons that the first two hold, 16 bits each
     PC_COOP_KEYS_23,
+    PC_COOP_SEED,               // for its random numbers
     PC_OUT_COOP_LIVES,          // 8 bits for each player
     PC_OUT_COOP_PHASES,         // 4 bits for each player: Coop::Phase; bits 16-18: who leads; bit 24: in a course
     PC_OUT_COOP_PLACES,         // for each player: where its middle is in the picture, x and y in pixels of the screen, 16 bits each

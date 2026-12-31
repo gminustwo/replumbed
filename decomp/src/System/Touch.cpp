@@ -2,6 +2,9 @@
 #include "Net/Net.hpp"
 #include "System/Input.hpp"
 #include "System/SoftReset.hpp"
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 
 namespace Touch {
 
@@ -63,7 +66,11 @@ void update()
     for (s32 i = 0; i < CONSOLE_COUNT; i++) {
         const Source* source = sources[i];
         if (source == NULL)
+#ifdef PC_COOP
+            setConsole(i, Coop::getTouch(i));
+#else
             setConsole(i, Net::getConsoleTouchPad(i));
+#endif
         else
             setConsole(i, source->data);
     }

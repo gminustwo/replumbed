@@ -94,7 +94,7 @@ Room FindRoom()
     Room room;
     const float width = frameGameWidth;
     if (width <= 256.0f || !player || !vsMode || !sides || !camera || !cameraWidth || !blocks || game::At<int32_t>(vsMode)) return room;
-    const uint32_t p = game::At<uint32_t>(player) & 1, area = game::At<uint32_t>(blocks);
+    const uint32_t p = game::Picture(game::At<uint32_t>(player)), area = game::At<uint32_t>(blocks);
     if (area < 0x02000000u || area >= 0x02400000u || (game::At<uint16_t>(area + 2) & 0x20)) return room;     // (one that goes around)
     const int32_t left = game::At<int32_t>(sides + p * 8), right = game::At<int32_t>(sides + p * 8 + 4);
     const float zoom = game::At<int32_t>(cameraWidth + p * 4) / 4096.0f / width;
@@ -115,7 +115,7 @@ void AfterFrame(const GameState& gs)
     static const uint32_t vsMode = game::Symbol("_ZN4Game6vsModeE"), localPlayer = game::Symbol("_ZN4Game13localPlayerIDE"),
                           widths = game::Symbol("PC_playerViewWidths");
     const bool match = gs.scene == (uint16_t)Scene::Stage && game::At<int32_t>(vsMode) != 0;
-    const float held = match ? (&game::At<int32_t>(widths))[game::At<uint32_t>(localPlayer) & 1] / 4096.0f : 0.0f;
+    const float held = match ? (&game::At<int32_t>(widths))[game::Picture(game::At<uint32_t>(localPlayer))] / 4096.0f : 0.0f;
     if (held != heldWidth)
     {
         heldWidth = held;

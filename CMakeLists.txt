@@ -133,16 +133,21 @@ target_include_directories(qrcodegen PUBLIC pc/third_party/qrcodegen)
 # The game itself: decomp/src and pc/game, compiled for this computer by tools/pc/build.py. It goes into the program as it is.
 # (It is the same for Windows and Linux: NSMB_GAME_PROGRAM takes one that is there already, so that both have the same and their
 # save states fit each other.)
+# The one for co-op (build.py --coop) is made next to it, and goes with it: NSMB_GAME_PROGRAM's is called game-coop.elf.
 set(NSMB_GAME_PROGRAM "" CACHE FILEPATH "A game.elf made by tools/pc/build.py")
 if(NSMB_GAME_PROGRAM)
     set(GAME_PROGRAM ${NSMB_GAME_PROGRAM})
+    get_filename_component(COOP_PROGRAM ${NSMB_GAME_PROGRAM} DIRECTORY)
+    set(COOP_PROGRAM ${COOP_PROGRAM}/game-coop.elf)
     add_custom_target(game-program)
 else()
+    set(COOP_PROGRAM ${CMAKE_CURRENT_BINARY_DIR}/game-coop.elf)
     set(GAME_PROGRAM ${CMAKE_CURRENT_BINARY_DIR}/game.elf)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_custom_target(game-program ALL
         COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py $<$<BOOL:${NSMB_ARM64}>:--arm64> -o ${GAME_PROGRAM}
-        BYPRODUCTS ${GAME_PROGRAM} ${GAME_PROGRAM}.fits
+        COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py $<$<BOOL:${NSMB_ARM64}>:--arm64> --coop -o ${COOP_PROGRAM}
+        BYPRODUCTS ${GAME_PROGRAM} ${GAME_PROGRAM}.fits ${COOP_PROGRAM}
         WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL COMMAND_EXPAND_LISTS)
 endif()
 
@@ -161,8 +166,8 @@ add_library(game-program-object OBJECT pc/host/game_program.S)
 add_dependencies(game-program-object game-program)
 set_property(TARGET game-program-object PROPERTY RULE_LAUNCH_COMPILE "")
 set_source_files_properties(pc/host/game_program.S PROPERTIES
-    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${GAME_PROGRAM}\";NSMB_GAME_FITS=\"${GAME_PROGRAM}.fits\""
-    OBJECT_DEPENDS "${GAME_PROGRAM};${GAME_PROGRAM}.fits")
+    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${GAME_PROGRAM}\";NSMB_GAME_FITS=\"${GAME_PROGRAM}.fits\";NSMB_COOP_ELF=\"${COOP_PROGRAM}\""
+    OBJECT_DEPENDS "${GAME_PROGRAM};${GAME_PROGRAM}.fits;${COOP_PROGRAM}")
 
 # The program's icon and menu fonts.
 set(MENU_FONTS
@@ -217,6 +222,7 @@ target_sources(replumbed PRIVATE
     pc/frontend/rewind.cpp
     pc/net/frames.cpp
     pc/net/lan.cpp
+    pc/net/coop.cpp
     pc/net/link.cpp
     pc/net/online.cpp
     pc/net/netrelay.cpp
