@@ -127,8 +127,8 @@ inline Vec3 PeteyPiranha::getEndPosition() const
 bool PeteyPiranha::defeatedState(s32 arg)
 {
     if (updateStep == 0) {
-        Game::getPlayer(0)->scoreComboStandard = 0;
-        Stage::stageClearerID = 0;
+        Game::getPlayer(FIRST_PLAYER)->scoreComboStandard = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
         forceUpdate = true;
@@ -226,8 +226,8 @@ bool PeteyPiranha::defeatedState(s32 arg)
 bool PeteyPiranha::squashedState(s32 arg)
 {
     if (updateStep == 0) {
-        Game::getPlayer(0)->scoreComboStandard = 0;
-        Stage::stageClearerID = 0;
+        Game::getPlayer(FIRST_PLAYER)->scoreComboStandard = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         Stage::clockStops |= Stage::CLOCK_BOSS;
         SND::stopBGM(60);
         forceUpdate = true;
@@ -249,7 +249,7 @@ bool PeteyPiranha::squashedState(s32 arg)
         wiggleScale.z = FX_Mul(squash.z, scale.z);
         squashTimer++;
         if (squashTimer == 7)
-            Game::getPlayer(0)->doJump(FX32(6.28125), 0, false, true, 0);
+            Game::getPlayer(FIRST_PLAYER)->doJump(FX32(6.28125), 0, false, true, 0);
         if (squashTimer >= 16) {
             wiggleScale.x = scale.x;
             wiggleScale.y = scale.y;
@@ -848,12 +848,12 @@ inline void PeteyPiranha::beginScene()
     zoneLeft = zone.x;
     zoneRight = zone.x + zone.width;
     Stage::busyFlags |= Stage::BUSY_BOSS_SCENE;
-    Game::getPlayer(0)->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
+    Game::getPlayer(FIRST_PLAYER)->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
 }
 
 inline void PeteyPiranha::endScene()
 {
-    Game::getPlayer(0)->endCutscene();
+    Game::getPlayer(FIRST_PLAYER)->endCutscene();
     Stage::busyFlags &= ~Stage::BUSY_BOSS_SCENE;
     Stage::clockStops &= ~Stage::CLOCK_BOSS;
 }

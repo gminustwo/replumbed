@@ -104,6 +104,8 @@ bool ChooseWorld(uint32_t pressed, uint32_t& touch)
 }
 }
 
+namespace { bool overview = true; }
+void SetOverview(bool on) { overview = on; }
 uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
 {
     const uint32_t pressed = keys & ~prevKeys;
@@ -119,7 +121,7 @@ uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
             heldBack = keys;
             fprintf(stderr, "state: the world's overview closed (%s)\n", pressed & kKeySelect ? "Select" : "B");
         }
-        else if (!panelOpen && (pressed & kKeySelect))
+        else if (!panelOpen && overview && (pressed & kKeySelect))
         {
             panelOpen = true;
             heldBack = keys;
@@ -171,7 +173,7 @@ void BottomAfterFrame(const GameState& s)
     hudLate = s.hudLate;
     MapBox box;
     cursorBox = onMap && panelOpen && WorldBox(cursor, box) ? (uint32_t)(box.x & 0xFF) << 24 | (uint32_t)(box.y & 0xFF) << 16 | (uint32_t)box.w << 8 | (uint32_t)box.h : 0u;
-    storedItem = scene == Scene::Stage ? (&game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE"))[game::Var<uint32_t>("_ZN4Game13localPlayerIDE") & 1] : 0;
+    storedItem = scene == Scene::Stage ? (&game::Var<uint8_t>("_ZN4Game22playerInventoryPowerupE"))[game::Picture(game::Var<uint32_t>("_ZN4Game13localPlayerIDE"))] : 0;
 }
 
 bool MapPanelOpen() { return panelOpen; }

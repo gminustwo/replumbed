@@ -90,13 +90,13 @@ enum {
     FILE_BATTLE_PICTURE_PALETTES = 0xC01B
 };
 
-u16 StageHUD::itemAngles[2];
-s32 StageHUD::itemOffsetY[2];
-s32 StageHUD::itemStates[2];
-s32 StageHUD::itemTimers[2];
-fx32 StageHUD::lastProgress[2];
+PER_PICTURE(u16, StageHUD::itemAngles);
+PER_PICTURE(s32, StageHUD::itemOffsetY);
+PER_PICTURE(s32, StageHUD::itemStates);
+PER_PICTURE(s32, StageHUD::itemTimers);
+PER_PICTURE(fx32, StageHUD::lastProgress);
 
-Vec2 StageHUD::itemScales[2];
+PER_PICTURE(Vec2, StageHUD::itemScales);
 Vec2 StageHUD::restingItemScales[4] = {
     Vec2(FX32(1), FX32(1)),
     Vec2(FX32(1.05), 0xEFE),
@@ -145,7 +145,7 @@ const fx32 StageHUD::starCoinBeat[STAR_COIN_BEAT_FRAMES] = {
 
 u32 StageHUD::powersOfTen[7] = { 10000000, 1000000, 100000, 10000, 1000, 100, 10 };
 
-static inline bool isLocalPlayer(s32 playerID) { return playerID == (s32)Game::localPlayerID; }
+static inline bool isLocalPlayer(s32 playerID) { return playerID == (s32)Game::localPlayerID COOP_OR(true); }
 
 static inline void setScale(Vec2& scale, fx32 factor)
 {
@@ -605,13 +605,20 @@ void StageHUD::updatePlaying(s32 playerID)
     loadItemPalettes();
     updateGhostHouse();
 
-    if (!Touch::isPlayerPressed(playerID))
+#ifdef PC_COOP
+    s32 userID = Coop::active() ? Coop::touchesItem() : playerID;       // (there is one for all)
+    if (userID < 0)
         return;
-    if (UI::bnbl->getBox(Touch::playerX[playerID], Touch::playerY[playerID]) != BOX_ITEM)
+#else
+#define userID playerID
+#endif
+    if (!Touch::isPlayerPressed(userID))
         return;
-    Player* player = Game::getPlayer(playerID);
+    if (UI::bnbl->getBox(Touch::playerX[userID], Touch::playerY[userID]) != BOX_ITEM)
+        return;
+    Player* player = Game::getPlayer(userID);
     if (!canUseItem(playerID) || !player->isControllable()) {
-        if (Touch::isPlayerPressed(playerID) && GX_GetDispSelect() == 1 && !(Stage::endFlags & Stage::END_PLAYER_0) &&
+        if (Touch::isPlayerPressed(userID) && GX_GetDispSelect() == 1 && !(Stage::endFlags & Stage::END_PLAYER_0) &&
             (!Game::isVS() || playerID == Net::localAid))
             SND::playSFX(SFX_ITEM_REFUSED, NULL);
         return;
@@ -623,13 +630,14 @@ void StageHUD::updatePlaying(s32 playerID)
         return;
     Vec3 position = player->position;
     itemObjectID[playerID] = itemObjectIDs[item];
-    itemSettings[playerID] = itemSpawnSettings[item] | (playerID & 1) << ITEM_PLAYER_SHIFT;
+    itemSettings[playerID] = itemSpawnSettings[item] | (userID & (PLAYER_SLOTS - 1)) << ITEM_PLAYER_SHIFT;
     itemX[playerID] = position.x;
     itemY[playerID] = -ITEM_HEIGHT - Stage::cameraY[playerID];
     itemStates[playerID] = ITEM_GOES_DOWN;
     itemTimers[playerID] = ITEM_PRESS_FRAMES;
     if (isLocalPlayer(playerID))
         SND::playSFX(SFX_ITEM_DROPPED, NULL);
+#undef userID
 }
 
 void StageHUD::update(s32 playerID)
@@ -732,7 +740,7 @@ void StageHUD::create(s32 playerID)
     slide[playerID].y = 0;
     buttonOffset[playerID].x = BUTTON_START_X;
     buttonOffset[playerID].y = 0;
-    MI_CpuFill8(timer, 0, sizeof(timer));
+    MI_CpuFill8(&timer, 0, sizeof(timer));
     buttonPalette[0] = 0;
     buttonPalette[1] = BUTTON_LUIGI_PALETTE;
     resetBigStar();

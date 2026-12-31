@@ -1,4 +1,7 @@
 #include "Sound/SNDInternal.hpp"
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 #include "Nitro/Mi.hpp"
 
 s32 SND::Internal::musicOverride;
@@ -162,6 +165,10 @@ void setPlayerVoiceCount(u32 playerCount)
 
 void updateMusicEvents(s32 events[4])
 {
+#ifdef PC_COOP
+    Coop::getMusicEvents(events);
+    return;
+#endif
     if (!isSeqPlaying())
         return;
     if (currentSeqID == BGM_SAMPLE || currentSeqID == BGM_WORLD1 || currentSeqID == BGM_WORLD2
@@ -283,6 +290,9 @@ bool startSFXEmitter(s32 seqArcIndex, s32 seqArcNo, SFXParams* params, SFXMode m
 {
     if (!initialized && !initializedMB)
         return false;
+#ifdef PC_COOP
+    bool useLuigiSounds = Coop::isLuigiSounding();
+#endif
     if (useLuigiSounds && hasLuigiSound(seqArcNo, seqArcIndex))
         seqArcIndex++;
     SFXEmitter* emitter = findActiveSFXEmitter(seqArcNo, seqArcIndex);
@@ -585,6 +595,20 @@ BOOL loadGroup(s32 id)
     if (id != GROUP_MENU_SE && id != GROUP_VS_SE && id != GROUP_VS_PREDOWNLOAD && id != GROUP_TITLE_SE
         && id != GROUP_ENDING && id != GROUP_MARIO_VOICE && id != GROUP_LUIGI_VOICE
         && id != GROUP_VS_COMMON_MARIO_VOICE && id != GROUP_VS_COMMON_LUIGI_VOICE) {
+#ifdef PC_COOP
+        if (Coop::active()) {
+            // The voices of all who play. The course's own sounds go first: there is not always room for everything.
+            BOOL loaded = NNS_SndArcLoadGroup(id, soundHeap);
+            for (s32 luigi = 0; luigi < 2; luigi++) {
+                if (!Coop::isPlayedAs(luigi))
+                    continue;
+                NNS_SndArcLoadGroup(luigi ? GROUP_VS_COMMON_LUIGI_VOICE : GROUP_VS_COMMON_MARIO_VOICE, soundHeap);
+                if (id != GROUP_N38_02 && id != GROUP_N38_03 && id != GROUP_Q22_01)
+                    NNS_SndArcLoadGroup(luigi ? GROUP_LUIGI_VOICE : GROUP_MARIO_VOICE, soundHeap);
+            }
+            return loaded;
+        }
+#endif
         if (useLuigiSounds) {
             NNS_SndArcLoadGroup(GROUP_VS_COMMON_LUIGI_VOICE, soundHeap);
             if (id != GROUP_N38_02 && id != GROUP_N38_03 && id != GROUP_Q22_01)

@@ -446,7 +446,7 @@ void BulletBill::onGroundPound()
     activeCollider.unlink();
     banzaiPlatform.unlink();
     banzaiCollider.unlink();
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
         Player* other = Game::getPlayer(i);
         if (other != NULL && other->linkedActor == this)
             other->removeLinkedActor(*this);

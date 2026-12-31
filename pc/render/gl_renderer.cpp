@@ -96,7 +96,23 @@ void main()
         vec4 from = texelFetch(uItems, vItem + 1);
         c = texture(uSheet, (from.xy + vAt / size * from.zw) / vec2(textureSize(uSheet, 0)));
         if (any(lessThan(vAt, vec2(0.0))) || any(greaterThan(vAt, size))) c = vec4(0.0);
+        if (how.z > 0.5) c.rgb = c.a * Recolor(c.rgb / max(c.a, 0.001), int(how.z + 0.5));
         c.rgb = mix(c.rgb, vec3(c.a), edge.a);
+    }
+    else if (how.x > 3.5)
+    {
+        // A bubble: clear in its middle, its edge in the player's color and those of soap, and two lights on it.
+        vec2 q = (vAt - size / 2.0) / (min(size.x, size.y) / 2.0);
+        float r = length(q), px = 2.0 / min(size.x, size.y), inside = clamp((1.0 - r) / px + 0.5, 0.0, 1.0), rim = smoothstep(0.62, 0.99, r);
+        float turn = atan(q.y, q.x) + how.y;
+        vec3 soap = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + turn * 2.0 + r * 7.0);
+        c = vec4(mix(color.rgb, soap, 0.35), 0.10 + 0.62 * rim * rim);
+        c.rgb = mix(c.rgb, vec3(1.0), smoothstep(0.93, 0.99, r) * 0.55);
+        float light = 1.0 - smoothstep(0.75, 1.0, length((q - vec2(-0.42, -0.5)) * mat2(3.2, 2.6, -1.9, 4.4)));
+        light = max(light, 0.6 * (1.0 - smoothstep(0.7, 1.0, length((q - vec2(0.5, 0.55)) * 9.0))));
+        c = mix(c, vec4(1.0), light * 0.9);
+        c.rgb *= c.a;
+        c *= inside;
     }
     else
     {
@@ -186,7 +202,8 @@ uint64_t SupportedFeatures()
 
 GLRenderer::GLRenderer()
 {
-    for (Models& m : Others) m.SetBelow(&Player);
+    for (Models& m : Others) m.SetBelow({&Players[0], &Players[1], &Players[2], &Players[3]});
+    SetPlayers({});
 }
 
 GLRenderer::~GLRenderer()
@@ -225,7 +242,7 @@ bool GLRenderer::Init(std::string& why)
     if (!Programs.For(level, why)) return false;
     BlitProgram = CompileProgram(kScreenVertex, kBlitFragment, why);
     if (!BlitProgram) return false;
-    HudProgram = CompileProgram(kHudVertex, (std::string(kHudFragmentTop) + kScreenWindows).c_str(), why, kHudFragment);
+    HudProgram = CompileProgram(kHudVertex, (std::string(kHudFragmentTop) + kScreenWindows + kRecolor).c_str(), why, kHudFragment);
     if (!HudProgram) return false;
     MakeTBO(HudItems, HudItemsTex, GL_RGBA32F, HudItemsRoom);
     glGenVertexArrays(1, &Vao);
@@ -693,10 +710,20 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
     for (Models& m : Others) m.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
-    Player.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
+    for (Models& m : Players) m.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
     if (Scene.Held() && (++Held3DEvents <= 3 || Hold3DLogAll))
         fprintf(stderr, "render: %d 3D terrain tiles the game stopped drawing a frame before what replaces them drawn one frame "
                 "longer, the game's frame %llu\n", Scene.Held(), (unsigned long long)Current->number);
+}
+
+void GLRenderer::SetPlayers(const PlayerLooks& looks)
+{
+    NowLooks = looks;
+    uint32_t whose[kPlayers] = {};
+    for (int i = 0; i < kPlayers; i++)
+        if (looks.pack[i] >= 0) whose[looks.pack[i]] |= 1u << i;
+    for (int i = 0; i < kPlayers; i++) Players[i].SetPlayers(whose[i], looks);
+    for (Models& m : Others) m.SetPlayers(~0u, looks);
 }
 
 GLRenderer::PlayArea GLRenderer::VisibleArea() const
@@ -751,9 +778,9 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
         {
             std::vector<Models*> others;
             HiddenByOthers.assign(now.Sent.size(), 0);
-            for (int i = 0; i <= kModelPacks; i++)
+            for (int i = 0; i < kModelPacks + kPlayers; i++)
             {
-                Models* const m = i < kModelPacks ? &Others[i] : &Player;
+                Models* const m = i < kModelPacks ? &Others[i] : &Players[i - kModelPacks];
                 if (!m->IsOpen()) continue;
                 others.push_back(m);
                 m->Aside(room ? 2.0f * TopShift / gw : 0.0f);
@@ -869,7 +896,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         else items.insert(items.end(), {p.sx, p.sy, p.sw, p.sh});
         color(p.color, p.sprites);
         color(p.edge, p.kind == HudPiece::Arrow ? (p.up ? 1.0f : 0.0f) : p.light);
-        items.insert(items.end(), {(float)p.kind, p.radius, p.border, p.rim});
+        items.insert(items.end(), {(float)p.kind, p.radius, p.kind == HudPiece::Sheet ? (float)p.look : p.border, p.rim});
     }
     FillUpTo(HudItems, HudItemsTex, HudItemsRoom, GL_RGBA32F, items.data(), items.size() * sizeof(float));
 
@@ -885,7 +912,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
         if (p.kind != HudPiece::Screen)
         {
             size_t end = i;
-            while (end < HudPieces.size() && HudPieces[end].kind != HudPiece::Screen && HudPieces[end].face == p.face) end++;
+            while (end < HudPieces.size() && HudPieces[end].kind != HudPiece::Screen && HudPieces[end].face == p.face && (!p.face || HudPieces[end].who == p.who)) end++;
             bound = -1;
             glUseProgram(HudProgram);
             const auto at = [&](const char* name) { return glGetUniformLocation(HudProgram, name); };
@@ -893,7 +920,7 @@ void GLRenderer::DrawHud(int top, float sx, float sy, int w, int h, bool hi3d, c
             glBindTexture(GL_TEXTURE_BUFFER, HudItemsTex);
             glUniform1i(at("uItems"), 0);
             glActiveTexture(GL_TEXTURE0 + 1);
-            glBindTexture(GL_TEXTURE_2D, p.face == HudPiece::OwnFlag ? Player.Flag() : p.face ? Player.Face() : Pack.HudSheet());
+            glBindTexture(GL_TEXTURE_2D, p.face == HudPiece::OwnFlag ? Players[p.who].Flag() : p.face ? Players[p.who].Face() : Pack.HudSheet());
             glUniform1i(at("uSheet"), 1);
             glActiveTexture(GL_TEXTURE0 + 11);
             glBindTexture(GL_TEXTURE_BUFFER, LinesTex);

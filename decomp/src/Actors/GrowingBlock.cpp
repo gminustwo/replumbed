@@ -58,9 +58,9 @@ bool GrowingBlock::updateMain()
     collider.updatePosition();
     knocksOff = false;
     playersOnTop[0] = -1;
-    playersOnTop[1] = -1;
+    SET_FOR_OTHERS(playersOnTop, -1);
     playersBelow[0] = -1;
-    playersBelow[1] = -1;
+    SET_FOR_OTHERS(playersBelow, -1);
     if (updateFunction == &restFunction)
         destroyInactive(0);
     return true;

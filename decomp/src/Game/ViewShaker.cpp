@@ -7,9 +7,9 @@
 #include "Net/Net.hpp"
 #include "Player/Player.hpp"
 
-fx32 ViewShaker::offsetX[2];
-fx32 ViewShaker::offsetY[2];
-ViewShaker::Config ViewShaker::active[2];
+PER_PICTURE(fx32, ViewShaker::offsetX);
+PER_PICTURE(fx32, ViewShaker::offsetY);
+PER_PICTURE(ViewShaker::Config, ViewShaker::active);
 
 const ViewShaker::Direction ViewShaker::directions[DIRECTION_COUNT] = {
     { 0, 1 }, { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 }
@@ -35,7 +35,7 @@ void ViewShaker::start(u8 kind, u8 viewID, s8 playerID, bool triggerActions)
     if (!triggerActions)
         return;
     if (config.flags & TRIGGERS_MEGA_GROUND_POUND) {
-        s32 player = playerID & 1;
+        s32 player = PICTURE(playerID & 1);
         Stage::requests |= Stage::REQUEST_MEGA_GROUND_POUND_0 << player;
         Stage::megaGroundPoundRequestViews[player] |= 1 << viewID;
     }
@@ -79,7 +79,7 @@ void ViewShaker::reset()
 
 void ViewShaker::update()
 {
-    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         Config& config = active[i];
         if (config.width == 0)
             continue;
@@ -101,7 +101,7 @@ void ViewShaker::update()
 
 void ViewShaker::destroy()
 {
-    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         active[i].end = 0;
         active[i].width = 0;
         offsetX[i] = 0;

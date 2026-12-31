@@ -32,7 +32,7 @@ bool CrowberSpawner::mainState()
         crowberGUID = 0;
         updateStep++;
     } else if (updateStep != -1) {
-        Player* player = Game::getLocalPlayer();
+        Player* player = PLAYER_IN_ZONE(zoneID);
         if (player == NULL || player->viewID != viewID) {
             destroy(false);
             return true;

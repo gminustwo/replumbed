@@ -91,7 +91,11 @@ inline bool Fireball::hitsEnemyTarget(Player*& player) const
 
 void Fireball::destroyEnemy()
 {
+#ifdef PC_COOP
+    if (ownerType < PLAYER_SLOTS)
+#else
     if (ownerType == 0 || ownerType == 1)
+#endif
         update();
     else
         extinguish();
@@ -242,7 +246,7 @@ void Fireball::playerActiveCallback(ActiveCollider& self, ActiveCollider& other)
         s8 playerID = target.linkedPlayerID;
         if (StageEntity::isBelowCamera(fireball.position.y, self, playerID))
             return;
-        if (playerID == fireball.linkedPlayerID) {
+        if (playerID == fireball.linkedPlayerID COOP_OR(true)) {
             self.collidedGroups &= ~AC_BIT(GROUP_PLAYER);
             return;
         }

@@ -74,19 +74,19 @@ public:
     fx32 flagY;                     // upward from its place it is less than 0
     s32 flagTime;                   // since it began to fall or bounced
     s32 flagPixelY;
-    fx32 itemX[2];                  // where the item gets into the stage
-    fx32 itemY[2];
-    s32 touchHintTimer[2];
+    PER_PICTURE(fx32, itemX);                  // where the item gets into the stage
+    PER_PICTURE(fx32, itemY);
+    PER_PICTURE(s32, touchHintTimer);
     u32 unk28[2];
-    s32 itemSpin[2];                // of the one that flies
-    u16 itemObjectID[2];
-    u32 itemSettings[2];
-    u32 livesDigits[2];             // four bits for each digit; nothing reads these
+    PER_PICTURE(s32, itemSpin);                // of the one that flies
+    PER_PICTURE(u16, itemObjectID);
+    PER_PICTURE(u32, itemSettings);
+    PER_PICTURE(u32, livesDigits);             // four bits for each digit; nothing reads these
     u32 unk4C[4];
-    u32 scoreDigits[2];
-    u8 livesDigitCount[2];
+    PER_PICTURE(u32, scoreDigits);
+    PER_PICTURE(u8, livesDigitCount);
     u8 unk66[4];
-    u8 scoreDigitCount[2];
+    PER_PICTURE(u8, scoreDigitCount);
     u8 themeStep;                   // ThemeStep
     u8 themeTimer;
     u8 themeMosaic;
@@ -96,13 +96,13 @@ public:
     u8 lightTimer;
     u8 flagState;                   // FlagState
     u8 flagBounces;
-    Vec2 slide[2];                  // how far the lower screen is from its place, x to the left
-    Vec2 buttonOffset[2];           // of the button for the next game
-    s16 timer[2];                   // of the state
-    u8 state[2];                    // State
-    u8 shownWins[2];
-    bool itemShown[2];
-    u8 buttonPalette[2];
+    PER_PICTURE(Vec2, slide);                  // how far the lower screen is from its place, x to the left
+    PER_PICTURE(Vec2, buttonOffset);           // of the button for the next game
+    PER_PICTURE(s16, timer);                   // of the state
+    PER_PICTURE(u8, state);                    // State
+    PER_PICTURE(u8, shownWins);
+    PER_PICTURE(bool, itemShown);
+    PER_PICTURE(u8, buttonPalette);
     BigStar bigStar;
     Vec2 starCoinScale[STAR_COIN_COUNT];
     s32 starCoinFrames[STAR_COIN_COUNT];
@@ -197,14 +197,14 @@ public:
     enum { THEME_CHANGED = 0x80 };
     static u8 theme;                // MainSave::bottomScreenTheme, with THEME_CHANGED when another one was chosen
     static u8 newStarCoins;         // taken in this frame, bits
-    static u16 itemAngles[2];
+    static PER_PICTURE(u16, itemAngles);
     static s32 flagArrives;         // the checkpoint has been reached: its flag appears
-    static s32 itemOffsetY[2];      // pixels
-    static s32 itemStates[2];       // ItemState
-    static s32 itemTimers[2];
-    static fx32 lastProgress[2];    // where the players were when they were on their way for the last time
+    static PER_PICTURE(s32, itemOffsetY);      // pixels
+    static PER_PICTURE(s32, itemStates);       // ItemState
+    static PER_PICTURE(s32, itemTimers);
+    static PER_PICTURE(fx32, lastProgress);    // where the players were when they were on their way for the last time
 
-    static Vec2 itemScales[2];
+    static PER_PICTURE(Vec2, itemScales);
     static Vec2 restingItemScales[4];       // by ItemState
 
     static const u16 windowTiles[4];

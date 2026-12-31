@@ -30,7 +30,7 @@ bool FlameChompSpawner::spawnState(void* arg)
         chompGUID = 0;
         updateStep++;
     } else if (updateStep != -1) {
-        Player* player = Game::getLocalPlayer();
+        Player* player = PLAYER_IN_ZONE(zoneID);
         if (player == NULL) {
             destroy(false);
             return true;

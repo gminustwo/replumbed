@@ -259,7 +259,7 @@ bool BossController::winCutsceneState()
             timer = 60;
             // Mini Mario sees the sign turn around.
             if ((Save::mainSave.currentWorld == WORLD_2 || Save::mainSave.currentWorld == WORLD_5)
-                && Game::getPlayer(0)->currentPowerup == POWERUP_MINI)
+                && Game::getPlayer(FIRST_PLAYER)->currentPowerup == POWERUP_MINI)
                 timer = 90;
             phase = WIN_RUNS;
         }
@@ -720,6 +720,11 @@ bool BossController::setupState()
     Player* player = getClosestPlayer(&distanceX, &distanceY);
     if (distanceX < 0)
         distanceX = -distanceX;
+#ifdef PC_COOP
+    // Somebody who is ahead of the picture comes before the tank does.
+    if (boss == MONTY_TANK && ProcessManager::getNextObjectByObjectID(OBJECT_MONTY_TANK, NULL) == NULL)
+        return true;
+#endif
     if (distanceX < triggerDistances[boss]) {
         player->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
         player->velH = 0;

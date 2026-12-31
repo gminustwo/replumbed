@@ -182,7 +182,7 @@ bool MontyTank::updateMain()
 {
     camera.update();
     if (introTimer != 0) {
-        Game::getPlayer(0)->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
+        Game::getPlayer(FIRST_PLAYER)->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
         introTimer--;
         if (introTimer == 0)
             Stage::inventoryLocked = false;

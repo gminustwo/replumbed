@@ -268,8 +268,15 @@ bool Player::standardDeathTransitState(void* arg)
 void Player::beginDeathTransition()
 {
     s8 playerID = linkedPlayerID;
-    Stage::clockStops |= Stage::CLOCK_PLAYER_DIED;
-    Stage::cameraFrozen[playerID] = true;
+#ifdef PC_COOP
+    bool goesOn = Coop::active() && !Coop::isLastLiving(*this);
+    Coop::onDeathBegins(*this);
+    if (!goesOn)
+#endif
+    {
+        Stage::clockStops |= Stage::CLOCK_PLAYER_DIED;
+        Stage::cameraFrozen[playerID] = true;
+    }
     Game::setPlayerDead(playerID, true);
     constrainedMovement = CONSTRAINED_DAMAGED;
     Game::setMegaTimer(linkedPlayerID, 0);
@@ -279,6 +286,9 @@ void Player::beginDeathTransition()
     disableStarmanState();
     visibleFlag = true;
     freezeStage();
+#ifdef PC_COOP
+    if (!goesOn)
+#endif
     SND::requestsPaused[playerID] = true;
     if (Game::getPlayerLives(playerID) > 1)
         Stage::dropBattleStars(*this, true, false);

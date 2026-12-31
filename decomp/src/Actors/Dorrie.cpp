@@ -246,7 +246,7 @@ void Dorrie::turnState()
 {
     if (Math::lerp(rotation.y, sideAngles[direction], 8, 0x100, 0x10) != 0)
         return;
-    for (s32 i = 0; i < 2; i++) {
+    for (s32 i = 0; i < PLAYER_SLOTS; i++) {
         Player* player = Game::getPlayer(i);
         if (player != NULL)
             player->leaveTransition();

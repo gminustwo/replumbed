@@ -49,7 +49,7 @@ void LightningBolt::activeCallback(ActiveCollider& self, ActiveCollider& other)
     place.y = player->position.y;
     place.z = FRONT;
     bolt->lakithunder->boltHitPlayer = true;
-    SND::playSFX(burnSFX[playerID], &place);
+    SND::playSFX(burnSFX[PICTURE(playerID)], &place);
 }
 
 void LightningBolt::setLakithunder(Lakithunder* owner)
@@ -87,7 +87,7 @@ bool LightningBolt::updateMain()
 
 s32 LightningBolt::onCreate()
 {
-    playerHit[1] = false;
+    SET_FOR_OTHERS(playerHit, false);
     playerHit[0] = playerHit[1];
     scale.x = FX32(1);
     scale.y = FX32(1);

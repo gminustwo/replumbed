@@ -61,7 +61,7 @@ s32 BulletBillSpawner::onUpdate()
 void BulletBillSpawner::leaveWithView()
 {
     if (Game::getPlayerCount() == 1) {
-        if (Game::getPlayer(Net::localAid)->viewID != viewID)
+        if (Game::getPlayer(VIEWER)->viewID != viewID)
             destroy(true);
         return;
     }
@@ -128,7 +128,7 @@ bool BulletBillSpawner::mainState()
         updateStep++;
         timer = WARNING_TIME + 1;
     } else if (updateStep != -1) {
-        const Player& player = *Game::getLocalPlayer();
+        const Player& player = *PLAYER_IN_ZONE(zoneID);
         if (isInZone(player)) {
             countDown(timer);
             if (timer == WARNING_TIME) {
@@ -171,7 +171,7 @@ bool BulletBillSpawner::isInZone(const Player& player) const
 bool BulletBillSpawner::isPlayerInRange()
 {
     if (Game::getPlayerCount() == 1) {
-        fx32 x = Game::getLocalPlayer()->position.x;
+        fx32 x = PLAYER_BETWEEN(left, right)->position.x;
         return left <= x && right >= x;
     }
     Player& player1 = *Game::getPlayer(1);

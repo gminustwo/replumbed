@@ -104,13 +104,13 @@ bool PolygonLift::updateMain()
 
 Player** PolygonLift::findRiders()
 {
-    for (Player** rider = riders; rider < riders + 2; rider++)
+    for (Player** rider = riders; rider < riders + PLAYER_SLOTS; rider++)
         *rider = NULL;
     RotatingPlatform* end = sidePlatforms + shape->sideCount;
     for (RotatingPlatform* platform = sidePlatforms; platform < end; platform++) {
         for (PlatformMgr* manager = platform->managers; manager != NULL; manager = manager->next) {
             StageActor* actor = manager->owner;
-            if (actor->actorType == ACTOR_PLAYER && (u32)actor->linkedPlayerID < 2)
+            if (actor->actorType == ACTOR_PLAYER && (u32)actor->linkedPlayerID < PLAYER_SLOTS)
                 riders[actor->linkedPlayerID] = (Player*)actor;
         }
     }

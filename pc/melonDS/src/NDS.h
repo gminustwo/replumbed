@@ -295,6 +295,7 @@ public: // TODO: Encapsulate the rest of these members
 
     u8* MainRAM;
     u32 MainRAMMask;
+    u32 LargerMainRAM = 0;                      // nsmb: the mask, if there is more of it than a DS has
 
     const u32 MainRAMMaxSize = 0x1000000;
 

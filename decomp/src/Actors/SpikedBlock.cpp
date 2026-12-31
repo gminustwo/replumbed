@@ -54,7 +54,7 @@ bool SpikedBlock::updateMain()
     collider.updatePosition();
     forgetHits(*this);
     playersAtSide[0] = -1;
-    playersAtSide[1] = -1;
+    SET_FOR_OTHERS(playersAtSide, -1);
     forgetMegaHits(*this);
     destroyInactive(0);
     return true;

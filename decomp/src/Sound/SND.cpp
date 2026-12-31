@@ -1,4 +1,7 @@
 #include "Sound/SND.hpp"
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 #include "Entity/Scene.hpp"
 #include "Game/Entrance.hpp"
 #include "Game/Game.hpp"
@@ -25,7 +28,7 @@ s32 SND::bgmResumeTimer;
 s32 SND::currentSeqID;
 u32 SND::unused1;
 s32 SND::lastReqSeqID;
-BOOL SND::requestsPaused[2];
+BOOL SND::requestsPaused[PLAYER_SLOTS];
 s32 SND::bgmVariables[4];
 s32 SND::screenBoundsLeft;
 s32 SND::screenBoundsRight;
@@ -166,7 +169,11 @@ void loadStageSounds()
     if (currentSfxGroupID != group) {
         Internal::unloadAll();
         Internal::loadSFXGroup(group);
+#ifdef PC_COOP
+        Internal::setPlayerVoiceCount(Coop::count > 1 ? 2 : 1);
+#else
         Internal::setPlayerVoiceCount(Game::getPlayerCount());
+#endif
         currentSfxGroupID = group;
     }
     resetUnused();
@@ -258,6 +265,9 @@ void requestSpecialBGM(s32 seqID)
 
 bool isBGMStopped()
 {
+#ifdef PC_COOP
+    return Coop::isMusicOver();                 // (the first player's: the PCs play it at different times)
+#endif
     return !Internal::isSeqPlaying();
 }
 
@@ -332,6 +342,9 @@ bool playSFX(s32 seqArcNo, s32 seqArcIndex, const Vec3* pos, s32 arg, SFXMode mo
 {
     if (seqArcNo == SFX_NONE)
         return false;
+#ifdef PC_COOP
+    Coop::soundFrom(pos);
+#endif
 
     Internal::SFXParams params;
     if (pos != NULL) {

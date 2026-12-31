@@ -501,7 +501,7 @@ bool Mummipokey::defeatedState()
         velocity.x = 0;
         velocity.y = RISE_SPEED;
         stopShaking();
-        Stage::stageClearerID = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
         forceUpdate = true;

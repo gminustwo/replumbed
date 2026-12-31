@@ -4,7 +4,7 @@ project(replumbed LANGUAGES C CXX ASM)
 # The version shown in the log and, later, the launcher and the updater.
 set(NSMB_VERSION "0.0.8")
 # A letter for each playtest build between releases (shown in the window title), so a new one is easy to tell apart.
-set(NSMB_PLAYTEST "c")
+set(NSMB_PLAYTEST "d")
 
 if(MINGW)
     enable_language(RC)
@@ -133,21 +133,26 @@ target_include_directories(qrcodegen PUBLIC pc/third_party/qrcodegen)
 # The game itself: decomp/src and pc/game, compiled for this computer by tools/pc/build.py. It goes into the program as it is.
 # (It is the same for Windows and Linux: NSMB_GAME_PROGRAM takes one that is there already, so that both have the same and their
 # save states fit each other.)
+# The one for co-op (build.py --coop) is made next to it, and goes with it: NSMB_GAME_PROGRAM's is called game-coop.elf.
 set(NSMB_GAME_PROGRAM "" CACHE FILEPATH "A game.elf made by tools/pc/build.py")
 if(NSMB_GAME_PROGRAM)
     set(GAME_PROGRAM ${NSMB_GAME_PROGRAM})
+    get_filename_component(COOP_PROGRAM ${NSMB_GAME_PROGRAM} DIRECTORY)
+    set(COOP_PROGRAM ${COOP_PROGRAM}/game-coop.elf)
     add_custom_target(game-program)
 else()
+    set(COOP_PROGRAM ${CMAKE_CURRENT_BINARY_DIR}/game-coop.elf)
     set(GAME_PROGRAM ${CMAKE_CURRENT_BINARY_DIR}/game.elf)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_custom_target(game-program ALL
         COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py $<$<BOOL:${NSMB_ARM64}>:--arm64> -o ${GAME_PROGRAM}
-        BYPRODUCTS ${GAME_PROGRAM} ${GAME_PROGRAM}.fits
+        COMMAND ${Python3_EXECUTABLE} ${NSMB_ROOT}/tools/pc/build.py $<$<BOOL:${NSMB_ARM64}>:--arm64> --coop -o ${COOP_PROGRAM}
+        BYPRODUCTS ${GAME_PROGRAM} ${GAME_PROGRAM}.fits ${COOP_PROGRAM}
         WORKING_DIRECTORY ${NSMB_ROOT} USES_TERMINAL COMMAND_EXPAND_LISTS)
 endif()
 
 # Runs the game without a window (for work on pc/host and pc/game).
-add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/host/resources.cpp pc/host/asia.cpp pc/host/europe.cpp pc/frontend/platform.cpp)
+add_executable(boot-test EXCLUDE_FROM_ALL pc/host/boot_test.cpp pc/host/game_host.cpp pc/host/resources.cpp pc/host/asia.cpp pc/host/europe.cpp pc/host/own_game.cpp pc/frontend/platform.cpp)
 target_include_directories(boot-test PRIVATE pc/melonDS/src pc/frontend pc/host ${NSMB_ROOT}/decomp/include)
 target_link_libraries(boot-test PRIVATE core ZLIB::ZLIB Threads::Threads)
 if(NOT NSMB_ARM64)
@@ -161,8 +166,8 @@ add_library(game-program-object OBJECT pc/host/game_program.S)
 add_dependencies(game-program-object game-program)
 set_property(TARGET game-program-object PROPERTY RULE_LAUNCH_COMPILE "")
 set_source_files_properties(pc/host/game_program.S PROPERTIES
-    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${GAME_PROGRAM}\";NSMB_GAME_FITS=\"${GAME_PROGRAM}.fits\""
-    OBJECT_DEPENDS "${GAME_PROGRAM};${GAME_PROGRAM}.fits")
+    COMPILE_DEFINITIONS "NSMB_GAME_ELF=\"${GAME_PROGRAM}\";NSMB_GAME_FITS=\"${GAME_PROGRAM}.fits\";NSMB_COOP_ELF=\"${COOP_PROGRAM}\""
+    OBJECT_DEPENDS "${GAME_PROGRAM};${GAME_PROGRAM}.fits;${COOP_PROGRAM}")
 
 # The program's icon and menu fonts.
 set(MENU_FONTS
@@ -217,6 +222,8 @@ target_sources(replumbed PRIVATE
     pc/frontend/rewind.cpp
     pc/net/frames.cpp
     pc/net/lan.cpp
+    pc/net/coop.cpp
+    pc/render/players.cpp
     pc/net/link.cpp
     pc/net/online.cpp
     pc/net/netrelay.cpp

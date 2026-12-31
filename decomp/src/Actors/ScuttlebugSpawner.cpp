@@ -32,7 +32,7 @@ s32 ScuttlebugSpawner::onUpdate()
 void ScuttlebugSpawner::destroyOutOfView()
 {
     if (Game::getPlayerCount() == 1) {
-        if (Game::getPlayer(Net::localAid)->viewID != viewID)
+        if (Game::getPlayer(VIEWER)->viewID != viewID)
             destroy(true);
         return;
     }
@@ -63,7 +63,7 @@ bool ScuttlebugSpawner::spawnState()
     if (updateStep == -1)
         return true;
     if (Game::getPlayerCount() == 1) {
-        Player* player = Game::getLocalPlayer();
+        Player* player = PLAYER_IN_ZONE(zoneID);
         if (isInZone(*player))
             updateTimer(*player, false);
         return true;

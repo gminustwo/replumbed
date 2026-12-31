@@ -159,8 +159,8 @@ public:
     u8 cooldownA;                       // count down to 0, for its own use
     u8 cooldownB;
     u32 unk2D0;
-    SimplePlayerCollision simplePlayerCollision[2];
-    SimplePlayerSpecialCollision simplePlayerSpecialCollision[2];
+    SimplePlayerCollision simplePlayerCollision[PLAYER_SLOTS];
+    SimplePlayerSpecialCollision simplePlayerSpecialCollision[PLAYER_SLOTS];
     Vec3 unk30C;
     Vec3 externalForce;                 // of the ground: conveyor belts
     fx32 releaseForceX;
@@ -190,7 +190,7 @@ public:
     u16 releaseMode;                    // ReleaseMode
     u16 thrownFlag;                     // it was thrown, not dropped
     u16 unk3C4;
-    u16 playerCollisionCooldown[2];     // frames until each player can touch it again
+    u16 playerCollisionCooldown[PLAYER_SLOTS];     // frames until each player can touch it again
     u16 simplePlayerCollisionResult;    // the bits of simplePlayerCollisionFlags and simplePlayerSpecialCollisionFlags
     u16* objectRespawnTimer;
     bool defeatedLeftLiquid;
@@ -394,8 +394,8 @@ public:
     static const fx32 releaseSpeed[3];              // by releaseMode, when it isn't thrown
     static const CollisionMgr::LineSensorH shellBottomSensor;       // of one that rolls
     // By player.
-    static const u16 simplePlayerCollisionFlags[2];
-    static const u16 simplePlayerSpecialCollisionFlags[2];
+    static const u16 simplePlayerCollisionFlags[PLAYER_SLOTS];
+    static const u16 simplePlayerSpecialCollisionFlags[PLAYER_SLOTS];
 
     // By the type of points: what is shown (an effect) and how many. From some type on it is a 1-Up.
     enum {

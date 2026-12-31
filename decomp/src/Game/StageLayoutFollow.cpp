@@ -159,7 +159,7 @@ void StageLayout::updateScrollY(AffineLayer& layer, const Vec3& focus, s32 playe
     fx32 limit = scrollLimitBottom[playerID] - Stage::cameraHeight[playerID];
     if (Stage::lockedBottom[playerID] != 0)
         limit = Stage::lockedBottom[playerID] - Stage::cameraHeight[playerID];
-    if (Stage::endFlags & Stage::END_WALKS_PLAYER_0 << playerID && scrollY >= limit)
+    if (Stage::endFlags & Stage::END_WALKS_PLAYER_0 << PICTURE(playerID) && scrollY >= limit)
         return;
     if (turningCameraY != 0) {
         scrollY = turningCameraY;
@@ -210,7 +210,7 @@ fx32 StageLayout::followY(AffineLayer& layer, fx32 y, s32 playerID)
     }
 
     y -= Stage::endingLift[playerID];
-    if (Stage::endFlags & Stage::END_WALKS_PLAYER_0 << playerID)
+    if (Stage::endFlags & Stage::END_WALKS_PLAYER_0 << PICTURE(playerID))
         y = WHOLE_PIXELS(y);
     return y;
 }
@@ -221,7 +221,7 @@ fx32 StageLayout::followY(AffineLayer& layer, fx32 y, s32 playerID)
 
 void StageLayout::updateCameraRange(s32 playerID)
 {
-    Player* player = Game::getPlayer(playerID);
+    Player* player = Game::getPlayer(VIEW_PLAYER(playerID));
     bool isMega = player != NULL && player->isMega();
     CameraRange& range = cameraRanges[playerID];
     bool special = Stage::cameraOffsetSpecial[playerID];
@@ -247,7 +247,7 @@ void StageLayout::updateCameraRange(s32 playerID)
 
 fx32 StageLayout::returnY(fx32 y, s32 playerID)
 {
-    Player* player = Game::getPlayer(playerID);
+    Player* player = Game::getPlayer(VIEW_PLAYER(playerID));
     CameraReturn& back = cameraReturns[playerID];
     switch (back.stateY) {
     case CameraReturn::BEGINS:
@@ -408,7 +408,7 @@ fx32 StageLayout::returnX(fx32 x, fx32 focusX, s32 playerID)
 void StageLayout::updateLookAhead(fx32 focusX, const Vec3& speed, s32 playerID)
 {
     fx32 look = lookAhead[playerID];
-    if (Stage::endFlags & Stage::END_WALKS_PLAYER_0 << playerID) {
+    if (Stage::endFlags & Stage::END_WALKS_PLAYER_0 << PICTURE(playerID)) {
         if (look < FX32(40))
             look = approach(look, FX32(40), FX32(1));
     } else {
@@ -441,7 +441,7 @@ void StageLayout::updateLookAhead(fx32 focusX, const Vec3& speed, s32 playerID)
     lookAheadPixels[playerID] = look >> 12;
 }
 
-static inline bool isLocal(s32 playerID) { return playerID == (s32)Game::localPlayerID; }
+static inline bool isLocal(s32 playerID) { return playerID == (s32)Game::localPlayerID COOP_OR(true); }
 
 static inline void endLookSound(StageLayout& layout, s32 playerID)
 {
@@ -454,7 +454,7 @@ static inline void endLookSound(StageLayout& layout, s32 playerID)
 void StageLayout::updateLook(s32 playerID)
 {
     fx32 offset = lookOffset[playerID];
-    if (Stage::endFlags & Stage::END_WALKS_PLAYER_0 << playerID || Stage::endFlags & Stage::END_LOOK_DISABLED << playerID
+    if (Stage::endFlags & Stage::END_WALKS_PLAYER_0 << PICTURE(playerID) || Stage::endFlags & Stage::END_LOOK_DISABLED << PICTURE(playerID)
         || Stage::lookDisabled[playerID] || lookLocked & 1) {
         if (offset != 0) {
             lookOffset[playerID] = approachZero(offset, FX32(2));

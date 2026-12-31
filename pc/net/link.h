@@ -71,6 +71,8 @@ bool EnterCode(const std::string& typed);               // to join; false: that 
 
 bool Open();                            // as a host, looking, or linked
 bool Together();                        // with someone: the game must not stop, nor go back
+double Stalled();                       // seconds that the game has been waiting for the others' packets now, 0: it isn't
+bool Differs();                         // the games are not the same anymore: they go apart from then on
 double Later();                         // seconds that the game's next frame should come later, to stay beside the others
 double Waited();                        // seconds that Step() has waited for the others since this was last asked
 std::string Line();                     // for the log and the settings: "2 players, 24 ms, ..."; empty: no link

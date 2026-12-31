@@ -85,7 +85,7 @@ s32 CloudFloor::onCreate()
     collisionType = COLLISION_UNK1;
     position.z = FX32(384);
     playersOnIt[0] = false;
-    playersOnIt[1] = false;
+    SET_FOR_OTHERS(playersOnIt, false);
     u32 width = settings & SETTING_WIDTH;
     strip.setup();
     u32 segments = (width + 1) * 2 + 2;
@@ -169,7 +169,7 @@ inline void CloudFloor::sinkCorners(s32 first, s32 count, const fx32* heights, b
 
 void CloudFloor::updateTargets()
 {
-    u8 onIt[Game::PLAYER_MAX] = { false, false };
+    u8 onIt[Game::PLAYER_MAX] = { false };
     for (s32 i = 0; i < segmentCount + 1; i++) {
         for (PlatformMgr* manager = platforms[i].managers; manager != NULL; manager = manager->next) {
             if (manager->owner->actorType != ACTOR_PLAYER)
@@ -198,6 +198,10 @@ void CloudFloor::updateTargets()
     }
     playersOnIt[0] = onIt[0];
     playersOnIt[1] = onIt[1];
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++)
+        playersOnIt[i] = onIt[i];
+#endif
 }
 
 void CloudFloor::createPlatforms()

@@ -276,7 +276,8 @@ public:
     void SetOutputSkew(double skew);
 
     // From any thread; null: none.
-    void SetSwaps(std::shared_ptr<const SoundSwaps> swaps);
+    // One for each of up to four players; who says whose sounds begin now (null: the first one's).
+    void SetSwaps(std::array<std::shared_ptr<const SoundSwaps>, 4> swaps, int (*who)() = nullptr);
     // For a channel: is its sample swapped? started: just now, so the other one begins.
     bool Swap(const SPUChannel& channel, bool started);
 
@@ -325,7 +326,10 @@ private:
         u32 Channel = 0, Start = 0;                 // that it goes with, while that hasn't started again
         s32 Volume = 0, Pan = 64;
     };
-    std::shared_ptr<const SoundSwaps> Swaps, NextSwaps;
+    std::array<std::shared_ptr<const SoundSwaps>, 4> Swaps, NextSwaps;
+    int (*WhoSounds)() = nullptr;
+    int (*NextWhoSounds)() = nullptr;
+    bool AnySwaps = false;
     std::mutex SwapsLock;
     std::atomic<bool> SwapsChanged {false};
     std::array<Voice, 8> Voices;

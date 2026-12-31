@@ -207,7 +207,7 @@ bool LiftBalance::moveState(void*)
             scoreOffset.z = 0;
             scorePlayerID = -1;
             for (BalanceLiftHandle* lift = lifts; lift < lifts + LIFT_COUNT; lift++) {
-                for (u32 playerID = 0; playerID < 2; playerID++) {
+                for (u32 playerID = 0; playerID < PLAYER_SLOTS; playerID++) {
                     if (lift->isPlayerOn(playerID)) {
                         const Vec3* liftPosition = lift->getPosition();
                         if (liftPosition != NULL) {

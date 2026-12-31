@@ -438,7 +438,11 @@ public:
     bool onDefeated();                                  // true when a game goes on without it
     void spawnSnowParticles() const;
 
+#ifdef PC_COOP
+    bool isLocal() const { return true; }
+#else
     bool isLocal() const { return linkedPlayerID == (s32)Game::localPlayerID; }     // not the other console's
+#endif
     bool isMega() const { return currentPowerup == POWERUP_MEGA; }
     bool isMini() const { return currentPowerup == POWERUP_MINI; }
     bool isShell() const { return currentPowerup == POWERUP_SHELL; }

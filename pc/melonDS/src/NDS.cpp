@@ -452,7 +452,7 @@ void NDS::Reset()
     else
     {
         ARM9ClockShift = 1;
-        MainRAMMask = 0x3FFFFF;
+        MainRAMMask = LargerMainRAM ? LargerMainRAM : 0x3FFFFF;
     }
     // has to be called before InitTimings
     // otherwise some PU settings are completely

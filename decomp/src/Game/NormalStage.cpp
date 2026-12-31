@@ -130,14 +130,16 @@ void NormalStage::openArea(StageScene* scene)
             }
             entrances[1] = Stage::stageBlocks.header->entrances[1];
             openingZoom = OPENING_ZOOM;
-            entranceZoom = Entrance::getEntranceZoom(entrances[Game::localPlayerID]);
+            entranceZoom = Entrance::getEntranceZoom(entrances[PICTURE(Game::localPlayerID)]);
         }
         else {
-            entranceZoom = Entrance::getEntranceZoom(entrances[Game::localPlayerID]);
+            entranceZoom = Entrance::getEntranceZoom(entrances[PICTURE(Game::localPlayerID)]);
             openingZoom = entranceZoom;
         }
         Entrance::setSpawnEntrance(entrances[0], 0);
+#ifndef PC_COOP
         Entrance::setSpawnEntrance(entrances[1], 1);
+#endif
         Entrance::overrideSpawnPosition(0, 0, 0);
         Entrance::overrideSpawnPosition(1, 0, 0);
         SND::loadStageSounds();
@@ -213,8 +215,18 @@ void NormalStage::openArea(StageScene* scene)
     if (Stage::hasSetting(STAGE_START_AS_MINI)) {
         Game::setPlayerPowerup(0, POWERUP_MINI);
         Game::setPlayerPowerup(1, POWERUP_MINI);
+#ifdef PC_COOP
+        Game::setPlayerPowerup(2, POWERUP_MINI);
+        Game::setPlayerPowerup(3, POWERUP_MINI);
+#endif
     }
     Stage::spawnPositions[0] = Entrance::accessEntrance(entrances[0], 0);
+#ifdef PC_COOP
+    entrances[1] = entrances[0];
+    for (s32 i = 1; i < Game::PLAYER_MAX; i++)
+        Stage::spawnPositions[i] = Stage::spawnPositions[0];
+    Coop::beginArea();
+#else
     if (entrances[0] == entrances[1]) {
         Stage::spawnPositions[1] = Stage::spawnPositions[0];
         Stage::spawnPositions[1].x = Stage::spawnPositions[0].x - PLAYERS_APART;
@@ -222,6 +234,7 @@ void NormalStage::openArea(StageScene* scene)
     else {
         Stage::spawnPositions[1] = Entrance::accessEntrance(entrances[1], 1);
     }
+#endif
     for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
         Stage::cameraFocus[i] = Stage::spawnPositions[i];
         Stage::cameraSpeed[i] = Vec3(0, 0, 0);
@@ -250,11 +263,14 @@ void NormalStage::openArea(StageScene* scene)
 
     StageCamera::setViewLighting(Entrance::spawnEntrance[Game::localPlayerID]->viewID);
     u32 spawnMask = Game::getPlayerSpawnMask();
+#ifdef PC_COOP
+    Coop::placePlayers(Entrance::getEntranceSpawnType(entrances[0]));
+#endif
     u32 miniPhysics = Stage::hasSetting(STAGE_MINI_PHYSICS);
     for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
         Game::setPlayer(NULL, i);
         if (spawnMask & 1 << i) {
-            u8 spawnType = Entrance::getEntranceSpawnType(entrances[i]);
+            u8 spawnType = Entrance::getEntranceSpawnType(entrances[PICTURE(i)]);
             Game::spawnPlayer(i, Game::getPlayerCharacter(i),
                               (miniPhysics & 0xF) << SPAWN_MINI_PHYSICS_SHIFT | spawnType << 24,
                               &Stage::spawnPositions[i], NULL);
@@ -277,11 +293,13 @@ void NormalStage::openArea(StageScene* scene)
     }
     else {
         Game::fader.fadeMaskShape[0] = FadeMask::getCharacterFadeMaskID(Game::getPlayerCharacter(0));
+#ifndef PC_COOP
         Game::fader.fadeMaskShape[1] = FadeMask::getCharacterFadeMaskID(Game::getPlayerCharacter(1));
+#endif
     }
     Stage::resetZoom(openingZoom);
     if (openingZoom != entranceZoom) {
-        for (u8 i = 0; i < Game::PLAYER_MAX; i++)
+        for (u8 i = 0; i < PLAYER_VIEWS; i++)
             Stage::setZoom(entranceZoom, ZOOM_FRAMES, i, 1);
     }
     Stage::stageLayout->resetScroll();
@@ -359,15 +377,17 @@ void NormalStage::openStage(u32 settings)
         }
         else {
             openingZoom = OPENING_ZOOM;
-            entranceZoom = Entrance::getEntranceZoom(entrances[Game::localPlayerID]);
+            entranceZoom = Entrance::getEntranceZoom(entrances[PICTURE(Game::localPlayerID)]);
         }
     }
     else {
-        entranceZoom = Entrance::getEntranceZoom(entrances[Game::localPlayerID]);
+        entranceZoom = Entrance::getEntranceZoom(entrances[PICTURE(Game::localPlayerID)]);
         openingZoom = entranceZoom;
     }
     Entrance::setSpawnEntrance(entrances[0], 0);
+#ifndef PC_COOP
     Entrance::setSpawnEntrance(entrances[1], 1);
+#endif
     Entrance::overrideSpawnPosition(0, 0, 0);
     Entrance::overrideSpawnPosition(1, 0, 0);
     SND::loadStageSounds();

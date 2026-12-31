@@ -83,7 +83,7 @@ bool MegaGoomba::defeatedState(void*)
     if (updateStep == 0) {
         cooldownB = 2;
         updateStep++;
-        Stage::stageClearerID = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         zooms = false;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
@@ -451,7 +451,7 @@ bool MegaGoomba::growState(void*)
         scale.y = scale.x;
         scale.z = scale.x;
         if (model.finished()) {
-            Game::getPlayer(0)->endCutscene();
+            Game::getPlayer(FIRST_PLAYER)->endCutscene();
             Stage::busyFlags &= ~Stage::BUSY_BOSS_SCENE;
             Stage::clockStops &= ~Stage::CLOCK_BOSS;
             initTopPlatform();

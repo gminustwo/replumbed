@@ -25,7 +25,7 @@ enum FreezeMask {                   // bits of actorFreezeFlag that are used tog
 };
 
 extern s32 secondsLeftAtEnd;        // when the last two digits are the same, the map gets a Toad house
-extern fx32 endingLift[2];          // how much the zoom at the end moved each player's picture
+extern PER_PICTURE(fx32, endingLift);          // how much the zoom at the end moved each player's picture
 
 // While any of these is set the clock stands.
 enum ClockStop {
@@ -43,10 +43,10 @@ extern u8 openedWithAllObjects;     // FLAG_ALL_OBJECTS, when the area opened; n
 extern u8 clearedAtAreaOpen1;
 extern u8 clearedAtAreaOpen2;
 extern u8 closingPictures;          // a bit for each player whose picture closes
-extern u32 megaGroundPoundRequestViews[2];      // what goes to megaGroundPoundViews
+extern u32 megaGroundPoundRequestViews[PLAYER_SLOTS];      // what goes to megaGroundPoundViews
 extern u32 megaInteractionRequestViews;
 extern u32 selectToggle;            // Select changes it; nothing reads it
-extern Vec3 spawnPositions[2];      // where the players come in when an area opens
+extern Vec3 spawnPositions[PLAYER_SLOTS];      // where the players come in when an area opens
 
 // Objects that no area's file has but that can come up in any stage; 0x181 ends the lists.
 extern const u16 commonObjects[];
@@ -144,7 +144,7 @@ public:
     u8 menuListens;                 // to the keys
     u8 pausingConsole;
     bool pausePressed;
-    bool dropsKeys[2];              // the players' next keys were for the menu
+    bool dropsKeys[PLAYER_SLOTS];              // the players' next keys were for the menu
     bool clearsFiles;               // when it goes
     bool menuCloses;
     u8 unk642E[2];

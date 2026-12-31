@@ -85,7 +85,7 @@ void Stage::setupObjects()
     currentBooStackIndex = 0;
     StageEntity::rowsInUse = 0;
     stageClearerID = -1;
-    for (s32 i = 0; i < 2; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         lastSpawnX[i] = 0;
         lastSpawnY[i] = 0;
         lastSpawnEdgeX[i] = 0;

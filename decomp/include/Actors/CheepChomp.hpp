@@ -14,19 +14,19 @@ public:
     FxRect hitbox;
     Vec3 playerDistance;                    // to the player it chases
     Vec3 rootPosition;                      // of the model
-    Vec2 pushVelocities[2];                 // these and the other two of pushes: nothing starts one
+    Vec2 pushVelocities[PLAYER_SLOTS];                 // these and the other two of pushes: nothing starts one
     const StateFunction* updateFunction;
     u32 isOutsideCamera;
     fx32 lastFrame;                         // of the animation
     fx32 swimCenterX;                       // it swims to and fro around it
     fx32 speed;
     u16 unk5C8;
-    u16 pushTimers[2];
+    u16 pushTimers[PLAYER_SLOTS];
     u16 swallowTimer;
     u16 unk5D0;
     u16 playerInMouth;
     u16 biteTimer;                          // the animation stops for a moment
-    s8 pushedPlayerIDs[2];
+    s8 pushedPlayerIDs[PLAYER_SLOTS];
     u8 stoppedAnimation;
     bool caught;                            // the player can't get away any more
     bool mouthOpen;

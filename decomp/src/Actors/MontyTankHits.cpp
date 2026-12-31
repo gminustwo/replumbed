@@ -266,7 +266,7 @@ void MontyTank::onMegaHit()
 
 void MontyTank::defeatByMega()
 {
-    Player& player = *Game::getPlayer(0);
+    Player& player = *Game::getPlayer(FIRST_PLAYER);
     fx32 distance = position.x - player.position.x;
     camera.stop();
     stopDriveSFX();

@@ -179,7 +179,7 @@ bool BossSwitch::bridgeState(s32 arg)
     case PHASE_WAITS_FOR_FALL:
         if (Bowser::getFightStatus() == Bowser::FIGHT_BOWSER_GONE) {
             if (boss == BossController::LAST_CASTLE) {
-                Vec3 place = Game::getPlayer(0)->position;
+                Vec3 place = Game::getPlayer(FIRST_PLAYER)->position;
                 place.x += FX32(320);
                 place.y += FX32(48);
                 Stage::zoomCenter = Stage::ZOOM_AROUND_POINT;
@@ -189,7 +189,7 @@ bool BossSwitch::bridgeState(s32 arg)
             } else {
                 Stage::setZoom(CLOSE_UP, 30, 0, 0);
             }
-            Game::getPlayer(0)->physicsFlag |= Player::PHYSICS_BOSS_DEFEATED;
+            Game::getPlayer(FIRST_PLAYER)->physicsFlag |= Player::PHYSICS_BOSS_DEFEATED;
             timer = 80;
             phase = PHASE_WAITS_FOR_POSE;
         }
@@ -225,7 +225,7 @@ bool BossSwitch::bridgeState(s32 arg)
             phase = PHASE_OPENS_WALL;
         } else {
             StageLayout::cameraGoalX = FX32(112);
-            Vec3 place = Game::getPlayer(0)->position;
+            Vec3 place = Game::getPlayer(FIRST_PLAYER)->position;
             place.y += FX32(32);
             Stage::zoomCenterX = place.x;
             Stage::zoomCenterY = -place.y;
@@ -349,9 +349,9 @@ bool BossSwitch::breakWallTile(s32 tiles)
 bool BossSwitch::pressedState(s32 arg)
 {
     if (updateStep == 0) {
-        Player* player = Game::getPlayer(0);
+        Player* player = Game::getPlayer(FIRST_PLAYER);
         player->scoreComboStandard = 0;
-        Stage::stageClearerID = 0;
+        Stage::stageClearerID = FIRST_PLAYER;
         Stage::endFlags |= Stage::END_PLAYER_0;
         SND::stopBGM(60);
         forceUpdate = true;
@@ -430,6 +430,10 @@ void BossSwitch::onTouchTop(StageActor& self, StageActor& other)
     if (other.actorType != ACTOR_PLAYER)
         return;
     BossSwitch& bossSwitch = static_cast<BossSwitch&>(self);
+#ifdef PC_COOP
+    if (bossSwitch.unk4A6 == 0 && !bossSwitch.pressed)
+        Coop::setLeader(other.linkedPlayerID);          // the scene is with whoever pressed it
+#endif
     if (bossSwitch.unk4A6 == 0)
         bossSwitch.pressed = true;
 }

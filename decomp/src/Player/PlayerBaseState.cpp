@@ -141,12 +141,22 @@ void PlayerBase::disableInvincibility()
     if (!(subActionFlag & SUB_ACTION_INVINCIBLE))
         return;
     subActionFlag &= ~SUB_ACTION_INVINCIBLE;
+#ifdef PC_COOP
+    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {        // the music goes on for another one with such a power
+        const Player* other = Game::getPlayer(i);
+        if (other != NULL && other != this && (other->subActionFlag & SUB_ACTION_INVINCIBLE)) {
+            if (other->invincibleMusicID != invincibleMusicID)
+                SND::requestSpecialBGM(other->invincibleMusicID);
+            return;
+        }
+    }
+#endif
     SND::stopRequestedBGM(invincibleMusicID);
 }
 
 void PlayerBase::enableInvincibility(s32 bgmID)
 {
-    if (!isLocal())
+    if (!isLocal() COOP_AND(false))
         return;
     if (Game::isVS() && bgmID == BGM_HUGE)
         return;
@@ -157,6 +167,10 @@ void PlayerBase::enableInvincibility(s32 bgmID)
 
 void PlayerBase::stopLocalBGM(s32 frames) const
 {
+#ifdef PC_COOP
+    if (Coop::active() && !Coop::isLastLiving(*static_cast<const Player*>(this)))
+        return;
+#endif
     if (isLocal())
         stopBGM(frames);
 }
@@ -203,8 +217,13 @@ void PlayerBase::applyStarman(u16 timer)
 
 void PlayerBase::endTransition()
 {
-    Stage::busyFlags &= ~Stage::BUSY_TRANSITION;
-    Stage::clockStops &= ~Stage::CLOCK_TRANSITION;
+#ifdef PC_COOP
+    if (!Coop::isTraveling(*static_cast<Player*>(this)))
+#endif
+    {
+        Stage::busyFlags &= ~Stage::BUSY_TRANSITION;
+        Stage::clockStops &= ~Stage::CLOCK_TRANSITION;
+    }
     transitioningFlag = false;
     activeCollider.collisionState &= ~ActiveCollider::DISABLED;
 }

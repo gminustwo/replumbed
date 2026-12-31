@@ -644,6 +644,20 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float z, ImU32 col)
         dl->AddLine(ImVec2(c.x - h, c.y + h), ImVec2(c.x + h, c.y + h), col, t);
         break;
     }
+    case People:
+    {
+        // (one in front, half of another beside him)
+        const float r = z * 0.15f;
+        dl->AddCircle(ImVec2(c.x - z * 0.14f, c.y - z * 0.2f), r, col, 20, t);
+        dl->PathArcTo(ImVec2(c.x - z * 0.14f, c.y + z * 0.36f), z * 0.3f, 3.14159f, 6.28318f, 18);
+        dl->PathStroke(col, ImDrawFlags_Closed, t);
+        dl->PathArcTo(ImVec2(c.x + z * 0.2f, c.y - z * 0.2f), r, -1.9f, 1.9f, 14);
+        dl->PathStroke(col, 0, t);
+        dl->PathArcTo(ImVec2(c.x + z * 0.16f, c.y + z * 0.36f), z * 0.3f, -1.15f, 0.0f, 10);
+        dl->PathLineTo(ImVec2(c.x + z * 0.28f, c.y + z * 0.36f));
+        dl->PathStroke(col, 0, t);
+        break;
+    }
     case Discord:
     {
         // (its right half, from the middle of the top round to the middle of the mouth)

@@ -513,7 +513,7 @@ void Broozer::onStomped()
         fogFlag = true;
         fogTimer = FLASH_TIME;
     }
-    Player* player = Game::getPlayer(0);
+    Player* player = Game::getPlayer(FIRST_PLAYER);
     player->doJump(player->constants->jumpVelocity + STOMP_VELOCITY, 0, true, true, 0);
     fx32 velocityX = player->position.x < position.x ? FX32(-1) : FX32(1);
     player->velH = velocityX;

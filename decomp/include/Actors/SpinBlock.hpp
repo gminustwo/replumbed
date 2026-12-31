@@ -31,8 +31,8 @@ public:
 
     void setModelCallback(NNSG3dSbcCallBackFunc function);
     void setModelOwner(void* owner);
-    bool isPressed() const { return playerTimers[0] != 0 || playerTimers[1] != 0; }
-    bool hasPlayer() const { return playersOnTop[0] != -1 || playersOnTop[1] != -1; }
+    bool isPressed() const { return playerTimers[0] != 0 || playerTimers[1] != 0 COOP_OR(playerTimers[2] != 0 || playerTimers[3] != 0); }
+    bool hasPlayer() const { return playersOnTop[0] != -1 || playersOnTop[1] != -1 COOP_OR(playersOnTop[2] != -1 || playersOnTop[3] != -1); }
 
     bool mainState();
     void updateBoardPosition();

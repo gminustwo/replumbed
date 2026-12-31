@@ -49,7 +49,7 @@ const Places& Where()
 }
 const int kTerrainBG = 2;
 
-bool InRam(uint32_t a, uint32_t size) { return a >= 0x02000000u && a + size <= 0x02400000u; }
+bool InRam(uint32_t a, uint32_t size) { return a >= 0x02000000u && a + size <= 0x027E0000u; }       // (above 4 MB: in co-op)
 
 // The tile drawTileColumn draws for a tile number:
 // the number itself, but for some number ranges in some tilesets, and for tiles the game animates by
@@ -228,7 +228,7 @@ bool ReadBackdrop(render::Backdrop& out)
         told = true;
         return false;
     }
-    const uint32_t p = game::At<uint32_t>(player) & 1;
+    const uint32_t p = game::Picture(game::At<uint32_t>(player));
     const auto pixels = [&](uint32_t at, uint32_t i) { return (float)game::At<int32_t>(at + i * 4) / 4096.0f; };
     const uint16_t back = game::At<uint16_t>(backs + p * 2);
     if (back == 0xFFFF) return false;

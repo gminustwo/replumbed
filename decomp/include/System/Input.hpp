@@ -40,17 +40,17 @@ extern u16 consoleKeysUp[4];        // let go this frame
 extern u16 consoleKeysRepeated[4];
 extern KeyState consoleKeys[4];
 
-extern u16 playerKeysHeld[2];
-extern u16 playerKeysPressed[2];
-extern u16 playerKeysRepeated[2];
-extern u16 playerDirectionalFlags[2];
-extern u16 playerRepeatRate[2];
-extern u16 playerRepeatDelay[2];
-extern u16 playerRepeatTimer[2];
+extern u16 playerKeysHeld[PLAYER_SLOTS];
+extern u16 playerKeysPressed[PLAYER_SLOTS];
+extern u16 playerKeysRepeated[PLAYER_SLOTS];
+extern u16 playerDirectionalFlags[PLAYER_SLOTS];
+extern u16 playerRepeatRate[PLAYER_SLOTS];
+extern u16 playerRepeatDelay[PLAYER_SLOTS];
+extern u16 playerRepeatTimer[PLAYER_SLOTS];
 extern s32 playerKeyStackID;
-extern u16 playerKeysPressedStack[2][INPUT_STACK_SIZE];
-extern u16 playerKeysHeldStack[2][INPUT_STACK_SIZE];
-extern Mapping playerMapping[2];
+extern u16 playerKeysPressedStack[PLAYER_SLOTS][INPUT_STACK_SIZE];
+extern u16 playerKeysHeldStack[PLAYER_SLOTS][INPUT_STACK_SIZE];
+extern Mapping playerMapping[PLAYER_SLOTS];
 
 // Recorded play: a byte for each frame, with the directions in the upper half, 1 for running and 2 for jumping.
 extern s32 virtualPlayerInputEnabled;

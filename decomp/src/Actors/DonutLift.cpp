@@ -64,7 +64,7 @@ bool DonutLift::updateMain()
     updateState();
     collider.updatePosition();
     topTouchPlayerID[0] = -1;
-    topTouchPlayerID[1] = -1;
+    SET_FOR_OTHERS(topTouchPlayerID, -1);
     destroyInactive(0);
     return true;
 }
@@ -82,7 +82,7 @@ s32 DonutLift::onCreate()
     collider.updateFlag = Collider::SKIP_SIDES | Collider::SKIP_BOTTOM | Collider::TILES_FIRST;
     collider.link();
     topTouchPlayerID[0] = -1;
-    topTouchPlayerID[1] = -1;
+    SET_FOR_OTHERS(topTouchPlayerID, -1);
     velocity.x = 0;
     velocity.y = 0;
     velocity.z = 0;
@@ -134,9 +134,10 @@ bool DonutLift::mainState()
 
 void DonutLift::tryTileSwap()
 {
-    if (topTouchPlayerID[0] >= 0 || topTouchPlayerID[1] >= 0)
+    if (topTouchPlayerID[0] >= 0 || topTouchPlayerID[1] >= 0 COOP_OR(topTouchPlayerID[2] >= 0 || topTouchPlayerID[3] >= 0))
         destroyCountdown = FRAMES_WITHOUT_PLAYER;
-    if (topTouchPlayerID[0] != -1 || topTouchPlayerID[1] != -1 || accelV != 0)
+    if (topTouchPlayerID[0] != -1 || topTouchPlayerID[1] != -1 || accelV != 0
+        COOP_OR(topTouchPlayerID[2] != -1 || topTouchPlayerID[3] != -1))
         return;
     if (destroyCountdown != 0) {
         destroyCountdown--;
@@ -200,7 +201,7 @@ bool WideDonutLift::updateMain()
     updateState();
     collider.updatePosition();
     topTouchPlayerID[0] = -1;
-    topTouchPlayerID[1] = -1;
+    SET_FOR_OTHERS(topTouchPlayerID, -1);
     destroyInactive(0);
     return true;
 }
@@ -231,7 +232,7 @@ s32 WideDonutLift::onCreate()
     targetVelocity.z = 0;
     accelV = 0;
     topTouchPlayerID[0] = -1;
-    topTouchPlayerID[1] = -1;
+    SET_FOR_OTHERS(topTouchPlayerID, -1);
     switchState(sMain);
     WideDonutLift::onRender();
     return 1;

@@ -48,7 +48,7 @@ bool Checkpoint::updateMain()
 {
     if (!collected) {
         if (checkPlayerInRange()) {
-            Player* player = Game::getPlayer(0);
+            Player* player = Game::getPlayer(FIRST_PLAYER);
             Game::setStageCheckpoint();
             progress.updateCheckpoint();
             flag.visible = true;
@@ -96,7 +96,7 @@ s32 Checkpoint::onCreate()
 
 bool Checkpoint::checkPlayerInRange() const
 {
-    if (Game::getPlayer(0)->constrainedMovement == PlayerBase::CONSTRAINED_DAMAGED)
+    if (Game::getPlayer(FIRST_PLAYER)->constrainedMovement == PlayerBase::CONSTRAINED_DAMAGED)
         return false;
     u8 direction;
     if (id == OBJECT_VERTICAL_CHECKPOINT)
@@ -137,7 +137,7 @@ void CheckpointFlag::render()
 
 bool CheckpointFlag::update()
 {
-    Player* player = Game::getPlayer(0);
+    Player* player = Game::getPlayer(FIRST_PLAYER);
     model->update();
     if (waitTimer != 0) {
         waitTimer--;

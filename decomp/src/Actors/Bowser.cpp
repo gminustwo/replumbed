@@ -304,8 +304,8 @@ void Bowser::endFight()
 {
     if (kind == GIANT_BOWSER && ProcessManager::getNextObjectByObjectID(BOWSER_JR_ID, NULL) != NULL)
         return;
-    Game::getPlayer(0)->scoreComboStandard = 0;
-    Stage::stageClearerID = 0;
+    Game::getPlayer(FIRST_PLAYER)->scoreComboStandard = 0;
+    Stage::stageClearerID = FIRST_PLAYER;
     Stage::endFlags |= Stage::END_PLAYER_0;
     SND::stopBGM(60);
     ViewShaker::reset();

@@ -63,6 +63,7 @@ public:
     // A datagram for that console (for one that joined: 0), and one that came from it. False: it makes no sense.
     void Write(int to, std::vector<uint8_t>& out) const;
     bool Read(int from, Reader& in, double now);
+    int Missing() const;                        // a bit for each whose packet for the next set isn't here
     bool Owes(int to) const;                    // it has not confirmed everything yet
 
     int Me() const { return me; }

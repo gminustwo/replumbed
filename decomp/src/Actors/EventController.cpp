@@ -70,7 +70,7 @@ bool EventController::updateMain()
 void EventController::destroyOutOfView()
 {
     if (Game::getPlayerCount() == 1) {
-        if (Game::getPlayer(Net::localAid)->viewID != viewID)
+        if (Game::getPlayer(VIEWER)->viewID != viewID)
             destroy(false);
         return;
     }
@@ -235,15 +235,26 @@ inline s32 EventController::findPlayers(Player** players) const
 {
     if (Game::getPlayerCount() == 2)
         return findTwoPlayers(players);
+#ifdef PC_COOP
+    if (playerNumber > 1)                                       // Luigi, in a game for two
+        return 0;
+    s32 count = 0;
+    for (s32 i = 0; i < Coop::count; i++) {
+        if (Player* player = Coop::seen(i))
+            players[count++] = player;
+    }
+    return count;
+#else
     players[0] = Game::getLocalPlayer();
     return playerNumber == 0 || (u8)(playerNumber - 1) == players[0]->linkedPlayerID ? 1 : 0;
+#endif
 }
 
 inline bool EventController::isAnyPlayerInZone() const
 {
     Rectangle<fx32> zone;
     StageZone::get(conditions.zoneID, &zone);
-    Player* players[2];
+    Player* players[PLAYER_SLOTS];
     s32 count = findPlayers(players);
     for (s32 i = 0; i < count; i++) {
         if (isInside(zone, players[i]->position.x, players[i]->position.y))
@@ -254,16 +265,27 @@ inline bool EventController::isAnyPlayerInZone() const
 
 inline bool EventController::hasPowerup() const
 {
-    Player* players[2];
+    Player* players[PLAYER_SLOTS];
     s32 count;
     if (Game::getPlayerCount() == 2) {
         count = findTwoPlayers(players);                        // CONDITION_STARMAN isn't for two players
     }
     else {
+#ifdef PC_COOP
+        count = findPlayers(players);
+        if (conditions.powerup >= CONDITION_STARMAN) {
+            for (s32 i = 0; i < count; i++) {
+                if (Game::playerStarmanTimer[players[i]->linkedPlayerID] != 0)
+                    return true;
+            }
+            return false;
+        }
+#else
         players[0] = Game::getLocalPlayer();
         if (conditions.powerup >= CONDITION_STARMAN)
             return Game::playerStarmanTimer[players[0]->linkedPlayerID] != 0;
         count = playerNumber == 0 || (u8)(playerNumber - 1) == players[0]->linkedPlayerID ? 1 : 0;
+#endif
     }
     for (s32 i = 0; i < count; i++) {
         if (players[i]->currentPowerup == powerups[conditions.powerup - 1])
@@ -274,7 +296,7 @@ inline bool EventController::hasPowerup() const
 
 inline bool EventController::isPlayerInState() const
 {
-    Player* players[2];
+    Player* players[PLAYER_SLOTS];
     s32 count = findPlayers(players);
     for (s32 i = 0; i < count; i++) {
         const Player& player = *players[i];

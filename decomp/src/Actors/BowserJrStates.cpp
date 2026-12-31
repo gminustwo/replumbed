@@ -297,7 +297,7 @@ bool BowserJr::loseState()
             setBib(normalBib);
         if (!withBowser) {
             Stage::stageClearerID = Game::getPlayer(Game::localPlayerID)->linkedPlayerID;
-            Stage::endFlags |= Stage::END_PLAYER_0 << Stage::stageClearerID;
+            Stage::endFlags |= Stage::END_PLAYER_0 << PICTURE(Stage::stageClearerID);
         }
     } else if (updateStep != -1) {
         move();
@@ -818,7 +818,7 @@ bool BowserJr::runState()
             turnBack();
             if (!onDish) {
                 // He leaves a player below him alone for a while.
-                if (position.y - Game::getPlayer(0)->position.y > 0)
+                if (position.y - Game::getPlayer(FIRST_PLAYER)->position.y > 0)
                     noTurnTimer = NO_TURN_TIME;
                 else
                     noTurnTimer = 0;

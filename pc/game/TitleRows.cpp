@@ -208,11 +208,14 @@ static void drawRow(const TitleScene& scene, s32 row, s32 selection, const GXOam
 
 void PC_drawTitleRows(const TitleScene& scene)
 {
+#ifndef PC_COOP
     loadPictures();
     drawRow(scene, SAVE_FILE_COUNT, PC_SELECT_MINIGAMES, minigamesPicture, PC_FILES_MINIGAMES_Y);
     drawRow(scene, SAVE_FILE_COUNT + 1, PC_SELECT_MARIO_VS_LUIGI, marioVsLuigiPicture, PC_FILES_MARIO_VS_LUIGI_Y);
+#endif
 
     bool file = scene.fileSelection < SAVE_FILE_COUNT;
+#ifndef PC_COOP
     if (file) {
         u16 keys = scene.state == TitleScene::FILES_CHOOSING ? Input::getHeldKeys(Input::localConsoleID) : 0;
         {
@@ -228,6 +231,7 @@ void PC_drawTitleRows(const TitleScene& scene)
             OAM::draw(rightPicture, PC_FILES_RIGHT_X, PC_FILES_HEAD_Y, OAM::FLAGS_NONE, (keys & PAD_KEY_RIGHT) != 0, 0, OAM::SETTINGS_NONE);
         }
     }
+#endif
 
     s32 away[PC_HUD_ROW_COUNT];
     for (s32 i = 0; i < PC_HUD_ROW_COUNT; i++)

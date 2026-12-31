@@ -666,7 +666,11 @@ int Step(const uint8_t* packet, uint8_t (*packets)[kPacket], uint32_t check)
     }
     if (!mask)
     {
-        if (g.waitSince && Now() - g.waitSince > kStuck && g.state != State::Off && !g.peers.empty()) Lose(0, "their game stopped");
+        // (the host decides who is gone, so that the others go on together: they wait a little longer before they give it up)
+        const bool host = g.state == State::Hosting;
+        if (g.waitSince && Now() - g.waitSince > kStuck + (host ? 0 : 5) && g.state != State::Off)
+            for (size_t i = g.peers.size(); i-- > 0;)
+                if (!host || (g.frames->Missing() >> g.peers[i].console & 1)) Lose(i, "their game stopped");
         return 0;
     }
     if (g.waitSince) g.worst = std::max(g.worst, Now() - g.waitSince), slack = -(Now() - g.waitSince), g.waitSince = 0;
@@ -691,6 +695,18 @@ int Me()
 {
     std::lock_guard<std::mutex> hold(g.lock);
     return g.state == State::Joined ? g.frames->Me() : 0;
+}
+
+double Stalled()
+{
+    std::lock_guard<std::mutex> hold(g.lock);
+    return g.waitSince && g.state != State::Off ? Now() - g.waitSince : 0.0;
+}
+
+bool Differs()
+{
+    std::lock_guard<std::mutex> hold(g.lock);
+    return g.differing > 0;
 }
 
 bool Failed()

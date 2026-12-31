@@ -183,6 +183,14 @@ int Frames::Take(uint8_t (*packets)[kPacket], double now, double& slack)
     return mask;
 }
 
+int Frames::Missing() const
+{
+    int mask = 0;
+    for (int c = 0; c < kConsoles; c++)
+        if (In(c, want) && streams[c].slots[want % kSlots].index != want) mask |= 1 << c;
+    return mask;
+}
+
 bool Frames::Owes(int to) const
 {
     for (int c = 0; c < kConsoles; c++)

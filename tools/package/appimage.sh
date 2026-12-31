@@ -3,7 +3,7 @@
 # and that is the same in every release, and a copy named replumbed-<version>-linux-x86_64.AppImage: the updater of 0.0.1 finds only that.
 # A release gets both.
 #   tools/package/appimage.sh GAME_ELF [build folder]
-# GAME_ELF: the game's code for x86-64, which tools/pc/build.py makes for the Windows build (build/host/game.elf); it is the
+# GAME_ELF: the game's code for x86-64, which tools/pc/build.py makes for the Windows build (build/host/game.elf, with game-coop.elf beside it); it is the
 # same for both systems, so save states fit both. Needs cmake, ninja, g++ and Python 3 with venv, and
 #   NSMB_SDL2_SOURCE, NSMB_ZSTD_SOURCE   the unpacked releases of SDL 2 and zstd
 #   NSMB_NETDEPS                         online play's libraries (tools/pc/build_netdeps.sh; made there when missing)

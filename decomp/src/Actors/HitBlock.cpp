@@ -656,6 +656,9 @@ bool HitBlock::spawnItem()
         bits &= 1 << ITEM_DIRECTION_SHIFT | 3 << ITEM_PLAYER_SHIFT | Item::SETTING_ITEM;
         bits |= Item::SPAWN_THROWN << Item::SETTING_BEHAVIOR_SHIFT | ITEM_IN_FRONT;
     }
+#ifdef PC_COOP
+    Coop::spawnForOthers(bits, place);
+#endif
     Actor::spawnActor(OBJECT_ITEM, bits, &place, NULL, NULL, NULL);
     return true;
 }

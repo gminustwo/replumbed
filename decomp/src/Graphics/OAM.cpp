@@ -606,7 +606,7 @@ bool draw(const GXOamAttr* oamAttrs, s32 x, s32 y, Flags flags, u8 palette, u8 l
 bool drawSprite(const GXOamAttr* oamAttrs, fx32 x, fx32 y, Flags flags, u8 palette, u8 layer, const Vec2* scale, u16 angle,
                 const s16* pivot, Settings settings)
 {
-    u32 localID = Game::localPlayerID;
+    u32 localID = PICTURE(Game::localPlayerID);
     if ((Fader::activeFadeMasks & 1 << localID) && (flags & PRIORITY_MASK) < PRIORITY_1)
         flags = (Flags)((flags & (0xFF & ~PRIORITY_MASK)) | PRIORITY_1);        // the fader's mask stays in front
 

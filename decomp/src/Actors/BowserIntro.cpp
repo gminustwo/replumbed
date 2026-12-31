@@ -163,7 +163,7 @@ bool Bowser::roarState(bool switching)
 
 void Bowser::endOpening()
 {
-    Game::getPlayer(0)->endCutscene();
+    Game::getPlayer(FIRST_PLAYER)->endCutscene();
     Stage::busyFlags &= ~Stage::BUSY_BOSS_SCENE;
     Stage::clockStops &= ~Stage::CLOCK_BOSS;
 }

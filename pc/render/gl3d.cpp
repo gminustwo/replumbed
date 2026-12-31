@@ -51,6 +51,7 @@ bool GL3D::BuildRenderShader(u32 flags, const std::string& vs, const std::string
 
     std::string fsbuf;
     fsbuf += kShaderHeader;
+    fsbuf += kRecolor;
     fsbuf += kRenderFSCommon;
     fsbuf += fs;
 
@@ -481,6 +482,7 @@ void GL3D::BuildPolygons(GL3D::RendererPolygon* polygons, int npolys)
         u32 vtxattr = polyattr & 0x1F00C8F0;
         if (poly->FacingView) vtxattr |= (1<<8);
         if (poly->WBuffer)    vtxattr |= (1<<9);
+        vtxattr |= poly->Look & 0xF;    // (free there)
 
         // assemble vertices
         if (poly->Type == 1) // line

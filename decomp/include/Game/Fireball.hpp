@@ -15,8 +15,8 @@ public:
     typedef bool (Fireball::*StateFunction)(void* arg);
 
     enum OwnerType {                // up to 1 it is the player's number
-        OWNER_PIRANHA_PLANT = 2,
-        OWNER_FIRE_BRO = 3,
+        OWNER_PIRANHA_PLANT = PLAYER_SLOTS,
+        OWNER_FIRE_BRO,
         OWNER_COUNT
     };
 

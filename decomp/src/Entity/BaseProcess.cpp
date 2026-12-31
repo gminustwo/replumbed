@@ -3,11 +3,18 @@
 #ifdef NSMB_PC
 #include "PC/View.hpp"
 #endif
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 
 s32 Base::processRender()
 {
 #ifdef NSMB_PC
+#ifdef PC_COOP
+    PC_setOwner(Coop::ownerOf(*this));
+#else
     PC_setOwner(guid);
+#endif
     s32 result = process(&Base::onRender, &Base::preRender, &Base::postRender);
     PC_setOwner(0);
     return result;

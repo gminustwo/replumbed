@@ -98,14 +98,14 @@ s32 PeteyPiranha::updatePlatformHits()
         return hit;
     }
 
-    Player& player = *Game::getPlayer(0);
-    if (Game::getPlayer(0)->isMini() && !(player.actionFlag & PlayerBase::ACTION_GROUND_POUNDING)) {
+    Player& player = *Game::getPlayer(FIRST_PLAYER);
+    if (Game::getPlayer(FIRST_PLAYER)->isMini() && !(player.actionFlag & PlayerBase::ACTION_GROUND_POUNDING)) {
         makePlayerJump(player, JUMP_VELOCITY);
         return HIT_OUTER;
     }
     Vec3 place = player.position;
     s32 amount;
-    if (Game::getPlayer(0)->isMini()) {
+    if (Game::getPlayer(FIRST_PLAYER)->isMini()) {
         Particle::Handler::createParticle(PARTICLE_GROUND_POUND, place);
         amount = DAMAGE_STOMP;
     } else if (player.actionFlag & PlayerBase::ACTION_GROUND_POUNDING) {

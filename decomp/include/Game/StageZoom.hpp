@@ -32,19 +32,19 @@ enum FocusFlag {
 void focusBetween(const Vec3& point, u32 flags, s32 viewID);
 void resetFocus();                                      // where the players are
 
-extern u8 zoomClamped[2];               // to what StageLayout::clampZoom() lets through
-extern u8 zoomUnused[2];
-extern u8 focusedBetween[2];
+extern PER_PICTURE(u8, zoomClamped);               // to what StageLayout::clampZoom() lets through
+extern PER_PICTURE(u8, zoomUnused);
+extern PER_PICTURE(u8, focusedBetween);
 extern u16 zoomBackDelay;               // frames until ZOOM_FITS_POINTS makes everything larger again
 extern s32 zoomInSpeed;                 // of ZOOM_FITS_POINTS, in 1/4096 of a fx32
 extern s32 zoomOutSpeed;
 extern fx32 zoomPushX;                  // how far it moves the camera to the left
-extern s32 zoomTime[2];                 // what setZoom() was given; nothing reads it
-extern fx32 focusX[2];
-extern fx32 baseZoom[2];                // what setZoom() makes of it, on its way to targetZoom
-extern fx32 zoomStep[2];
-extern fx32 targetZoom[2];
-extern fx32 requestedZoom[2];           // a factor for baseZoom, by zoomRequests
+extern PER_PICTURE(s32, zoomTime);                 // what setZoom() was given; nothing reads it
+extern PER_PICTURE(fx32, focusX);
+extern PER_PICTURE(fx32, baseZoom);                // what setZoom() makes of it, on its way to targetZoom
+extern PER_PICTURE(fx32, zoomStep);
+extern PER_PICTURE(fx32, targetZoom);
+extern PER_PICTURE(fx32, requestedZoom);           // a factor for baseZoom, by zoomRequests
 extern fx32 zoomPoints[2];              // of this frame; 0 for none
 
 extern const s16 requestZooms[ZOOM_REQUEST_COUNT];

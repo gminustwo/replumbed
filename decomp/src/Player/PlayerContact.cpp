@@ -99,10 +99,19 @@ void Player::activeCallback(ActiveCollider& self, ActiveCollider& other)
         other.collidedPlayerID = mario.linkedPlayerID;
 
     // Both players' colliders call this: one is enough.
+#ifdef PC_COOP
+    if (other.owner->actorType != ACTOR_PLAYER || other.config.group != GROUP_PLAYER || mario.linkedPlayerID >= other.owner->linkedPlayerID)
+        return;
+#else
     if (mario.linkedPlayerID != 0 || other.owner->actorType != ACTOR_PLAYER || other.config.group != GROUP_PLAYER)
         return;
+#endif
 
     Player& luigi = *(Player*)other.owner;
+#ifdef PC_COOP
+    if (mario.isMega() || luigi.isMega())               // (there is no room beside it, and it is to harm none of them)
+        return;
+#endif
     fx32 overlap = self.intersectionDistX[0];
     fx32 luigiOverlap = other.intersectionDistX[0];
     fx32 height = self.intersectionDistY[0];
@@ -375,7 +384,11 @@ bool Player::checkGroundpoundBump()
 
 void Player::hitWithShell(Player& other)
 {
+#ifdef PC_COOP
+    other.bumpUp(velH < 0 ? FX32(-2) : FX32(2), false, true);
+#else
     other.dealDamage(*this, FX32(2), FX32(4), DAMAGE_BUMPED);
+#endif
     velH = -velH;
     targetVelH = -targetVelH;
     velocity.y = FX32(3);

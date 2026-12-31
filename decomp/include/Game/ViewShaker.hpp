@@ -29,8 +29,8 @@ public:
     };
     CHECK_SIZEOF(Config, 0x18);
 
-    static fx32 offsetX[2];         // of each player's screen, now
-    static fx32 offsetY[2];
+    static PER_PICTURE(fx32, offsetX);         // of each player's screen, now
+    static PER_PICTURE(fx32, offsetY);
 
     static void start(u8 kind, u8 viewID, s8 playerID, bool triggerActions);    // of this player only
     static void start(u8 kind, u8 viewID, s8 playerID);     // and the other one, when they are in the same view
@@ -48,7 +48,7 @@ public:
 
     enum { DIRECTION_COUNT = 8 };
 
-    static Config active[2];        // of each player
+    static PER_PICTURE(Config, active);        // of each player
     static const Config configs[KIND_COUNT];
     static const Direction directions[DIRECTION_COUNT];
 };

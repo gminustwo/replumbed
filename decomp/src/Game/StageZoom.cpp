@@ -31,22 +31,22 @@ enum { ZOOM_BACK_DELAY = 60 };
 
 namespace Stage {
 
-u8 zoomClamped[2];
-u8 zoomUnused[2];
-u8 focusedBetween[2];
+PER_PICTURE(u8, zoomClamped);
+PER_PICTURE(u8, zoomUnused);
+PER_PICTURE(u8, focusedBetween);
 u16 zoomBackDelay;
 s32 zoomInSpeed;
 s32 zoomOutSpeed;
 fx32 zoomPushX;
 s32 zoomMode;
-s32 zoomTime[2];
-fx32 focusX[2];
-fx32 lastCameraZoom[2];
-u8 zoomRequests[2][ZOOM_REQUEST_COUNT];
-fx32 baseZoom[2];
-fx32 zoomStep[2];
-fx32 targetZoom[2];
-fx32 requestedZoom[2];
+PER_PICTURE(s32, zoomTime);
+PER_PICTURE(fx32, focusX);
+PER_PICTURE(fx32, lastCameraZoom);
+PER_PICTURE_OF(u8, zoomRequests, ZOOM_REQUEST_COUNT);
+PER_PICTURE(fx32, baseZoom);
+PER_PICTURE(fx32, zoomStep);
+PER_PICTURE(fx32, targetZoom);
+PER_PICTURE(fx32, requestedZoom);
 fx32 zoomPoints[2];
 
 const s16 requestZooms[ZOOM_REQUEST_COUNT] = { FX32(1.25), FX32(1.25), FX32(1.25), FX32(1.25) };
@@ -65,8 +65,8 @@ void addZoomPoint(fx32 x)
 
 void focusBetween(const Vec3& point, u32 flags, s32 viewID)
 {
-    for (u8 i = 0; i < Game::PLAYER_MAX; i++) {
-        Player* player = Game::getPlayer(i);
+    for (u8 i = 0; i < PLAYER_VIEWS; i++) {
+        Player* player = Game::getPlayer(VIEW_PLAYER(i));
         if (player == NULL)
             continue;
         if (viewID != player->viewID) {
@@ -126,8 +126,8 @@ void focusBetween(const Vec3& point, u32 flags, s32 viewID)
 
 void resetFocus()
 {
-    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
-        Player* player = Game::getPlayer(i);
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
+        Player* player = Game::getPlayer(VIEW_PLAYER(i));
         if (player != NULL)
             focusX[i] = player->position.x;
     }
@@ -210,7 +210,7 @@ void updateZoom()
         return;
     }
 
-    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         bool changed = false;
         fx32 step = zoomStep[i];
         if (step != 0) {
@@ -236,7 +236,7 @@ void updateZoom()
         }
         if (request < ZOOM_REQUEST_COUNT) {
             fx32 zoom = requestZooms[request];
-            u8 viewID = Game::getPlayer(i)->viewID;
+            u8 viewID = Game::getPlayer(VIEW_PLAYER(i))->viewID;
             if (StageView::getWidth(viewID) <= SCREEN_WIDTH || StageView::getHeight(viewID) <= SCREEN_HEIGHT)
                 zoom = FX32(1);
             if (zoom > maxCameraZoom[i])
@@ -253,6 +253,15 @@ void updateZoom()
         }
 
         lastCameraZoom[i] = cameraZoom[i];
+#ifdef PC_COOP
+        if (Coop::active()) {
+            fx32 zoom = FX_Mul(baseZoom[i], requestedZoom[i]);
+            if (zoomClamped[i])
+                zoom = StageLayout::clampZoom(zoom);
+            cameraZoom[i] = Coop::getZoom(zoom);
+            continue;
+        }
+#endif
         if (changed) {
             fx32 zoom = FX_Mul(baseZoom[i], requestedZoom[i]);
             if (zoomClamped[i])
@@ -310,7 +319,7 @@ static void updatePointsZoom()
         clearZoomPoints();
         return;
     }
-    if (Game::getPlayer(0) != NULL) {
+    if (Game::getPlayer(FIRST_PLAYER) != NULL) {
         fx32 right = zoomPoints[1];
         fx32 left = zoomPoints[0];
         if (right == 0)
@@ -379,7 +388,7 @@ static bool pushToPoints(fx32 left, fx32 right)
 
 void resetZoom(fx32 zoom)
 {
-    for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         targetZoom[i] = zoom;
         lastCameraZoom[i] = zoom;
         zoomStep[i] = 0;

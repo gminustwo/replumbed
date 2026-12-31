@@ -14,7 +14,7 @@ bool Player::updatePowerupTimers()
     if (constrainedMovement != CONSTRAINED_CANNON) {
         if (Game::playerMegaTimer[linkedPlayerID] != 0) {
             Game::playerMegaTimer[linkedPlayerID]--;
-            if (isLocal() && Game::playerMegaTimer[linkedPlayerID] == 0) {
+            if ((isLocal() COOP_OR(true)) && Game::playerMegaTimer[linkedPlayerID] == 0) {
                 if (Game::playerStarmanTimer[linkedPlayerID] <= POWER_WARNING_TIME)
                     disableInvincibility();
                 else
@@ -23,7 +23,7 @@ bool Player::updatePowerupTimers()
         }
         if (Game::playerStarmanTimer[linkedPlayerID] != 0) {
             Game::playerStarmanTimer[linkedPlayerID]--;
-            if (isLocal() && Game::playerStarmanTimer[linkedPlayerID] == POWER_WARNING_TIME) {
+            if ((isLocal() COOP_OR(true)) && Game::playerStarmanTimer[linkedPlayerID] == POWER_WARNING_TIME) {
                 if (Game::playerMegaTimer[linkedPlayerID] == 0)
                     disableInvincibility();
                 else
@@ -123,6 +123,9 @@ bool Player::updateTimesUpTransitions()
             switchTransitionState(&Player::versusTimesUpTransitState, NULL);
         } else {
             switchTransitionState(&Player::standardDeathTransitState, NULL);
+#ifdef PC_COOP
+            if (linkedPlayerID == (s32)Game::localPlayerID)
+#endif
             Actor::spawnActor(OBJECT_STAGE_FX, StageFX::getSettings(StageFX::TIMES_UP, characterID, 0), NULL, NULL, NULL, NULL);
         }
         return true;

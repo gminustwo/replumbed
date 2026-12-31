@@ -120,6 +120,10 @@ bool Player::defaultTransitState(void* arg)
         return true;
     }
 
+#ifdef PC_COOP
+    if (Coop::isTraveling(*this))
+        return false;
+#endif
     if (!canAccessPipe())
         return false;
     if (downKeyHeld()) {
@@ -187,6 +191,12 @@ bool Player::switchTransitionState(StateFunction function, void* arg)
 {
     if (transitionState == function)
         return true;
+#ifdef PC_COOP
+    if (function == &Player::flagpoleTransitState || function == &Player::bossVictoryTransitState
+        || function == &Player::bossDefeatTransitState || function == &Player::bossCutsceneTransitState
+        || function == &Player::cutsceneTransitState || function == &Player::bowserJrVictoryTransitState)
+        Coop::onSceneBegins(*this);
+#endif
     if (isSet(transitionState)) {
         transitionStateStep = STEP_END;
         (this->*transitionState)(arg);
@@ -248,8 +258,10 @@ void Player::signalFlagpoleWait()
 {
     for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
         Player* player = Game::players[i];
+#ifndef PC_COOP
         if (player != NULL && linkedPlayerID != player->linkedPlayerID)
             player->transitFlagpoleWait();
+#endif
     }
 }
 

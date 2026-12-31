@@ -21,7 +21,7 @@ public:
     fx32 width;
     fx32 halfWidth;                             // the platform's
     fx32 torque;                                // how far the players on it are right of the middle, all together
-    bool playersOn[2];
+    bool playersOn[PLAYER_SLOTS];
     s8 updateStep;
     bool hasPlatform;
 

@@ -60,7 +60,7 @@ void Text(ImDrawList* dl, Weight weight, float px, ImVec2 at, ImU32 color, const
 void TextCentered(ImDrawList* dl, Weight weight, float px, float x, float y, ImU32 color, const char* text);
 std::string Fit(Weight weight, float px, const std::string& text, float w);     // cut in the middle
 
-enum Icon { None, Play, Gear, Close, Folder, Box, Check, Heart, Back, Star, Download, Discord };
+enum Icon { None, Play, Gear, Close, Folder, Box, Check, Heart, Back, Star, Download, Discord, People };
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 middle, float size, ImU32 color);
 
 ImTextureID Picture(const std::string& png);    // of a .png with 8 bits a channel and opacity (0: it is none)

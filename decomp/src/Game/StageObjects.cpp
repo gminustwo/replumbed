@@ -668,10 +668,10 @@ const u16 Stage::startObjects[] = {
     100, 98, 198, 199, 195, 196, 218, 276, 280, 293, 294, 305, 306, 0xFFFF
 };
 
-s32 Stage::lastSpawnEdgeY[2];
-s32 Stage::lastSpawnY[2];
-s32 Stage::lastSpawnX[2];
-s32 Stage::lastSpawnEdgeX[2];
+PER_PICTURE(s32, Stage::lastSpawnEdgeY);
+PER_PICTURE(s32, Stage::lastSpawnY);
+PER_PICTURE(s32, Stage::lastSpawnX);
+PER_PICTURE(s32, Stage::lastSpawnEdgeX);
 u8* Stage::spawningFlags;
 EventMask Stage::spawningEvents;
 

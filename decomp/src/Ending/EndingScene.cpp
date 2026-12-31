@@ -54,6 +54,9 @@ s32 EndingScene::onDestroy()
 
 s32 EndingScene::onCreate()
 {
+#ifdef PC_COOP
+    Game::localPlayerID = 0;            // as on the map: nobody leads here
+#endif
     Stage::cameraZoom[0] = FX32(1);
     GX_SetPower(GX_POWER_ALL_2D3D);
     WorldMap::resetBanks();

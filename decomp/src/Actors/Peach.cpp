@@ -56,7 +56,7 @@ inline bool Peach::hasSign()
 // After a while it turns around: Mini Mario goes on to another world.
 inline void Peach::updateSign()
 {
-    if (!hasSign() || Game::getPlayer(0)->currentPowerup != POWERUP_MINI)
+    if (!hasSign() || Game::getPlayer(FIRST_PLAYER)->currentPowerup != POWERUP_MINI)
         return;
     if (timer == 0) {
         if (signRotation.y != -0x8000)
@@ -210,7 +210,7 @@ bool Peach::rescuedState(s32 arg)
             told = false;
             phase = RESCUE_IS_FREE;
         } else {
-            Vec3 player = Game::getPlayer(0)->position;
+            Vec3 player = Game::getPlayer(FIRST_PLAYER)->position;
             s32 angle = Math::atan2(player.x - position.x, -(player.y - position.y));
             if (angle >= 0)
                 angle = 0;
@@ -232,7 +232,7 @@ bool Peach::rescuedState(s32 arg)
     case RESCUE_JUMPS:
         if (peachModel.finished()) {
             peachModel.init(ANIMATION_FALL, FrameCtrl::LOOPING, FX32(1), 0);
-            Vec3 center = Game::getPlayer(0)->position;
+            Vec3 center = Game::getPlayer(FIRST_PLAYER)->position;
             center.y += FX32(40);
             Stage::zoomCenterX = center.x;
             Stage::zoomCenterY = -center.y;
@@ -312,7 +312,7 @@ bool Peach::rescuedState(s32 arg)
         timer--;
         if (timer == 0) {
             Game::fader.fadingStopped = true;   // with a hole around the two
-            if (Game::getPlayer(0)->currentPowerup == POWERUP_SMALL)
+            if (Game::getPlayer(FIRST_PLAYER)->currentPowerup == POWERUP_SMALL)
                 peachModel.init(ANIMATION_KISS_SMALL, FrameCtrl::ONCE, FX32(1), 0);
             else
                 peachModel.init(ANIMATION_KISS, FrameCtrl::ONCE, FX32(1), 0);

@@ -683,6 +683,7 @@ vec4 FinalColor()
     else
     {
         vec4 tcol = fHd != 0u ? TextureHd(fTexcoord) : TextureLookup_Nearest(fTexcoord);
+        if ((fPolygonAttr.x & 0xF) != 0) tcol.rgb = Recolor(tcol.rgb, fPolygonAttr.x & 0xF);
         //vec4 tcol = TextureLookup_Linear(fTexcoord);
 
         if ((blendmode & 1) != 0)

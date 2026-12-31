@@ -69,14 +69,14 @@ void FadeMask::updateTransition(Shape shape, VecFx32* scale, u16 diffuse, s32 al
         }
         toWorld(position, camera);
     } else if (mode == MODE_PLAYER) {
-        Player* player = Game::getPlayer(0);
+        Player* player = Game::getPlayer(FIRST_PLAYER);
         Vec3 target = player->position;
         position.x = 0;
         position.y = target.y + (player->currentPowerup == POWERUP_SMALL ? FX32(400) : FX32(408));
         position.z = MASK_Z;
         toWorld(position, camera);
     } else if (mode == MODE_PLAYER_ON_SCREEN || mode == MODE_PLAYER_ON_SCREEN_2) {
-        Player* player = Game::getPlayer(0);
+        Player* player = Game::getPlayer(FIRST_PLAYER);
         Vec3 target = player->position;
         fx32 screenY = -(target.y + Stage::cameraY[0]);
         position.x = ((target.x - Stage::cameraX[0] + 1) & ~0xFFF) + FX32(8);

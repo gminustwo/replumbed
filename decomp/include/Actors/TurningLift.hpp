@@ -27,7 +27,7 @@ public:
     LineController line;
     const LiftShape* shape;
     RotatingPlatform* sidePlatforms;        // one for each side: whoever derives from this has them
-    Player* riders[2];                      // by player
+    Player* riders[PLAYER_SLOTS];                      // by player
     u8 created;
     u8 isSolid;
 

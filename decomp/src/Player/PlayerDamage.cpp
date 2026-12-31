@@ -22,6 +22,12 @@ void Player::setMiniWaterWalk()
 // When the game goes on without this player it watches the other one.
 void Player::endDeathTransition()
 {
+#ifdef PC_COOP
+    if (Coop::active()) {
+        Coop::onDeathOver(*this);
+        return;
+    }
+#endif
     if (Game::isVS()) {
         if (transitionFlag & TRANSITION_MATCH_LOST)
             return;
@@ -39,7 +45,11 @@ void Player::checkPitDeath()
 {
     if (subActionFlag & SUB_ACTION_NO_PIT_DEATH || constrainedMovement == CONSTRAINED_CANNON)
         return;
+#ifdef PC_COOP
+    if (isOutOfViewVertical(boundingBox, linkedPlayerID) && !Game::getPlayerDead(linkedPlayerID) && Coop::fallsOut(*this))
+#else
     if (isOutOfViewVertical(boundingBox, linkedPlayerID) && !Game::getPlayerDead(linkedPlayerID))
+#endif
         switchTransitionState(&Player::pitDeathTransitState, NULL);
 }
 
@@ -152,6 +162,10 @@ bool Player::tryCrouch()
 
 bool Player::dealDamage(StageActor& actor, fx32 velocityX, fx32 velocityY, PlayerDamageType type)
 {
+#ifdef PC_COOP
+    if (&actor != NULL && actor.actorType == ACTOR_PLAYER)     // (NULL: hurtByNobody())
+        return false;                                   // no player harms another
+#endif
     if (currentPowerup != runtimePowerup || isSwitchingPowerup())
         return false;
     if (mainState == &Player::fenceTurnState || mainState == &Player::hangMiniState)

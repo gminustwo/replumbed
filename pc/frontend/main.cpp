@@ -25,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <set>
 #include <string>
 #include <thread>
@@ -60,6 +61,7 @@ extern "C" {
 
 #include "build_info.h"
 #include "character.h"
+#include "coop.h"
 #include "crash.h"
 #include "hd.h"
 #include "previews.h"
@@ -164,6 +166,7 @@ float AspectWidth(const std::string& aspect)   // the view's width in DS pixels;
     if (aspect == "16:10") return 192.0f * 16.0f / 10.0f;      // (tests: the Steam Deck's)
     if (aspect == "16:9") return 192.0f * 16.0f / 9.0f;
     if (aspect == "21:9") return 448.0f;
+    if (aspect[0] == 'w') return (float)atof(aspect.c_str() + 1);      // (co-op: as wide as the first player's)
     return 0.0f;
 }
 
@@ -225,6 +228,8 @@ struct Options
     std::string textures;       // --textures FILE|off (tests): this texture pack, whatever the settings say
     std::string elements;       // --elements FILE|off: likewise, the pack of the coins, the blocks and the HUD
     std::string character;      // --character FILE: this one in Mario's place (tests)
+    int coopHost = 0;           // --coop-host N (tests): co-op, begun once N players are there; online with --link-way online
+    bool coopJoin = false;      // --coop-join (tests): joins that
     std::string mod;            // --mod FILE|none (tests): this mod of the game (mods.h) instead of the settings'
     bool noAdapt = false;       // --no-adapt (tests): a mod with a program of its own is shown as it is, never in one wide screen (own_game.h)
     bool ownProgram = false;    // --own-program (tests): the mod's program on the emulated CPU, even if it is the game's
@@ -247,6 +252,7 @@ struct Options
     bool launcher = false;      // --launcher: the launcher, even when it is set to be skipped
     bool again = false;         // --play-again: the game was running and starts once more (StartAgain)
     bool asStarted = false;     // --as-started (tests): the launcher, unless it is set to be skipped
+    bool together = false;      // --together: the launcher's page for co-op
     bool update = false;        // --update: the launcher, which installs the newest version if there is a newer one
     bool play = false;          // --play: the game at once, without the launcher
     int loadState = 0;          // --load-state N: the game starts from save state slot N
@@ -977,13 +983,14 @@ const double kDsFps = 33513982.0 / (6.0 * 355.0 * 263.0);
 // ---------------------------------------------------------------- the console
 
 // Switches the DS on: its clock, and the start of the game. realClock: the computer's time.
+int64_t sharedClock = -1;       // (co-op) the first player's, in place of this computer's
 void SwitchOn(NDS& nds, const std::string& romPath, bool realClock, u32 parameter)
 {
     nds.Reset();
-    if (realClock)
+    if (realClock || sharedClock >= 0)
     {
-        time_t now = time(nullptr);
-        struct tm tm = *localtime(&now);
+        time_t now = sharedClock >= 0 ? (time_t)sharedClock : time(nullptr);
+        struct tm tm = sharedClock >= 0 ? *gmtime(&now) : *localtime(&now);
         nds.RTC.SetDateTime(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
     }
     nds.SetupDirectBoot(romPath);
@@ -1124,6 +1131,7 @@ uint32_t LinkCall(PCLinkCall call, uint32_t a, uint32_t b)
     case PC_LINK_STEP:
     {
         static const uint32_t sum = game::Symbol("PC_matchSum");
+        if (game::IsCoop()) return (uint32_t)coop::Step(&game::At<uint8_t>(a), &game::At<uint8_t[together::kPacket]>(b), game::GetValue(PC_OUT_COOP_SUM));
         const uint32_t came = (uint32_t)together::Step(&game::At<const uint8_t>(a), &game::At<uint8_t[together::kPacket]>(b), game::At<uint32_t>(sum));
         static long step = 0;
         if (came && game::At<uint32_t>(sum))
@@ -1177,18 +1185,19 @@ enum class Again
 {
     Launcher,
     Update,         // it loads and installs the newer version first. (After that the program's file is the new one.)
+    Together,       // the start screen's page for co-op
     Play            // the game at once, with what is chosen now (another mod)
 };
 int StartAgain(char** argv, Again how)
 {
 #ifdef _WIN32
-    const DWORD kAgain = 77, kAgainToUpdate = 78, kAgainToPlay = 79;        // (what the ones after the first end with, for the next)
-    DWORD code = how == Again::Update ? kAgainToUpdate : how == Again::Play ? kAgainToPlay : kAgain;
+    const DWORD kAgain = 77, kAgainToUpdate = 78, kAgainToPlay = 79, kAgainTogether = 80;        // (what the ones after the first end with, for the next)
+    DWORD code = how == Again::Update ? kAgainToUpdate : how == Again::Play ? kAgainToPlay : how == Again::Together ? kAgainTogether : kAgain;
     if (GetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", nullptr, 0)) return (int)code;
     SetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", L"1");
-    while (code == kAgain || code == kAgainToUpdate || code == kAgainToPlay)
+    while (code == kAgain || code == kAgainToUpdate || code == kAgainToPlay || code == kAgainTogether)
     {
-        std::wstring command = std::wstring(GetCommandLineW()) + (code == kAgainToPlay ? L" --play-again" : code == kAgainToUpdate ? L" --launcher --update" : L" --launcher");
+        std::wstring command = std::wstring(GetCommandLineW()) + (code == kAgainToPlay ? L" --play-again" : code == kAgainToUpdate ? L" --launcher --update" : code == kAgainTogether ? L" --launcher --together" : L" --launcher");
         STARTUPINFOW si{};
         si.cb = sizeof si;
         PROCESS_INFORMATION pi{};
@@ -1204,9 +1213,10 @@ int StartAgain(char** argv, Again how)
     // (the same process, so whatever started it goes on seeing it)
     std::vector<char*> args;
     for (char** a = argv; *a; a++)
-        if (strcmp(*a, "--launcher") && strcmp(*a, "--update") && strcmp(*a, "--play-again")) args.push_back(*a);
+        if (strcmp(*a, "--launcher") && strcmp(*a, "--update") && strcmp(*a, "--play-again") && strcmp(*a, "--together")) args.push_back(*a);
     args.push_back((char*)(how == Again::Play ? "--play-again" : "--launcher"));
     if (how == Again::Update) args.push_back((char*)"--update");
+    if (how == Again::Together) args.push_back((char*)"--together");
     args.push_back(nullptr);
 #ifdef __APPLE__
     const char* const files = "/dev/fd";
@@ -1416,7 +1426,8 @@ int main(int argc, char** argv)
         }
         else if (a == "--launcher") opt.launcher = true;
         else if (a == "--as-started") opt.asStarted = true;
-        else if (a == "--update") opt.launcher = opt.update = true;
+        else if (a == "--update") opt.launcher = opt.update = true, opt.together = false;
+        else if (a == "--together") opt.launcher = opt.together = true, opt.update = false;
         else if (a == "--ui-shots") opt.uiShots = next();
         else if (a == "--ui-script")
         {
@@ -1436,7 +1447,7 @@ int main(int argc, char** argv)
         else if (a == "--ui-shot-at") opt.uiShotAt = atol(next().c_str());
         else if (a == "--play") opt.play = true;
         // (the last option, from StartAgain: whatever the first start was, a state to load or the launcher, isn't meant again)
-        else if (a == "--play-again") opt.play = opt.again = true, opt.launcher = opt.asStarted = opt.update = false, opt.loadState = 0;
+        else if (a == "--play-again") opt.play = opt.again = true, opt.launcher = opt.asStarted = opt.update = opt.together = false, opt.loadState = 0;
         else if (a == "--load-state") { opt.loadState = std::clamp(atoi(next().c_str()), 1, states::kSlots); opt.play = true; }
         else if (a == "--state-script")
         {
@@ -1464,6 +1475,8 @@ int main(int argc, char** argv)
         else if (a == "--link-lan") opt.linkLan = true;
         else if (a == "--link-way") opt.linkWay = next();
         else if (a == "--link-code") linkCode = next();
+        else if (a == "--coop-host") opt.coopHost = std::max(1, atoi(next().c_str())), opt.play = true;
+        else if (a == "--coop-join") opt.coopJoin = opt.play = true;
         else if (a == "--match-poke")
         {
             MatchPoke k{};
@@ -1593,8 +1606,8 @@ int main(int argc, char** argv)
     together::SetWay(opt.linkWay == "online" ? together::Way::Online : together::Way::Local);
     game::OnEvent([](uint32_t event, uint32_t a, uint32_t b, uint32_t c) -> uint32_t {
         if (event == PC_EVENT_LINK) return LinkCall((PCLinkCall)a, b, c);
-        if (event == PC_EVENT_SOUND) return sounds::FromGame(a, b, c, together::Together());
-        if (replaying) return 0;        // (it did all of that the first time)
+        if (event == PC_EVENT_SOUND) return sounds::FromGame(a, b, c, together::Together() && !game::IsCoop());
+        if (replaying || game::IsCoop()) return 0;      // (it did all of that the first time. In co-op achievements don't count, and who plays was chosen before)
         if (event == PC_EVENT_ACHIEVEMENT) { if (!host::modPlays) achievements::FromGame(a); }
         else if (event == PC_EVENT_CHARACTER)
         {
@@ -2131,6 +2144,40 @@ int main(int argc, char** argv)
         fprintf(stderr, "start: the page with mods: %s\n", address.c_str());
         if (!opt.hidden && SDL_OpenURL(address.c_str()) != 0) ui::Toast(address, 8.0);      // (no browser: where it is)
     };
+    // Co-op (coop.h). What all players need the same: the game's program for it, the release of the game (their files aren't the same size, so
+    // things lie elsewhere in memory), and the mod.
+    const auto coopSetup = [&] {
+        together::Setup s = linkSetup;
+        s.program = game::CoopProgram();
+        if (const auto* edition = cartridge::Identify(selectedSha1); edition && strcmp(edition->code, "A2DE")) s.program ^= (u32)crc32(0, (const Bytef*)edition->code, 4);
+        std::vector<u8> patch;
+        if (const std::string file = mods::FileOf(modFolder, setting("game.mod")); !file.empty() && ReadFile(file, patch)) s.program ^= (u32)crc32(0, patch.data(), (uInt)patch.size());
+        return s;
+    };
+    const auto coopTell = [&] {
+        coop::Player p;
+        const std::string who = !opt.character.empty() ? std::filesystem::u8path(opt.character).stem().u8string() : setting("game.player");
+        p.name = setting("coop.name");
+        p.luigi = who == "luigi";
+        if (!p.luigi && (!opt.character.empty() || std::find(characters.begin(), characters.end(), who) != characters.end())) p.character = who;
+        coop::Tell(p);
+    };
+    const auto coopPackage = [&] {
+        coop::Package p;
+        p.seed = (uint32_t)std::random_device{}();
+        const time_t now = time(nullptr);
+        const struct tm local = *localtime(&now);
+        struct tm utc = *gmtime(&now);
+        utc.tm_isdst = local.tm_isdst;
+        p.clock = testRun ? 946684800 : (int64_t)now + (int64_t)std::llround(difftime(now, mktime(&utc)));
+        int w = 0, h = 0;
+        if (window) SDL_GL_GetDrawableSize(window, &w, &h);
+        const float given = AspectWidth(opt.aspect);
+        p.viewWidth = (uint32_t)std::lround(std::clamp(given > 0 ? given : h > 0 ? 192.0f * w / h : 256.0f, 256.0f, nsmb::kMaxViewWidth) * 4096.0f);
+        p.autosave = setting("game.autosave", "1") == "1";
+        ReadFile(chosenSave(), p.save);
+        return p;
+    };
     int startSlot = opt.loadState;   // a save state the game starts from (--load-state, the launcher)
     bool showLauncher = ui::Ready() && (opt.launcher || opt.asStarted || (!testRun && !opt.play)) && !opt.glTest;
     if (opt.again) fprintf(stderr, "start: the game at once: it was restarted from its menu\n");
@@ -2532,9 +2579,13 @@ int main(int argc, char** argv)
         ui::Open(true);
         if (hdAgain) ui::Toast(tr("The HD graphics are made again for this version. You can play meanwhile."), 8.0);
         if (uiPages) ui::ShowPage(0);
+        if (opt.together) ui::ShowTogether();
         discord::Show("Start screen", "");
+        // A mod with a program of its own can't be played together: its game isn't this one. (Known once it was played: ownPrograms.)
+        const auto playsAlone = [&] { return !setting("game.mod").empty() && setting("mods.own_program").find("/" + setting("game.mod") + "/") != std::string::npos; };
+        const auto begins = [] { return coop::Now().phase == coop::Phase::Begins; };
         bool play = false, quitLauncher = false, updateAsked = opt.update;
-        while ((!play || makesCharacter() || adds() || brings) && !quitLauncher && update::Now().state != update::State::Installed)
+        while (!begins() && (!play || makesCharacter() || adds() || brings) && !quitLauncher && update::Now().state != update::State::Installed)
         {
             SDL_Event e;
             {
@@ -2661,6 +2712,9 @@ int main(int argc, char** argv)
             }
             m.windowMode = windowMode.Setting();
             if (ui::ShowsStore()) m.store = store::Now();
+            m.coop = coop::Now();
+            m.online = m.coop.room;
+            if (!linkCode.empty() && m.coop.online && m.coop.phase != coop::Phase::Off) PassCode();
             ui::Frame(m, dw, dh, Now());
             listenTo(true);
             for (const ui::Request& r : ui::Take())
@@ -2671,6 +2725,16 @@ int main(int argc, char** argv)
                     startSlot = r.act == ui::Act::PlayFromState ? r.slot : 0;
                     play = true;
                     break;
+                case ui::Act::CoopHost:
+                case ui::Act::CoopJoin:
+                    if (playsAlone()) { ui::Toast(tr("This mod can't be played together."), 6.0); break; }
+                    coopTell();
+                    if (r.act == ui::Act::CoopHost) coop::Host(coopSetup(), r.slot);
+                    else coop::Join(coopSetup(), r.slot);
+                    break;
+                case ui::Act::CoopStart: coop::Start(coopPackage()); break;
+                case ui::Act::CoopLeave: coop::Leave(); break;
+                case ui::Act::EnterCode: together::EnterCode(r.key); break;
                 case ui::Act::UseRom: chooseRom(r.key); break;
 #ifdef __ANDROID__
                 case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
@@ -2711,6 +2775,7 @@ int main(int argc, char** argv)
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
                     if (r.key == "game.eu_language" || r.key == "game.mod") refreshRom();
+                    if (r.key == "game.player" || r.key == "coop.name") coopTell();
                     if (r.key == "display.hud") ui::UseElements(menuElements());
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
                     if (r.key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
@@ -2756,6 +2821,8 @@ int main(int argc, char** argv)
         ui::Close();
         update::Finish();
         const bool updated = update::Now().state == update::State::Installed;
+        play = play || begins();
+        if (!begins() && coop::Now().phase != coop::Phase::Off) coop::Leave();
         if (!play || updated)
         {
             store::Finish();            // (else what is being loaded goes on in the game)
@@ -2830,6 +2897,38 @@ int main(int argc, char** argv)
     fprintf(stderr, "game: %s (%s), revision %u, %zu MB, sha1 %s%s\n", title, code, rom[0x1E], rom.size() >> 20,
             romSha1.c_str(), romSha1 == cartridge::kUsa ? " (New Super Mario Bros., USA, as expected)" : "");
 
+    // ---- co-op (coop.h): the start screen's, or a test's
+    if (opt.coopHost || opt.coopJoin)
+    {
+        coopTell();
+        if (opt.coopHost) coop::Host(coopSetup(), opt.linkWay == "online");
+        else coop::Join(coopSetup(), opt.linkWay == "online");
+        for (;;)
+        {
+            const coop::View v = coop::Now();
+            if (!linkCode.empty() && v.online) PassCode();
+            if (v.phase == coop::Phase::Begins) break;
+            if (v.phase == coop::Phase::Failed) { log_finish("co-op could not begin"); return 1; }
+            if (v.phase == coop::Phase::Room && opt.coopHost && v.Count() >= opt.coopHost) coop::Start(coopPackage());
+            SDL_Delay(10);
+        }
+    }
+    const bool coopOn = coop::Now().phase == coop::Phase::Begins;
+    const coop::Package shared = coopOn ? coop::Begun() : coop::Package();
+    const int coopMe = coopOn ? coop::Now().me : 0;
+    uint32_t coopThere = 0;         // a bit for each player at the start
+    if (coopOn)
+        for (int i = 0; i < coop::kPlayers; i++) coopThere |= (uint32_t)coop::Now().players[(size_t)i].there << i;
+    if (coopOn)
+    {
+        game::SetCoop();
+        sharedClock = shared.clock;
+        char width[24];
+        snprintf(width, sizeof width, "w%.3f", shared.viewWidth / 4096.0);
+        opt.aspect = width;
+        startSlot = 0;
+    }
+
     // ---- the game
     const int language = cartridge::LanguageIndex(romSha1, setting("game.eu_language"));
     if (language >= 0)
@@ -2880,6 +2979,16 @@ int main(int argc, char** argv)
             host::modPlays = true;
             ownProgram = !game::SameProgram(source.data(), source.size(), made.data(), made.size(), why, language >= 0);
             if (opt.ownProgram && !ownProgram) ownProgram = true, why = "nothing (--own-program)";
+            // (for the page for co-op: such a mod can't be played together)
+            if (const std::string known = setting("mods.own_program", "/"); ownProgram != (known.find("/" + name + "/") != std::string::npos))
+            {
+                std::string now = known;
+                if (ownProgram) now += name + "/";
+                else now.erase(known.find("/" + name + "/"), name.size() + 1);
+                if (now == "/") settings.erase("mods.own_program");
+                else settings["mods.own_program"] = now;
+                if (!testRun) SaveSettings(settingsPath, settings);
+            }
             std::string whyNot = "a test";
             const bool adapted = ownProgram && !opt.noAdapt && game::Adapt(source.data(), source.size(), made.data(), made.size(), whyNot);
             rom.swap(made);
@@ -2900,18 +3009,50 @@ int main(int argc, char** argv)
     // (a mod whose own program is shown as the DS shows it; one that was adapted is shown as the game is)
     const bool ownScreens = ownProgram && !game::Adapted();
 
+    if (coopOn && ownProgram)
+    {
+        fprintf(stderr, "mods: error: a mod with a program of its own can't be played together\n");
+        log_finish("the mod can't be played together");
+        if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", (modName + ": " + tr("This mod can't be played together.")).c_str(), nullptr);
+        coop::Leave();
+        ui::Shutdown();
+        if (playGL) playGL.reset();
+        if (window) SDL_DestroyWindow(window);
+        SDL_Quit();
+        return testRun ? 1 : StartAgain(argv, Again::Together);
+    }
+
     // ---- the console
     MakeDirs(host::UserDir + "/saves");
     const std::string savePath = host::UserDir + "/saves/" + (modName.empty() ? std::string(code) : modName) + ".sav";
     std::vector<u8> save;
-    const bool haveSave = ReadFile(savePath, save) && !save.empty();
-    fprintf(stderr, "save: %s\n", haveSave ? ("the save file, " + std::to_string(save.size()) + " bytes").c_str()
+    if (coopOn) save = shared.save;
+    const bool haveSave = (coopOn || ReadFile(savePath, save)) && !save.empty();
+    if (coopMe) host::SaveWritesBlocked = true;         // (it is the first player's game, and is saved there)
+    fprintf(stderr, "save: %s%s\n", !coopOn ? "" : coopMe ? "co-op: the first player's, not saved here: " : "co-op: ", haveSave ? ("the save file, " + std::to_string(save.size()) + " bytes").c_str()
                                            : "no save file yet (a new game)");
     // The view's width follows the setting or the window (4:3: the game as it is on the DS).
     nsmb::Enable(opt.aspect != "4:3" && !ownScreens);
     nsmb::SetTileColumns(opt.tileColumns);
     if (opt.testWorld > 0) nsmb::SetTestLevel(opt.testWorld, opt.testLevel, opt.testArea);
     if (opt.testPlace) game::SetValue(PC_TEST_PLACE, opt.testPlace);
+    if (coopOn)
+    {
+        const coop::View v = coop::Now();
+        int players = 1;
+        uint32_t kinds = 0;
+        for (int i = 0; i < coop::kPlayers; i++)
+        {
+            const coop::Player& p = v.players[(size_t)i];
+            if (p.there) players = i + 1;
+            kinds |= (uint32_t)((p.luigi ? 1 : 0) | (p.otherButtons ? 2 : 0)) << (8 * i);
+        }
+        game::SetValue(PC_COOP_PLAYERS, (uint32_t)std::max(2, players));
+        game::SetValue(PC_COOP_CHARACTERS, kinds);
+        game::SetValue(PC_COOP_SEED, shared.seed);
+        game::SetValue(PC_COOP_LINKED, 1);
+        nsmb::SetOverview(!coopMe);
+    }
     if (AspectWidth(opt.aspect) > 0.0f) nsmb::SetViewWidth(AspectWidth(opt.aspect));
     // Tests keep the console's clock at its own start (2000-01-01) so that runs can be compared;
     // play gives it the computer's time.
@@ -2923,7 +3064,7 @@ int main(int argc, char** argv)
         return 1;
     }
     if (ownScreens) nsmb::SetOwnProgram(nds->MainRAM, !strcmp(code, "A2DE"));
-    saveWriter.Start(savePath);
+    if (!coopMe) saveWriter.Start(savePath);
     // Save states: user/states, for this ROM and this build.
     useStates(modName, modFile, romSha1);
     // Any button on the title screen goes to the Mario game's file select (scripted tests keep the
@@ -2999,6 +3140,7 @@ int main(int argc, char** argv)
     // Where the screens are in the window (drawable pixels, from the top): for the mouse.
     // (botWide, botShift: the bottom screen's width in DS pixels and its picture's place, when it is
     // drawn wide: a menu of the title screen's in the middle of a wide screen)
+    std::vector<nsmb::HudText> hudTexts;         // (co-op) names, and numbers that no pack has pictures for
     std::vector<render::HudPiece> tapPieces;     // of the bottom screen's, over the top one: the mouse can press them
     struct { int topX, topY, botX, botY, w, h, dw, dh; float botWide, botShift; } screenLayout = {0, 0, 0, 0, 0, 0, 1, 1, 256.0f, 0.0f};
     // The world's overview panel (screen/bottom.h): how far it is in (0 out of sight, 1 in place,
@@ -3132,6 +3274,9 @@ int main(int argc, char** argv)
     bool quit = false, gameFailed = false;
     bool toStart = false;         // (quit: to the start screen)
     bool toUpdate = false;        // (... for the newer version)
+    bool toTogether = false;      // (... its page for co-op)
+    std::string coopLost;         // co-op ended by itself: why
+    double coopLostAt = 0;
     bool toPlay = false;          // (quit: and the game starts once more)
     // Drawing between game frames: the clock's start, the game frames run, the last two frames.
     std::atomic<double> gameStart{0};
@@ -3514,6 +3659,22 @@ int main(int argc, char** argv)
                 {
                     fprintf(stderr, "state: scene: %s (%u), frame %ld" "\n", nsmb::SceneName(gs.scene), (unsigned)gs.scene, frame + 1);
                     lastSceneId = gs.scene;
+                }
+                if (coopOn)
+                {
+                    // What happens to each player (the first few hundred times: a log stays short).
+                    const u32 phases = game::GetValue(PC_OUT_COOP_PHASES);
+                    static u32 last = 0;
+                    static int lines = 0;
+                    if (phases >> 24 && last >> 24)
+                        for (int i = 0; i < coop::kPlayers; i++)
+                            if (const u32 is = phases >> (4 * i) & 15; is != (last >> (4 * i) & 15) && lines++ < 400)
+                            {
+                                static const char* const what[] = {"plays", "loses a life", "is in a bubble", "follows", "waits", "is out", "is in a scene"};
+                                fprintf(stderr, "coop: player %d %s, %u lives, frame %ld\n", i + 1, is < std::size(what) ? what[is] : "?",
+                                        (unsigned)(game::GetValue(PC_OUT_COOP_LIVES) >> (8 * i) & 255), frame + 1);
+                            }
+                    last = phases;
                 }
                 if (gs.paused != lastPaused)
                 {
@@ -3923,7 +4084,7 @@ int main(int argc, char** argv)
         if (openIt)
         {
             ui::Open(false);
-            const bool goesOn = together::Together();       // (the others' games do)
+            const bool goesOn = together::Together() || coopOn;     // (the others' games do)
             gamePaused = !goesOn;
             in = Input();
             if (audio && !goesOn) SDL_ClearQueuedAudio(audio);
@@ -3973,7 +4134,7 @@ int main(int argc, char** argv)
     applySmallRooms();
     bool hudApart = false;
     auto applyDsMode = [&]() {
-        const bool on = playGL && !ownScreens && (opt.dsMode || setting("display.ds_mode") == "1");
+        const bool on = playGL && !ownScreens && !coopOn && (opt.dsMode || setting("display.ds_mode") == "1");
         if (on != dsMode) fprintf(stderr, "display: DS mode %s\n", on ? "on: both screens, as on the DS" : "off");
         dsMode = on;
         nsmb::SetDsMode(on);
@@ -3983,14 +4144,15 @@ int main(int argc, char** argv)
         applyView();
     };
     applyDsMode();
-    game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
+    game::SetValue(PC_AUTOSAVE, coopOn ? shared.autosave : setting("game.autosave", "1") == "1");
     // Who plays, as the player chose beside the files last.
     auto playerName = [&](int who) { return who == 0 ? std::string() : who == 1 ? "luigi" : characters[(size_t)who - 2]; };
     auto choosePlayer = [&]() {
         const std::string name = setting("game.player");
         const auto it = std::find(characters.begin(), characters.end(), name);
         host::playerChosen = it != characters.end() ? 2 + (int)(it - characters.begin()) : name == "luigi" ? 1 : 0;
-        game::SetValue(PC_LUIGI, host::playerChosen == 1);
+        // (in co-op who plays is known from the room, and the game's first player is the first PC's)
+        game::SetValue(PC_LUIGI, coopOn ? coop::Now().players[0].luigi : host::playerChosen == 1);
     };
     choosePlayer();
     // The words that a level is won with, with the name of the character that plays in Mario's place (character.h); their large pictures
@@ -4124,10 +4286,66 @@ int main(int argc, char** argv)
         lookChanged = true;
     };
     applyModels();
+    // Co-op: everybody's, as they said in the room. A character that this PC has no file of is Mario here (the files never go from one PC to
+    // another: they can be made of other games). Who is somebody that an earlier player is already gets other colors (render/players.h).
+    uint32_t coopColors[coop::kPlayers] = {};
+    auto applyPlayers = [&]() {
+        const coop::View v = coop::Now();
+        render::PlayerLooks looks;
+        std::array<std::shared_ptr<const melonDS::SoundSwaps>, 4> voices;
+        std::vector<std::string> is((size_t)coop::kPlayers);
+        uint32_t jumps = 0;
+        std::string why, music, words;
+        character::Parts first;
+        for (int i = 0; i < coop::kPlayers; i++) playGL->Character(i).Close();
+        for (int i = 0; i < coop::kPlayers; i++)
+        {
+            const coop::Player& p = v.players[(size_t)i];
+            looks.pack[i] = -1;
+            const std::string own = i == v.me && !opt.character.empty() ? opt.character : "";
+            const bool has = !p.character.empty() && playGL->High3DActive() && (!own.empty() || std::find(characters.begin(), characters.end(), p.character) != characters.end());
+            const std::string file = !own.empty() ? own : host::UserDir + "/characters/" + p.character + ".nsmbcharacter";
+            is[(size_t)i] = has ? "a character: " + p.character : p.luigi ? "Luigi" : "Mario";
+            int same = 0, before = -1;
+            for (int k = 0; k < i; k++)
+                if (is[(size_t)k] == is[(size_t)i]) same++, before = before < 0 ? k : before;
+            character::Parts parts;
+            if (has)
+            {
+                if (before >= 0) looks.pack[i] = looks.pack[before];
+                else if (playGL->Character(i).Open(file, true, true, 0, why)) looks.pack[i] = i;
+                else fprintf(stderr, "character: error: player %d's is not used: %s\n", i + 1, why.c_str());
+                parts = character::Read(file);
+                voices[(size_t)i] = parts.sounds;
+                if (parts.sounds && parts.jumps) jumps |= 1u << i;
+            }
+            else if (!p.character.empty()) fprintf(stderr, "character: player %d has one that isn't on this PC: Mario here\n", i + 1);
+            if (i == 0) first = parts, music = parts.musicSize ? file : "", words = has ? p.character : "";
+            looks.look[i] = !same ? render::LookOwn : (has ? render::LookOther2 : p.luigi ? render::LookLuigi2 : render::LookMario2) + std::min(same, 3) - 1;
+            const auto part = [&](int c) { return (uint32_t)std::lround(std::clamp(first.color[(size_t)c], 0.0f, 1.0f) * 255.0f); };
+            if (i) first.color = parts.color;
+            coopColors[i] = render::Recolor(has ? part(0) << 16 | part(1) << 8 | part(2) : p.luigi ? 0x2FB140 : 0xE8281E, looks.look[i]);
+            if (p.there || i < v.Count()) fprintf(stderr, "coop: player %d is %s, colors %d\n", i + 1, is[(size_t)i].c_str(), looks.look[i]);
+        }
+        playGL->SetPlayers(looks);
+        if (auto* scenes = dynamic_cast<render::Capture3D*>(&nds->GPU.GetRenderer3D())) scenes->SetLooks(looks);
+        nds->SPU.SetSwaps(voices, [] { return (int)game::GetValue(PC_OUT_COOP_VOICE); });
+        const bool any = std::any_of(voices.begin(), voices.end(), [](const auto& s) { return s != nullptr; });
+        sounds::SetOwnVoice(any);
+        game::SetValue(PC_OWN_JUMP, jumps);
+        // (what a course is won with: the first player's)
+        const character::Parts host = music.empty() ? character::Parts() : character::Read(music);
+        if (music.empty() || !sounds::OpenOwnMusic(music, host.musicAt, host.musicSize, why)) sounds::OpenOwnMusic("", 0, 0, why);
+        if (!clearWords.Set(words, host.color, why)) fprintf(stderr, "character: \"Mario Clear\" stays: %s\n", why.c_str());
+        addClearWords();
+        game::SetValue(PC_MODELS, playGL->ModelsForTheGame());
+        lookChanged = true;
+    };
     // The character that plays in Mario's place: user/characters/NAME.nsmbcharacter.
     auto applyCharacter = [&]() {
         if (!playGL) return;
         SDL_GL_MakeCurrent(window, playContext);
+        if (coopOn) return applyPlayers();
         const int who = ownProgram ? 0 : host::playerChosen.load();
         const std::string file = !opt.character.empty() ? opt.character : who < 2 ? "" : host::UserDir + "/characters/" + playerName(who) + ".nsmbcharacter";
         std::string why;
@@ -4139,7 +4357,7 @@ int main(int argc, char** argv)
         else fprintf(stderr, "character: \"%s\" (opened in %.0f ms)\n", who < 2 ? file.c_str() : playerName(who).c_str(), (Now() - t) * 1000.0);
         const bool plays = playGL->Character().IsOpen();
         const character::Parts parts = plays ? character::Read(file) : character::Parts();
-        nds->SPU.SetSwaps(parts.sounds);
+        nds->SPU.SetSwaps({parts.sounds});
         sounds::SetOwnVoice(parts.sounds != nullptr);
         const bool ownMusic = parts.musicSize != 0 && sounds::OpenOwnMusic(file, parts.musicAt, parts.musicSize, why);
         if (!ownMusic) sounds::OpenOwnMusic("", 0, 0, why);
@@ -4229,7 +4447,7 @@ int main(int argc, char** argv)
         if (key == "display.fullscreen") changeWindowMode(WindowMode::Read(setting("display.fullscreen")));
         saveSettings();
         fprintf(stderr, "settings: changed in the menu: %s -> %s\n", key.c_str(), setting(key.c_str(), "(the default)").c_str());
-        if (key == "display.aspect" && !aspectGiven)
+        if (key == "display.aspect" && !aspectGiven && !coopOn)
         {
             const std::string a = setting("display.aspect", "auto");
             opt.aspect = a;
@@ -4261,7 +4479,7 @@ int main(int argc, char** argv)
         else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
         else if (key == "game.mod") fprintf(stderr, "mods: from the next start on: %s\n", setting("game.mod").empty() ? "the game itself" : setting("game.mod").c_str());
         else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
-        else if (key == "game.autosave") game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
+        else if (key == "game.autosave" && !coopOn) game::SetValue(PC_AUTOSAVE, setting("game.autosave", "1") == "1" ? 1 : 0);
         else if (key.compare(0, 4, "hud.") == 0) hudSettings = nsmb::ReadHudSettings(settings);
         else if (key.compare(0, 6, "touch.") == 0) applyTouch();
         else if (key == "input.menu_buttons" && !menuButtonsGiven) opt.menuButtons = setting("input.menu_buttons", "auto");
@@ -4685,6 +4903,24 @@ int main(int argc, char** argv)
                 if (siteAdding.valid() && siteAdding.wait_for(std::chrono::seconds(0)) == std::future_status::ready) addFromSite(siteAdding.get());
                 if (const std::string why = store::Problem(); !why.empty()) ui::Toast(tr(why), 6.0);
                 if (ui::ShowsStore()) uiModel.store = store::Now();
+                if (coopOn)
+                {
+                    uiModel.coop = coop::Now();
+                    static bool told = false;
+                    if (!told && together::Differs())
+                    {
+                        told = true;
+                        ui::Toast(tr("The games of the players are no longer the same. Start again together."), 12.0);
+                    }
+                    // Without the first player the game ends for everybody: after a while with the message, back to the page with the rooms.
+                    if (coopLost.empty() && together::Failed())
+                    {
+                        coopLost = coopMe ? "The first player has left." : "The connection was lost.";
+                        coopLostAt = Now();
+                        fprintf(stderr, "coop: over: %s\n", coopLost.c_str());
+                    }
+                    if (!coopLost.empty() && Now() - coopLostAt > 4.0) quit = toStart = toTogether = true;
+                }
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
                 uiModel.windowMode = windowMode.Setting();
@@ -4703,6 +4939,7 @@ int main(int argc, char** argv)
                     case ui::Act::LeaveCode: backUntil = Now() + 0.1; break;
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
+                    case ui::Act::OpenTogether: quit = toStart = toTogether = true; break;
                     case ui::Act::Update: quit = toStart = toUpdate = true; break;
                     case ui::Act::Restart: quit = toPlay = true; break;
                     case ui::Act::SaveState: askState(true, r.slot); break;
@@ -5030,7 +5267,7 @@ int main(int argc, char** argv)
                     const bool room = area.Width() - left - right > 110.0f;
                     hudSettings.left = room ? left : 0, hudSettings.right = room ? right : 0;
                 }
-                const bool face = playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
+                const bool face = !coopOn && playGL->Character().Face() && !game::Var<uint8_t>("_ZN4Game9luigiModeE");
                 const bool map = on && nsmb::OnMapFrame(*playGL->Shown()), files = on && nsmb::OnFilesFrame(*playGL->Shown());
                 fingerMap = map;
                 if (files) pieces = nsmb::LayoutFiles(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->WideScreen() == 1 ? playGL->Shift() : 0.0f);
@@ -5041,11 +5278,27 @@ int main(int argc, char** argv)
                     nsmb::HudState now = nsmb::ReadHudState(playGL->ShownBefore(), *playGL->Shown(), alpha);
                     now.item = nsmb::StoredItem() != 0;
                     now.sheet = playGL->HasHudSheet();
-                    now.face = face;
+                    now.face = face || coopOn;       // (who is on the way there is drawn by this program)
                     now.ownFlag = face && playGL->Character().Flag();
                     // The source sprites still use the full view. Only their destinations move.
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
+                    hudTexts.clear();
+                    if (coopOn)
+                    {
+                        const render::Frame& f = *playGL->Shown();
+                        const coop::View v = coop::Now();
+                        now.leads = (int)(f.coop >> 16 & 3);
+                        now.texts = &hudTexts;
+                        for (int i = 0; i < coop::kPlayers; i++)
+                            if (coopThere >> i & 1)
+                            {
+                                const render::Models* m = playGL->CharacterOf(i);
+                                now.mates.push_back({i, std::max(0, playGL->Looks().pack[i]), (int)(f.coopLives >> (8 * i) & 255), playGL->Looks().look[i], v.players[(size_t)i].luigi, m && m->Face(),
+                                                     !v.players[(size_t)i].there || (f.coop >> (4 * i) & 15) == 5, coopColors[i]});
+                            }
+                    }
                     pieces = nsmb::LayoutHud(hudSettings, now, area.Width(), playGL->HudAway(alpha));
+                    for (auto& text : hudTexts) text.x += area.left;
                     for (auto& piece : pieces) piece.x += area.left;
                     game::SetValue(PC_HUD_METER_DROP, (uint32_t)nsmb::MegaMeterDrop(hudSettings, now, area.Width()));
                 }
@@ -5076,9 +5329,21 @@ int main(int argc, char** argv)
                 if (on && !playGL->HasHudSheet())
                     for (render::HudPiece& p : nsmb::LayoutMessage(*playGL->Shown(), playGL->TopWidth())) pieces.push_back(p);
                 // (Luigi's is told from Mario's only in a pack's pictures)
-                if (playGL->Character().Face() && (files ? host::playerChosen != 1 : playGL->HasHudSheet() || face))
+                if ((!coopOn || !on || map || files || card) && playGL->Looks().pack[0] >= 0 && playGL->Character().Face() && (files ? host::playerChosen != 1 : playGL->HasHudSheet() || face))
                     nsmb::GiveFace(pieces);
                 if (maker) pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [&](const render::HudPiece& p) { return !maker->Hud() || p.y > 96.0f; }), pieces.end());
+                if (coopOn && on && !map && !files && !card)
+                {
+                    std::string names[coop::kPlayers];
+                    if (setting("coop.names", "1") == "1")
+                        for (int i = 0; i < coop::kPlayers; i++) names[i] = coop::NameOf(i);
+                    nsmb::PlayersNow now = nsmb::LayoutPlayers(playGL->ShownBefore(), *playGL->Shown(), alpha, playGL->TopWidth(), names, coopColors, coopMe);
+                    pieces.insert(pieces.begin(), now.bubbles.begin(), now.bubbles.end());
+                    hudTexts.insert(hudTexts.end(), now.names.begin(), now.names.end());
+                }
+                else if (coopOn) hudTexts.clear();
+                uiModel.texts = hudTexts;
+                uiModel.textsX = (float)screenLayout.topX, uiModel.textsY = (float)screenLayout.topY, uiModel.textsScale = dot;
                 playGL->SetHud(on, std::move(pieces));
             }
             // (the world's overview is the bottom screen's)
@@ -5111,6 +5376,8 @@ int main(int argc, char** argv)
             uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4 || playGL->Shown()->message == PC_MESSAGE_GATHERING);
             uiModel.lost = playGL->HasHudSheet() && playGL->Shown() && playGL->Shown()->message == PC_MESSAGE_INTERRUPTED;
             uiModel.message = uiModel.lost ? ConnectText(PC_MESSAGE_INTERRUPTED) : playGL->HasHudSheet() && playGL->Shown() && playGL->HudFrame() && (playGL->Shown()->hudDrawn >> PC_HUD_MESSAGE & 1) ? ConnectText(playGL->Shown()->message) : "";
+            if (coopOn && !coopLost.empty()) uiModel.message = coopLost, uiModel.lost = true;
+            else if (coopOn && together::Stalled() > 1.5) uiModel.message = "Waiting for the others...";
             if (uiModel.prompt == nsmb::TitlePrompt::Waiting && playGL->Shown())
             {
                 // (not before the title has come out of the black)
@@ -5241,6 +5508,7 @@ int main(int argc, char** argv)
                     if (both && !lowerApart) pointer.Draw(*overlay, {(float)sx[1], (float)sy[1], (float)w, (float)th[1]}, Now());
                     overlay->End();
                 }
+                ui::Render();
                 if (windowShot >= 0 && i == 0)
                 {
                     // (tests) The whole window as drawn, screens in their layout.
@@ -5255,7 +5523,6 @@ int main(int argc, char** argv)
                             opt.shotDir.c_str(), name, dw, dh);
                     windowShot = -1;
                 }
-                ui::Render();
                 if (i == 0 && !uiScriptAfter(dw, dh)) quit = true;
                 if (uiPages && opt.uiShotAt >= 0 && ui::IsOpen() && i == 0)
                 {
@@ -5467,6 +5734,6 @@ int main(int argc, char** argv)
     nds.reset();
     SDL_Quit();
     log_finish(how);
-    if (toStart || toPlay) return StartAgain(argv, toPlay ? Again::Play : toUpdate ? Again::Update : Again::Launcher);
+    if (toStart || toPlay) return StartAgain(argv, toPlay ? Again::Play : toUpdate ? Again::Update : toTogether ? Again::Together : Again::Launcher);
     return gameFailed ? 3 : 0;
 }

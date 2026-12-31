@@ -41,11 +41,11 @@ public:
     FadeMask mask;
     s32 targetBrightness;           // 16 for white, -16 for black
     u32 fadingMode;                 // FadeMask::Mode
-    fx32 brightnessFactor[2];
-    fx32 brightnessIncrement[2];
-    u8 fadingTarget[2];
-    u8 fadingState[2];
-    u8 fadeMaskShape[2];            // FadeMask::Shape, StaticMask
+    PER_PICTURE(fx32, brightnessFactor);
+    PER_PICTURE(fx32, brightnessIncrement);
+    PER_PICTURE(u8, fadingTarget);
+    PER_PICTURE(u8, fadingState);
+    PER_PICTURE(u8, fadeMaskShape);            // FadeMask::Shape, StaticMask
     u8 fadingType;                  // FadingType
     u8 enableDelay;                 // frames until the picture is shown behind the mask
     u8 unk5C4;

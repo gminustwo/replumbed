@@ -48,7 +48,11 @@ inline fx32 Tightrope::getTargetY(s32 index, s32 playerCount) const
 
 inline void Tightrope::updatePlayerOnIt(s32 index, s32 playerCount, Player& player)
 {
+#ifdef PC_COOP
+    u8 playerID = index - POINT_BEND_1;                         // at most two bend it: the ones at the outside
+#else
     u8 playerID = player.linkedPlayerID;
+#endif
     Vec2& point = points[index];
     SpringFunction& spring = springs[playerID];
     point.x = player.position.x - position.x;
@@ -84,6 +88,19 @@ bool Tightrope::updateMain()
     Player* players[2] = { NULL, NULL };
     s32 playerCount = 0;
     for (PlatformMgr* manager = platform.managers; manager != NULL; manager = manager->next) {
+#ifdef PC_COOP
+        if (manager->owner->actorType == ACTOR_PLAYER && playerCount == 2) {
+            Player* third = static_cast<Player*>(manager->owner);
+            s32 left = players[0]->position.x > players[1]->position.x;
+            if (third->position.x < players[left]->position.x)
+                players[left] = third;
+            else if (third->position.x > players[left ^ 1]->position.x)
+                players[left ^ 1] = third;
+            else
+                third->ropeJumpDuration = JUMP_DURATION / 2;
+            continue;
+        }
+#endif
         if (manager->owner->actorType == ACTOR_PLAYER)
             players[playerCount++] = static_cast<Player*>(manager->owner);
     }
@@ -96,7 +113,11 @@ bool Tightrope::updateMain()
     if (playerCount > 0) {
         u8 standing = 0;
         for (s32 i = 0; i < playerCount; i++) {
+#ifdef PC_COOP
+            u8 playerBit = 1 << i;
+#else
             u8 playerBit = 1 << players[i]->linkedPlayerID;
+#endif
             standing |= playerBit;
             updatePlayerOnIt(POINT_BEND_1 + i, playerCount, *players[i]);
             playersOnIt |= playerBit;

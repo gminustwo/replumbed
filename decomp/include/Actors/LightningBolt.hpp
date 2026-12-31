@@ -16,7 +16,7 @@ public:
 
     StateFunction updateFunction;
     Lakithunder* lakithunder;
-    Vec3 hitPositions[2];                   // where each player was hit
+    Vec3 hitPositions[PLAYER_SLOTS];                   // where each player was hit
     FxRect hitbox;
     fx32 halfHeight;
     fx32 depth;                             // of the hitbox's middle, below him
@@ -31,7 +31,7 @@ public:
     u8 ending;
     u8 timer;
     s8 updateStep;                          // -1: the state ends
-    u8 playerHit[2];
+    u8 playerHit[PLAYER_SLOTS];
 
     LightningBolt() {}
     virtual s32 onCreate();

@@ -85,7 +85,7 @@ bool Player::crushMegaCeiling()
 void Player::disableMegaPower()
 {
     Game::playerMegaTimer[linkedPlayerID] = 0;
-    if (!isLocal())
+    if (!isLocal() COOP_AND(false))
         return;
     if (Game::playerStarmanTimer[linkedPlayerID] <= 60) {
         disableInvincibility();

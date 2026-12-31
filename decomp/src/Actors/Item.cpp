@@ -776,7 +776,7 @@ void Item::checkInWall()
     Vec3 place = position;
     activeCollider.unlink();
     permanentDestroy = true;
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
         Player* player = Game::getPlayer(i);
         if (player != NULL && player->linkedActor == this)
             player->removeLinkedActor(*this);
@@ -875,7 +875,7 @@ void Item::storePowerup(s32 playerID, u8 powerup, u8 stored)
         StageHUD::giveItem(playerID, powerup);
         return;
     }
-    if (playerID == (s32)Game::localPlayerID)
+    if (playerID == (s32)Game::localPlayerID COOP_OR(true))
         SND::playSFX(SFX_ITEM_STORED);
     getCollectablePoints(4, playerID);
 }

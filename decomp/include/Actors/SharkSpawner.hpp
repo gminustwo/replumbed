@@ -17,7 +17,7 @@ public:
     u32 unk408[2];
     u32 unk410;
     u32 unk414;
-    u16 spawnTimers[2];
+    u16 spawnTimers[PLAYER_SLOTS];
     u16 spawnCount;
     u8 lane;
     u8 coinCount;

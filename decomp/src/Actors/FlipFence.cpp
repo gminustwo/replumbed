@@ -123,7 +123,7 @@ s32 FlipFence::onUpdate()
         largePanel.computeVertices();
     destroyInactive(0);
     playerTouches[0] = -1;
-    playerTouches[1] = -1;
+    SET_FOR_OTHERS(playerTouches, -1);
     for (s32 i = 0; i < MAX_ENTITIES; i++)
         touchingGUIDs[i] = 0;
     touchingCount = 0;
@@ -148,9 +148,9 @@ s32 FlipFence::onCreate()
     framePosition = position;
     framePosition.z -= FX32(4);
     playerTouches[0] = -1;
-    playerTouches[1] = -1;
+    SET_FOR_OTHERS(playerTouches, -1);
     playerTurns[0] = false;
-    playerTurns[1] = false;
+    SET_FOR_OTHERS(playerTurns, false);
     turning = false;
     touchingCount = 0;
     activeCollider.link();
@@ -204,12 +204,22 @@ void FlipFence::endPlayerTurns()
         Game::getPlayer(0)->endFenceTurn(angle);
     if (playerTurns[1])
         Game::getPlayer(1)->endFenceTurn(angle);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+        if (playerTurns[i])
+            Game::getPlayer(i)->endFenceTurn(angle);
+    }
+#endif
 }
 
 void FlipFence::updatePlayers()
 {
     updatePlayer(0);
     updatePlayer(1);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++)
+        updatePlayer(i);
+#endif
 }
 
 void FlipFence::endEntityTurns(s16 angle)
@@ -265,7 +275,7 @@ bool FlipFence::waitState()
         updateStep++;
         turning = false;
         playerTurns[0] = false;
-        playerTurns[1] = false;
+        SET_FOR_OTHERS(playerTurns, false);
     } else if (updateStep != -1) {
         beginTurn();
     }
@@ -289,6 +299,12 @@ void FlipFence::beginTurn()
         holdPlayer(0);
     if (playerTouches[1] != -1)
         holdPlayer(1);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+        if (playerTouches[i] != -1)
+            holdPlayer(i);
+    }
+#endif
 
     for (s32 i = 0; i < MAX_ENTITIES; i++)
         turningGUIDs[i] = 0;

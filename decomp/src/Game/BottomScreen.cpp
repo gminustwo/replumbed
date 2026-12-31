@@ -37,7 +37,7 @@ enum {                                  // of uiStudio
 
 void* BottomScreen::swappedPalettes;
 u32 BottomScreen::swappedPalettesSize;
-s32 BottomScreen::pages[2];
+PER_PICTURE(s32, BottomScreen::pages);
 void* BottomScreen::palettes;
 u32 BottomScreen::palettesSize;
 void* BottomScreen::tiles;

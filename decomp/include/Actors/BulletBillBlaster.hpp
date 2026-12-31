@@ -75,7 +75,7 @@ public:
     u8 cannonShrinks;
     u8 unkA3D;
     u8 megaCollisionDirection;
-    s8 megaPlayerIDs[2];                    // who ran into it in this frame, by player; -1: not
+    s8 megaPlayerIDs[PLAYER_SLOTS];                    // who ran into it in this frame, by player; -1: not
     s8 updateStep;                          // -1: the state ends
 
     BulletBillBlaster();

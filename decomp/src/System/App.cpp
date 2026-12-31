@@ -19,6 +19,9 @@
 #include "System/Input.hpp"
 #include "System/Save.hpp"
 #include "System/Touch.hpp"
+#ifdef PC_COOP
+#include "PC/Coop.hpp"
+#endif
 
 const char App::region = 'U';
 bool App::terminated;
@@ -35,7 +38,11 @@ u32 App::bootTarget;
 u32 App::bootScene;
 void* App::exceptionContext;
 
+#ifdef PC_COOP
+#define GAME_HEAP_SIZE 0x60000
+#else
 #define GAME_HEAP_SIZE 0x38000
+#endif
 #define STOP_DELAY 180   // frames with the picture on after the card was pulled out
 #define WAKE_UP_DELAY 30
 #define LID_CLOSED_SFX 0xEF
@@ -66,7 +73,11 @@ void gameLoop()
     Game::waitVBlank();
     GX_DispOn();
     while (true) {
+#ifdef PC_COOP
+        Coop::exchange();
+#else
         updateSleep();
+#endif
         Touch::update();
         Input::update();
         GFX::resetOAM();

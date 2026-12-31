@@ -13,7 +13,7 @@ bool ProgressBarObject::hasStar;
 fx32 ProgressBarObject::totalLength;
 fx32 ProgressBarObject::starProgress;
 s32 ProgressBarObject::lostStarCount;
-fx32 ProgressBarObject::playerProgress[2];
+PER_PICTURE(fx32, ProgressBarObject::playerProgress);
 fx32 ProgressBarObject::lostStarProgress[LOST_STAR_COUNT];
 ProgressBarObject::Path ProgressBarObject::paths[PATH_COUNT];
 

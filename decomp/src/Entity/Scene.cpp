@@ -144,7 +144,7 @@ bool Scene::preUpdate()
         }
         return false;
     }
-    for (s32 i = 0; i < 2; i++) {
+    for (s32 i = 0; i < PLAYER_VIEWS; i++) {
         if (Game::fader.fadingState[i] & Fader::START_IN)
             Game::fader.updateFadeIn(FADE_FRAMES, i);
         if (Game::fader.fadingState[i] & Fader::START_OUT)

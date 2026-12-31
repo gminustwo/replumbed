@@ -28,7 +28,7 @@ inline void StageEntity::notifyHit(const Player& player)
 
 inline void StageEntity::releaseFromPlayers()
 {
-    for (s32 i = 0; i < Game::getPlayerCount(); i++) {
+    for (s32 i = 0; i < ALL_PLAYERS; i++) {
         Player* player = Game::getPlayer(i);
         if (player != NULL && player->linkedActor == this)
             player->removeLinkedActor(*this);
@@ -466,6 +466,12 @@ bool StageEntity::preUpdate()
                 playerCollisionCooldown[0]--;
             if (playerCollisionCooldown[1] != 0)
                 playerCollisionCooldown[1]--;
+#ifdef PC_COOP
+            for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+                if (playerCollisionCooldown[i] != 0)
+                    playerCollisionCooldown[i]--;
+            }
+#endif
             freezeFlag = true;
         }
     } else if (type & COLLISION_ENTITY) {
@@ -513,6 +519,12 @@ bool StageEntity::preUpdate()
             playerCollisionCooldown[0]--;
         if (playerCollisionCooldown[1] != 0)
             playerCollisionCooldown[1]--;
+#ifdef PC_COOP
+        for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+            if (playerCollisionCooldown[i] != 0)
+                playerCollisionCooldown[i]--;
+        }
+#endif
     }
     return !destroyFlag;
 }
@@ -542,7 +554,7 @@ StageEntity::StageEntity()
     externalForce.z = 0;
     inactiveDestroyFlag = 0;
     playerCollisionCooldown[0] = 0;
-    playerCollisionCooldown[1] = 0;
+    SET_FOR_OTHERS(playerCollisionCooldown, 0);
     manualTimerA = 0;
     relativeDefeatSpin = false;
     quicksandFlag = false;

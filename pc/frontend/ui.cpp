@@ -46,6 +46,7 @@
 #include "hud.h"
 #include "look.h"
 #include "../render/models.h"
+#include "../render/players.h"
 #include "retro.h"
 #include "savestate.h"
 #include "second_screen.h"
@@ -93,7 +94,7 @@ void TakeDrag()
 }
 
 // The screens: the start screen's own and the settings (in the game only these).
-enum class Screen { Start, Files, Mods, Store, Browse, Update, Settings } screen = Screen::Start;
+enum class Screen { Start, Files, Mods, Store, Browse, Update, Settings, Together } screen = Screen::Start;
 
 // ---------------------------------------------------------------- input
 
@@ -400,13 +401,38 @@ std::vector<Row> PrelaunchRows(const Model& m)
     return rows;
 }
 
+// Asked before it is done, as quitting is: what wasn't saved is lost.
+constexpr int kAskedRestart = 4, kAskedTogether = 5;
 std::vector<Row> GameRows(const Model& m)
 {
     std::vector<Row> rows;
-    if (!m.ownProgram) rows = {Make(Row::Heading, tr("Saving")), SwitchRow(tr("Autosave"), "game.autosave", true)};
-    rows.push_back(Make(Row::Heading, tr("Play")));
+    if (m.inGame && !m.ownProgram)
+    {
+        rows.push_back(Make(Row::Heading, tr("Co-op")));
+        if (m.coop.phase == coop::Phase::Plays)
+        {
+            for (int i = 0; i < coop::kPlayers; i++)
+                if (const coop::Player& p = m.coop.players[(size_t)i]; p.there)
+                    rows.push_back(Make(Row::Info, p.name.empty() ? std::string(tr("Player")) + " " + std::to_string(i + 1) : p.name, !p.character.empty() ? p.character : p.luigi ? "Luigi" : "Mario"));
+            rows.push_back(SwitchRow(tr("Names over the players"), "coop.names", true));
+        }
+        else if (quitAsked == kAskedTogether)
+        {
+            rows.push_back(Action(tr("Yes, quit to Start Screen"), [] { requests.push_back({Act::OpenTogether}); }));
+            rows.push_back(Action(tr("Cancel"), [] { quitAsked = 0; }));
+        }
+        else rows.push_back(Action(tr("Play together"), [] { quitAsked = kAskedTogether; }));
+    }
+    // (co-op saves as the first player's setting is, and nobody can go back in it)
+    const bool together = m.inGame && m.coop.phase == coop::Phase::Plays;
+    if (!m.ownProgram && !together)
+    {
+        rows.push_back(Make(Row::Heading, tr("Saving")));
+        rows.push_back(SwitchRow(tr("Autosave"), "game.autosave", true));
+    }
+    if (!together || !m.mod.empty()) rows.push_back(Make(Row::Heading, tr("Play")));
     if (!m.mod.empty()) rows.push_back(Make(Row::Info, tr("Mod"), m.mod));
-    rows.push_back(SwitchRow(tr("Rewind"), "game.rewind", true));
+    if (!together) rows.push_back(SwitchRow(tr("Rewind"), "game.rewind", true));
 #ifndef __ANDROID__             // (its Discord app takes no status)
     rows.push_back(Make(Row::Heading, "Discord"));
     rows.push_back(SwitchRow(tr("Discord status"), "discord.status", true));
@@ -539,8 +565,6 @@ std::vector<Row> AudioRows(const Model& m)
     return rows;
 }
 
-// Asked before it is done, as quitting is: what wasn't saved is lost.
-constexpr int kAskedRestart = 4;
 void AskRestart(std::vector<Row>& rows)
 {
     rows.push_back(Action(tr("Yes, restart"), [] { requests.push_back({Act::Restart}); }));
@@ -559,7 +583,7 @@ std::vector<Row> QuitRows(const Model& m)
     {
         rows.push_back(Action(tr("Quit to Start Screen"), [] { quitAsked = 1; }));
         rows.push_back(Action(kQuit, [] { quitAsked = 2; }));
-        rows.push_back(Action(tr("Restart the Game"), [] { quitAsked = kAskedRestart; }));
+        if (m.coop.phase != coop::Phase::Plays) rows.push_back(Action(tr("Restart the Game"), [] { quitAsked = kAskedRestart; }));
         if (m.update.state == update::State::Found) rows.push_back(Action(tr("Update to ") + m.update.version, [] { quitAsked = 3; }));
         return rows;
     }
@@ -1207,7 +1231,7 @@ std::string Megabytes(uint64_t bytes)
 
 // The pictures of those on the site, and the heads of the characters that are here (0: there is none).
 std::map<std::string, std::pair<std::shared_ptr<const std::string>, ImTextureID>> storePictures;
-std::map<std::string, ImTextureID> faces;
+std::map<std::string, ImTextureID> faces, turnedFaces;               // (those in other colors: co-op)
 bool facesOld = false;
 
 ImTextureID StorePicture(const store::Mod& n)
@@ -1231,8 +1255,10 @@ ImTextureID Face(const std::string& userDir, const std::string& name)
 }
 void DropFaces()
 {
-    for (const auto& [name, picture] : faces) look::Drop(picture);
+    for (const auto* all : {&faces, &turnedFaces})
+        for (const auto& [name, picture] : *all) look::Drop(picture);
     faces.clear();
+    turnedFaces.clear();
     facesOld = false;
 }
 
@@ -1942,7 +1968,8 @@ void DrawSettings(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 
 // ---------------------------------------------------------------- the start screen
 
-enum Item { ItemPlay, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWiiU, ItemWii, ItemWiiTextures, ItemPacks, ItemSave, ItemFolder, ItemBack, ItemGetMods, ItemAddMod, ItemAdd, ItemAddTextures, ItemSite, ItemOthers, ItemGameMod = 1000, ItemCharacter = 2000, ItemTextures = 3000, ItemStore = 4000, ItemRemove = 10000 };  // (the last ones: the first of them; ItemRemove and one of those: its cross)
+enum Item { ItemPlay, ItemTogether, ItemFiles, ItemMods, ItemHd, ItemUpdate, ItemDiscord, ItemCoffee, ItemSettings, ItemQuit, ItemInstall, ItemRom, ItemDeluxe, ItemWiiU, ItemWii, ItemWiiTextures, ItemPacks, ItemSave, ItemFolder, ItemBack, ItemGetMods, ItemAddMod, ItemAdd, ItemAddTextures, ItemSite, ItemOthers, ItemGameMod = 1000, ItemCharacter = 2000, ItemTextures = 3000, ItemStore = 4000, ItemRemove = 10000 };  // (the last ones: the first of them; ItemRemove and one of those: its cross)
+const int kTogetherFirst = 20002;    // (TogetherHostOnline)
 int item = ItemPlay;                // where the controller or the keyboard is
 bool itemClicked = false;           // the mouse's button went down on it
 
@@ -2271,17 +2298,18 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     // The HD graphics: a way to them until there are some.
     const bool offerHd = game && m.canMakeHd && m.elementPacks.empty() && m.hdProgress < 0 && m.bringProgress < 0;
     const bool newer = m.update.state != update::State::None;
-    if ((item == ItemHd && !offerHd) || (item == ItemMods && !game) || (item == ItemUpdate && !newer)) item = ItemPlay;
+    if ((item == ItemHd && !offerHd) || ((item == ItemMods || item == ItemTogether) && !game) || (item == ItemUpdate && !newer)) item = ItemPlay;
     // Where each direction leads.
     static const struct { int from; Nav way; int to; } kWays[] = {
-        {ItemPlay, Up, ItemSettings}, {ItemPlay, Down, ItemFiles}, {ItemFiles, Up, ItemPlay},
+        {ItemPlay, Up, ItemSettings}, {ItemPlay, Down, ItemTogether}, {ItemPlay, Down, ItemFiles}, {ItemFiles, Up, ItemPlay},
+        {ItemTogether, Up, ItemPlay}, {ItemTogether, Right, ItemFiles}, {ItemFiles, Left, ItemTogether},
         {ItemCoffee, Right, ItemSettings}, {ItemSettings, Left, ItemCoffee}, {ItemSettings, Right, ItemQuit}, {ItemQuit, Left, ItemSettings},
         {ItemCoffee, Left, ItemDiscord}, {ItemDiscord, Right, ItemCoffee}, {ItemDiscord, Left, ItemUpdate}, {ItemUpdate, Right, ItemDiscord}, {ItemDiscord, Down, ItemPlay},
         {ItemUpdate, Down, ItemPlay}, {ItemCoffee, Down, ItemPlay}, {ItemSettings, Down, ItemPlay}, {ItemQuit, Down, ItemPlay},
         {ItemFiles, Right, ItemMods}, {ItemMods, Left, ItemFiles}, {ItemMods, Up, ItemPlay}, {ItemMods, Right, ItemHd}, {ItemHd, Left, ItemMods}, {ItemHd, Up, ItemPlay}};
     if (item > ItemQuit) item = ItemPlay;
     for (const auto& w : kWays)
-        if (item == w.from && nav[w.way] && (w.to != ItemHd || offerHd) && (w.to != ItemMods || game) && (w.to != ItemUpdate || newer)) { item = w.to; break; }
+        if (item == w.from && nav[w.way] && (w.to != ItemHd || offerHd) && ((w.to != ItemMods && w.to != ItemTogether) || game) && (w.to != ItemUpdate || newer)) { item = w.to; break; }
 
     const float hero = 168 * S, title = 30 * S, sub = 15 * S, bw = 240 * S, bh = 52 * S;
     const float total = hero + 30 * S + title * 1.25f + 10 * S + sub + 30 * S + bh + 14 * S + 30 * S;
@@ -2314,7 +2342,7 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
     }
     y += bh + 12 * S;
     struct Way { Item item; const char* name; look::Icon icon; bool there; };
-    const Way ways[] = {{ItemFiles, tr("Game files"), look::Folder, true}, {ItemMods, tr("Mods"), look::Star, game}, {ItemHd, tr("HD graphics"), look::Box, offerHd}};
+    const Way ways[] = {{ItemTogether, tr("Play together"), look::People, game}, {ItemFiles, tr("Game files"), look::Folder, true}, {ItemMods, tr("Mods"), look::Star, game}, {ItemHd, tr("HD graphics"), look::Box, offerHd}};
     const auto wide = [&](const Way& w) { return look::Measure(look::SemiBold, 13.5f * S, w.name).x + 48 * S; };
     float x = cx + 6 * S;
     for (const Way& w : ways)
@@ -2326,8 +2354,8 @@ void DrawStart(ImDrawList* dl, const Model& m, ImVec2 size)
         {
             // (Android's picker says nothing of what is wanted: the page with the games does)
             if (w.item == ItemHd && !kAddsPacks) return Browse(m, Pick::Deluxe);
-            screen = w.item == ItemMods ? Screen::Mods : Screen::Files;
-            item = w.item == ItemMods ? ItemAddMod : w.item == ItemHd ? ItemDeluxe : ItemRom;
+            screen = w.item == ItemMods ? Screen::Mods : w.item == ItemTogether ? Screen::Together : Screen::Files;
+            item = w.item == ItemTogether ? (int)kTogetherFirst : w.item == ItemMods ? ItemAddMod : w.item == ItemHd ? ItemDeluxe : ItemRom;
             return;
         }
         x += wide(w) + 12 * S;
@@ -3204,6 +3232,52 @@ void DrawGameMessage(ImDrawList* dl, const Model& m)
         Middle(dl, px, m.pictureX, (a.y + b.y) / 2, IM_COL32(255, 255, 255, 255), message);
 }
 
+// Co-op: the players' names above them, and numbers that there are no pictures for.
+void DrawTexts(ImDrawList* dl, const Model& m)
+{
+    // Names of players who stand close together go above each other: this player's own stays lowest.
+    static float risen[8] = {};
+    float rise[8] = {};
+    std::vector<std::pair<ImVec2, ImVec2>> taken;
+    std::vector<const nsmb::HudText*> order;
+    for (const nsmb::HudText& t : m.texts) order.push_back(&t);
+    std::stable_sort(order.begin(), order.end(), [](const nsmb::HudText* a, const nsmb::HudText* b) { return a->mine > b->mine; });
+    for (const nsmb::HudText* t : order)
+    {
+        if (t->name <= 0 || t->name >= 8) continue;
+        const ImVec2 z = look::Measure(t->size * m.textsScale, t->text.c_str());
+        const float x = std::max(m.textsX + t->x * m.textsScale - z.x / 2, m.textsX + 2 * m.textsScale), high = z.y * 0.92f, gap = z.y * 0.25f;
+        float y = m.textsY + t->y * m.textsScale;
+        for (bool again = true; again;)
+        {
+            again = false;
+            for (const auto& [a, b] : taken)
+                if (x - gap < b.x && x + z.x + gap > a.x && y < b.y - 0.5f && y + high > a.y + 0.5f) y = a.y - high, again = true;
+        }
+        taken.push_back({ImVec2(x, y), ImVec2(x + z.x, y + high)});
+        rise[t->name] = m.textsY + t->y * m.textsScale - y;
+    }
+    for (int i = 0; i < 8; i++) risen[i] += (rise[i] - risen[i]) * Ease();
+    for (const nsmb::HudText& t : m.texts)
+    {
+        const float k = m.textsScale, px = t.size * k;
+        const ImVec2 middle(m.textsX + t.x * k, m.textsY + t.y * k);
+        const int alpha = (int)(t.opacity * 255.0f);
+        const ImVec2 z = look::Measure(px, t.text.c_str());
+        const ImVec2 at(std::max(middle.x - z.x / 2, m.textsX + 2 * k), middle.y - z.y / 2 - (t.name > 0 && t.name < 8 ? risen[t.name] : px * 0.07f));
+        const float e = std::max(1.0f, px * 0.085f);
+        for (int i = 0; i < 8; i++) look::Text(dl, px, ImVec2(at.x + e * std::cos(i * 0.7854f), at.y + e * std::sin(i * 0.7854f)), IM_COL32(12, 14, 20, alpha), t.text.c_str());
+        // (so that it can be read, the color is a light one)
+        const auto light = [&](int shift) { const int c = (int)(t.color >> shift & 255); return c + (255 - c) * 35 / 100; };
+        const ImU32 color = IM_COL32(light(16), light(8), light(0), alpha);
+        look::Text(dl, px, at, color, t.text.c_str());
+        if (!t.mine) continue;
+        const float w = px * 0.32f, y = at.y + z.y + px * 0.02f;
+        dl->AddTriangleFilled(ImVec2(middle.x - w - e, y - e * 0.6f), ImVec2(middle.x + w + e, y - e * 0.6f), ImVec2(middle.x, y + w * 0.9f + e), IM_COL32(12, 14, 20, alpha));
+        dl->AddTriangleFilled(ImVec2(middle.x - w, y), ImVec2(middle.x + w, y), ImVec2(middle.x, y + w * 0.9f), color);
+    }
+}
+
 void DrawTogether(ImDrawList* dl, const Model& m, ImVec2 size, double now)
 {
     const bool joining = !m.online.host && (m.online.phase == together::OnlineView::AskCode || m.online.phase == together::OnlineView::Connecting);
@@ -3224,6 +3298,393 @@ void DrawTogether(ImDrawList* dl, const Model& m, ImVec2 size, double now)
     if (sheet == Sheet::Way) DrawWay(dl, m, size, now);
     if (sheet == Sheet::Code) DrawCode(dl, m, size, now);
 }
+// ---------------------------------------------------------------- co-op: the start screen's page for it
+
+// Who plays, how to find each other, and the room they gather in (coop.h). The first player starts the game from there.
+bool naming = false;                    // the name is being typed
+bool typesCode = false;                 // the room's code is
+int padAt = 0;                          // of the letters to choose, then the buttons below them
+const char* const kNameLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+enum { TogetherBack = ItemBack, TogetherName = 20000, TogetherWho, TogetherHostOnline, TogetherJoinOnline, TogetherHostLocal, TogetherJoinLocal, TogetherCopy, TogetherGo, TogetherLeave, TogetherLetter = 20100 };
+
+std::string PlayerName() { return Get("coop.name"); }
+void SetPlayerName(const std::string& name) { Set("coop.name", name.substr(0, coop::kNameLength), ""); }
+void NameAdd(const std::string& more)
+{
+    std::string name = PlayerName();
+    for (size_t i = 0; i < more.size();)
+    {
+        // (whole letters only)
+        size_t n = 1;
+        while (i + n < more.size() && ((unsigned char)more[i + n] & 0xC0) == 0x80) n++;
+        if ((unsigned char)more[i] >= 0x20 && name.size() + n <= coop::kNameLength) name += more.substr(i, n);
+        i += n;
+    }
+    SetPlayerName(name);
+}
+void NameDelete()
+{
+    std::string name = PlayerName();
+    while (!name.empty() && ((unsigned char)name.back() & 0xC0) == 0x80) name.pop_back();
+    if (!name.empty()) name.pop_back();
+    SetPlayerName(name);
+}
+void NameDone()
+{
+    naming = false;
+    std::string name = PlayerName();
+    const size_t from = name.find_first_not_of(' ');
+    SetPlayerName(from == std::string::npos ? "" : name.substr(from, name.find_last_not_of(' ') + 1 - from));
+    item = TogetherName;
+    if (SDL_HasScreenKeyboardSupport() && SDL_IsTextInputActive()) SDL_StopTextInput();
+}
+// The keyboard's, while the name is typed. true: it was for it.
+bool NameKey(const SDL_Event& e)
+{
+    if (e.type == SDL_TEXTINPUT) return NameAdd(e.text.text), true;
+    switch (e.key.keysym.sym)
+    {
+    case SDLK_BACKSPACE: NameDelete(); break;
+    case SDLK_RETURN: case SDLK_KP_ENTER: NameDone(); break;
+    case SDLK_v:
+        if (e.key.keysym.mod & KMOD_CTRL)
+            if (char* pasted = SDL_GetClipboardText()) NameAdd(pasted), SDL_free(pasted);
+        break;
+    case SDLK_UP: case SDLK_DOWN: case SDLK_LEFT: case SDLK_RIGHT: case SDLK_ESCAPE: return false;
+    default: break;
+    }
+    keysSkip = 2;
+    return true;
+}
+
+// Letters to choose with the controller or the mouse, 9 or 8 in a row, and buttons below them. Gives the one that was pressed, -1: none.
+int DrawLetters(ImDrawList* dl, float cx, float y, const char* letters, int across, bool small, const std::vector<std::string>& below, bool busy)
+{
+    const int count = (int)strlen(letters), rows = (count + across - 1) / across, wide = (int)below.size();
+    const float cell = 48 * S, gap = 8 * S, w = across * cell + (across - 1) * gap, bw = (w - (wide - 1) * gap) / wide, h = 42 * S;
+    if (item < TogetherLetter || item >= TogetherLetter + count + wide) item = TogetherLetter + std::clamp(padAt, 0, count + wide - 1);
+    int at = item - TogetherLetter, row = at < count ? at / across : rows, column = at < count ? at % across : (at - count) * across / wide;
+    if (!busy && (nav[Up] || nav[Down] || nav[Left] || nav[Right]))
+    {
+        if (nav[Up]) row = (row + rows) % (rows + 1);
+        if (nav[Down]) row = (row + 1) % (rows + 1);
+        const int step = nav[Right] ? 1 : nav[Left] ? -1 : 0;
+        if (row == rows) at = count + (at >= count && step ? (at - count + step + wide) % wide : std::min(column * wide / across, wide - 1));
+        else
+        {
+            const int here = std::min(across, count - row * across);
+            at = row * across + (step ? (column + step + here) % here : std::min(column, here - 1));
+        }
+        item = TogetherLetter + at;
+    }
+    padAt = at;
+    int pressed = -1;
+    const float x = cx - w / 2, before = shown;
+    if (busy) shown *= 0.45f;
+    for (int i = 0; i < count + wide; i++)
+    {
+        const ImVec2 a = i < count ? ImVec2(x + (i % across) * (cell + gap), y + (i / across) * (h + gap)) : ImVec2(x + (i - count) * (bw + gap), y + rows * (h + gap));
+        const std::string label = i < count ? std::string(1, small ? (char)tolower(letters[i]) : letters[i]) : below[(size_t)(i - count)];
+        if (DrawButton(dl, TogetherLetter + i, label.c_str(), a, ImVec2(i < count ? cell : bw, h), Kind::Secondary, look::None, (i < count ? 19 : 15) * S) && !busy) pressed = i;
+    }
+    shown = before;
+    return pressed;
+}
+
+// Somebody's head: the character's own picture, else a circle in the colors that this player gets.
+void DrawHead(ImDrawList* dl, const Model& m, const std::string& character, bool luigi, int look_, ImVec2 c, float size)
+{
+    if (!character.empty())
+    {
+        ImTextureID face = 0;
+        if (!look_) face = Face(m.userDir, character);
+        else
+        {
+            const auto [at, fresh] = turnedFaces.try_emplace(character + "/" + std::to_string(look_), (ImTextureID)0);
+            int side = 0;
+            std::vector<uint8_t> px;
+            if (fresh && render::Models::ReadFace(m.userDir + "/characters/" + character + ".nsmbcharacter", side, px))
+            {
+                for (size_t i = 0; i + 3 < px.size(); i += 4)
+                {
+                    const uint32_t to = render::Recolor((uint32_t)px[i] << 16 | (uint32_t)px[i + 1] << 8 | px[i + 2], look_);
+                    px[i] = (uint8_t)(to >> 16), px[i + 1] = (uint8_t)(to >> 8), px[i + 2] = (uint8_t)to;
+                }
+                at->second = look::Picture(side, side, px.data());
+            }
+            face = at->second;
+        }
+        if (face) return dl->AddImage(face, ImVec2(c.x - size / 2, c.y - size / 2), ImVec2(c.x + size / 2, c.y + size / 2), ImVec2(0, 0), ImVec2(1, 1), C(0xFFFFFF));
+    }
+    const uint32_t color = render::Recolor(luigi ? 0x2FB140 : 0xE8281E, look_);
+    dl->AddCircleFilled(c, size * 0.42f, C((int)color), 48);
+    dl->AddCircle(c, size * 0.42f, C(0xFFFFFF), 48, std::max(1.5f, size * 0.05f));
+    look::TextCentered(dl, look::Bold, size * 0.44f, c.x, c.y - size * 0.3f, C(0xFFFFFF), luigi ? "L" : "M");
+}
+
+void DrawPlayers(ImDrawList* dl, const Model& m, float x, float y, float w, float h)
+{
+    const float gap = 14 * S, cw = (w - 3 * gap) / 4;
+    std::string is[coop::kPlayers];
+    for (int i = 0; i < coop::kPlayers; i++)
+    {
+        const coop::Player& p = m.coop.players[(size_t)i];
+        const ImVec2 a(x + i * (cw + gap), y), b(a.x + cw, y + h);
+        const float cx = (a.x + b.x) / 2;
+        dl->AddRectFilled(a, b, C(start::kSurface, p.there ? 1.0f : 0.45f), 12 * S);
+        dl->AddRect(a, b, C(p.there && i == m.coop.me ? start::kGold : start::kBorder), 12 * S, 0, std::max(1.0f, (p.there && i == m.coop.me ? 2 : 1) * S));
+        if (!p.there)
+        {
+            look::TextCentered(dl, look::Regular, 14 * S, cx, y + h / 2 - 9 * S, C(start::kTextFaint), tr("Free"));
+            continue;
+        }
+        // (as in the game: one that this PC has no file of is Mario here)
+        const bool has = !p.character.empty() && std::find(m.characters.begin(), m.characters.end(), p.character) != m.characters.end();
+        is[i] = has ? "/" + p.character : p.luigi ? "Luigi" : "Mario";
+        const int same = (int)std::count(is, is + i, is[i]);
+        DrawHead(dl, m, has ? p.character : "", p.luigi, render::LookAmong(same, has, p.luigi), ImVec2(cx, y + 50 * S), 64 * S);
+        const std::string name = p.name.empty() ? std::string(tr("Player")) + " " + std::to_string(i + 1) : p.name;
+        look::TextCentered(dl, look::SemiBold, 17 * S, cx, y + 90 * S, C(start::kText), look::Fit(look::SemiBold, 17 * S, name, cw - 20 * S).c_str());
+        const std::string who = !p.character.empty() ? p.character : p.luigi ? "Luigi" : "Mario";
+        look::TextCentered(dl, look::Regular, 14 * S, cx, y + 114 * S, C(start::kTextDim), look::Fit(look::Regular, 14 * S, who, cw - 20 * S).c_str());
+        if (!p.character.empty() && !has) look::TextCentered(dl, look::Regular, 12 * S, cx, y + 134 * S, C(start::kTextFaint), look::Fit(look::Regular, 12 * S, tr("Not on this device"), cw - 16 * S).c_str());
+    }
+}
+
+// "Play as": Mario, Luigi and the characters that are here, one after the other.
+void DrawWho(ImDrawList* dl, const Model& m, float x, float y, float w)
+{
+    std::vector<std::string> names = {"", "luigi"};
+    names.insert(names.end(), m.characters.begin(), m.characters.end());
+    const std::string now_ = Get("game.player");
+    const int count = (int)names.size(), at = (int)(std::find(names.begin(), names.end(), now_) - names.begin()) % count;
+    const float h = 58 * S, iz = 34 * S, az = 34 * S;
+    const ImVec2 a(x, y), b(x + w, y + h);
+    dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
+    dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
+    look::Text(dl, look::SemiBold, 15 * S, ImVec2(x + 18 * S, y + h / 2 - 9 * S), C(start::kTextDim), tr("Play as"));
+    int step = 0;
+    const float right = b.x - 12 * S, left = x + w * 0.42f;
+    const auto arrow = [&](float px, int way) {
+        const ImVec2 aa(px, y + (h - az) / 2), ab(px + az, y + (h + az) / 2);
+        const bool over = Over(aa, ab);
+        if (over || (cursor && item == TogetherWho)) dl->AddRectFilled(aa, ab, C(start::kSurfaceHigh), 8 * S);
+        const ImVec2 c((aa.x + ab.x) / 2, y + h / 2);
+        const float r = 6 * S;
+        dl->AddTriangleFilled(ImVec2(c.x + way * r, c.y), ImVec2(c.x - way * r * 0.7f, c.y - r), ImVec2(c.x - way * r * 0.7f, c.y + r), C(over ? start::kText : start::kTextDim));
+        if (over && ImGui::GetIO().MouseClicked[0]) item = TogetherWho, step = way;
+    };
+    arrow(left, -1), arrow(right - az, 1);
+    if (item == TogetherWho && (nav[Left] || nav[Right] || nav[Accept])) step = nav[Left] ? -1 : 1;
+    Ring(dl, TogetherWho, a, b, 10 * S);
+    const std::string shown_ = at == 0 ? "Mario" : at == 1 ? "Luigi" : names[(size_t)at];
+    const float room = right - left - 2 * az - iz - 30 * S;
+    const std::string text = look::Fit(look::SemiBold, 17 * S, shown_, room);
+    const float tw = look::Measure(look::SemiBold, 17 * S, text.c_str()).x, tx = (left + right - tw - iz - 10 * S) / 2;
+    DrawHead(dl, m, at > 1 ? names[(size_t)at] : "", at == 1, 0, ImVec2(tx + iz / 2, y + h / 2), iz);
+    look::Text(dl, look::SemiBold, 17 * S, ImVec2(tx + iz + 10 * S, y + h / 2 - 11 * S), C(start::kText), text.c_str());
+    if (step) PlayAs(names[(size_t)((at + step + count) % count)]);
+}
+
+void DrawTogetherPage(ImDrawList* dl, const Model& m, ImVec2 size, double now)
+{
+    using coop::Phase;
+    const coop::View& v = m.coop;
+    const bool inRoom = v.phase == Phase::Room || v.phase == Phase::Starting || v.phase == Phase::Begins, starting = inRoom && v.phase != Phase::Room;
+    const bool lobby = v.phase == Phase::Off || v.phase == Phase::Failed, coding = !lobby && !inRoom && v.online && !v.host;
+    if (coding != typesCode)
+    {
+        typesCode = coding;
+        codeTyped.clear();
+        padAt = 0;
+        item = coding ? (int)TogetherLetter : (int)TogetherJoinOnline;
+    }
+    if (naming && !lobby) naming = false;
+    const float w = std::min(size.x - 112 * S, 860 * S), x = (size.x - w) / 2, cx = size.x / 2, bh = 48 * S;
+
+    // Where each direction leads.
+    const bool ready_ = inRoom && v.host && v.Count() >= 2 && !starting;
+    if (!naming && !coding)
+    {
+        std::vector<std::vector<int>> rows = {{TogetherBack}};
+        if (lobby) rows.push_back({TogetherName, TogetherWho}), rows.push_back({TogetherHostOnline, TogetherJoinOnline, TogetherHostLocal, TogetherJoinLocal});
+        else if (inRoom)
+        {
+            if (v.host && v.online) rows.push_back({TogetherCopy});
+            rows.push_back({TogetherWho});
+            if (ready_) rows.push_back({TogetherLeave, TogetherGo});
+            else rows.push_back({TogetherLeave});
+        }
+        else rows.push_back({TogetherLeave});
+        size_t r = 0, c = 0;
+        bool found = false;
+        for (size_t i = 0; i < rows.size(); i++)
+            for (size_t k = 0; k < rows[i].size(); k++)
+                if (rows[i][k] == item) r = i, c = k, found = true;
+        if (!found) r = rows.size() - 1, c = rows[r].size() - 1;
+        // (once everybody can begin, the cursor goes to it)
+        static bool wasReady = false;
+        if (ready_ && !wasReady) r = rows.size() - 1, c = 1;
+        wasReady = ready_;
+        if (nav[Up] && r) r--, c = lobby && r == 1 ? c / 2 : std::min(c, rows[r].size() - 1);
+        else if (nav[Down] && r + 1 < rows.size()) r++, c = lobby && r == 2 ? c * 2 : rows[r].size() - 1;
+        else if (rows[r][c] != TogetherWho || !inRoom)
+        {
+            // (in the lobby the character is beside the name: left and right change it, and lead out of it with nothing before it)
+            if (nav[Left] && c && rows[r][c] != TogetherWho) c--;
+            else if (nav[Right] && c + 1 < rows[r].size()) c++, nav[Right] = false;
+        }
+        if (found || nav[Up] || nav[Down] || r + 1 == rows.size()) item = rows[r][c];
+    }
+    DrawBrand(dl);
+    const float bz = 36 * S;
+    const bool back = DrawRound(dl, ItemBack, look::Back, ImVec2(size.x - 28 * S - bz, 18 * S), bz, tr("Back"), size.x) || nav[Back];
+    if (back && naming) return NameDone();
+    if (back && !lobby) { requests.push_back({Act::CoopLeave}); return; }
+    if (back)
+    {
+        screen = Screen::Start;
+        item = ItemTogether;
+        return;
+    }
+    look::Text(dl, look::Bold, 26 * S, ImVec2(x, 84 * S), C(start::kText), tr("Play together"));
+    float y = 124 * S;
+
+    if (naming)
+    {
+        look::TextCentered(dl, look::SemiBold, 17 * S, cx, y + 20 * S, C(start::kTextDim), tr("Your name"));
+        const std::string name = PlayerName();
+        const ImVec2 a(cx - 190 * S, y + 52 * S), b(cx + 190 * S, y + 104 * S);
+        dl->AddRectFilled(a, b, C(start::kSurface), 10 * S);
+        dl->AddRect(a, b, C(start::kGold), 10 * S, 0, std::max(1.0f, 1.5f * S));
+        const float tw = look::Measure(look::SemiBold, 22 * S, name.c_str()).x;
+        look::Text(dl, look::SemiBold, 22 * S, ImVec2(cx - tw / 2, y + 65 * S), C(start::kText), name.c_str());
+        if (std::fmod(now, 1.0) < 0.6) dl->AddRectFilled(ImVec2(cx + tw / 2 + 3 * S, y + 64 * S), ImVec2(cx + tw / 2 + 5 * S, y + 92 * S), C(start::kGold));
+        // (large at the beginning of a word)
+        const int count = (int)strlen(kNameLetters), i = DrawLetters(dl, cx, y + 128 * S, kNameLetters, 9, !name.empty() && name.back() != ' ', {tr("Space"), tr("Delete"), tr("Done")}, false);
+        if (i >= 0 && i < count) NameAdd(std::string(1, !name.empty() && name.back() != ' ' ? (char)tolower(kNameLetters[i]) : kNameLetters[i]));
+        else if (i == count) NameAdd(" ");
+        else if (i == count + 1) NameDelete();
+        else if (i == count + 2) NameDone();
+        return;
+    }
+    if (coding)
+    {
+        codeBusy = v.phase == Phase::Joining || m.online.phase == together::OnlineView::Connecting;
+        look::TextCentered(dl, look::SemiBold, 17 * S, cx, y + 8 * S, C(start::kTextDim), tr("Room code"));
+        const float across = 52 * S, gap = 10 * S, all = 6 * across + 5 * gap;
+        for (size_t i = 0; i < together::kCodeLength; i++)
+        {
+            const ImVec2 a(cx - all / 2 + i * (across + gap), y + 38 * S), b(a.x + across, a.y + 60 * S);
+            dl->AddRectFilled(a, b, C(start::kSurface), 8 * S);
+            dl->AddRect(a, b, C(!codeBusy && i == codeTyped.size() ? start::kGold : start::kBorder), 8 * S, 0, std::max(1.0f, 1.5f * S));
+            if (i < codeTyped.size()) look::TextCentered(dl, look::Bold, 34 * S, (a.x + b.x) / 2, a.y + 10 * S, C(start::kText), std::string(1, codeTyped[i]).c_str());
+        }
+        y += 112 * S;
+        if (codeBusy) look::TextCentered(dl, look::Regular, 15 * S, cx, y, C(start::kText), (std::string(tr("Connecting")) + std::string(1 + (size_t)(now * 2.5) % 3, '.')).c_str());
+        else if (!m.online.trouble.empty()) look::TextCentered(dl, look::Regular, 15 * S, cx, y, C(start::kBad), look::Fit(look::Regular, 15 * S, tr(m.online.trouble), w).c_str());
+        const int i = DrawLetters(dl, cx, y + 34 * S, kCodeLetters, kCodeAcross, false, {tr("Paste"), tr("Delete")}, codeBusy);
+        if (i >= 0 && i < kCodeCount) CodeAdd(std::string(1, kCodeLetters[i]));
+        else if (i == kCodeCount) CodePaste();
+        else if (i == kCodeCount + 1) CodeDelete();
+        return;
+    }
+    if (lobby)
+    {
+        look::Text(dl, look::Regular, 15 * S, ImVec2(x, y), C(start::kTextDim), look::Fit(look::Regular, 15 * S, tr("The whole game for 2 to 4 players, each on their own device."), w).c_str());
+        y += 44 * S;
+        const float half = (w - 16 * S) / 2, h = 58 * S;
+        const ImVec2 a(x, y), b(x + half, y + h);
+        bool hot = false;
+        const bool hit = Pressable(TogetherName, a, b, hot);
+        dl->AddRectFilled(a, b, C(hot ? start::kSurfaceHigh : start::kSurface), 10 * S);
+        dl->AddRect(a, b, C(start::kBorder), 10 * S, 0, std::max(1.0f, S));
+        Ring(dl, TogetherName, a, b, 10 * S);
+        look::Text(dl, look::SemiBold, 15 * S, ImVec2(x + 18 * S, y + h / 2 - 9 * S), C(start::kTextDim), tr("Your name"));
+        const std::string name = PlayerName().empty() ? tr("Choose") : PlayerName();
+        const std::string fits = look::Fit(look::SemiBold, 17 * S, name, half * 0.56f);
+        look::Text(dl, look::SemiBold, 17 * S, ImVec2(b.x - 18 * S - look::Measure(look::SemiBold, 17 * S, fits.c_str()).x, y + h / 2 - 11 * S), C(PlayerName().empty() ? start::kTextFaint : start::kText), fits.c_str());
+        if (hit)
+        {
+            naming = true;
+            padAt = 0;
+            item = TogetherLetter;
+            SDL_StartTextInput();
+            return;
+        }
+        DrawWho(dl, m, x + half + 16 * S, y, half);
+        y += h + 22 * S;
+        struct Way { const char *name, *about; int host, join; const char* joins; };
+        const Way ways[] = {{tr("Online"), tr("With a room code, from anywhere."), TogetherHostOnline, TogetherJoinOnline, tr("Enter a code")},
+                            {tr("Local network"), tr("Everybody on the same network."), TogetherHostLocal, TogetherJoinLocal, tr("Join a room")}};
+        const float ph = 176 * S;
+        for (int i = 0; i < 2; i++)
+        {
+            const Way& o = ways[i];
+            const float px = x + i * (half + 16 * S), in = 20 * S, bw = (half - 2 * in - 12 * S) / 2;
+            dl->AddRectFilled(ImVec2(px, y), ImVec2(px + half, y + ph), C(start::kSurface), 12 * S);
+            dl->AddRect(ImVec2(px, y), ImVec2(px + half, y + ph), C(start::kBorder), 12 * S, 0, std::max(1.0f, S));
+            look::Text(dl, look::Bold, 20 * S, ImVec2(px + in, y + 20 * S), C(start::kText), o.name);
+            look::Text(dl, look::Regular, 14 * S, ImVec2(px + in, y + 52 * S), C(start::kTextDim), look::Fit(look::Regular, 14 * S, o.about, half - 2 * in).c_str());
+            const float by = y + ph - in - bh;
+            if (DrawButton(dl, o.host, tr("Create a room"), ImVec2(px + in, by), ImVec2(bw, bh), Kind::Primary, look::None, 15.5f * S)) requests.push_back({Act::CoopHost, i == 0});
+            if (DrawButton(dl, o.join, o.joins, ImVec2(px + in + bw + 12 * S, by), ImVec2(bw, bh), Kind::Secondary, look::None, 15.5f * S)) requests.push_back({Act::CoopJoin, i == 0});
+        }
+        y += ph + 22 * S;
+        if (v.phase == Phase::Failed) look::Text(dl, look::SemiBold, 15 * S, ImVec2(x, y), C(start::kBad), look::Fit(look::SemiBold, 15 * S, tr(v.trouble), w).c_str()), y += 28 * S;
+        look::Text(dl, look::Regular, 14 * S, ImVec2(x, y), C(start::kTextFaint), look::Fit(look::Regular, 14 * S, tr("Whoever creates the room plays on with their own save file."), w).c_str());
+        look::Text(dl, look::Regular, 14 * S, ImVec2(x, y + 22 * S), C(start::kTextFaint), look::Fit(look::Regular, 14 * S, tr("Everybody needs the same version of Replumbed, the same game and the same level mod."), w).c_str());
+        return;
+    }
+    if (!inRoom)
+    {
+        // (on the way: a room is being opened, or one is looked for on the network)
+        const std::string text = std::string(tr(v.host ? "Opening a room..." : v.phase == Phase::Joining ? "Connecting" : "Looking for a room on this network..."));
+        look::TextCentered(dl, look::SemiBold, 20 * S, cx, size.y * 0.42f, C(start::kText), text.c_str());
+        if (DrawButton(dl, TogetherLeave, tr("Cancel"), ImVec2(cx - 90 * S, size.y * 0.42f + 60 * S), ImVec2(180 * S, bh), Kind::Secondary, look::None, 16 * S)) requests.push_back({Act::CoopLeave});
+        return;
+    }
+    // ---- the room
+    if (v.online && v.host)
+    {
+        look::Text(dl, look::SemiBold, 16 * S, ImVec2(x, y + 22 * S), C(start::kTextDim), tr("Room code"));
+        const float across = 42 * S, gap = 8 * S, from = x + look::Measure(look::SemiBold, 16 * S, tr("Room code")).x + 24 * S;
+        for (size_t i = 0; i < together::kCodeLength; i++)
+        {
+            const ImVec2 a(from + i * (across + gap), y + 6 * S), b(a.x + across, a.y + 50 * S);
+            dl->AddRectFilled(a, b, C(start::kSurfaceHigh), 8 * S);
+            if (i < v.room.code.size()) look::TextCentered(dl, look::Bold, 28 * S, (a.x + b.x) / 2, a.y + 8 * S, C(start::kGold), std::string(1, v.room.code[i]).c_str());
+        }
+        static double copied = -10;
+        if (DrawButton(dl, TogetherCopy, tr(now - copied < 2.0 ? "Copied" : "Copy"), ImVec2(from + 6 * (across + gap) + 12 * S, y + 9 * S), ImVec2(130 * S, 44 * S), Kind::Secondary, now - copied < 2.0 ? look::Check : look::None, 15 * S))
+        {
+            SDL_SetClipboardText(v.room.code.c_str());
+            copied = now;
+        }
+    }
+    else look::Text(dl, look::Regular, 16 * S, ImVec2(x, y + 22 * S), C(start::kTextDim), tr(!v.host ? "You're in the room." : "Others on this network can join now."));
+    y += 78 * S;
+    const float ph = 158 * S;
+    DrawPlayers(dl, m, x, y, w, ph);
+    y += ph + 18 * S;
+    DrawWho(dl, m, x, y, w);
+    y += 58 * S + 24 * S;
+    if (starting)
+    {
+        look::Text(dl, look::SemiBold, 16 * S, ImVec2(x, y), C(start::kText), tr("The game starts..."));
+        Bar(dl, ImVec2(x, y + 32 * S), w, v.phase == Phase::Begins ? 1.0f : v.progress);
+        return;
+    }
+    if (DrawButton(dl, TogetherLeave, tr("Leave the room"), ImVec2(x, y), ImVec2(190 * S, bh), Kind::Secondary, look::None, 15.5f * S)) requests.push_back({Act::CoopLeave});
+    if (ready_)
+    {
+        if (DrawButton(dl, TogetherGo, tr("Start the game"), ImVec2(x + w - 230 * S, y), ImVec2(230 * S, bh), Kind::Primary, look::Play, 17 * S)) requests.push_back({Act::CoopStart});
+        return;
+    }
+    const std::string wait = v.host ? tr("Waiting for other players...") : tr("The first player starts the game.");
+    look::Text(dl, look::Regular, 15.5f * S, ImVec2(x + w - look::Measure(look::Regular, 15.5f * S, wait.c_str()).x, y + bh / 2 - 10 * S), C(start::kTextDim), wait.c_str());
+}
+
 }
 
 // ---------------------------------------------------------------- interface
@@ -3295,6 +3756,8 @@ bool Event(const SDL_Event& e)
         return true;
     }
     if (Asks() && sheet == Sheet::Code && e.type == SDL_KEYDOWN && CodeKey(e)) return true;
+    if (open && screen == Screen::Together && naming && (e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT) && NameKey(e)) return true;
+    if (open && screen == Screen::Together && typesCode && e.type == SDL_KEYDOWN && CodeKey(e)) return true;
     ImGui_ImplSDL2_ProcessEvent(&e);
     if (!open && !Asks()) return false;
     switch (e.type)
@@ -3342,6 +3805,7 @@ void Close()
     if (controls::Capturing()) controls::CaptureCancel();
     grid.active = grid.carrying = false;
     typing = Field::None;
+    naming = typesCode = false;
     if (phoneCode) phoneCode = false, retro::PhoneStop();
 }
 
@@ -3406,7 +3870,7 @@ void Frame(Model& m, int dw, int dh, double now)
     S = std::min(size.y * larger / 720.0f, size.x / 1100.0f);
     K = std::min(size.y * larger / 720.0f, size.x / 1280.0f);
     TakeDrag();
-    if (typing == Field::None && SDL_HasScreenKeyboardSupport() && SDL_IsTextInputActive()) SDL_StopTextInput();
+    if (typing == Field::None && !naming && SDL_HasScreenKeyboardSupport() && SDL_IsTextInputActive()) SDL_StopTextInput();
     // The pointer hides after 10 seconds without moving.
     if (cursorShown && now - lastMouse > 10.0)
     {
@@ -3415,6 +3879,7 @@ void Frame(Model& m, int dw, int dh, double now)
     }
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     listens = {};
+    DrawTexts(dl, m);
     if (open)
     {
         ReadNav(m, now);
@@ -3434,6 +3899,7 @@ void Frame(Model& m, int dw, int dh, double now)
         case Screen::Browse: DrawBrowser(dl, m, size); break;
         case Screen::Update: DrawUpdate(dl, m, size); break;
         case Screen::Settings: DrawSettings(dl, m, size, now); break;
+        case Screen::Together: DrawTogetherPage(dl, m, size, now); break;
         }
         if (io.MouseReleased[0]) itemClicked = false;
     }
@@ -3491,6 +3957,13 @@ void ShowUpdate()
     if (!launcher) return;
     screen = Screen::Update;
     item = ItemInstall;
+}
+
+void ShowTogether()
+{
+    if (!launcher) return;
+    screen = Screen::Together;
+    item = kTogetherFirst;
 }
 
 void OpenFolder(const std::string& path)

@@ -205,6 +205,7 @@ namespace
 
 constexpr u32 kItcm = 0x01FF0000, kMain = 0x02000000, kMainSize = 0x400000, kDtcm = 0x027E0000, kShared = 0x027F0000;
 constexpr u32 kHardware = 0x04000000, kHardwareEnd = 0x0A000000;
+constexpr u32 kMore = kMain + kMainSize, kMoreSize = 0x3E0000;         // the main memory once more, as on the DS, or more of it
 constexpr u32 kArena = 0x021901E0;              // the game's own memory starts here; below it the program's variables
 constexpr u32 kStacks = 0x0C000000, kStackSize = 0x40000, kStackCount = 32, kScratch = 0x80000;
 constexpr u32 kWatch = kStacks + kStackSize * kStackCount + kScratch, kWatchSize = 0x2000;      // the variables of pc/game (tools/pc/build.py: WATCH_SIZE)
@@ -830,14 +831,18 @@ bool ReadRom(const u8* rom, size_t size, std::vector<Block>& blocks, std::vector
 extern "C" const unsigned char nsmb_game_elf[];
 extern "C" const unsigned char nsmb_game_elf_end[];
 extern "C" const u32 nsmb_game_fits;
+extern "C" const unsigned char nsmb_coop_elf[];
+extern "C" const unsigned char nsmb_coop_elf_end[];
+
+bool coop = false;              // SetCoop
 
 bool ReadProgram(const std::string& path, std::vector<u8>& out)
 {
     if (path.empty())
     {
-        if (nsmb_game_elf_end - nsmb_game_elf < 52) return false;
-        out.assign(nsmb_game_elf, nsmb_game_elf_end);
-        return true;
+        if (coop) out.assign(nsmb_coop_elf, nsmb_coop_elf_end);
+        else out.assign(nsmb_game_elf, nsmb_game_elf_end);
+        return out.size() >= 52;
     }
     FILE* f = fopen(path.c_str(), "rb");
     if (!f) return false;
@@ -951,13 +956,30 @@ namespace game
 u64 Base = 0;
 #endif
 
+// The co-op game has its heaps (decomp/src/Nitro/OsInit.cpp) in memory that the DS doesn't have.
+static bool TakeMore()
+{
+    static bool done = false;
+    if (done) return true;
+#ifdef _WIN32
+    UnmapViewOfFile(Ptr<void>(kMore));
+    done = Take(kMore, kMoreSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
+#ifndef __aarch64__
+    munmap(Ptr<void>(kMore), kMoreSize);
+#endif
+    done = Map(kMore, kMoreSize, -1, 0);
+#endif
+    return done;
+}
+
 bool Reserve(std::string& why)
 {
     if (reserved) return true;
 #ifdef _WIN32
     HANDLE section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, kMainSize, nullptr);
     const bool ok = section && Take(kItcm, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) && Map(kMain, kMainSize, section, 0)
-        && Map(kMain + kMainSize, 0x3E0000, section, 0) && Take(kDtcm, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+        && Map(kMore, kMoreSize, section, 0) && Take(kDtcm, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
         && Map(kShared, 0x10000, section, kMainSize - 0x10000)
         && Take(kHardware, kHardwareEnd - kHardware, MEM_RESERVE, PAGE_NOACCESS)
         && Take(kStacks, kStackRegion, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
@@ -972,7 +994,7 @@ bool Reserve(std::string& why)
 #else
     const int file = SharedMemory(kMainSize);
     const bool ok = file >= 0 && TakePlace() && Map(kItcm, 0x10000, -1, 0) && Map(kMain, kMainSize, file, 0)
-        && Map(kMain + kMainSize, 0x3E0000, file, 0) && Map(kDtcm, 0x10000, -1, 0) && Map(kShared, 0x10000, file, kMainSize - 0x10000)
+        && Map(kMore, kMoreSize, file, 0) && Map(kDtcm, 0x10000, -1, 0) && Map(kShared, 0x10000, file, kMainSize - 0x10000)
         && Map(kHardware, kHardwareEnd - kHardware, -1, 0, PROT_NONE) && Map(kStacks, kStackRegion, -1, 0)
         && Map(kCode, kCodeSize, -1, 0) && Map(kBios, 0x10000, -1, 0);
     if (!ok)
@@ -1061,6 +1083,7 @@ try
     consoleStack = Ptr<u64>(Symbol("PC_hostStack"));
     callStack = Ptr<u64>(Symbol("PC_callStack"));
     if (!shared || !modules || !countAt || !assets || !table || !gameStack || !consoleStack || !callStack) { why = "the game's program is not complete"; return false; }
+    if (Symbol("_ZN4Coop5countE") && !TakeMore()) { why = "there is no room for the game's memory"; return false; }
     moduleCount = Get32(&image[countAt - kMain]);
     constants = Symbol("PC_rodata");
     constantsEnd = Symbol("PC_rodataEnd");
@@ -1120,7 +1143,7 @@ try
                                 (void*)StopGame, (void*)LogText, (void*)Event, (void*)nsmb_leave };
     memcpy(&image[table - kMain], functions, sizeof functions);
     hostTable = table;
-    programSum = nsmb_game_fits ? nsmb_game_fits : crc32(0, file.data(), (uInt)file.size());
+    programSum = nsmb_game_fits && !coop ? nsmb_game_fits : crc32(0, file.data(), (uInt)file.size());
     return true;
 }
 catch (const std::exception& error)
@@ -1193,6 +1216,7 @@ void Attach(NDS& nds)
 {
     console = &nds;
     nds.MainRAM = Ptr<u8>(kMain);
+    if (Symbol("_ZN4Coop5countE")) nds.LargerMainRAM = 0x7FFFFF;
     nds.ARM9.NativeRun = RunGame;
 }
 
@@ -1336,6 +1360,10 @@ u64 CallStack() { return callStack ? *callStack : 0; }
 // ---------------------------------------------------------------- save states
 // The console's own state has the main memory, and with it the game's variables. The rest: the fast memories and the stacks,
 // of which only the pages that hold something.
+
+void SetCoop() { coop = true; }
+bool IsCoop() { return coop; }
+u32 CoopProgram() { return crc32(0, nsmb_coop_elf, (uInt)(nsmb_coop_elf_end - nsmb_coop_elf)); }
 
 u32 Program()
 {

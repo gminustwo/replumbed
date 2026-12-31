@@ -90,7 +90,7 @@ s32 Bubble::onCreate()
     centerOffset.y = 0;
     centerOffset.z = 0;
     touchingPlayers[0] = -1;
-    touchingPlayers[1] = -1;
+    SET_FOR_OTHERS(touchingPlayers, -1);
     if ((Stage::eventData[0] != 0 || Stage::eventData[1] != 0) && (Stage::spawningEvents & Stage::events) != 0)
         switchState(&hiddenFunction);
     else
@@ -165,9 +165,9 @@ bool Bubble::mainState()
         touched = false;
         wobbleTimer = 0;
         pushedPlayers[0] = -1;
-        pushedPlayers[1] = -1;
+        SET_FOR_OTHERS(pushedPlayers, -1);
         pushTimers[0] = 0;
-        pushTimers[1] = 0;
+        SET_FOR_OTHERS(pushTimers, 0);
         wobbleStep = Net::getRandomBelow(WOBBLE_STEP_COUNT);
         if (wobbleStep == WOBBLE_TALL_BACK) {
             scale.y = FX32(1.0625);
@@ -184,7 +184,7 @@ bool Bubble::mainState()
             if (wobbleTimer == 0) {
                 touched = false;
                 touchingPlayers[0] = -1;
-                touchingPlayers[1] = -1;
+                SET_FOR_OTHERS(touchingPlayers, -1);
                 wobble(false);
             } else {
                 wobble(true);
@@ -193,6 +193,12 @@ bool Bubble::mainState()
                         Game::getPlayer(0)->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
                     if (touchingPlayers[1] >= 0)
                         Game::getPlayer(1)->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
+#ifdef PC_COOP
+                    for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+                        if (touchingPlayers[i] >= 0)
+                            Game::getPlayer(i)->subActionFlag |= PlayerBase::SUB_ACTION_RELEASE_KEYS;
+                    }
+#endif
                 }
             }
         } else {
@@ -252,6 +258,12 @@ void Bubble::pushPlayers()
         pushPlayer(0);
     if (pushedPlayers[1] >= 0)
         pushPlayer(1);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+        if (pushedPlayers[i] >= 0)
+            pushPlayer(i);
+    }
+#endif
 }
 
 void Bubble::pushPlayer(s32 playerID)

@@ -4,8 +4,13 @@
 #include "Nitro/Pm.hpp"
 #include "Nitro/Pxi.hpp"
 
+#ifdef PC_COOP
+#define MAIN_ARENA_START 0x02400000             // four players and their own need more than the DS has (pc/host/game_host.cpp)
+#define MAIN_ARENA_END 0x027E0000
+#else
 #define MAIN_ARENA_START 0x021901E0             // after the largest overlay
 #define MAIN_ARENA_END 0x023E0000               // from here on the other processor's
+#endif
 #define MAINEX_ARENA_START 0x023E0000
 #define MAINEX_ARENA_END 0x02700000
 #define ITCM_ARENA_START 0x01FFFFA0

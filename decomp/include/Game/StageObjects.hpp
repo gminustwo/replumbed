@@ -62,10 +62,10 @@ extern const ObjectBank objectBanks[326];
 extern const u16 startObjects[];            // the ones that are made with the area, wherever they are; ends with 0xFFFF
 
 // Where each camera was when objects were last looked for: in pixels, and its last edges in units of 16.
-extern s32 lastSpawnX[2];
-extern s32 lastSpawnY[2];
-extern s32 lastSpawnEdgeX[2];
-extern s32 lastSpawnEdgeY[2];
+extern PER_PICTURE(s32, lastSpawnX);
+extern PER_PICTURE(s32, lastSpawnY);
+extern PER_PICTURE(s32, lastSpawnEdgeX);
+extern PER_PICTURE(s32, lastSpawnEdgeY);
 
 // The object being made: its constructor may look at them, and at eventData.
 extern u8* spawningFlags;                   // its spawnFlags

@@ -30,7 +30,7 @@ bool Player::versusCompleteTransitState(void* arg)
     case STEP_BEGIN: {
         transitionStateStep++;
         beginTransition();
-        Stage::requests |= Stage::REQUEST_LOCK_PLAYER_0 << linkedPlayerID;
+        Stage::requests |= Stage::REQUEST_LOCK_PLAYER_0 << PICTURE(linkedPlayerID);
         transitionTimer = 300;
         stopBGM(0);
         u32 settings;
@@ -53,7 +53,7 @@ bool Player::versusTimesUpTransitState(void* arg)
     case STEP_BEGIN:
         transitionStateStep++;
         beginTransition();
-        Stage::requests |= Stage::REQUEST_LOCK_PLAYER_0 << linkedPlayerID;
+        Stage::requests |= Stage::REQUEST_LOCK_PLAYER_0 << PICTURE(linkedPlayerID);
         transitionTimer = 500;
         if ((u32)linkedPlayerID == Game::localPlayerID) {
             playSFXUnique(SFX_PLAYER_DOWN, &position);

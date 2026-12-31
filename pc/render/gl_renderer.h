@@ -23,10 +23,10 @@
 namespace render
 {
 // A part of a level's HUD (Frame::hud) and where it goes on the top screen, in DS pixels: of a screen's picture, of the
-// elements' sheet (HdTextures::HudSheet), or a box or an arrow of one color with an edge.
+// elements' sheet (HdTextures::HudSheet), or a box or an arrow of one color with an edge, or a bubble with somebody in it (co-op).
 struct HudPiece
 {
-    enum Kind { Screen, Sheet, Box, Arrow } kind = Screen;
+    enum Kind { Screen, Sheet, Box, Arrow, Bubble } kind = Screen;
     int screen = 1;                         // 0 the top one, 1 the bottom one
     float sx = 0, sy = 0, sw = 0, sh = 0;   // (of the sheet: in its pixels)
     float x = 0, y = 0, w = 0, h = 0;
@@ -37,6 +37,8 @@ struct HudPiece
     uint32_t color = 0, edge = 0;           // 0xRRGGBB
     float radius = 0.0f, border = 0.0f;     // of a box's corners; how wide the edge is, inside
     bool up = false;                        // an arrow that points up
+    int look = 0;                           // of the sheet's kind: how its colors are changed (players.h)
+    int who = 0;                            // and whose face it is
     float rim = 0.0f;                       // of a box: how wide its edge's own edge is, in the same width
     uint32_t rimColor = 0;
     enum { OwnHead = 1, OwnFlag };
@@ -135,13 +137,19 @@ public:
     static constexpr int kModelPacks = 4;
     Models& OtherModels(int i) { return Others[i]; }
     void CloseOtherModels() { for (Models& m : Others) m.Close(); }
-    void ReportModels() const { for (const Models& m : Others) m.Report(); Player.Report(); }        // (tests)
-    // The character that plays in Mario's place (a pack of its own, in both looks).
-    Models& Character() { return Player; }
+    void ReportModels() const { for (const Models& m : Others) m.Report(); for (const Models& m : Players) m.Report(); }        // (tests)
+    // The character that plays in Mario's place (a pack of its own, in both looks); in co-op each player's.
+    Models& Character(int player = 0) { return Players[player]; }
+    // Co-op: who has whose character's file, and whose colors are changed.
+    void SetPlayers(const PlayerLooks& looks);
+    const PlayerLooks& Looks() const { return NowLooks; }
+    // The one that a player has (null: none).
+    const Models* CharacterOf(int player) const { return NowLooks.pack[player] < 0 || !Players[NowLooks.pack[player]].IsOpen() ? nullptr : &Players[NowLooks.pack[player]]; }
     // What the game has to know of both (PC_MODELS).
     uint32_t ModelsForTheGame() const
     {
-        uint32_t all = Player.ForTheGame();
+        uint32_t all = 0;
+        for (const Models& m : Players) all |= m.ForTheGame();
         for (const Models& m : Others) all |= m.ForTheGame();
         return all;
     }
@@ -201,7 +209,8 @@ private:
     static float HdLod(float scale) { return scale >= 8.0f ? 0.0f : scale <= 1.0f ? 3.0f : 3.0f - std::log2(scale); }
     HdTextures Pack;
     bool HdOn = false, Original = false;
-    Models Others[kModelPacks], Player;
+    Models Others[kModelPacks], Players[kPlayers];
+    PlayerLooks NowLooks;
     std::vector<char> HiddenByOthers;       // (which of the frame's polygons are not to be drawn)
     Scenery Behind;
     unsigned LinesBuf = 0, LinesTex = 0;    // both engines' registers, line by line

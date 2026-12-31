@@ -75,7 +75,7 @@ s32 StageLayoutObject::onUpdate()
 
     Vec3 focus;
     for (u8 i = 0; i < Wifi::getCommunicatingConsoleCount(); i++) {
-        if (Game::getPlayer(i) == NULL)
+        if (Game::getPlayer(VIEW_PLAYER(i)) == NULL)
             continue;
         fx32 oldX = Stage::scrollX[i][Stage::BG_TILES];
         fx32 oldY = Stage::scrollY[i][Stage::BG_TILES];
@@ -378,7 +378,7 @@ s32 StageLayoutObject::onDestroy()
 
 s32 StageLayoutObject::onCreate()
 {
-    for (u16 i = 0; i < 2; i++) {
+    for (u16 i = 0; i < PLAYER_VIEWS; i++) {
         Stage::scrollX[i][Stage::BG_TILES] = 0;
         Stage::scrollY[i][Stage::BG_TILES] = 0;
         lookOffset[i] = 0;
@@ -666,7 +666,7 @@ void StageLayout::enterView(Vec3& focus, u8 playerID, bool areaStarts)
         = FX_Mul(width, screenScrollSpeeds[backgrounds[playerID].scrollSpeedX & SCREEN_SCROLL_SPEED_MASK]);
     foregroundScrollWidth[playerID]
         = FX_Mul(width, screenScrollSpeeds[foregrounds[playerID].scrollSpeedX & SCREEN_SCROLL_SPEED_MASK]);
-    if (playerID == Game::localPlayerID) {
+    if (playerID == Game::localPlayerID COOP_OR(true)) {
         setupBackground(playerID);
         setupForeground(playerID);
     }
@@ -690,7 +690,7 @@ void StageLayout::enterView(Vec3& focus, u8 playerID, bool areaStarts)
     updateAffineCenters(focus, playerID);
     unk534[playerID] = 0;
     unk53C[playerID] = 0;
-    if (playerID == Game::localPlayerID) {
+    if (playerID == Game::localPlayerID COOP_OR(true)) {
         setupTileset(playerID);
         if (rasterPage != RASTER_OFF) {
             buildRaster(playerID);      // both pages

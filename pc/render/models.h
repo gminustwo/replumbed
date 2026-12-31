@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "capture.h"
+#include "players.h"
 
 namespace render
 {
@@ -45,7 +46,10 @@ public:
 
     // Only the pictures and models that are in use are kept: what a part comes from may be up to the player, so several packs may be open.
     // Where that pack (while it is open) has a model too, this one's isn't drawn.
-    void SetBelow(const Models* other) { Above = other; }
+    void SetBelow(const std::vector<const Models*>& others) { Above = others; }
+    // Co-op: this is the character of these players only (a bit for each), and how each player's colors are changed.
+    void SetPlayers(uint32_t whose, const PlayerLooks& looks) { Whose = whose, Looks = looks; }
+    bool Has(const melonDS::SentModel& s) const;    // draws this one
 
     // As Scene3D::Pair. Afterwards Hidden says which of the frame's polygons are not to be drawn (one for each it was sent).
     void Pair(const Frame3D* before, const Frame3D& now, float scrollX, float scrollY);
@@ -93,6 +97,7 @@ private:
         uint32_t owner, part, key, variant, eyes;
         uint32_t mask;                      // of its ranges
         uint32_t attributes;
+        int look;
         bool wBuffer, own;
         float x, y;                         // -1..1 across the layer
         float projection[16], viewport[6];
@@ -114,7 +119,9 @@ private:
     std::unordered_map<uint64_t, int> Bindings;
     uint32_t Pictures = 0;
     unsigned FaceTexture = 0, FlagTexture = 0;      // (of Textures)
-    const Models* Above = nullptr;
+    std::vector<const Models*> Above;
+    uint32_t Whose = ~0u;
+    PlayerLooks Looks;
     bool Original = false;
     std::vector<Thing> Now, Before;
     const Frame3D* Frame = nullptr;
@@ -124,6 +131,6 @@ private:
     std::vector<float> Bones;                // of what is drawn, all after each other
     float Alpha = 1, AsideX = 0;
     unsigned Program = 0, Vao = 0, Vertices = 0, Indices = 0, BoneBuffer = 0;
-    int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1, UStar = -1, USeen = -1;
+    int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1, UStar = -1, USeen = -1, ULook = -1;
 };
 }

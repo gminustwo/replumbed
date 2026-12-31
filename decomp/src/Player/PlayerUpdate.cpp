@@ -8,6 +8,12 @@
 #include "PC/Values.hpp"
 #endif
 
+#ifdef PC_COOP
+#define OWN_JUMP(playerID) (1 << (playerID))
+#else
+#define OWN_JUMP(playerID) ~0
+#endif
+
 #define NODE_CARRYING 8             // the arms keep the animation for carrying from this joint on
 
 #define STOMPED_TIME 180            // how long it stays flat
@@ -22,7 +28,7 @@ const u32 Player::jumpSFXs[8] = {
 void Player::playJumpSFX()
 {
 #ifdef NSMB_PC
-    if (PC_shared.values[PC_OWN_JUMP] != 0 && characterID == 0 && currentPowerup != POWERUP_MEGA) {
+    if ((PC_shared.values[PC_OWN_JUMP] & OWN_JUMP(playerID)) != 0 && characterID == 0 && currentPowerup != POWERUP_MEGA) {
         playSFXUnique(SFX_JUMP + 2, &position);
         return;
     }
