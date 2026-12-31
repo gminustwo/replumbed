@@ -1677,6 +1677,16 @@ int main(int argc, char** argv)
         changeWindowMode(windowMode.Toggled());
         saveSettings();
     };
+    // Without the GPU renderer: melonDS's own picture through SDL's renderer. (A window has either that or an OpenGL context.)
+    auto softPicture = [&]() {
+        if (playContext) { SDL_GL_DeleteContext(playContext); playContext = nullptr; }
+        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+        vsync = renderer != nullptr;
+        if (!renderer) renderer = SDL_CreateRenderer(window, -1, 0);
+        if (renderer) SDL_GetRendererInfo(renderer, &ri);
+        else fprintf(stderr, "display: error: SDL has no renderer either: %s\n", SDL_GetError());
+    };
+    bool softAfterMenu = false;     // the start screen has the context until Play, the GPU renderer did not start
     if (!opt.headless)
     {
         if (!opt.scaleGiven)
@@ -1710,7 +1720,16 @@ int main(int argc, char** argv)
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
             playContext = SDL_GL_CreateContext(window);
         }
-        if (playContext && LoadGl(opt.gles))
+        const bool haveGl = playContext && LoadGl(opt.gles);
+        const auto logGl = [] {
+            fprintf(stderr, "gpu: %s, %s, OpenGL %s\n", (const char*)glGetString(GL_VENDOR), (const char*)glGetString(GL_RENDERER),
+                    (const char*)glGetString(GL_VERSION));
+        };
+        // The launcher and the menu (not for tests: they never take input).
+        const auto startMenu = [&] {
+            if (!opt.hidden || !opt.uiShots.empty() || !opt.uiScript.empty()) ui::Init(window, playContext);
+        };
+        if (haveGl)
         {
             playGL = std::make_unique<render::GLRenderer>();
             if (!playGL->Init(glWhy)) playGL.reset();
@@ -1736,8 +1755,7 @@ int main(int argc, char** argv)
             const bool wanted = opt.textureDump.empty() && !opt.hidden;      // (macOS: a hidden window waits for as long as the display sleeps)
             vsync = SDL_GL_SetSwapInterval(wanted ? 1 : 0) == 0 && wanted;
             ri.name = "OpenGL (the GPU renderer)";
-            fprintf(stderr, "gpu: %s, %s, OpenGL %s\n", (const char*)glGetString(GL_VENDOR), (const char*)glGetString(GL_RENDERER),
-                    (const char*)glGetString(GL_VERSION));
+            logGl();
             // NVIDIA's driver hands its work to a thread of its own once a program has drawn enough, and all stood still for a third of
             // a second then: at the first world map. It doesn't for a program that wants to be told of errors at once.
             if (const char* vendor = (const char*)glGetString(GL_VENDOR); vendor && strstr(vendor, "NVIDIA"))
@@ -1746,8 +1764,7 @@ int main(int argc, char** argv)
                 glEnable(0x8242);           // GL_DEBUG_OUTPUT_SYNCHRONOUS
                 while (glGetError() != GL_NO_ERROR) {}
             }
-            // The launcher and the menu (not for tests: they never take input).
-            if (!opt.hidden || !opt.uiShots.empty() || !opt.uiScript.empty()) ui::Init(window, playContext);
+            startMenu();
             if (!opt.record.empty()) RecordStart(opt.record);
         }
         else
@@ -1761,11 +1778,17 @@ int main(int argc, char** argv)
 #endif
             fprintf(stderr, "display: error: the GPU renderer did not start (%s): melonDS's picture is shown instead\n",
                     glWhy.c_str());
-            if (playContext) { SDL_GL_DeleteContext(playContext); playContext = nullptr; }
-            renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-            vsync = renderer != nullptr;
-            if (!renderer) renderer = SDL_CreateRenderer(window, -1, 0);
-            SDL_GetRendererInfo(renderer, &ri);
+            // The start screen needs only the context, and it has to come up here too: nothing else can choose the game (issue #22: the
+            // program ended without a word at its first start).
+            if (haveGl)
+            {
+                logGl();
+                while (glGetError() != GL_NO_ERROR) {}
+                vsync = SDL_GL_SetSwapInterval(opt.hidden ? 0 : 1) == 0 && !opt.hidden;
+                startMenu();
+            }
+            softAfterMenu = ui::Ready();
+            if (!softAfterMenu) softPicture();
         }
     }
     // The packs by name: the textures in user/textures, the elements (coins, blocks, items, the HUD) in user/elements, the models
@@ -2588,6 +2611,7 @@ int main(int argc, char** argv)
             }
             if (recordPipe) RecordPicture(dw, dh, 1.0 / 60.0);
             SDL_GL_SwapWindow(window);
+            if (playGL)
             {
                 const bool hd = setting("display.hd", "1") == "1";
                 playGL->MakeAhead(hd && !(texturePacks.empty() && elementPacks.empty()), hd && !scenePacks.empty());
@@ -2628,11 +2652,21 @@ int main(int argc, char** argv)
         fprintf(stderr, "start: Play%s\n", startSlot ? (" from save state slot " + std::to_string(startSlot)).c_str() : "");
     }
 
+    if (softAfterMenu)
+    {
+        previews::Close();
+        ui::Shutdown();
+        softPicture();
+    }
+
     // ---- the ROM
     if (opt.rom.empty())
     {
         fprintf(stderr, "start: error: no ROM given\n");
         Usage();
+        if (!testRun && !playGL)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", "The start screen needs OpenGL 3.3, which did not start on this computer. "
+                                     "A newer driver for the graphics card may have it.\n\nWithout it, put the game's .nds file on replumbed.exe to play.", window);
         log_finish("no ROM");
         return 2;
     }

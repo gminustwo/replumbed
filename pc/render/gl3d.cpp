@@ -223,7 +223,9 @@ std::unique_ptr<GL3D> GL3D::New() noexcept
     glEnableVertexAttribArray(2); // texcoords
     glVertexAttribIPointer(2, 2, GL_SHORT, 8*4, (void*)(3*4));
     glEnableVertexAttribArray(3); // attrib
-    glVertexAttribIPointer(3, 3, GL_UNSIGNED_INT, 8*4, (void*)(4*4));
+    // (signed, as the shader has them: OpenGL ES doesn't say what comes of others. The texture's parameters have their highest bit set where
+    // the coordinates come from the normals, as on the Star Coins, and those were invisible on a Pixel 9: issue #16)
+    glVertexAttribIPointer(3, 3, GL_INT, 8*4, (void*)(4*4));
     glEnableVertexAttribArray(4); // texture pack
     glVertexAttribIPointer(4, 1, GL_UNSIGNED_INT, 8*4, (void*)(7*4));
 
