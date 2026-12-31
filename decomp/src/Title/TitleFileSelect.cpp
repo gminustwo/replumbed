@@ -215,7 +215,7 @@ void TitleScene::selectFile()
             goingBack = true;
             backHighlighted = true;
 #ifdef NSMB_PC
-        } else if (PC_hasTitleRows() && PC_touchedTitleRow() >= 0) {
+        } else if (PC_hasModeRows() && PC_touchedTitleRow() >= 0) {
             s32 row = PC_touchedTitleRow();
             if (row == PC_TOUCH_CHARACTER) {
                 PC_changeCharacter(1);
@@ -275,7 +275,7 @@ void TitleScene::selectFile()
     } else {
         u16 keys = Input::getPressedKeys(Input::localConsoleID);
 #ifdef NSMB_PC
-        if (PC_hasTitleRows()) {
+        if (PC_hasModeRows()) {
             if (keys & (PAD_KEY_LEFT | PAD_KEY_RIGHT) && oldSelection < SAVE_FILE_COUNT) {
                 PC_changeCharacter(keys & PAD_KEY_LEFT ? -1 : 1);
                 return;

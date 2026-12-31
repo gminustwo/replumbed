@@ -18,6 +18,8 @@ namespace nsmb
 {
 // Before each game frame (the game's thread): the player's keys (DS bits: A 0, B 1, Select 2, ...; 12: the stored item)
 // for the game, with the touch (0x80000000 | x << 8 | y, or 0) it gets.
+// Whether this player can open the map's overview (co-op: the first one walks there).
+void SetOverview(bool on);
 uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch);
 // After each game frame (the game's thread).
 void BottomAfterFrame(const GameState& s);

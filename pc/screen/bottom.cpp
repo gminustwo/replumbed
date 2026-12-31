@@ -104,6 +104,8 @@ bool ChooseWorld(uint32_t pressed, uint32_t& touch)
 }
 }
 
+namespace { bool overview = true; }
+void SetOverview(bool on) { overview = on; }
 uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
 {
     const uint32_t pressed = keys & ~prevKeys;
@@ -119,7 +121,7 @@ uint32_t BottomKeys(const GameState& last, uint32_t keys, uint32_t& touch)
             heldBack = keys;
             fprintf(stderr, "state: the world's overview closed (%s)\n", pressed & kKeySelect ? "Select" : "B");
         }
-        else if (!panelOpen && (pressed & kKeySelect))
+        else if (!panelOpen && overview && (pressed & kKeySelect))
         {
             panelOpen = true;
             heldBack = keys;

@@ -12,6 +12,12 @@ enum PCFileSelection {                      // more of TitleScene::FileSelection
 };
 
 inline bool PC_hasTitleRows() { return PC_value(PC_HUD_PIECES) != 0; }
+// The two rows, and who plays: not in co-op, which is the Mario game alone, with those who play as they said before.
+#ifdef PC_COOP
+inline bool PC_hasModeRows() { return false; }
+#else
+inline bool PC_hasModeRows() { return PC_hasTitleRows(); }
+#endif
 bool PC_isModeSelected(const TitleScene& scene);        // one of the two rows (not inline: the switches after it stay as they are)
 
 s32 PC_touchedTitleRow();                   // PCFileTouch, -1: none of them

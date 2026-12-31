@@ -3049,6 +3049,7 @@ int main(int argc, char** argv)
         game::SetValue(PC_COOP_CHARACTERS, kinds);
         game::SetValue(PC_COOP_SEED, shared.seed);
         game::SetValue(PC_COOP_LINKED, 1);
+        nsmb::SetOverview(!coopMe);
     }
     if (AspectWidth(opt.aspect) > 0.0f) nsmb::SetViewWidth(AspectWidth(opt.aspect));
     // Tests keep the console's clock at its own start (2000-01-01) so that runs can be compared;
