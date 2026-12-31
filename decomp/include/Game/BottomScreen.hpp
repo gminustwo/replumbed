@@ -52,7 +52,7 @@ public:
     static void loadMenuPictures();
     static void loadMenuBackground();
 
-    static s32 pages[2];                // of each player: Page
+    static PER_PICTURE(s32, pages);           // of each player: Page
 
     static void* tiles;                 // of the stage or the map
     static u32 tilesSize;

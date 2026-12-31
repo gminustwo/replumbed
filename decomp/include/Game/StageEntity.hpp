@@ -394,8 +394,8 @@ public:
     static const fx32 releaseSpeed[3];              // by releaseMode, when it isn't thrown
     static const CollisionMgr::LineSensorH shellBottomSensor;       // of one that rolls
     // By player.
-    static const u16 simplePlayerCollisionFlags[2];
-    static const u16 simplePlayerSpecialCollisionFlags[2];
+    static const u16 simplePlayerCollisionFlags[PLAYER_SLOTS];
+    static const u16 simplePlayerSpecialCollisionFlags[PLAYER_SLOTS];
 
     // By the type of points: what is shown (an effect) and how many. From some type on it is a 1-Up.
     enum {

@@ -576,6 +576,12 @@ bool Whomp::checkPlayerCollisionDamage()
         return true;
     if (simplePlayerCollisionResult & 2 && playerCollidedDamage(1))
         return true;
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+        if (simplePlayerCollisionResult & 1 << i && playerCollidedDamage(i))
+            return true;
+    }
+#endif
     return false;
 }
 
@@ -615,6 +621,12 @@ bool Whomp::stillCheckPlayerCollision()
         playerCollided(0);
     if (simplePlayerCollisionResult & 2)
         playerCollided(1);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+        if (simplePlayerCollisionResult & 1 << i)
+            playerCollided(i);
+    }
+#endif
     return false;
 }
 
@@ -624,6 +636,12 @@ bool Whomp::walkCheckPlayerCollision()
         playerCollided(0);
     if (simplePlayerCollisionResult & 2)
         playerCollided(1);
+#ifdef PC_COOP
+    for (s32 i = 2; i < PLAYER_SLOTS; i++) {
+        if (simplePlayerCollisionResult & 1 << i)
+            playerCollided(i);
+    }
+#endif
     if (activeCollider.collidedGroups & AC_BIT(GROUP_ENTITY)) {
         fx32 distance = activeCollider.intersectionDistX[GROUP_ENTITY];
         bool ahead = (direction == LEFT && distance > 0) || (direction == RIGHT && distance < 0);

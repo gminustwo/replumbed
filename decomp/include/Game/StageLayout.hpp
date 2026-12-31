@@ -608,19 +608,19 @@ public:
     bool switchTileShown;
     bool switchCoinShown;
     u32 tileBehavior;                   // readTileBehavior's result
-    s32 unk534[2];
-    s32 unk53C[2];
+    PER_PICTURE(s32, unk534);
+    PER_PICTURE(s32, unk53C);
     s32 unk544[2][2];
     s32 unk554[2][2];
     PER_PICTURE(fx32, lookOffset);                 // scrolled with L and R
     PER_PICTURE(fx32, lookSpeed);
-    s32 unk574[2];
+    PER_PICTURE(s32, unk574);
     PER_PICTURE(fx32, scrollLimitBottom);          // with those in Stage: how far the camera can go now. y is downward
     PER_PICTURE(fx32, scrollTargetTop);            // what the limits move toward
     PER_PICTURE(fx32, scrollTargetBottom);
     PER_PICTURE(fx32, scrollTargetLeft);
     PER_PICTURE(fx32, scrollTargetRight);
-    s32 unk5A4[2];
+    PER_PICTURE(s32, unk5A4);
     PER_PICTURE(fx32, lookAhead);                  // the way the player runs; at the stage's opening also what keeps it inside
     PER_PICTURE(fx32, lastFocusX);                 // in the frame before
     PER_PICTURE(s16, lookAheadPixels);
@@ -649,8 +649,8 @@ public:
     PER_PICTURE(bool, stoppedX);                   // the camera is at its left or right limit
     PER_PICTURE(CameraRange, cameraRanges);
     ScrollStops scrollStops[16];        // by view
-    u8 unk76D4[2];
-    u8 unk76D6[2];
+    PER_PICTURE(u8, unk76D4);
+    PER_PICTURE(u8, unk76D6);
     CameraSlope cameraSlopes[CAMERA_SLOPE_COUNT];
     u16 cameraSlopeCount;
     PER_PICTURE(fx32, slopeLift);
@@ -668,13 +668,13 @@ public:
     u16 turnAngle;
     u8 turnEvents;
     u8 unkA8ED[3];
-    bool tallHalfSwapped[2];            // the BG has the other half of tallScreens in place of one of its own
+    PER_PICTURE(bool, tallHalfSwapped);            // the BG has the other half of tallScreens in place of one of its own
     u8 unkA8F2[2];
     PER_PICTURE(CameraStops, cameraStops);
     PER_PICTURE(fx32, backgroundStreamSpeed);
-    fx32 unkA924[2];
+    PER_PICTURE(fx32, unkA924);
     PER_PICTURE(fx32, backgroundStream);           // how far the background has streamed by itself
-    fx32 unkA934[2];
+    PER_PICTURE(fx32, unkA934);
     BackgroundShake shake;
 
     StageLayout();
@@ -1020,7 +1020,7 @@ public:
     static bool conveyorsReversed;
 
     static u8* animatedTiles;               // the pictures of tiles that change
-    static u16* tallScreens[2];             // the background's and the foreground's map when it is higher than a BG
+    static PER_PICTURE(u16*, tallScreens);           // the background's and the foreground's map when it is higher than a BG
 
     static u8* modelTileMap;                // StageTileRenderer's textures, for each tile of BG2: four pages of 256
     static u32 getModelTileIndex(u16 x, u16 y)

@@ -58,7 +58,7 @@ enum PCValue {
     PC_COOP_PLAYERS,            // how many play
     PC_COOP_CHARACTERS,         // 8 bits for each player: bit 0 Luigi, bit 1 the layout of the buttons (OptionSave::Controls)
     PC_COOP_LINKED,             // the players are on PCs of their own: what each one's buttons are comes over the link
-    PC_COOP_KEYS_01,            // else (tests): the DS's buttons that the first two hold, 16 bits each
+    PC_COOP_KEYS_01,            // else (tests): the DS's buttons that the first two hold, 16 bits each; bit 12: they touch the stored item
     PC_COOP_KEYS_23,
     PC_COOP_SEED,               // for its random numbers
     PC_OUT_COOP_LIVES,          // 8 bits for each player

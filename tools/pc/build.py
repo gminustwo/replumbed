@@ -17,7 +17,8 @@ can be loaded. After any other change it has a 0, and only the program's own sta
 the file for the program as it is, without such functions.
 
 --coop makes the program for playing together (PC_COOP): the same game with up to four players on one picture. Its variables take
-up other places, so it has no states in common with the other one, and no layout.
+up other places, so it has no states in common with the other one, and no layout. --bounds (tests): it notes
+where an array's end is passed (pc/game/Bounds.cpp, boot_test.cpp).
 """
 import concurrent.futures
 import glob
@@ -33,16 +34,18 @@ import arm64
 
 ARM64 = '--arm64' in sys.argv
 COOP = '--coop' in sys.argv
+BOUNDS = '--bounds' in sys.argv
 TOOLS = os.environ.get('NSMB_CLANG_BIN', 'C:/msys64/ucrt64/bin')
 CLANG = os.path.join(TOOLS, 'clang.exe' if os.name == 'nt' else 'clang')
 LLD = os.path.join(TOOLS, 'ld.lld.exe' if os.name == 'nt' else 'ld.lld')
-OUT = ('build/pc-arm64' if ARM64 else 'build/pc') + '-coop' * COOP
+OUT = ('build/pc-arm64' if ARM64 else 'build/pc') + '-coop' * COOP + '-bounds' * BOUNDS
 LAYOUT = 'decomp/config/pc_layout_arm64.txt' if ARM64 else 'decomp/config/pc_layout.txt'
 FLAGS = '''--target=x86_64-unknown-linux-gnux32 -DNSMB_PC -march=x86-64-v2 -mno-red-zone -O2 -std=gnu++98 -ffreestanding
     -fno-builtin -fno-exceptions -fno-rtti -fsigned-char -fshort-wchar -fno-strict-aliasing -ffunction-sections -fdata-sections
     -fno-strict-bool=nonzero -fwrapv -fwrapv-pointer -fno-delete-null-pointer-checks -fno-lifetime-dse -fcheck-new
     -fno-threadsafe-statics -fno-use-cxa-atexit -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables
-    -fno-vectorize -fno-slp-vectorize -w -Idecomp/include'''.split() + ['-DPC_ARM64'] * ARM64 + ['-DPC_COOP'] * COOP
+    -fno-vectorize -fno-slp-vectorize -w -Idecomp/include'''.split() + ['-DPC_ARM64'] * ARM64 + ['-DPC_COOP'] * COOP \
+    + ['-fsanitize=array-bounds', '-fsanitize-recover=array-bounds', '-fsanitize-minimal-runtime', '-DPC_BOUNDS'] * BOUNDS
 # pc/game has these.
 REPLACED = {'decomp/src/Nitro/' + n + '.cpp' for n in ('Init', 'OsCache', 'OsException', 'OsProtection', 'OsReset', 'OsSystem', 'Svc',
                                                 'MiCpuCopy', 'FsOverlay')} | {'decomp/src/Runtime/Console.cpp', 'decomp/src/Runtime/Division.cpp'}
@@ -286,7 +289,7 @@ def main():
     units = [p.replace('\\', '/') for p in sorted(glob.glob('decomp/src/**/*.cpp', recursive=True))]
     units = [p for p in units if p not in REPLACED]
     # (in this order: it is that of the variables, and so of the save states)
-    ours = sorted([p.replace('\\', '/') for p in glob.glob('pc/game/*.cpp') if COOP or not p.endswith('Coop.cpp')]
+    ours = sorted([p.replace('\\', '/') for p in glob.glob('pc/game/*.cpp') if (COOP or not p.endswith('Coop.cpp')) and (BOUNDS or not p.endswith('Bounds.cpp'))]
                   + ['pc/game/ContextArm64.S' if ARM64 else 'pc/game/Context.S'])
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get('NSMB_JOBS', '16'))) as pool:
         done = list(pool.map(lambda p: compile_one(p, headers), units + ours))

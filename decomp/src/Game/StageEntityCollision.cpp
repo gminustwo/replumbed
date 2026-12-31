@@ -9,8 +9,13 @@
 #include "Player/Player.hpp"
 #include "Sound/SND.hpp"
 
-const u16 StageEntity::simplePlayerCollisionFlags[2] = { 1, 2 };
-const u16 StageEntity::simplePlayerSpecialCollisionFlags[2] = { 0x10, 0x20 };
+#ifdef PC_COOP
+const u16 StageEntity::simplePlayerCollisionFlags[PLAYER_SLOTS] = { 1, 2, 4, 8 };
+const u16 StageEntity::simplePlayerSpecialCollisionFlags[PLAYER_SLOTS] = { 0x10, 0x20, 0x40, 0x80 };
+#else
+const u16 StageEntity::simplePlayerCollisionFlags[PLAYER_SLOTS] = { 1, 2 };
+const u16 StageEntity::simplePlayerSpecialCollisionFlags[PLAYER_SLOTS] = { 0x10, 0x20 };
+#endif
 const s16 StageEntity::pushedKickSpeed[2] = { FX32(3), FX32(-3) };
 
 // By the area's setting: normally, in liquids or behind a fence, in quicksand.

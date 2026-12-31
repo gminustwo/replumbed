@@ -94,7 +94,7 @@ u16* StageLayout::backgroundPalettes;
 PER_PICTURE(u16, StageLayout::foregroundRasters);
 fx32 StageLayout::goalX;
 fx32 StageLayout::unk020CAD58;
-u16* StageLayout::tallScreens[2];
+PER_PICTURE(u16*, StageLayout::tallScreens);
 Net::PacketByte StageLayout::startByte;
 PER_PICTURE(fx32, StageLayout::scrolledY);
 u16* StageLayout::clearedTiles[4];

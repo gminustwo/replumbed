@@ -100,9 +100,9 @@ public:
     PER_PICTURE(Vec2, buttonOffset);           // of the button for the next game
     PER_PICTURE(s16, timer);                   // of the state
     PER_PICTURE(u8, state);                    // State
-    u8 shownWins[2];
+    PER_PICTURE(u8, shownWins);
     PER_PICTURE(bool, itemShown);
-    u8 buttonPalette[2];
+    PER_PICTURE(u8, buttonPalette);
     BigStar bigStar;
     Vec2 starCoinScale[STAR_COIN_COUNT];
     s32 starCoinFrames[STAR_COIN_COUNT];

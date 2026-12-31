@@ -197,7 +197,7 @@ struct Packet {
     u8 music;                               // a bit for each of its events, and MUSIC_OVER
     u8 unused[56];
 };
-enum { MUSIC_OVER = 0x80 };
+enum { MUSIC_OVER = 0x80, PAD_KEYS = 0xFFF };
 
 static Packet given;
 static Packet came[4];                      // WIFI_CONSOLE_COUNT
@@ -211,8 +211,13 @@ void exchange()
     if (!PC_value(PC_COOP_LINKED)) {
         s32 players = PC_clamp(PC_value(PC_COOP_PLAYERS), 1, Game::PLAYER_MAX);
         there = (1 << players) - 1;
-        for (s32 i = 0; i < Game::PLAYER_MAX; i++)
-            came[i].keys = PC_value(PC_COOP_KEYS_01 + i / 2) >> i % 2 * 16;
+        for (s32 i = 0; i < Game::PLAYER_MAX; i++) {
+            u16 keys = PC_value(PC_COOP_KEYS_01 + i / 2) >> i % 2 * 16;
+            came[i].keys = keys & PAD_KEYS;
+            came[i].touch = keys >> 12 & 1;                     // (the stored item)
+            came[i].touchX = 217;
+            came[i].touchY = 152;
+        }
         came[0].music = SND::Internal::isSeqPlaying() ? 0 : MUSIC_OVER;
         return;
     }

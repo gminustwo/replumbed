@@ -4,7 +4,9 @@
 // frame 300 on. With COOP=1 what the
 // game tells of the players is printed with each picture. DROP="3000:90:1:0x71:40:4000,..." puts player 1 40 pixels above the object
 // 0x71 every 90 frames from 3000 to 4000, as if it fell on it; with a seventh number, the place of a word in the object, only while that
-// is 0, and the player hangs high above it the rest of the time. HEAPS=1 prints what is left
+// is 0, and the player hangs high above it the rest of the time. SET="3000:_ZN4Game22playerInventoryPowerupE:5" writes a byte at
+// a variable of the game's in frame 3000 (ITEM among the keys: who touches the stored item). WATCH="symbol+4,..." tells
+// when a word of the game's variables changes. HEAPS=1 prints what is left
 // of the game's memory. With SOUND=file the sound goes there (16-bit stereo, 32768 Hz). For work on pc/host and
 // pc/game.
 #include <cstdio>
@@ -77,11 +79,11 @@ static bool DropOn(const Drop& d, int above)
 
 static u32 Keys(const std::string& text)
 {
-    static const char* names[] = { "A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y" };
+    static const char* names[] = { "A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y", "ITEM" };
     u32 keys = 0;
     std::stringstream s(text);
     for (std::string part; std::getline(s, part, '+');)
-        for (int i = 0; i < 12; i++) if (part == names[i]) keys |= 1u << i;
+        for (int i = 0; i < 13; i++) if (part == names[i]) keys |= 1u << i;
     return keys;
 }
 
@@ -110,6 +112,7 @@ int main(int argc, char** argv)
     if (!game::Reserve(why)) { fprintf(stderr, "%s\n", why.c_str()); return 1; }
     if (argc < 5) return 1;
     const std::string out = argv[3];
+    setvbuf(stdout, nullptr, _IOLBF, 1 << 12);
     const long frames = atol(argv[4]), every = argc > 5 ? atol(argv[5]) : 60;
     std::vector<Input> inputs;
     std::vector<Value> values;
@@ -161,6 +164,25 @@ int main(int argc, char** argv)
         nds->Start();
     };
     boot(0);
+    struct Set { long at; std::string name; int value; };
+    std::vector<Set> sets;
+    if (const char* text = getenv("SET"))
+    {
+        std::stringstream s(text);
+        for (std::string part; std::getline(s, part, ',');)
+            if (const size_t a = part.find(':'), b = part.rfind(':'); a != std::string::npos && b > a) sets.push_back({ atol(part.c_str()), part.substr(a + 1, b - a - 1), atoi(part.c_str() + b + 1) });
+    }
+    struct Word { std::string name; u32 at, value; };
+    std::vector<Word> watched;
+    if (const char* text = getenv("WATCH"))
+    {
+        std::stringstream s(text);
+        for (std::string part; std::getline(s, part, ',');)
+        {
+            const size_t plus = part.find('+');
+            if (const u32 at = game::Symbol(part.substr(0, plus).c_str())) watched.push_back({ part, at + (plus == std::string::npos ? 0 : (u32)strtoul(part.c_str() + plus + 1, nullptr, 0)), 0 });
+        }
+    }
     std::vector<Drop> drops;
     if (const char* text = getenv("DROP"))
     {
@@ -184,6 +206,9 @@ int main(int argc, char** argv)
             game::SetValue(PC_COOP_KEYS_01, keys[0] | keys[1] << 16);
             game::SetValue(PC_COOP_KEYS_23, keys[2] | keys[3] << 16);
         }
+        for (const Set& one : sets)
+            if (one.at == frame)
+                if (const u32 at = game::Symbol(one.name.c_str())) game::At<u8>(at) = (u8)one.value;
         for (Drop& d : drops)
         {
             if (frame < d.from || frame > d.to) continue;
@@ -199,6 +224,12 @@ int main(int argc, char** argv)
             else if (object) DropOn(d, 120);
         }
         nds->RunFrame();
+        // (a game made with --bounds)
+        static const u32 bounds = game::Symbol("PC_boundsCount"), places = game::Symbol("PC_boundsPlaces");
+        static u32 told = 0;
+        for (; bounds && told < game::At<u32>(bounds); told++) printf("%ld: an array's end is passed at %s\n", frame, game::Name(game::At<u32>(places + told * 4)).c_str());
+        for (Word& w : watched)
+            if (const u32 now = game::At<u32>(w.at); now != w.value) printf("%ld: %s (%08X) %08X -> %08X\n", frame, w.name.c_str(), w.at, w.value, now), w.value = now;
         s16 samples[4096];
         for (int n; sound && (n = nds->SPU.ReadOutput(samples, 2048)) > 0;) fwrite(samples, 4, n, sound);
         if (frame % every == every - 1)
