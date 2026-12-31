@@ -43,7 +43,8 @@ of the 169 that both packs have, Deluxe's are mostly the Wii's, and some of both
 
 A character's own music for a cleared level (`tools/characters/tune.py`) is a pack in the character's file, with only the three pieces that it
 takes the place of: at the flagpole, there with fireworks, and after the boss of a tower or a castle. It goes before the pack chosen, and is
-heard with the DS's own music as well. When it is longer than the game's, it goes on until the map's music begins.
+heard with the DS's own music as well. When it is longer than the game's, it goes on until the map's music begins. With more than one for the
+same piece they are heard in turn, one for each level that is cleared (Sonic has two).
 Final Fantasy VII has its fanfare as notes for the PlayStation's sound chip and not as a recording, so `tools/characters/akao.py` plays them
 the way that game does, with the disc's own instruments, the chip's envelopes and its echo.
 

@@ -27,24 +27,25 @@ LONGEST = 60                                            # seconds
 def beside(path):
     """That beside a model NAME.glb: NAME_clear.wav."""
     path = os.path.splitext(path)[0] + '_clear.wav'
-    return voice.read(path, both=True) if os.path.exists(path) else None
+    return [voice.read(path, both=True)] if os.path.exists(path) else []
 
 
 def pack(rom, music):
-    """For the character's file: music: (2 x samples, rate), or None. It is as loud as Mario's at the flagpole, wherever it is heard."""
-    if music is None:
-        return b''
-    a, rate = music
-    heard = np.nonzero(np.abs(a).max(0) > SILENT)[0]
-    if not len(heard):
-        return b''
-    a = a[:, heard[0]:min(heard[-1] + 1, heard[0] + LONGEST * rate)]
+    """For the character's file: music: a list of (2 x samples, rate), which are heard in turn, one for each level that is cleared. Each is as
+    loud as Mario's at the flagpole, wherever it is heard."""
     ds, out = archives.Ds(rom), make_sounds.Pack()
-    recording = archives.Recording(rate, None, list(a), a.shape[1])
-    gain, number = names.LEVELS[FLAGPOLE] / max(make_sounds.level(recording), 1e-6), out.copy(recording)
-    for n in NUMBERS:                                   # (the game plays each with its own volume, which is squared)
-        same = (ds.music[FLAGPOLE].volume / ds.music[n].volume) ** 2
-        out.music.append([n, number, -1, 0, gain * same, *(0.0, 0.0, 0, 0) * 2])
+    for a, rate in music:
+        heard = np.nonzero(np.abs(a).max(0) > SILENT)[0]
+        if not len(heard):
+            continue
+        a = a[:, heard[0]:min(heard[-1] + 1, heard[0] + LONGEST * rate)]
+        recording = archives.Recording(rate, None, list(a), a.shape[1])
+        gain, number = names.LEVELS[FLAGPOLE] / max(make_sounds.level(recording), 1e-6), out.copy(recording)
+        for n in NUMBERS:                               # (the game plays each with its own volume, which is squared)
+            same = (ds.music[FLAGPOLE].volume / ds.music[n].volume) ** 2
+            out.music.append([n, number, -1, 0, gain * same, *(0.0, 0.0, 0, 0) * 2])
+    if not out.music:
+        return b''
     whole = io.BytesIO()
     out.write_to(whole)
     return whole.getvalue()
