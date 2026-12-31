@@ -190,6 +190,7 @@ target_sources(replumbed PRIVATE
     pc/frontend/platform.cpp
     pc/frontend/place.cpp
     pc/frontend/droid.cpp
+    pc/frontend/second_screen.cpp
     pc/frontend/mods.cpp
     pc/frontend/added.cpp
     pc/frontend/patch.cpp
@@ -262,7 +263,7 @@ if(WIN32)       # (shell32: opening the user folder; winhttp, ws2_32, iphlpapi: 
     set(SYSTEM_LIBRARIES OpenGL::GL shell32 winhttp ws2_32 iphlpapi)
     set(NET_SYSTEM_LIBRARIES ws2_32 iphlpapi bcrypt crypt32)
 elseif(ANDROID)
-    set(SYSTEM_LIBRARIES android log)
+    set(SYSTEM_LIBRARIES android log EGL)
 else()
     set(SYSTEM_LIBRARIES ${CMAKE_DL_LIBS})
 endif()

@@ -7,6 +7,7 @@
 #include "PC/Values.hpp"
 #include "game_host.h"
 
+#include <atomic>
 #include <cstring>
 #include <iterator>
 
@@ -21,6 +22,7 @@ const uint32_t kObjectId = 0xC;         // Base::id
 const uint16_t kFirstMenu = 0x148, kFirstMinigame = 0x154, kFirstVersus = 0x166;
 const uint8_t* ownRam = nullptr;        // a mod's (SetOwnProgram)
 bool ownUsa = false;
+std::atomic<bool> dsMode{false};
 
 template <class T> T OwnAt(uint32_t address) { T v; memcpy(&v, ownRam + (address & 0x3FFFFF), sizeof v); return v; }
 
@@ -49,18 +51,9 @@ GameState ReadOwn()
     return s;
 }
 
-const char* const kMinigames[kFirstVersus - kFirstMinigame] = {
-    "Memory Match", "Wanted!", "Bob-omb Squad", "Lakitu Launch", "Sort or 'Splode", "Mario's Slides", "Bounce and Trounce",
-    "Snowball Slalom", "Coincentration", "Picture Poker", "Puzzle Panel", "Pair-a-Gone", "Trampoline Time", "Which Wiggler?",
-    "Hide and Boo Seek", "Balloon Racing", "Whack-a-Monty", "Danger, Bob-omb! Danger!"};
-}
-
-void SetOwnProgram(const uint8_t* ram, bool usa) { ownRam = ram, ownUsa = usa; }
-
-GameState ReadState()
+GameState ReadGame()
 {
     GameState s;
-    if (ownRam) return ReadOwn();
     if (!game::Loaded()) return s;
     static const uint32_t currentScene = game::Symbol("_ZN5Scene14currentSceneIDE");
     static const uint32_t actorFreezeFlag = game::Symbol("_ZN5Stage15actorFreezeFlagE");
@@ -113,6 +106,30 @@ GameState ReadState()
     s.hudLate = s.paused && step == 10 && lastStep == 9;
     lastStep = step;
     s.menu = s.bottomMenu || s.paused || scene == Scene::Worldmap || scene == Scene::VSResults;
+    return s;
+}
+
+const char* const kMinigames[kFirstVersus - kFirstMinigame] = {
+    "Memory Match", "Wanted!", "Bob-omb Squad", "Lakitu Launch", "Sort or 'Splode", "Mario's Slides", "Bounce and Trounce",
+    "Snowball Slalom", "Coincentration", "Picture Poker", "Puzzle Panel", "Pair-a-Gone", "Trampoline Time", "Which Wiggler?",
+    "Hide and Boo Seek", "Balloon Racing", "Whack-a-Monty", "Danger, Bob-omb! Danger!"};
+}
+
+void SetOwnProgram(const uint8_t* ram, bool usa) { ownRam = ram, ownUsa = usa; }
+
+void SetDsMode(bool on) { dsMode = on; }
+bool DsMode() { return dsMode; }
+
+GameState ReadState()
+{
+    if (ownRam) return ReadOwn();
+    GameState s = ReadGame();
+    if (dsMode && game::Loaded())
+    {
+        s.lowerInUse = s.bottomMenu;
+        s.bottomMenu = false;
+        s.bothScreens = true;
+    }
     return s;
 }
 

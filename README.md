@@ -72,6 +72,10 @@ go to GitHub: see [Reporting a problem](#reporting-a-problem).
 - **Wide.** The view is as wide as the window, up to 21:9, in levels, on the world map, in the menus, on the title screen and in the intro.
   The camera keeps the player near its middle and stops where the level ends. A room that is narrower than that is in the middle of the
   screen, and its walls go on to both sides, or there are black bars beside it ("Small rooms" on the settings' Video page).
+- **DS mode**, if you want both screens as the DS had them, with all that the game shows on the lower one (settings, "Video" page).
+  "Screens" there places them: one large, both the same size, one above the other, or **on two displays** when there is a second one: a
+  second monitor, or the lower screen of a handheld with two (Android). The upper one is wide there, and the lower one is touched as
+  on the DS; on a single display with the mouse, a finger, or the right stick and a press on it.
 - **Smooth.** Drawn by the GPU at the window's size, or at a resolution of your choice (480p to 4K), with pictures between the game's
   59.83 a second, up to the display's refresh rate.
 - **[HD graphics](#hd-graphics)** from your own New Super Mario Bros. U Deluxe, New Super Mario Bros. U or New Super Mario Bros. Wii, or a

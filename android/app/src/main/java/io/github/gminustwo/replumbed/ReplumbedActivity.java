@@ -48,6 +48,7 @@ public class ReplumbedActivity extends SDLActivity {
     private volatile String installOutcome;                     // "" done, else why not
     private BroadcastReceiver installs;
     private WifiManager.MulticastLock multicast;
+    private BottomDisplay bottom;
 
     @Override
     protected String[] getLibraries() {
@@ -81,10 +82,29 @@ public class ReplumbedActivity extends SDLActivity {
             multicast.setReferenceCounted(false);
             multicast.acquire();
         }
+        if (!mBrokenLibraries) bottom = new BottomDisplay(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (bottom != null) bottom.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        if (bottom != null) bottom.onPause();
+        super.onPause();
+    }
+
+    /** For the program: the DS's lower screen is to be on the second display. */
+    void bottomDisplay(boolean on) {
+        runOnUiThread(() -> { if (bottom != null) bottom.want(on); });
     }
 
     @Override
     protected void onDestroy() {
+        if (bottom != null) bottom.onDestroy();
         if (multicast != null && multicast.isHeld()) multicast.release();
         if (installs != null) unregisterReceiver(installs);
         final boolean ends = isFinishing();
