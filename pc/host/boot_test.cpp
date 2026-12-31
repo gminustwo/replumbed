@@ -5,7 +5,7 @@
 // game tells of the players is printed with each picture. DROP="3000:90:1:0x71:40:4000,..." puts player 1 40 pixels above the object
 // 0x71 every 90 frames from 3000 to 4000, as if it fell on it; with a seventh number, the place of a word in the object, only while that
 // is 0, and the player hangs high above it the rest of the time. SET="3000:_ZN4Game22playerInventoryPowerupE:5" writes a byte at
-// a variable of the game's in frame 3000 (ITEM among the keys: who touches the stored item). WATCH="symbol+4,..." tells
+// a variable of the game's in frame 3000, POKE="3000:0x71:0x400:150" 16 bits at 0x400 in the object 0x71 (ITEM among the keys: who touches the stored item). WATCH="symbol+4,..." tells
 // when a word of the game's variables changes. HEAPS=1 prints what is left
 // of the game's memory. With SOUND=file the sound goes there (16-bit stereo, 32768 Hz). For work on pc/host and
 // pc/game.
@@ -49,6 +49,21 @@ static u32 Find(u32 objectID)
         for (u32 node = game::At<u32>(lists + 8 * i); node; node = game::At<u32>(node + 4))
             if (const u32 base = game::At<u32>(node + 8); base && game::At<u16>(base + 0xC) == objectID) return base;
     return 0;
+}
+// "symbol", "symbol+4" or "*symbol+4+0x60" (what the pointer there has at 0x60) or "#0x71+0x60" (of the object 0x71); 0: there is no such one.
+static u32 Place(const std::string& text)
+{
+    const bool pointer = text[0] == '*';
+    std::stringstream s(text.substr(pointer));
+    std::string part;
+    std::getline(s, part, '+');
+    u32 at = part[0] == '#' ? Find((u32)strtoul(part.c_str() + 1, nullptr, 0)) : game::Symbol(part.c_str());
+    for (bool first = true; at && std::getline(s, part, '+'); first = false)
+    {
+        if (pointer && !first && !(at = game::At<u32>(at))) return 0;
+        at += (u32)strtoul(part.c_str(), nullptr, 0);
+    }
+    return at;
 }
 // What is left of the game's memory: all of a heap's free blocks, and the largest. (System/Heap.hpp, Nitro/FndInternal.hpp)
 static void PrintHeaps(long frame)
@@ -172,16 +187,23 @@ int main(int argc, char** argv)
         for (std::string part; std::getline(s, part, ',');)
             if (const size_t a = part.find(':'), b = part.rfind(':'); a != std::string::npos && b > a) sets.push_back({ atol(part.c_str()), part.substr(a + 1, b - a - 1), atoi(part.c_str() + b + 1) });
     }
-    struct Word { std::string name; u32 at, value; };
+    struct Word { std::string name; u32 value; };
     std::vector<Word> watched;
     if (const char* text = getenv("WATCH"))
     {
         std::stringstream s(text);
         for (std::string part; std::getline(s, part, ',');)
         {
-            const size_t plus = part.find('+');
-            if (const u32 at = game::Symbol(part.substr(0, plus).c_str())) watched.push_back({ part, at + (plus == std::string::npos ? 0 : (u32)strtoul(part.c_str() + plus + 1, nullptr, 0)), 0 });
+            watched.push_back({ part, 0 });
         }
+    }
+    struct Poke { long frame; u32 object; int at, value; };
+    std::vector<Poke> pokes;
+    if (const char* text = getenv("POKE"))
+    {
+        std::stringstream s(text);
+        for (std::string part; std::getline(s, part, ',');)
+            if (Poke p{}; sscanf(part.c_str(), "%ld:%i:%i:%i", &p.frame, (int*)&p.object, &p.at, &p.value) == 4) pokes.push_back(p);
     }
     std::vector<Drop> drops;
     if (const char* text = getenv("DROP"))
@@ -208,7 +230,14 @@ int main(int argc, char** argv)
         }
         for (const Set& one : sets)
             if (one.at == frame)
-                if (const u32 at = game::Symbol(one.name.c_str())) game::At<u8>(at) = (u8)one.value;
+                if (const u32 at = Place(one.name)) game::At<u8>(at) = (u8)one.value;
+        for (const Poke& p : pokes)
+            if (p.frame == frame)
+            {
+                const u32 object = Find(p.object);
+                printf("%ld: %d instead of %d at %X of object %X\n", frame, p.value, object ? game::At<u16>(object + p.at) : -1, p.at, p.object);
+                if (object) game::At<u16>(object + p.at) = (u16)p.value;
+            }
         for (Drop& d : drops)
         {
             if (frame < d.from || frame > d.to) continue;
@@ -229,7 +258,7 @@ int main(int argc, char** argv)
         static u32 told = 0;
         for (; bounds && told < game::At<u32>(bounds); told++) printf("%ld: an array's end is passed at %s\n", frame, game::Name(game::At<u32>(places + told * 4)).c_str());
         for (Word& w : watched)
-            if (const u32 now = game::At<u32>(w.at); now != w.value) printf("%ld: %s (%08X) %08X -> %08X\n", frame, w.name.c_str(), w.at, w.value, now), w.value = now;
+            if (const u32 at = Place(w.name), now = at ? game::At<u32>(at) : 0; now != w.value) printf("%ld: %s %08X -> %08X\n", frame, w.name.c_str(), w.value, now), w.value = now;
         s16 samples[4096];
         for (int n; sound && (n = nds->SPU.ReadOutput(samples, 2048)) > 0;) fwrite(samples, 4, n, sound);
         if (frame % every == every - 1)

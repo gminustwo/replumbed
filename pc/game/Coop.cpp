@@ -2,6 +2,7 @@
 // this file out of the other one.
 #ifdef PC_COOP
 #include "PC/Coop.hpp"
+#include "Actors/BossKey.hpp"
 #include "Actors/Item.hpp"
 #include "Entity/Actor.hpp"
 #include "Entity/Process.hpp"
@@ -478,6 +479,13 @@ static inline fx32 pictureRight() { return Stage::cameraX[0] + Stage::cameraWidt
 static inline fx32 pictureTop() { return -Stage::cameraY[0]; }
 static inline fx32 pictureBottom() { return -(Stage::cameraY[0] + Stage::cameraHeight[0]); }
 
+// Not yet while a beaten boss's key lies there: somebody has to get to it.
+static bool isOver()
+{
+    return Stage::endFlags & Stage::END_ANY_PLAYER
+        && (sceneOn || ProcessManager::getNextObjectByObjectID(BossKey::BOSS_KEY_ID, NULL) == NULL);
+}
+
 static inline bool goesAround() { return Stage::hasSetting(STAGE_WRAP_AROUND); }
 
 static fx32 widestZoom()
@@ -492,7 +500,7 @@ static fx32 widestZoom()
 
 static inline bool canZoom()
 {
-    return active() && !goesAround() && !sceneOn && !(Stage::endFlags & Stage::END_ANY_PLAYER)
+    return active() && !goesAround() && !sceneOn && !isOver()
         && Stage::stageLayout->autoScrollNodes[0] == StageLayout::AUTO_SCROLL_OFF
         && Stage::zoomCenter == Stage::ZOOM_AROUND_FOCUS && !(Stage::busyFlags & Stage::BUSY_OPENING);
 }
@@ -506,7 +514,7 @@ fx32 getZoom(fx32 zoom)
         wideZoom = MATH_MIN(wideZoom + ZOOM_OUT_STEP, target);
     else if (wideZoom > target)
         wideZoom = MATH_MAX(wideZoom - ZOOM_IN_STEP, target);
-    return MATH_MAX(zoom, wideZoom);
+    return wideZoom > FX32(1) ? MATH_MAX(zoom, wideZoom) : zoom;        // (a scene may want a close-up)
 }
 
 void updateCamera()
@@ -532,7 +540,7 @@ void updateCamera()
 
     Vec2 target(0, 0);
     neededZoom = FX32(1);
-    bool group = !sceneOn && !leader.transitioningFlag && !(Stage::endFlags & Stage::END_ANY_PLAYER) && countLiving() > 1;
+    bool group = !sceneOn && !leader.transitioningFlag && !isOver() && countLiving() > 1;
     if (group) {
         fx32 left = 0, right = 0, bottom = 0, top = 0;
         for (s32 i = 0; i < count; i++) {
@@ -919,7 +927,7 @@ void onSceneEnds()
             continue;
         states[i].phase = PLAYS;
         states[i].farTimer = 0;
-        get(i)->switchTransitionState(&Player::defaultTransitState, NULL);
+        get(i)->endCutscene();
     }
 }
 
@@ -977,6 +985,8 @@ static void updateScene(Player& player)
         } else {
             player.direction = leader.position.x < player.position.x ? StageActor::LEFT : StageActor::RIGHT;
             player.turnToDirection(false);
+            if (!player.cutsceneUpdateJump())
+                state.step = FALLS;                     // what it stood on is gone
         }
         break;
 
@@ -1112,7 +1122,7 @@ void update()
 {
     if (!active())
         return;
-    if (!sceneOn && !(Stage::endFlags & Stage::END_ANY_PLAYER))
+    if (!sceneOn && !isOver())
         letGo();
     Player* leader = Game::getLocalPlayer();
     if (sceneOn && !isSceneState(*leader) && !(Stage::endFlags & Stage::END_ANY_PLAYER))
@@ -1126,7 +1136,7 @@ void update()
     }
     if (!sceneOn)
         chooseLeader();
-    if (sceneOn || Stage::endFlags & Stage::END_ANY_PLAYER || !Game::fader.fadedIn())
+    if (sceneOn || isOver() || !Game::fader.fadedIn())
         return;
 
     s32 leaderID = Game::localPlayerID;

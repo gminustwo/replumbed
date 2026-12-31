@@ -163,7 +163,7 @@ bool Player::tryCrouch()
 bool Player::dealDamage(StageActor& actor, fx32 velocityX, fx32 velocityY, PlayerDamageType type)
 {
 #ifdef PC_COOP
-    if (actor.actorType == ACTOR_PLAYER)
+    if (&actor != NULL && actor.actorType == ACTOR_PLAYER)     // (NULL: hurtByNobody())
         return false;                                   // no player harms another
 #endif
     if (currentPowerup != runtimePowerup || isSwitchingPowerup())

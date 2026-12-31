@@ -503,7 +503,7 @@ bool BossKey::checkTaken()
         activeCollider.unlink();
         switchState(sTaken);
         Player* player;
-        if (Game::getPlayerCount() == 1)
+        if (Game::getPlayerCount() == 1 COOP_AND(false))
             player = Game::getLocalPlayer();
         else
             player = Game::getPlayer(Stage::stageClearerID);
