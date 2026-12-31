@@ -117,17 +117,18 @@ s32 ClampScrollX(u32 layer, s32 x, u32 p)
 struct Return
 {
     u32 at, sp;
-    enum Kind { Owner, Word32, Position } kind;
+    enum Kind { Owner, Word32, Position, Direct3D, Held } kind;
     u32 a, b, c;
 };
 std::vector<Return> returns;
-std::vector<u8> bits;                   // a bit for each word of main memory: the CPU stops there
-void Stop(u32 at) { if (at >> 22 == 0x02000000 >> 22) bits[(at & 0x3FFFFF) >> 5] |= (u8)(1u << (at >> 2 & 7)); }
+std::vector<u8> bits;                   // a bit for each word of the fast memory and main memory: the CPU stops there
+bool HasCode(u32 at) { return at - ARMv5::kHookStart < ARMv5::kHookSize; }
+void Stop(u32 at) { if (HasCode(at)) bits[(at - ARMv5::kHookStart) >> 5] |= (u8)(1u << (at >> 2 & 7)); }
 
 void OnReturn(ARMv5* cpu, Return::Kind kind, u32 a = 0, u32 b = 0, u32 c = 0)
 {
     const u32 to = cpu->R[14];
-    if ((to & 1) || to >> 22 != 0x02000000 >> 22) return;
+    if ((to & 1) || !HasCode(to)) return;
     if (returns.size() >= 32) returns.erase(returns.begin());
     Stop(to);
     returns.push_back({to, cpu->R[13], kind, a, b, c});
@@ -141,6 +142,7 @@ Drawn drawing[2];
 u32 filledFrom[2] = {0, 0}, filledTo[2] = {127, 127};       // the slots that are left to be given to the one that draws
 u32 owner = 0, picture = 0, hudDrawn = 0;
 bool lowerHud = false, lowerHudShown = false;
+int held = 0;                           // (PC_tagHeld)
 
 struct Lists { u32 left, head, tail, layers, buffer; };
 const Lists kLists[2] = {{0x020876E4, 0x020876F4, 0x020876E8, 0x02087760, 0x02087BE0}, {0x020876EC, 0x020876F0, 0x020876E0, 0x020877A0, 0x020883E0}};
@@ -198,6 +200,7 @@ void LoadSprites(ARMv5*)
     owner = 0;
     picture = 0;
     returns.clear();
+    held = 0;
 }
 
 void Own(ARMv5* cpu, u32 piece)                 // PCHud
@@ -208,6 +211,61 @@ void Own(ARMv5* cpu, u32 piece)                 // PCHud
     hudDrawn |= 1u << piece;
 }
 void Disown(ARMv5* cpu) { OnReturn(cpu, Return::Owner, owner, picture); owner = 0; }
+
+// ---------------------------------------------------------------- whose each polygon is (PC_tag3D, pc/game/Owner.cpp)
+
+// It goes to the geometry engine between the polygons, as a command that the DS does not have. What draws the pictures between two
+// frames, and what goes on beside a narrow room, asks for it.
+constexpr u32 kGeometryBuffer = 0x02092BB0, kGeometryDma = 0x02092BB4, kBufferWords = 192;
+NDS* console = nullptr;
+u32 sentOwner = 0, sentPart = 0, gridX = 0, gridY = 0;
+
+void Tag3D(u32 who, u32 part)
+{
+    const u32 words[3] = {0x0F, who, part}, buffer = (u32)Word(kGeometryBuffer);
+    const bool sends = Word(kGeometryDma) != 0;
+    if (buffer >> 22 == 0x02000000 >> 22)
+    {
+        // (what waits there goes first)
+        u32& size = At<u32>(buffer);
+        if (size || sends)
+        {
+            if (size + 3 > kBufferWords) return;
+            memcpy(&At<u32>(buffer + 4 + size * 4), words, sizeof words);
+            size += 3;
+            sentOwner = who;
+            sentPart = part;
+            return;
+        }
+    }
+    else if (sends) return;
+    for (u32 w : words) console->ARM9Write32(0x04000400, w);
+    sentOwner = who;
+    sentPart = part;
+}
+void Hold(ARMv5* cpu) { OnReturn(cpu, Return::Held); held++; }
+
+void RenderObject(ARMv5* cpu)                   // Base::processRender
+{
+    OnReturn(cpu, Return::Owner, 0, 0);
+    owner = At<u32>(Fold(cpu->R[0]) + 4);       // (guid)
+    picture = 0;
+}
+void Flush3D(ARMv5* cpu) { if (!held) OnReturn(cpu, Return::Direct3D); }        // NNS_G3dGeFlushBuffer
+void DrawModel(ARMv5* cpu) { Tag3D(owner, cpu->R[0]); Hold(cpu); }              // NNS_G3dDraw
+void DrawParticle(ARMv5* cpu) { Tag3D(PC_OWNER_PARTICLE | (cpu->R[1] & 0x0FFFFFFF), At<u16>(Fold(cpu->R[1]) + 0x26)); }       // (its age)
+void DrawLiquid(ARMv5* cpu) { Tag3D(owner, (u32)(Get<s32>(cpu, cpu->R[1] + 4) >> 16)); Hold(cpu); }
+void DrawGrid(ARMv5* cpu)                       // TileGrid::render(position, ...)
+{
+    gridX = (u32)(Get<s32>(cpu, cpu->R[1] + 4) / Fx(16));
+    gridY = (u32)(Get<s32>(cpu, cpu->R[1] + 8) / Fx(16));
+    Hold(cpu);
+}
+void DrawGridTile(ARMv5* cpu)
+{
+    const u32 x = gridX + (u32)((s32)cpu->R[9] / 0x400), y = gridY + (u32)(Get<s32>(cpu, cpu->R[13]) / 0x400);
+    Tag3D(PC_OWNER_TILE | (x & 0xFFF) << 12 | (y & 0xFFF), 0);
+}
 
 // ---------------------------------------------------------------- the HUD
 
@@ -572,7 +630,6 @@ void SoundSide(ARMv5* cpu)                      // PC_onScreen (SND.cpp)
 // hardware's coordinates end at 512 pixels: from there on the origin moves along.
 constexpr s32 kColumns = 224, kSegment = 240, kColumnX = 0x80;
 s32 liquidBase = 0;
-NDS* console = nullptr;
 void LiquidHeight(ARMv5* cpu)
 {
     if (cpu->R[14] == (u32)kColumnX && cpu->R[12] == 0x20) liquidBase = 0;
@@ -592,6 +649,12 @@ void LiquidColumns(ARMv5* cpu)
     const s32 width = std::max(ViewWidth(), Word(kCameraWidth + (u32)Word(kLocalPlayer) * 4));
     Compare(cpu, cpu->R[14] / (u32)kColumnX + (u32)liquidBase + 1, (u32)std::clamp((width + Fx(48)) >> 13, kColumns, 2 * kColumns));
 }
+
+// Liquid::drawPlants: one picture of 385 x 64 pixels, its texture repeats (PLANTS_WIDTH)
+constexpr s32 kPlants = 768;
+void PlantsTexture(ARMv5* cpu) { cpu->R[2] = cpu->R[5] + (u32)Fx(kPlants); Skip(cpu); }
+void PlantsLower(ARMv5* cpu) { cpu->R[1] = 0xF8000000 | (u32)(kPlants * 4096 / 128); }
+void PlantsUpper(ARMv5* cpu) { cpu->R[2] = (u32)(kPlants * 4096 / 128); }
 
 // (--test-level) Game::loadLevel(scene, vs, group, stage, act, ...)
 void TestLevel(ARMv5* cpu)
@@ -636,6 +699,13 @@ Hook hooks[] = {
     {0x0200C32C, -1, BeginPicture<1>, "", true, {}}, {0x0200BED4, -1, BeginPicture<1>, "", true, {}}, {0x0200B8C8, -1, BeginPicture<1>, "", true, {}},
     {0x0200DA60, -1, LoadSprites, "", true, {}},
 
+    {0x01FFD1C8, -1, RenderObject, "who draws", false, {}}, {0x01FF9010, -1, Flush3D, "", false, {}}, {0x01FF8E44, -1, DrawModel, "", false, {}},
+    {0x0204F428, -1, Hold, "particles", false, {}}, {0x02050B8C, -1, DrawParticle, "", false, {}}, {0x0205103C, -1, DrawParticle, "", false, {}},
+    {0x020514E8, -1, DrawParticle, "", false, {}}, {0x02051870, -1, DrawParticle, "", false, {}}, {0x02051BF8, -1, DrawParticle, "", false, {}},
+    {0x02052340, -1, DrawParticle, "", false, {}}, {0x02052A8C, -1, DrawParticle, "", false, {}}, {0x02052F04, -1, DrawParticle, "", false, {}},
+    {0x02053540, -1, DrawParticle, "", false, {}}, {0x020535F8, -1, DrawParticle, "", false, {}},
+    {0x02165F6C, 54, DrawLiquid, "water", false, {}}, {0x020F438C, 10, DrawGrid, "the tiles that are 3D", false, {}}, {0x020F4438, 10, DrawGridTile, "", false, {}},
+
     {0x0200421C, -1, DrawUI, "the HUD on the upper screen", true, {}}, {0x0200429C, -1, PositionUI, "", false, {}}, {0x0200419C, -1, DrawSubUI, "", false, {}},
     {0x020A3710, 0, Counters, "the counters", true, {}}, {0x020BE828, 0, Item, "the HUD on the lower screen", true, {}}, {0x020BEAC4, 0, StarCoins, "", true, {}},
     {0x020BEC0C, 0, Score, "", true, {}}, {0x020BEC60, 0, Lives, "", true, {}}, {0x020BECC4, 0, Progress, "", true, {}},
@@ -659,6 +729,7 @@ Hook hooks[] = {
     {0x02163CD8, 54, AddSide<1>, "a volcano's rocks", false, {}}, {0x02146EEC, 42, Bullets, "Bullet Bills", false, {}}, {0x02147020, 42, Bullets, "", false, {}},
     {0x020120E4, -1, SoundSide, "the sounds' sides", false, {}},
     {0x02166070, 54, LiquidHeight, "water", false, {}}, {0x02166110, 54, LiquidColumns, "", false, {}},
+    {0x02165D58, 54, PlantsTexture, "", false, {}}, {0x02165DF4, 54, PlantsLower, "", false, {}}, {0x02165E04, 54, PlantsUpper, "", false, {}},
 
     {0x0200696C, -1, TestLevel, "tests", false, {}},
 
@@ -676,6 +747,8 @@ void OnHook(ARMv5* cpu)
         returns.pop_back();
         if (r.kind == Return::Owner) owner = r.a, picture = r.b;
         else if (r.kind == Return::Word32) Set<u32>(cpu, r.a, r.b);
+        else if (r.kind == Return::Held) held = std::max(0, held - 1);
+        else if (r.kind == Return::Direct3D) { if (!held && (sentOwner != owner || sentPart)) Tag3D(owner, 0); }
         else Set<u16>(cpu, r.a, (u16)(Get<u16>(cpu, r.a) + r.b));
     }
     const auto range = hookAt.equal_range(at);
@@ -748,7 +821,7 @@ void AttachAdapted(NDS& nds)
     memcpy(&At<u8>(kTileKinds), kinds, sizeof kinds);
     parts::PlayOther(nds, table);
     console = &nds;
-    bits.assign(0x400000 / 32, 0);
+    bits.assign(ARMv5::kHookSize / 32, 0);
     for (const auto& [at, hook] : hookAt) Stop(at);
     nds.ARM9.HookBits = bits.data();
     nds.ARM9.Hook = OnHook;
@@ -762,6 +835,7 @@ void AdaptedStateLoaded()
     memset(tilePlaces, 0, sizeof tilePlaces);
     for (int e = 0; e < 2; e++) filledFrom[e] = 0, filledTo[e] = 127, drawing[e] = {};
     owner = picture = hudDrawn = 0;
+    held = 0;
 }
 
 bool AdaptedHudDrawn() { return lowerHudShown; }

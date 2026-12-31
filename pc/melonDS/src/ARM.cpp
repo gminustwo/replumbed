@@ -692,8 +692,8 @@ void ARMv5::Execute()
 
                 if (HookBits)           // Replumbed
                 {
-                    const u32 at = R[15] - 8;
-                    if (at >> 22 == 0x02000000 >> 22 && (HookBits[(at & 0x3FFFFF) >> 5] >> (at >> 2 & 7) & 1)) Hook(this);
+                    const u32 at = R[15] - 8 - kHookStart;
+                    if (at < kHookSize && (HookBits[at >> 5] >> (at >> 2 & 7) & 1)) Hook(this);
                 }
 
                 // actually execute
