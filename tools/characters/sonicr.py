@@ -23,8 +23,8 @@ BANK = 0xea
 JUMP, RUSH, DASH, SKID, RING = 47, 54, 53, 37, 38
 VOICE = {'jump': JUMP, 'triple_jump': RUSH, 'spin_jump': RUSH, 'cannon': DASH, 'win': RING, 'skid': SKID}
 
-# The disc's music while the racers stand there with the places that they came in at.
-FINISH = 4
+# The disc's music that he clears levels to, in turn: the title's, and that of the table with a race's times.
+CLEAR = 2, 21
 
 Racer = namedtuple('Racer', 'parts pictures palettes light motion')
 
@@ -106,9 +106,8 @@ class Game:
         return {slot: found[note] for slot, note in VOICE.items() if found}
 
     def clear(self):
-        """For tune.pack. None: there is only the data track."""
-        a = saturn.music(self.path, FINISH)
-        return None if a is None else (a, saturn.CD_RATE)
+        """For tune.pack. Empty: there is only the data track."""
+        return [(a, saturn.CD_RATE) for a in (saturn.music(self.path, track) for track in CLEAR) if a is not None]
 
 
 def rgb(c):

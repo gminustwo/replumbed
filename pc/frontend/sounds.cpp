@@ -97,7 +97,17 @@ struct Pack
             if (m.number == number) return &m;
         return nullptr;
     }
-    const Effect* Find(uint32_t group, uint32_t index) const
+    // The character's file can have more than one for the same number: they are heard in turn.
+    const Music* Find(uint32_t number, uint32_t turn) const
+    {
+        const auto is = [&](const Music& m) { return m.number == number; };
+        const uint32_t all = (uint32_t)std::count_if(music.begin(), music.end(), is);
+        uint32_t skip = all ? turn % all : 0;
+        for (const Music& m : music)
+            if (is(m) && skip-- == 0) return &m;
+        return nullptr;
+    }
+    const Effect* FindEffect(uint32_t group, uint32_t index) const
     {
         const auto it = effectAt.find(group << 16 | index);
         return it == effectAt.end() ? nullptr : &effects[(size_t)it->second];
@@ -289,6 +299,7 @@ struct Voice
 std::mutex lock;                        // of all below
 PackRef music, effects;
 PackRef own;                            // the character's music
+uint32_t ownTurn = 0;                   // which of its pieces it is, where it has more than one
 bool ownVoice = false;
 std::vector<Voice> voices;
 uint32_t seen[PC_SOUND_COUNT];          // the last start of each that was dealt with
@@ -402,12 +413,12 @@ bool Close(const PackRef& pack)
     return pack != nullptr;
 }
 
-// What is short is read right away, so that it is there when it is wanted.
-void GetShort(const PackRef& pack)
+// What is short is read right away, so that it is there when it is wanted. (all: what is longer too)
+void GetShort(const PackRef& pack, bool all = false)
 {
     for (const Music& m : pack->music)
         for (int r : {(int)m.recording, (int)m.fast})
-            if (r >= 0 && (double)pack->recordings[(size_t)r].count / pack->recordings[(size_t)r].rate <= kShort) Get(pack, r, false);
+            if (r >= 0 && (all || (double)pack->recordings[(size_t)r].count / pack->recordings[(size_t)r].rate <= kShort)) Get(pack, r, false);
 }
 
 bool Use(PackRef& which, const PackRef& other, const std::string& file, std::string& why)
@@ -466,7 +477,8 @@ bool OpenOwnMusic(const std::string& file, uint64_t at, uint64_t size, std::stri
         if (v.isOwn) FadeOut(v, 0.03, 48000);
     Close(own);
     own = pack;
-    if (own) GetShort(own);
+    if (own) GetShort(own, true);
+    ownTurn = (uint32_t)std::random_device()();         // (not the same one first every time the game starts)
     return file.empty() || own != nullptr;
 }
 
@@ -480,7 +492,7 @@ uint32_t FromGame(uint32_t call, uint32_t a, uint32_t b, bool linked)
             const PackRef& pack = MusicFor(a & 0xFFFF);
             return pack && (a & 0xFFFF) != kDsOverworld && pack->Find(a & 0xFFFF);
         }
-        const Effect* e = effects && a >> 16 == PC_SOUND_EFFECT && (a & 0xFFFF) != kDsTicks ? effects->Find(a & 0xFFFF, b) : nullptr;
+        const Effect* e = effects && a >> 16 == PC_SOUND_EFFECT && (a & 0xFFFF) != kDsTicks ? effects->FindEffect(a & 0xFFFF, b) : nullptr;
         return e && !(ownVoice && e->flags & kOwnVoice);
     }
     const PCSounds* t = Table();
@@ -527,8 +539,8 @@ void Mix(int16_t* out, int count, double rate)
             continue;
         }
         const PackRef& pack = isMusic ? MusicFor(s.number) : effects;
-        const Music* m = pack && isMusic ? pack->Find(s.number) : nullptr;
-        const Effect* e = pack && !isMusic ? pack->Find(s.number, s.index) : nullptr;
+        const Music* m = pack && isMusic ? pack == own ? pack->Find(s.number, ownTurn) : pack->Find(s.number) : nullptr;
+        const Effect* e = pack && !isMusic ? pack->FindEffect(s.number, s.index) : nullptr;
         if (!m && !e) continue;
         const double ratio = m ? Ratio(pack, *m) : 1, time = (s.time + s.fastTime * ratio) / kPictures;      // (in the music that isn't fast)
         const bool fast = m && m->fast >= 0 && s.fastTime > 0;
@@ -546,6 +558,11 @@ void Mix(int16_t* out, int count, double rate)
         {
             if (seen[i] == s.start) continue;           // (it is over, but not its sequence)
             seen[i] = s.start;
+            if (m && pack == own && where <= 0.1)       // (from its start: a state loaded in the middle goes on with the same one)
+            {
+                m = pack->Find(s.number, ++ownTurn);
+                fprintf(stderr, "sounds: the character's music %d of %zu\n", m->recording + 1, pack->recordings.size());
+            }
             Voice n;
             int which = m ? (fast ? m->fast : m->recording) : e->first;
             if (e && e->count > 1) which += e->flags & kChosen ? std::clamp((int)s.value, 0, e->count - 1) : (int)(chance() % e->count);
@@ -590,7 +607,7 @@ void Listen(const std::vector<std::string>& files, bool effect, bool own)
     {
         if (!(pack = Read(files[i], why))) continue;
         for (uint32_t t = 0; effect && t < std::size(kTicks); t++)
-            if (const Effect* e = own ? pack->Find(kDsTicks, t) : pack->Find(kTicks[t].group, kTicks[t].index)) parts.push_back({e->first, e->gain, kTicks[t].after});
+            if (const Effect* e = own ? pack->FindEffect(kDsTicks, t) : pack->FindEffect(kTicks[t].group, kTicks[t].index)) parts.push_back({e->first, e->gain, kTicks[t].after});
         if (const Music* m = effect ? nullptr : pack->Find(own ? kDsOverworld : kOverworld)) parts.push_back({m->recording, m->gain * kOverworldVolume, 0});
     }
     const std::string name = own ? "the DS's" : pack ? std::filesystem::u8path(pack->path).stem().u8string() : "a pack's";

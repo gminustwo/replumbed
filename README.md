@@ -249,8 +249,8 @@ its flag goes up on the castles and at the levels' middle, and a level ends with
   more of them the others are silent (but the game's jump and skid stay); with none Mario's voice stays. `NAME_clear.wav` is the music that it
   clears a level to; without it Mario's stays.
 - **Sonic R** for the Sega Saturn, your own disc (its `.cue`, or the first track's `.bin` or `.iso`): Sonic, who is Super Sonic with the
-  Fire Flower, with that game's sounds in place of Mario's voice. He clears levels to its music for the end of a race, if the disc's other
-  tracks and its `.cue` are beside the first one. A Sonic made before version 0.0.5 gets the music when he is added again.
+  Fire Flower, with that game's sounds in place of Mario's voice. He clears levels to its title music and the one of a race's results in turn, if the
+  disc's other tracks and its `.cue` are beside the first one. A Sonic made before version 0.0.8 gets both when he is added again.
 - **Final Fantasy VII** for the PlayStation, your own disc (the first one; its `.cue`, `.bin` or `.iso`): Cloud as he walks through its places,
   blocky as he is there. He clears levels to the fanfare after its battles, which is played from the disc's notes and instruments. He never
   speaks in that game, so Mario's voice stays.

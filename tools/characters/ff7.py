@@ -130,7 +130,7 @@ class Game:
 
     def clear(self):
         """For tune.pack."""
-        return akao.play(*self.fanfare, LONG, FADE) if self.fanfare else None
+        return [akao.play(*self.fanfare, LONG, FADE)] if self.fanfare else []
 
 
 def make(game):
