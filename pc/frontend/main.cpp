@@ -252,6 +252,7 @@ struct Options
     bool launcher = false;      // --launcher: the launcher, even when it is set to be skipped
     bool again = false;         // --play-again: the game was running and starts once more (StartAgain)
     bool asStarted = false;     // --as-started (tests): the launcher, unless it is set to be skipped
+    bool together = false;      // --together: the launcher's page for co-op
     bool update = false;        // --update: the launcher, which installs the newest version if there is a newer one
     bool play = false;          // --play: the game at once, without the launcher
     int loadState = 0;          // --load-state N: the game starts from save state slot N
@@ -1184,18 +1185,19 @@ enum class Again
 {
     Launcher,
     Update,         // it loads and installs the newer version first. (After that the program's file is the new one.)
+    Together,       // the start screen's page for co-op
     Play            // the game at once, with what is chosen now (another mod)
 };
 int StartAgain(char** argv, Again how)
 {
 #ifdef _WIN32
-    const DWORD kAgain = 77, kAgainToUpdate = 78, kAgainToPlay = 79;        // (what the ones after the first end with, for the next)
-    DWORD code = how == Again::Update ? kAgainToUpdate : how == Again::Play ? kAgainToPlay : kAgain;
+    const DWORD kAgain = 77, kAgainToUpdate = 78, kAgainToPlay = 79, kAgainTogether = 80;        // (what the ones after the first end with, for the next)
+    DWORD code = how == Again::Update ? kAgainToUpdate : how == Again::Play ? kAgainToPlay : how == Again::Together ? kAgainTogether : kAgain;
     if (GetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", nullptr, 0)) return (int)code;
     SetEnvironmentVariableW(L"NSMB_STARTED_AGAIN", L"1");
-    while (code == kAgain || code == kAgainToUpdate || code == kAgainToPlay)
+    while (code == kAgain || code == kAgainToUpdate || code == kAgainToPlay || code == kAgainTogether)
     {
-        std::wstring command = std::wstring(GetCommandLineW()) + (code == kAgainToPlay ? L" --play-again" : code == kAgainToUpdate ? L" --launcher --update" : L" --launcher");
+        std::wstring command = std::wstring(GetCommandLineW()) + (code == kAgainToPlay ? L" --play-again" : code == kAgainToUpdate ? L" --launcher --update" : code == kAgainTogether ? L" --launcher --together" : L" --launcher");
         STARTUPINFOW si{};
         si.cb = sizeof si;
         PROCESS_INFORMATION pi{};
@@ -1211,9 +1213,10 @@ int StartAgain(char** argv, Again how)
     // (the same process, so whatever started it goes on seeing it)
     std::vector<char*> args;
     for (char** a = argv; *a; a++)
-        if (strcmp(*a, "--launcher") && strcmp(*a, "--update") && strcmp(*a, "--play-again")) args.push_back(*a);
+        if (strcmp(*a, "--launcher") && strcmp(*a, "--update") && strcmp(*a, "--play-again") && strcmp(*a, "--together")) args.push_back(*a);
     args.push_back((char*)(how == Again::Play ? "--play-again" : "--launcher"));
     if (how == Again::Update) args.push_back((char*)"--update");
+    if (how == Again::Together) args.push_back((char*)"--together");
     args.push_back(nullptr);
 #ifdef __APPLE__
     const char* const files = "/dev/fd";
@@ -1423,7 +1426,8 @@ int main(int argc, char** argv)
         }
         else if (a == "--launcher") opt.launcher = true;
         else if (a == "--as-started") opt.asStarted = true;
-        else if (a == "--update") opt.launcher = opt.update = true;
+        else if (a == "--update") opt.launcher = opt.update = true, opt.together = false;
+        else if (a == "--together") opt.launcher = opt.together = true, opt.update = false;
         else if (a == "--ui-shots") opt.uiShots = next();
         else if (a == "--ui-script")
         {
@@ -1443,7 +1447,7 @@ int main(int argc, char** argv)
         else if (a == "--ui-shot-at") opt.uiShotAt = atol(next().c_str());
         else if (a == "--play") opt.play = true;
         // (the last option, from StartAgain: whatever the first start was, a state to load or the launcher, isn't meant again)
-        else if (a == "--play-again") opt.play = opt.again = true, opt.launcher = opt.asStarted = opt.update = false, opt.loadState = 0;
+        else if (a == "--play-again") opt.play = opt.again = true, opt.launcher = opt.asStarted = opt.update = opt.together = false, opt.loadState = 0;
         else if (a == "--load-state") { opt.loadState = std::clamp(atoi(next().c_str()), 1, states::kSlots); opt.play = true; }
         else if (a == "--state-script")
         {
@@ -2573,9 +2577,13 @@ int main(int argc, char** argv)
         ui::Open(true);
         if (hdAgain) ui::Toast(tr("The HD graphics are made again for this version. You can play meanwhile."), 8.0);
         if (uiPages) ui::ShowPage(0);
+        if (opt.together) ui::ShowTogether();
         discord::Show("Start screen", "");
+        // A mod with a program of its own can't be played together: its game isn't this one. (Known once it was played: ownPrograms.)
+        const auto playsAlone = [&] { return !setting("game.mod").empty() && setting("mods.own_program").find("/" + setting("game.mod") + "/") != std::string::npos; };
+        const auto begins = [] { return coop::Now().phase == coop::Phase::Begins; };
         bool play = false, quitLauncher = false, updateAsked = opt.update;
-        while ((!play || makesCharacter() || adds() || brings) && !quitLauncher && update::Now().state != update::State::Installed)
+        while (!begins() && (!play || makesCharacter() || adds() || brings) && !quitLauncher && update::Now().state != update::State::Installed)
         {
             SDL_Event e;
             {
@@ -2702,6 +2710,9 @@ int main(int argc, char** argv)
             }
             m.windowMode = windowMode.Setting();
             if (ui::ShowsStore()) m.store = store::Now();
+            m.coop = coop::Now();
+            m.online = m.coop.room;
+            if (!linkCode.empty() && m.coop.online && m.coop.phase != coop::Phase::Off) PassCode();
             ui::Frame(m, dw, dh, Now());
             listenTo(true);
             for (const ui::Request& r : ui::Take())
@@ -2712,6 +2723,16 @@ int main(int argc, char** argv)
                     startSlot = r.act == ui::Act::PlayFromState ? r.slot : 0;
                     play = true;
                     break;
+                case ui::Act::CoopHost:
+                case ui::Act::CoopJoin:
+                    if (playsAlone()) { ui::Toast(tr("This mod can't be played together."), 6.0); break; }
+                    coopTell();
+                    if (r.act == ui::Act::CoopHost) coop::Host(coopSetup(), r.slot);
+                    else coop::Join(coopSetup(), r.slot);
+                    break;
+                case ui::Act::CoopStart: coop::Start(coopPackage()); break;
+                case ui::Act::CoopLeave: coop::Leave(); break;
+                case ui::Act::EnterCode: together::EnterCode(r.key); break;
                 case ui::Act::UseRom: chooseRom(r.key); break;
 #ifdef __ANDROID__
                 case ui::Act::PickFiles: droid::Pick(host::UserDir + "/.new", r.slot != 0); break;
@@ -2752,6 +2773,7 @@ int main(int argc, char** argv)
                     saveSettings();
                     fprintf(stderr, "settings: changed in the launcher: %s -> %s\n", r.key.c_str(), setting(r.key.c_str(), "(the default)").c_str());
                     if (r.key == "game.eu_language" || r.key == "game.mod") refreshRom();
+                    if (r.key == "game.player" || r.key == "coop.name") coopTell();
                     if (r.key == "display.hud") ui::UseElements(menuElements());
                     if (r.key == "update.check" && updates && setting("update.check", "1") == "1") update::Check();
                     if (r.key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
@@ -2797,6 +2819,8 @@ int main(int argc, char** argv)
         ui::Close();
         update::Finish();
         const bool updated = update::Now().state == update::State::Installed;
+        play = play || begins();
+        if (!begins() && coop::Now().phase != coop::Phase::Off) coop::Leave();
         if (!play || updated)
         {
             store::Finish();            // (else what is being loaded goes on in the game)
@@ -2953,6 +2977,16 @@ int main(int argc, char** argv)
             host::modPlays = true;
             ownProgram = !game::SameProgram(source.data(), source.size(), made.data(), made.size(), why, language >= 0);
             if (opt.ownProgram && !ownProgram) ownProgram = true, why = "nothing (--own-program)";
+            // (for the page for co-op: such a mod can't be played together)
+            if (const std::string known = setting("mods.own_program", "/"); ownProgram != (known.find("/" + name + "/") != std::string::npos))
+            {
+                std::string now = known;
+                if (ownProgram) now += name + "/";
+                else now.erase(known.find("/" + name + "/"), name.size() + 1);
+                if (now == "/") settings.erase("mods.own_program");
+                else settings["mods.own_program"] = now;
+                if (!testRun) SaveSettings(settingsPath, settings);
+            }
             std::string whyNot = "a test";
             const bool adapted = ownProgram && !opt.noAdapt && game::Adapt(source.data(), source.size(), made.data(), made.size(), whyNot);
             rom.swap(made);
@@ -2978,7 +3012,12 @@ int main(int argc, char** argv)
         fprintf(stderr, "mods: error: a mod with a program of its own can't be played together\n");
         log_finish("the mod can't be played together");
         if (!testRun) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Replumbed", (modName + ": " + tr("This mod can't be played together.")).c_str(), nullptr);
-        return 1;
+        coop::Leave();
+        ui::Shutdown();
+        if (playGL) playGL.reset();
+        if (window) SDL_DestroyWindow(window);
+        SDL_Quit();
+        return testRun ? 1 : StartAgain(argv, Again::Together);
     }
 
     // ---- the console
@@ -3232,6 +3271,9 @@ int main(int argc, char** argv)
     bool quit = false, gameFailed = false;
     bool toStart = false;         // (quit: to the start screen)
     bool toUpdate = false;        // (... for the newer version)
+    bool toTogether = false;      // (... its page for co-op)
+    std::string coopLost;         // co-op ended by itself: why
+    double coopLostAt = 0;
     bool toPlay = false;          // (quit: and the game starts once more)
     // Drawing between game frames: the clock's start, the game frames run, the last two frames.
     std::atomic<double> gameStart{0};
@@ -4858,6 +4900,24 @@ int main(int argc, char** argv)
                 if (siteAdding.valid() && siteAdding.wait_for(std::chrono::seconds(0)) == std::future_status::ready) addFromSite(siteAdding.get());
                 if (const std::string why = store::Problem(); !why.empty()) ui::Toast(tr(why), 6.0);
                 if (ui::ShowsStore()) uiModel.store = store::Now();
+                if (coopOn)
+                {
+                    uiModel.coop = coop::Now();
+                    static bool told = false;
+                    if (!told && together::Differs())
+                    {
+                        told = true;
+                        ui::Toast(tr("The games of the players are no longer the same. Start again together."), 12.0);
+                    }
+                    // Without the first player the game ends for everybody: after a while with the message, back to the page with the rooms.
+                    if (coopLost.empty() && together::Failed())
+                    {
+                        coopLost = coopMe ? "The first player has left." : "The connection was lost.";
+                        coopLostAt = Now();
+                        fprintf(stderr, "coop: over: %s\n", coopLost.c_str());
+                    }
+                    if (!coopLost.empty() && Now() - coopLostAt > 4.0) quit = toStart = toTogether = true;
+                }
                 int udw = 0, udh = 0;
                 SDL_GL_GetDrawableSize(window, &udw, &udh);
                 uiModel.windowMode = windowMode.Setting();
@@ -4876,6 +4936,7 @@ int main(int argc, char** argv)
                     case ui::Act::LeaveCode: backUntil = Now() + 0.1; break;
                     case ui::Act::Quit: quit = true; break;
                     case ui::Act::QuitToStart: quit = toStart = true; break;
+                    case ui::Act::OpenTogether: quit = toStart = toTogether = true; break;
                     case ui::Act::Update: quit = toStart = toUpdate = true; break;
                     case ui::Act::Restart: quit = toPlay = true; break;
                     case ui::Act::SaveState: askState(true, r.slot); break;
@@ -5214,7 +5275,7 @@ int main(int argc, char** argv)
                     nsmb::HudState now = nsmb::ReadHudState(playGL->ShownBefore(), *playGL->Shown(), alpha);
                     now.item = nsmb::StoredItem() != 0;
                     now.sheet = playGL->HasHudSheet();
-                    now.face = face;
+                    now.face = face || coopOn;       // (who is on the way there is drawn by this program)
                     now.ownFlag = face && playGL->Character().Flag();
                     // The source sprites still use the full view. Only their destinations move.
                     now.extra = std::round(std::max(0.0f, playGL->TopWidth() - 256.0f));
@@ -5312,6 +5373,8 @@ int main(int argc, char** argv)
             uiModel.looksForOther = playGL->Shown() && (playGL->Shown()->message == 3 || playGL->Shown()->message == 4 || playGL->Shown()->message == PC_MESSAGE_GATHERING);
             uiModel.lost = playGL->HasHudSheet() && playGL->Shown() && playGL->Shown()->message == PC_MESSAGE_INTERRUPTED;
             uiModel.message = uiModel.lost ? ConnectText(PC_MESSAGE_INTERRUPTED) : playGL->HasHudSheet() && playGL->Shown() && playGL->HudFrame() && (playGL->Shown()->hudDrawn >> PC_HUD_MESSAGE & 1) ? ConnectText(playGL->Shown()->message) : "";
+            if (coopOn && !coopLost.empty()) uiModel.message = coopLost, uiModel.lost = true;
+            else if (coopOn && together::Stalled() > 1.5) uiModel.message = "Waiting for the others...";
             if (uiModel.prompt == nsmb::TitlePrompt::Waiting && playGL->Shown())
             {
                 // (not before the title has come out of the black)
@@ -5668,6 +5731,6 @@ int main(int argc, char** argv)
     nds.reset();
     SDL_Quit();
     log_finish(how);
-    if (toStart || toPlay) return StartAgain(argv, toPlay ? Again::Play : toUpdate ? Again::Update : Again::Launcher);
+    if (toStart || toPlay) return StartAgain(argv, toPlay ? Again::Play : toUpdate ? Again::Update : toTogether ? Again::Together : Again::Launcher);
     return gameFailed ? 3 : 0;
 }

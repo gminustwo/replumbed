@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "coop.h"
 #include "hud.h"
 #include "link.h"
 #include "menu_text.h"
@@ -86,6 +87,7 @@ struct Model
     bool looksForOther = false;     // connecting for Mario vs. Luigi: the other player isn't there yet
     bool lost = false;              // ... or isn't anymore: only the message is on the screen
     std::string message;            // connecting for Mario vs. Luigi: what the game says
+    coop::View coop;                // the co-op game, or the room for one
     std::vector<nsmb::HudText> texts;       // over the game's picture, which begins there and has so many pixels for one of the DS's
     float textsX = 0, textsY = 0, textsScale = 0;
 };
@@ -97,6 +99,9 @@ enum class Act
     PlayTogether,     // slot: 0 not after all, 1 on the local network, 2 online
     EnterCode,        // key: the room's
     LeaveCode,
+    CoopHost, CoopJoin,             // a room for co-op; slot: 1 online, 0 on the local network
+    CoopStart, CoopLeave,
+    OpenTogether,                   // (in the game) to the start screen's page for co-op
     UseRom, UseDeluxe, UseWiiU, UseWii, UseWiiTextures,  // key: the file, the folder
     PickFiles,        // (Android) with its own file picker; slot: 1 for more than one
     PickGame,         // (Android) a game that the HD graphics are made from; key: "deluxe", "wiiu", "wii", "wii_textures"
@@ -155,6 +160,7 @@ void ForgetFaces();        // there are other characters: their pictures are rea
 struct Listening { int pack = -1; bool effect = false; };
 Listening Listens();
 void ShowUpdate();      // the start screen's page of the newer version
+void ShowTogether();    // that for co-op
 
 void OpenFolder(const std::string& path);
 }

@@ -19,6 +19,9 @@ enum PlayerLook
     LookOther2, LookOther3, LookOther4          // a character of a player's own: all of its colors but its skin turned
 };
 
+// Of somebody whom this many earlier players are too; own: as a character of a player's own.
+inline int LookAmong(int same, bool own, bool luigi) { return same <= 0 ? LookOwn : (own ? LookOther2 : luigi ? LookLuigi2 : LookMario2) + (same > 3 ? 3 : same) - 1; }
+
 struct PlayerLooks
 {
     int look[kPlayers] = {};

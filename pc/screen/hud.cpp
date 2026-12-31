@@ -325,7 +325,11 @@ struct Layout
             if (now.mates.empty()) picture(now.luigi ? Luigi : Mario, x, 54, 22.5f);
             else
                 for (const HudState::Mate& m : now.mates)
-                    if (m.who == now.leads) Head(m, (x - kPanelX) * k, (54 - kPanelY) * k, 22.5f * k / 62);
+                {
+                    if (m.who != now.leads) continue;
+                    if (now.sheet || m.face) Head(m, (x - kPanelX) * k, (54 - kPanelY) * k, 22.5f * k / 62);
+                    else Circle((x - kPanelX) * k, (55 - kPanelY) * k, 15 * k, m.color, 1.6f * k, 0xFFFFFF, 1.0f);
+                }
         }
     }
 };

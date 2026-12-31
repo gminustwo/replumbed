@@ -697,6 +697,18 @@ int Me()
     return g.state == State::Joined ? g.frames->Me() : 0;
 }
 
+double Stalled()
+{
+    std::lock_guard<std::mutex> hold(g.lock);
+    return g.waitSince && g.state != State::Off ? Now() - g.waitSince : 0.0;
+}
+
+bool Differs()
+{
+    std::lock_guard<std::mutex> hold(g.lock);
+    return g.differing > 0;
+}
+
 bool Failed()
 {
     std::lock_guard<std::mutex> hold(g.lock);
