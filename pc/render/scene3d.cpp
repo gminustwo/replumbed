@@ -24,6 +24,8 @@ const float kJump = 48.0f / 128.0f;
 const float kShrinks = 0.88f;
 // Texture coordinates that move no further (1/16 texels) scroll; others go to another picture.
 const int kTexScroll = 8 * 16;
+// A piece of a picture that repeats itself all over the screen (the light under water, snow) is at least this large.
+const float kTile = 16.0f / 128.0f;
 
 u32 Kind(u32 owner) { return owner & 0xF0000000u; }
 
@@ -92,6 +94,37 @@ template <int comp> int ClipAgainst(Vertex* v, int n, bool farToo)
     return c;
 }
 
+// Such a picture goes on by a whole piece now and then, to stay on the screen: the DS shows no difference, for the piece beside it
+// looks the same. How far of the way (dx, dy) that the polygon at i came was that; 0: none of it.
+void Steps(const SentPolygon* run, int count, int i, const float* x, const float* y, float dx, float dy, float& stepX, float& stepY)
+{
+    stepX = stepY = 0;
+    const SentPolygon& p = run[i];
+    if (p.NumVertices != 4) return;
+    const float w = *std::max_element(x, x + 4) - *std::min_element(x, x + 4), h = *std::max_element(y, y + 4) - *std::min_element(y, y + 4);
+    const bool across = w >= kTile && std::fabs(dx) > w / 2, down = h >= kTile && std::fabs(dy) > h / 2;
+    if (!across && !down) return;
+    const auto beside = [&](float awayX, float awayY) {
+        for (int k = 0; k < count; k++)
+        {
+            const SentPolygon& q = run[k];
+            if (k == i || q.NumVertices != 4 || q.TexParam != p.TexParam || q.TexPalette != p.TexPalette) continue;
+            bool same = true;
+            for (int v = 0; v < 4 && same; v++)
+            {
+                const auto &a = p.Vertices[v], &b = q.Vertices[v];
+                same = b.Position[3] > 0 && a.TexCoords[0] == b.TexCoords[0] && a.TexCoords[1] == b.TexCoords[1] &&
+                       std::fabs(std::fabs((float)b.Position[0] / b.Position[3] - x[v]) - awayX) < 0.25f / 128.0f &&
+                       std::fabs(std::fabs((float)b.Position[1] / b.Position[3] - y[v]) - awayY) < 0.25f / 128.0f;
+            }
+            if (same) return true;
+        }
+        return false;
+    };
+    if (across && beside(w, 0)) stepX = std::round(dx / w) * w;
+    if (down && beside(0, h)) stepY = std::round(dy / h) * h;
+}
+
 bool SamePlace(const Vertex& a, const Vertex& b) { return !memcmp(a.Position, b.Position, sizeof a.Position); }
 }
 
@@ -135,6 +168,7 @@ void Scene3D::PairRuns(Run& now, const Run& before)
     const SentPolygon* b = &Before->Sent[before.first];
     const int n = now.count, m = before.count;
     std::vector<int> with(n, -1);
+    std::vector<std::pair<float, float>> steps(n, {0.0f, 0.0f});
     static thread_local std::vector<u64> sa, sb;
     sa.resize(n);
     sb.resize(m);
@@ -205,6 +239,10 @@ void Scene3D::PairRuns(Run& now, const Run& before)
             }
             for (int v = 0; v < p.NumVertices; v++)
                 if (Length(px[v] - qx[v], py[v] - qy[v], at.dx, at.dy) > 2.0f / 128.0f) at.rigid = false;
+            auto& [stepX, stepY] = steps[i];
+            if (at.rigid) Steps(a, n, i, px, py, at.dx, at.dy, stepX, stepY);
+            at.dx -= stepX, at.dy -= stepY;
+            for (int v = 0; v < p.NumVertices; v++) qx[v] += stepX, qy[v] += stepY;
             pieces.push_back(at);
             for (int v = 0; v < p.NumVertices; v++)
             {
@@ -245,7 +283,7 @@ void Scene3D::PairRuns(Run& now, const Run& before)
         moveX /= (float)(pieces.size() - gone), moveY /= (float)(pieces.size() - gone);
         std::vector<char> taken(m, 0);
         for (const Piece& p : pieces)
-            if (far(p)) with[p.i] = -1;
+            if (far(p)) with[p.i] = -1, steps[p.i] = {0.0f, 0.0f};
         for (int i = 0; i < n; i++)
             if (with[i] >= 0) taken[with[i]] = 1;
         for (const Piece& p : pieces)
@@ -274,8 +312,8 @@ void Scene3D::PairRuns(Run& now, const Run& before)
     {
         Match& t = Matches[now.first + i];
         t.before = whole || jumps || with[i] < 0 ? -1 : before.first + with[i];
-        t.dx = jumps ? 0.0f : moveX;
-        t.dy = jumps ? 0.0f : moveY;
+        t.dx = jumps ? 0.0f : t.before >= 0 ? steps[i].first : moveX;
+        t.dy = jumps ? 0.0f : t.before >= 0 ? steps[i].second : moveY;
     }
     PairedCount += n;
 }
@@ -568,6 +606,7 @@ const Frame3D& Scene3D::At(float alpha, float stretchFrom, float stretchTo)
             else
             {
                 const SentPolygon& q = Before->Sent[t.before];
+                shift(mid, -t.dx, -t.dy);
                 for (int v = 0; v < mid.NumVertices; v++)
                 {
                     auto& a = mid.Vertices[v];
@@ -575,6 +614,7 @@ const Frame3D& Scene3D::At(float alpha, float stretchFrom, float stretchTo)
                     for (int k = 0; k < 4; k++) a.Position[k] = along(b.Position[k], a.Position[k]);
                     for (int k = 0; k < 3; k++) a.Color[k] = (along(b.Color[k], a.Color[k]) & ~0xFFF) + 0xFFF;
                 }
+                shift(mid, t.dx, t.dy);
                 bool scrolls = true;
                 for (int v = 0; v < mid.NumVertices && scrolls; v++)
                     for (int k = 0; k < 2; k++)

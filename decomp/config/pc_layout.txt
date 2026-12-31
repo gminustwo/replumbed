@@ -143,6 +143,7 @@ decomp/src/Nitro/TpInit.cpp TP_GetUserInfo 0xe5
 decomp/src/Minigame/Banner.cpp _ZN8Minigame6Banner5setupEllllls 0x9b3
 decomp/src/Minigame/BannerMotions.cpp _ZN8Minigame6Banner11drawWinnersEv 0x1fe
 decomp/src/Minigame/Games/GameResults.cpp _ZN8Minigame13OnePlayerGame10drawRecordEl 0x55
+decomp/src/Actors/ScreenEffect.cpp _ZN12ScreenEffect8onRenderEv 0x49a
 added pc/game/Watch.cpp
 added pc/game/TitleRows.cpp
 added pc/game/Link.cpp

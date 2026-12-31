@@ -651,6 +651,15 @@ void PlantsTexture(ARMv5* cpu) { cpu->R[2] = cpu->R[5] + (u32)Fx(kPlants); Skip(
 void PlantsLower(ARMv5* cpu) { cpu->R[1] = 0xF8000000 | (u32)(kPlants * 4096 / 128); }
 void PlantsUpper(ARMv5* cpu) { cpu->R[2] = (u32)(kPlants * 4096 / 128); }
 
+// ScreenEffect::onRender: the light under water, snow and so on, all the way across a wide view
+void EffectColumns(ARMv5* cpu)
+{
+    const s32 piece = At<s16>(Fold(cpu->R[9]) + 0x64);
+    s32 width = (s32)cpu->R[2];
+    while (piece > 0 && width << 8 < Value(PC_VIEW_WIDTH) + (piece << 9)) width += piece;
+    Compare(cpu, cpu->R[6], (u32)width);
+}
+
 // Newer Super Mario Bros. DS: its title is a level, with the logo and the line below it as wide as the DS's screen. First they stand in
 // the level, in the middle; then they go where the camera's left end is.
 template <int r> void NewerTitle(ARMv5* cpu) { if ((s32)cpu->R[r] == Word(kCameraX)) cpu->R[r] += (u32)ViewSide(); }
@@ -730,6 +739,7 @@ Hook hooks[] = {
     {0x020120E4, -1, SoundSide, "the sounds' sides", false, {}},
     {0x02166070, 54, LiquidHeight, "water", false, {}}, {0x02166110, 54, LiquidColumns, "", false, {}},
     {0x02165D58, 54, PlantsTexture, "", false, {}}, {0x02165DF4, 54, PlantsLower, "", false, {}}, {0x02165E04, 54, PlantsUpper, "", false, {}},
+    {0x020D6C30, 10, EffectColumns, "", false, {}},
 
     {0x0200696C, -1, TestLevel, "tests", false, {}},
 

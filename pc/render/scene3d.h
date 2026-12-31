@@ -58,7 +58,7 @@ private:
     struct Match                        // what a polygon does between the frames
     {
         int before;                     // the same polygon in the frame before, or -1: it moves by dx, dy
-        float dx, dy;                   // -1..1 across the layer
+        float dx, dy;                   // -1..1 across the layer; with one before: how far its picture, which repeats, went on at once
     };
     static int LiquidPart(const melonDS::SentPolygon* p, int count);
     static void FindRuns(const Frame3D& f, std::vector<Run>& runs);

@@ -17,5 +17,6 @@ decomp/src/Nitro/TpInit.cpp TP_GetUserInfo 0xe8
 decomp/src/Minigame/Banner.cpp _ZN8Minigame6Banner5setupEllllls 0xdb8
 decomp/src/Minigame/BannerMotions.cpp _ZN8Minigame6Banner11drawWinnersEv 0x1bc
 decomp/src/Minigame/Games/GameResults.cpp _ZN8Minigame13OnePlayerGame10drawRecordEl 0x58
+decomp/src/Actors/ScreenEffect.cpp _ZN12ScreenEffect8onRenderEv 0x474
 added pc/game/Sounds.cpp
 added pc/game/WorldMap.cpp
