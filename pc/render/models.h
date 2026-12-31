@@ -35,6 +35,8 @@ public:
     // Its flag, for the strip that shows how far a level is: likewise.
     unsigned Flag() const { return FlagTexture; }
     static const int kFace = 256;
+    // The same picture from a character's file, for the menu: colors with their opacity beside them, not times it. No OpenGL is needed.
+    static bool ReadFace(const std::string& path, int& side, std::vector<uint8_t>& rgba);
     // What the game has to know (PC_MODELS in decomp/include/PC/Values.hpp).
     uint32_t ForTheGame() const { return IsOpen() ? 0x80000000u | (Original ? 0 : Pictures) : 0; }
     // The DS's own models, with the pack kept ready. (The game still draws what it draws with models alone for the frames that it

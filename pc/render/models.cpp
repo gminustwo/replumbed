@@ -208,6 +208,63 @@ bool HasPeople(const std::string& path)
     return in && !memcmp(start, "NSMBMODL", 8) && version == kVersion;
 }
 
+bool Models::ReadFace(const std::string& path, int& side, std::vector<uint8_t>& rgba)
+{
+    std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+    const auto get = [&] { uint32_t v = 0; in.read((char*)&v, 4); return in ? v : 0u; };
+    const auto skip = [&](uint64_t n) { in.seekg((std::streamoff)n, std::ios::cur); };
+    char magic[8] = {};
+    in.read(magic, sizeof magic);
+    const uint32_t version = get(), textures = get(), models = get(), bindings = get();
+    if (!in || memcmp(magic, "NSMBMODL", 8) || version < 1 || version > kVersion) return false;
+    struct Place { uint32_t format, w, h, size; std::streamoff at; };
+    std::vector<Place> pictures;
+    for (uint32_t i = 0; i < textures && in; i++)
+    {
+        Place p{get(), get(), get(), 0, 0};
+        const uint32_t mips = get();
+        skip(4);
+        for (uint32_t m = 0; m < mips && in; m++)
+        {
+            const uint32_t size = get();
+            if (!m) p.size = size, p.at = in.tellg();
+            skip(size);
+        }
+        pictures.push_back(p);
+    }
+    for (uint32_t i = 0; i < models && in; i++)
+    {
+        uint32_t n[7];
+        skip(32);
+        for (uint32_t& x : n) x = get();
+        skip((uint64_t)n[0] * sizeof(Bone) + (uint64_t)n[1] * 48 + (uint64_t)n[2] * sizeof(Material) + (uint64_t)n[3] * sizeof(Range)
+             + (uint64_t)n[4] * (version == 1 ? offsetof(Corner, color) : sizeof(Corner)) + (uint64_t)n[5] * 4);
+        for (uint32_t k = 0; k < n[6] && in; k++)
+        {
+            skip(12);
+            skip((uint64_t)get() * n[0] * 48);
+        }
+    }
+    for (uint32_t i = 0; i < bindings && in; i++)
+    {
+        const uint32_t use = get();
+        get();
+        const uint32_t number = get();
+        if (use != 3 || number >= pictures.size()) continue;
+        const Place& p = pictures[number];
+        if ((p.format & 7) != 0 || p.w != p.h || !p.w || p.w > 2048 || p.size != (uint64_t)p.w * p.h * 4) return false;
+        side = (int)p.w;
+        rgba.resize(p.size);
+        in.seekg(p.at);
+        in.read((char*)rgba.data(), (std::streamsize)rgba.size());
+        for (size_t k = 0; k < rgba.size(); k += 4)
+            if (const int a = rgba[k + 3]; a && a < 255)
+                for (int c = 0; c < 3; c++) rgba[k + c] = (uint8_t)std::min(255, rgba[k + c] * 255 / a);
+        return (bool)in;
+    }
+    return false;
+}
+
 bool Models::Open(const std::string& path, bool enemies, bool objects, uint32_t people, std::string& why)
 {
     Close();

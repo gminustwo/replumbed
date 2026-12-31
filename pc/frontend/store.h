@@ -1,5 +1,5 @@
 // The mods of the project's own site (github.com/gminustwo/mods), from inside the program: its list, loading one, and which of its files are
-// here, so that they can be taken away again. What is loaded is added as any other file is (added.h), by the start screen.
+// here, so that they can be taken away again. What is loaded is added as any other file is (added.h), by the start screen or the running game.
 //
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #pragma once
@@ -20,6 +20,7 @@ struct Mod
     std::shared_ptr<const std::string> picture;             // a .png (null: not there yet)
     State state = State::Not;
     float progress = 0.0f;                                  // Loading: 0 to 1
+    std::vector<std::string> files;                         // Installed, Old: as FilesOf
 };
 struct View
 {
@@ -45,5 +46,5 @@ std::string Problem();
 std::vector<std::string> FilesOf(const std::string& id);
 void Added(const std::string& id, const std::vector<std::string>& files);       // files empty: it could not be added
 void Removed(const std::string& file);
-void Finish();                          // what is being loaded isn't any more
+void Finish();                          // at the end of the program: what is being loaded isn't any more
 }

@@ -206,7 +206,6 @@ const char* MenuText::operator()(const char* english) const
 
         // Launcher and game files
         {"Levels and games", {"Niveaux et jeux", "Level und Spiele", "Livelli e giochi", "Niveles y juegos", "コースとゲーム", "코스와 게임", "关卡和游戏"}},
-        {"Turning one on or off requires a restart", {"Tout changement nécessite un redémarrage", "Eine Änderung erfordert einen Neustart", "Ogni modifica richiede un riavvio", "Cualquier cambio requiere reiniciar", "変更を反映するには再起動が必要です", "변경 사항을 적용하려면 게임을 다시 시작하세요", "启用或停用后需重启游戏"}},
         {"Restart required", {"Redémarrage requis", "Neustart erforderlich", "Riavvio richiesto", "Hay que reiniciar", "再起動が必要です", "다시 시작 필요", "需要重启"}},
         {"Get mods", {"Obtenir des mods", "Mods holen", "Scarica mod", "Obtener mods", "MODを入手", "모드 다운로드", "获取模组"}},
         {"Texture packs", {"Packs de textures", "Texturpakete", "Pacchetti di texture", "Paquetes de texturas", "テクスチャパック", "텍스처 팩", "纹理包"}},
@@ -280,6 +279,7 @@ const char* MenuText::operator()(const char* english) const
         {"Loading...", {"Chargement...", "Wird geladen...", "Caricamento...", "Cargando...", "読み込み中…", "불러오는 중…", "正在加载…"}},
         {"Character", {"Personnage", "Figur", "Personaggio", "Personaje", "キャラクター", "캐릭터", "角色"}},
         {"The list of mods could not be loaded.", {"Impossible de charger la liste des mods.", "Die Mod-Liste konnte nicht geladen werden.", "Impossibile caricare l'elenco dei mod.", "No se pudo cargar la lista de mods.", "MOD一覧を読み込めませんでした。", "모드 목록을 불러올 수 없습니다.", "无法加载模组列表。"}},
+        {"Everything on the site is installed.", {"Tout ce qui est sur le site est installé.", "Alles auf der Website ist installiert.", "Tutto ciò che è sul sito è installato.", "Todo lo que hay en el sitio está instalado.", "サイトのMODはすべてインストール済みです。", "사이트의 모드가 모두 설치되어 있습니다.", "网站上的模组均已安装。"}},
         {"The file could not be written.", {"Impossible d'écrire le fichier.", "Datei konnte nicht geschrieben werden.", "Impossibile scrivere il file.", "No se pudo escribir el archivo.", "ファイルを書き込めませんでした。", "파일을 쓸 수 없습니다.", "无法写入文件。"}},
         {"The download did not finish.", {"Le téléchargement n'a pas abouti.", "Der Download wurde nicht abgeschlossen.", "Il download non è stato completato.", "La descarga no se completó.", "ダウンロードが完了しませんでした。", "다운로드가 완료되지 않았습니다.", "下载未完成。"}},
         {"The download was damaged.", {"Le téléchargement est endommagé.", "Der Download ist beschädigt.", "Il download è danneggiato.", "La descarga está dañada.", "ダウンロードしたファイルが破損しています。", "다운로드한 파일이 손상되었습니다.", "下载的文件已损坏。"}},
