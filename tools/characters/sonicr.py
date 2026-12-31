@@ -23,8 +23,10 @@ BANK = 0xea
 JUMP, RUSH, DASH, SKID, RING = 47, 54, 53, 37, 38
 VOICE = {'jump': JUMP, 'triple_jump': RUSH, 'spin_jump': RUSH, 'cannon': DASH, 'win': RING, 'skid': SKID}
 
-# The disc's music that he clears levels to, in turn: the title's, and that of the table with a race's times.
-CLEAR = 2, 21
+# The disc's music that he clears levels to, in turn, (track, where in it, seconds): "Super Sonic Racing" from its chorus on, and that of the
+# table with a race's times.
+CLEAR = (11, 35.14), (21, 0)
+FADE = 220                                              # samples: so that one which begins in the middle doesn't click
 
 Racer = namedtuple('Racer', 'parts pictures palettes light motion')
 
@@ -107,7 +109,16 @@ class Game:
 
     def clear(self):
         """For tune.pack. Empty: there is only the data track."""
-        return [(a, saturn.CD_RATE) for a in (saturn.music(self.path, track) for track in CLEAR) if a is not None]
+        out = []
+        for track, start in CLEAR:
+            a = saturn.music(self.path, track)
+            if a is None:
+                continue
+            a = a[:, round(start * saturn.CD_RATE):].copy()
+            if start:
+                a[:, :FADE] *= np.linspace(0, 1, FADE)
+            out.append((a, saturn.CD_RATE))
+        return out
 
 
 def rgb(c):
