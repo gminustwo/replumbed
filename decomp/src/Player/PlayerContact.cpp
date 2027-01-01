@@ -33,7 +33,11 @@ inline void Player::stompPlayer(Player& other, s32 side, fx32 height, const Play
         return;
     u32 groundPounded = checkGroundpoundBump();
     fx32 velocityX = side * (groundPounded ? FX32(2) : FX32(1));
+#ifdef PC_COOP
+    if (groundPounded && !other.isMega() && !other.isStarman())     // (else who is below goes on)
+#else
     if (!other.isMega() && !other.isStarman())
+#endif
         other.bumpUp(velocityX, groundPounded, true);
     if (luigi.collisionFlag & TOUCHES_CEILING)
         return;
@@ -149,7 +153,12 @@ void Player::activeCallback(ActiveCollider& self, ActiveCollider& other)
             Player& right = overlap < 0 ? luigi : mario;
             s32 side = overlap < 0 ? -1 : 1;                // the way Mario has to go
             fx32 speed = left.velH - right.velH;
-            bool pushes = mario.isStarman() || luigi.isStarman() || mario.constrainedMovement == CONSTRAINED_PUSHING
+#ifdef PC_COOP
+            bool pushes = true ||                           // nobody is knocked over by who only runs into them
+#else
+            bool pushes =
+#endif
+                mario.isStarman() || luigi.isStarman() || mario.constrainedMovement == CONSTRAINED_PUSHING
                 || luigi.constrainedMovement == CONSTRAINED_PUSHING;
             if (!pushes && speed >= HARD_BUMP_VELOCITY) {
                 mario.tryPlayerBump(Vec2(side * FX32(2), FX32(3)));

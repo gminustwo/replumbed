@@ -6,7 +6,8 @@
 // 0x71 every 90 frames from 3000 to 4000, as if it fell on it; with a seventh number, the place of a word in the object, only while that
 // is 0, and the player hangs high above it the rest of the time. SET="3000:_ZN4Game22playerInventoryPowerupE:5" writes a byte at
 // a variable of the game's in frame 3000, POKE="3000:0x71:0x400:150" 16 bits at 0x400 in the object 0x71 (ITEM among the keys: who touches the stored item). WATCH="symbol+4,..." tells
-// when a word of the game's variables changes. HEAPS=1 prints what is left
+// when a word of the game's variables changes. TURNS=1 tells of players who go against the direction that they hold, and how long
+// each was in a bubble; TRACE=3000:3200 prints in these frames where the players and the picture are. HEAPS=1 prints what is left
 // of the game's memory. With SOUND=file the sound goes there (16-bit stereo, 32768 Hz). For work on pc/host and
 // pc/game.
 #include <cstdio>
@@ -215,6 +216,9 @@ int main(int argc, char** argv)
             if (sscanf(part.c_str(), "%ld:%ld:%d:%i:%d:%ld:%i", &d.from, &d.every, &d.player, (int*)&d.object, &d.above, &d.to, &d.guard) >= 6 && d.every > 0) drops.push_back(d);
         }
     }
+    const bool turns = getenv("TURNS") && !original;
+    long traceFrom = 0, traceTo = 0;
+    if (getenv("TRACE") && !original) sscanf(getenv("TRACE"), "%ld:%ld", &traceFrom, &traceTo);
     FILE* sound = getenv("SOUND") ? fopen(getenv("SOUND"), "wb") : nullptr;
     const auto start = std::chrono::steady_clock::now();
     for (long frame = 0; frame < frames; frame++)
@@ -259,6 +263,51 @@ int main(int argc, char** argv)
         for (; bounds && told < game::At<u32>(bounds); told++) printf("%ld: an array's end is passed at %s\n", frame, game::Name(game::At<u32>(places + told * 4)).c_str());
         for (Word& w : watched)
             if (const u32 at = Place(w.name), now = at ? game::At<u32>(at) : 0; now != w.value) printf("%ld: %s %08X -> %08X\n", frame, w.name.c_str(), w.value, now), w.value = now;
+        if (frame >= traceFrom && frame < traceTo)
+        {
+            static const u32 players = game::Symbol("_ZN4Game7playersE");
+            static const u32 camera = game::Symbol("_ZN5Stage7cameraXE"), width = game::Symbol("_ZN5Stage11cameraWidthE"), focus = game::Symbol("_ZN5Stage11cameraFocusE");
+            printf("%ld: picture %.1f to %.1f, focus %.1f", frame, game::At<s32>(camera) / 4096.0, (game::At<s32>(camera) + game::At<s32>(width)) / 4096.0, game::At<s32>(focus + 4) / 4096.0);
+            for (int i = 0; i < 4; i++)
+                if (const u32 at = game::At<u32>(players + 4 * i))
+                    printf("  [%d] x %.2f y %.2f velH %.2f to %.2f dir %d keys %X phys %X sub %X state %s", i + 1, game::At<s32>(at + 0x60) / 4096.0, game::At<s32>(at + 0x64) / 4096.0, game::At<s32>(at + 180) / 4096.0,
+                           game::At<s32>(at + 184) / 4096.0, game::At<u8>(at + 701), keys[i], game::At<u32>(at + 1920), game::At<u32>(at + 1916), game::Name(game::At<u32>(at + 2432)).substr(11, 12).c_str());
+            printf("\n");
+        }
+        if (turns)
+        {
+            // (a player who has held one direction for 40 frames and goes the other way)
+            static const u32 players = game::Symbol("_ZN4Game7playersE"), camera = game::Symbol("_ZN5Stage7cameraXE"), leads = game::Symbol("_ZN4Game13localPlayerIDE");
+            static s32 was[4], held[4], wrong[4], way[4];
+            const u32 phases = game::GetValue(PC_OUT_COOP_PHASES);
+            for (int i = 0; i < 4; i++)
+            {
+                static long since[4];
+                if (const bool bubble = (phases >> 4 * i & 15) == 2; bubble != (since[i] != 0))
+                {
+                    if (!bubble) printf("%ld: bubble: player %d was in it for %ld frames\n", frame, i + 1, frame - since[i]);
+                    since[i] = bubble ? frame : 0;
+                }
+                const u32 at = game::At<u32>(players + 4 * i);
+                const int want = at ? (int)(keys[i] >> 4 & 1) - (int)(keys[i] >> 5 & 1) : 0;
+                held[i] = want && want == way[i] ? held[i] + 1 : 0, way[i] = want;
+                const s32 x = at ? game::At<s32>(at + 0x60) : 0, step = x - was[i];
+                was[i] = x;
+                if (held[i] > 40 && step * want < -0x200 && step * want > -0x20000)
+                {
+                    if (++wrong[i] == 8)
+                        printf("%ld: turned: player %d holds %s for %d and goes %.2f a frame: velH %.2f target %.2f external %.2f, direction %d, x %.0f, camera %.0f, leads %u, phases %07X, flags action %X sub %X physics %X collision %X environment %X, constrained %u transit %u lock %u, state %s\n",
+                               frame, i + 1, want > 0 ? "right" : "left", held[i], step / 4096.0, game::At<s32>(at + 180) / 4096.0, game::At<s32>(at + 184) / 4096.0, game::At<s32>(at + 2832) / 4096.0,
+                               game::At<u8>(at + 701), x / 4096.0, game::At<s32>(camera) / 4096.0, game::At<u32>(leads), phases, game::At<u32>(at + 1912), game::At<u32>(at + 1916), game::At<u32>(at + 1920),
+                               game::At<u32>(at + 1928), game::At<u32>(at + 1936), game::At<u8>(at + 1961), game::At<u8>(at + 1968), game::At<u8>(at + 3006), game::Name(game::At<u32>(at + 2432)).c_str());
+                }
+                else
+                {
+                    if (wrong[i] >= 8) printf("%ld: turned: player %d went the wrong way for %d frames\n", frame, i + 1, wrong[i]);
+                    wrong[i] = 0;
+                }
+            }
+        }
         s16 samples[4096];
         for (int n; sound && (n = nds->SPU.ReadOutput(samples, 2048)) > 0;) fwrite(samples, 4, n, sound);
         if (frame % every == every - 1)

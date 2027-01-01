@@ -63,6 +63,7 @@ void placePlayers(u8 entranceType);                     // side by side, or one 
 bool followsOut(Player& player, u8 spawnType);          // when it is made: true if it has to wait
 void update();                                          // in each frame, before the players
 void updateCamera();
+fx32 pullPicture(fx32 left);                            // how far to move one that begins there, for all to be in it
 fx32 getZoom(fx32 zoom);                                // or more, for all to be in the picture
 bool keepInPicture(Player& player);                     // true when the edge stopped it
 bool fallsOut(const Player& player);                    // into a pit, and not only out of the picture

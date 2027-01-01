@@ -148,7 +148,7 @@ The main game for two to four players in one picture, as in New Super Mario Bros
   comes back in a bubble, which floats to the others. L (LB on a controller) gets into one at any time. The course is lost only when nobody
   is left in it. What the screen shows over the picture, such as the way to the course's end, is see-through while somebody is behind it.
 - Everybody has lives of their own; who has none left watches until the course is over. Coins, Star Coins and the stored item are for all.
-  Players can't hurt each other. Whoever goes through a pipe or a door takes the others along, and anyone can finish the course.
+  Players can't hurt each other or knock each other over. Whoever goes through a pipe or a door takes the others along, and anyone can finish the course.
 - The game is paused for all, by anyone.
 - If somebody leaves, the others play on; without the first player the game ends for everybody.
 - Achievements don't count in co-op, and mods with a program of their own can't be played in it.
