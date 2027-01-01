@@ -216,6 +216,120 @@ float Length(const float* m, int column)
     return std::sqrt(m[column] * m[column] + m[4 + column] * m[4 + column] + m[8 + column] * m[8 + column]);
 }
 
+// The DS updates the carried actor before drawing the current pose. Use
+// this frame's wrists for rendering, leaving the actor and its hitbox alone.
+struct Grip
+{
+    enum Joint { LeftArm = 9, LeftWrist = 11, RightArm = 12, RightElbow, RightWrist };
+    const melonDS::SentModel* body;
+    uint32_t owner;
+    float center[3], turn[2][12], side[3], up[3], forward[3];
+
+    // Rotate the whole arm about its shoulder. The forearm keeps its bend
+    // and the glove stays on the wrist. The two DS hands face different ways.
+    void Aim(int arm, const float* shoulder, const float* wrist)
+    {
+        float x = 0, z = 0;
+        for (int c = 0; c < 3; c++)
+        {
+            const float d = wrist[c] - shoulder[c];
+            x += d * side[c];
+            z += d * forward[c];
+        }
+        const float angle = z > 0.01f ? (arm ? -0.36f : 0.25f) - std::atan2(x, z) : 0;
+        const float co = std::cos(angle), si = std::sin(angle);
+        float* m = turn[arm];
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                m[r * 4 + c] = (r == c ? 1.0f : 0.0f)
+                    + (co - 1) * (side[r] * side[c] + forward[r] * forward[c])
+                    + si * (side[r] * forward[c] - forward[r] * side[c]);
+        SetMove(m, shoulder, shoulder);
+    }
+
+    bool Read(const Frame3D& frame, const melonDS::SentModel& player)
+    {
+        if (player.FirstJoint > frame.Joints.size() || player.JointCount > frame.Joints.size() - player.FirstJoint) return false;
+        float joints[RightWrist + 1][3];
+        bool seen[RightWrist + 1] = {};
+        for (uint32_t i = 0; i < player.JointCount; i++)
+        {
+            const auto& j = frame.Joints[player.FirstJoint + i];
+            if (j.Node < LeftArm || j.Node > RightWrist) continue;
+            for (int c = 0; c < 3; c++) joints[j.Node][c] = j.Matrix[12 + c] / 4096.0f;
+            seen[j.Node] = true;
+        }
+        if (!seen[LeftArm] || !seen[LeftWrist] || !seen[RightArm] || !seen[RightWrist]) return false;
+        float base[12];
+        FromDS(player.Base, base);
+        const float x = Length(base, 0), y = Length(base, 1), z = Length(base, 2);
+        if (std::min({x, y, z}) < 1e-6f) return false;
+        body = &player;
+        owner = player.Held & ~PC_HELD_THROW;
+        float offset = 0;
+        for (int c = 0; c < 3; c++)
+        {
+            side[c] = base[4 * c] / x;
+            up[c] = base[4 * c + 1] / y;
+            forward[c] = base[4 * c + 2] / z;
+            center[c] = (joints[LeftWrist][c] + joints[RightWrist][c]) * 0.5f;
+            offset += (center[c] - base[4 * c + 3]) * side[c];
+        }
+        if (player.Held & PC_HELD_THROW)
+        {
+            // The right hand swings over the cap. Follow the forearm until release.
+            if (!seen[RightElbow]) return false;
+            const float* hand = joints[RightWrist];
+            for (int c = 0; c < 3; c++) center[c] = hand[c] - joints[RightElbow][c];
+            const float reach = std::hypot(center[0], center[1], center[2]);
+            if (reach < 1e-6f) return false;
+            float swing = 0;
+            for (int c = 0; c < 3; c++) swing += center[c] * forward[c] / reach;
+            const float lift = std::clamp(2.0f + 3.0f * swing, 0.0f, 5.0f);
+            for (int c = 0; c < 3; c++) center[c] = hand[c] + 8.6f * center[c] / reach + lift * up[c];
+            return true;
+        }
+        // Keep the shell centered on the chest. Its radius stays the same
+        // even when the player is small and the forearms are shorter.
+        const float distance = 10.0f - 0.7f * x;
+        for (int c = 0; c < 3; c++) center[c] += distance * forward[c] + 0.6f * up[c] - offset * side[c];
+        Aim(0, joints[LeftArm], joints[LeftWrist]);
+        Aim(1, joints[RightArm], joints[RightWrist]);
+        return true;
+    }
+
+    // The Koopa sprite spins about its own axis and sits on a fixed depth
+    // layer. Its replacement should face the same way as the carrier.
+    void FacePlayer(melonDS::SentModel& shell) const
+    {
+        for (int c = 0; c < 3; c++)
+        {
+            shell.Base[c] = (int32_t)std::round(4096 * side[c]);
+            shell.Base[4 + c] = (int32_t)std::round(4096 * up[c]);
+            shell.Base[8 + c] = (int32_t)std::round(4096 * forward[c]);
+        }
+    }
+
+    void Move(const melonDS::SentModel& s, const std::string& model, std::vector<float>& bones) const
+    {
+        // Height of the grip above the origin, in DS pixels. Spiny is upside
+        // down and its model has a different scale, so use its local up axis.
+        float base[12];
+        FromDS(s.Base, base);
+        const float scale = Length(base, 1);
+        if (scale < 1e-6f || std::fabs(center[0] - base[3]) > 48.0f) return;     // copy across a wrap
+        float height = s.Own ? 7.0f : 6.0f;
+        if (model == "jump_step") height = 8.0f;    // between the top and bottom plates
+        if (model == "bombhei") height = 9.0f;      // hold the body below the fuse
+        if (model == "met_shell") height = 4.0f;    // its root sits below the origin
+        for (int c = 0; c < 3; c++)
+        {
+            const float shift = center[c] - (base[4 * c + 3] + base[4 * c + 1] * height / scale);
+            for (size_t j = 4 * c + 3; j < bones.size(); j += 12) bones[j] += shift;
+        }
+    }
+};
+
 uint64_t KeyOf(bool own, uint32_t key) { return (uint64_t)own << 32 | key; }
 }
 
@@ -629,6 +743,22 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
 {
     out.clear();
     ClocksNext.clear();
+    Grip grips[kPlayers];
+    int count = 0;
+    for (const auto& body : f.Models)
+    {
+        if (!body.Held || count == kPlayers || body.End <= body.First || body.End > f.Sent.size()) continue;
+        Grip& grip = grips[count];
+        if (!grip.Read(f, body)) continue;
+        // A character and an enemy may come from different packs. Leave a
+        // mixed DS/HD pair alone if one of the two models isn't replaced.
+        const auto replaced = [&](const melonDS::SentModel& sent) {
+            return std::any_of(Packs.begin(), Packs.end(), [&](const Models* pack) { return !pack->Original && pack->Has(sent); });
+        };
+        if (replaced(body) && std::any_of(f.Models.begin(), f.Models.end(), [&](const melonDS::SentModel& s) {
+            return s.Owner == grip.owner && (s.Own || (s.End > s.First && s.End <= f.Sent.size())) && replaced(s);
+        })) count++;
+    }
     for (const melonDS::SentModel& s : f.Models)
     {
         auto it = Bindings.find(KeyOf(s.Own, s.Key));
@@ -660,7 +790,16 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         for (int r = 0; r < 4; r++)
             for (int c = 0; c < 4; c++) t.projection[r * 4 + c] = s.Projection[r * 4 + c] / 4096.0f;     // (columns first, as OpenGL's)
         for (int i = 0; i < 6; i++) t.viewport[i] = (float)s.Viewport[i];
-        if (s.Own) Move(m, s, t, clocks);
+        const Grip* held = nullptr;
+        for (int i = 0; i < count; i++)
+            if (s.Owner == grips[i].owner) held = &grips[i];
+        if (held && s.Own && s.Key == PC_MODEL_SHELL)
+        {
+            auto shell = s;
+            held->FacePlayer(shell);
+            Move(m, shell, t, clocks);
+        }
+        else if (s.Own) Move(m, s, t, clocks);
         else if ((s.Variant & PCFireSnake::Tag) && !m.motions.empty())
         {
             const Motion* clip = &m.motions.front();
@@ -670,6 +809,20 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
             Pose(m, *clip, time * (clip->frames - 1), s, t);
         }
         else Place(m, f, s, t);
+        if (held) held->Move(s, m.name, t.bones);
+        for (int i = 0; i < count; i++)
+        {
+            const Grip& grip = grips[i];
+            if (&s != grip.body || (s.Held & PC_HELD_THROW)) continue;
+            for (size_t k = 0; k < m.bones.size(); k++)
+            {
+                const int joint = m.bones[k].joint;
+                if (joint < Grip::LeftArm || joint > Grip::RightWrist) continue;
+                float moved[12];
+                Multiply(grip.turn[joint >= Grip::RightArm], &t.bones[k * 12], moved);
+                memcpy(&t.bones[k * 12], moved, sizeof moved);
+            }
+        }
         if (FaceTexture && s.Variant & kInPipe) InPipe(s, t);          // (the others are as wide as the DS's)
         float at[3], root[4] = {};
         Apply(t.bones.data(), m.bones[0].pivot, at);

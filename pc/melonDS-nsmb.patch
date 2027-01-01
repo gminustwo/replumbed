@@ -162,7 +162,7 @@
  
      poly->Attr = CurPolygonAttr;
      poly->TexParam = TexParam;
-@@ -2148,6 +2200,51 @@
+@@ -2148,6 +2200,52 @@
  
                  switch (entry.Command)
                  {
@@ -190,6 +190,7 @@
 +                    else if (what == 0x80000002) SentModels.back().Variant = value;
 +                    else if (what == 0x80000003) SentModels.back().Motion = value;
 +                    else if (what == 0x80000004) SentModels.back().Time = value;
++                    else if (what == 0x80000006) SentModels.back().Held = value;
 +                    else if (what == 0x80000005)
 +                    {
 +                        SentModels.back().End = (u32)SentPolygons.size();
@@ -214,7 +215,7 @@
                  case 0x16: // load 4x4
                      if (MatrixMode == 0)
                      {
-@@ -2486,6 +2583,14 @@
+@@ -2486,6 +2584,14 @@
                  }
  
                  RenderNumPolygons = NumPolygons;
@@ -229,7 +230,7 @@
                  RenderFrameIdentical = false;
              }
              else
-@@ -2521,12 +2626,17 @@
+@@ -2521,12 +2627,17 @@
          if (FlushRequest)
          {
              CurRAMBank = CurRAMBank?0:1;
@@ -249,7 +250,7 @@
  
              FlushRequest = 0;
          }
-@@ -2581,6 +2691,11 @@
+@@ -2581,6 +2692,11 @@
      return ScrolledLine;
  }
  
@@ -302,7 +303,7 @@
 +{
 +    u32 Owner, Part;
 +    bool Own;           // a model that the program has, not one of the DS's: it has no polygons
-+    u32 Key, Variant, Motion, Time;
++    u32 Key, Variant, Motion, Time, Held;
 +    u32 First, End;
 +    u32 FirstJoint, JointCount;
 +    u32 Viewport[6];

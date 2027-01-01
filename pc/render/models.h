@@ -46,6 +46,7 @@ public:
 
     // Only the pictures and models that are in use are kept: what a part comes from may be up to the player, so several packs may be open.
     // Where that pack (while it is open) has a model too, this one's isn't drawn.
+    void SetPacks(const std::vector<const Models*>& packs) { Packs = packs; }
     void SetBelow(const std::vector<const Models*>& others) { Above = others; }
     // Co-op: this is the character of these players only (a bit for each), and how each player's colors are changed.
     void SetPlayers(uint32_t whose, const PlayerLooks& looks) { Whose = whose, Looks = looks; }
@@ -121,7 +122,7 @@ private:
     std::unordered_map<uint64_t, int> Bindings;
     uint32_t Pictures = 0;
     unsigned FaceTexture = 0, FlagTexture = 0;      // (of Textures)
-    std::vector<const Models*> Above;
+    std::vector<const Models*> Packs, Above;
     uint32_t Whose = ~0u;
     PlayerLooks Looks;
     bool Original = false;
