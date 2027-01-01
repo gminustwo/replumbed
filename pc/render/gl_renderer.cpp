@@ -1106,6 +1106,7 @@ const ScreenPrograms::Program* GLRenderer::UseProgram(int n, const LineRun& r, f
     }
     glUniform2f(at[P::Scale], scaleX, scaleY);
     glUniform1f(at[P::Wide], wide);
+    glUniform1i(at[P::Grassland], n == 0 && wide > 256.0f && Current && Current->backdrop.grassland);
     const float wide3D = std::max(256.0f, Current ? Current->gameWidth : 256.0f);
     glUniform1f(at[P::Wide3D], wide3D);
     glUniform2i(at[P::LevelOrigin], LevelOriginX, LevelOriginY);

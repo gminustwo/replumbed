@@ -44,7 +44,7 @@ public:
     {
         Run, RunScroll, RunLines, Cells, Wide, Wide3D, Narrow, Room, Pipes, Bare, Shift, LevelOrigin, LevelSides, LevelLoop, LevelEntries,
         LevelChunkCount, LevelTileCount, Shift3D, Scale3D, Scale, BGMask, OBJMask, PieceFrom, PieceTo, Piece, Opacity, TopScale, TopWide,
-        TopLines, HdBase, HdGroundAt, HdLod, kUniforms
+        TopLines, HdBase, HdGroundAt, HdLod, Grassland, kUniforms
     };
     // The texture unit of each sampler.
     enum Unit { BG, OBJ, Pal, OAM, Lines, List, SprPos, Layer3D, Layer3DHigh, LevelMap, HdMap, HdSpr, HdXf, HdTiles, BehindUnit, kUnits };

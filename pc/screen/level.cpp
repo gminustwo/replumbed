@@ -293,6 +293,8 @@ bool ReadBackdrop(render::Backdrop& out)
     if (!w.Found()) return true;
     const uint32_t layout = game::At<uint32_t>(w.layout), area = game::At<uint32_t>(w.stageBlocks);
     if (!InRam(layout, 0x500)) return true;
+    // StageLayout::scrollForegroundX handles this picture specially (StageLayer::screenID, FOREGROUND_GRASSLAND).
+    out.grassland = game::At<uint16_t>(layout + In().foregrounds + p * 0xC) == 8;
     if (InRam(area, 4) && (game::At<uint16_t>(area + 2) & 0x20)) out.loop = game::At<uint16_t>(layout + In().wrapMask) + 1;
     else if (const int part = game::At<uint8_t>(w.loop + p) - 1, view = game::At<uint8_t>(layout + In().viewIDs + p); part >= 0 && part < 4 && view < 16)
     {

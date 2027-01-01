@@ -63,6 +63,7 @@ uniform usampler2D u3D;
 uniform sampler2D u3DHi;        // the 3D layer drawn by the GPU (GL3D): b, g, r (/63), alpha (/31)
 uniform float uWide;             // this screen's width in DS pixels (256, or a wide view's)
 uniform float u3DWide;           // the width the game's 3D covers (squeezed into 256 pixels by the game)
+uniform bool uGrassland;         // only the second half of BG3 repeats
 uniform uint uNarrow;            // what of that picture ends where it does, or goes on beside it (Frame::narrowLayers)
 uniform vec2 uRoom;              // a level's room that is narrower than the screen: where its sides are in the picture (0, 0: none)
 uniform uint uPipes[16], uBare[16];  // LevelLayer::pipes, bare
@@ -171,6 +172,11 @@ void affinePos(int n, float u, float v, out uint fX, out uint fY)
     float oa = turned.x, oc = turned.y;
     fX = uint(refX + int(round(u * (float(A) + oa) + dy * float(B) + ox)));
     fY = uint(refY + int(round(u * (float(C) + oc) + dy * float(D) + oy)));
+
+    // A wide view can wrap past the 512-pixel map before the game replaces the castle on the left.
+    // Sample the hills at 256..511 for the part that wrapped, leaving the first pass alone.
+    if (n == 3 && uGrassland && int(fX) >= (512 << 8))
+        fX |= 256u << 8;
 }
 
 uint bgAffine(int n, float u, float v)
@@ -856,7 +862,7 @@ void main()
 const char* const kUniformNames[ScreenPrograms::kUniforms] = {
     "uRun", "uRunScroll", "uRunLines", "uCells", "uWide", "u3DWide", "uNarrow", "uRoom", "uPipes", "uBare", "uShift", "uLevelOrigin", "uLevelSides",
     "uLevelLoop", "uLevelEntries", "uLevelChunkCount", "uLevelTileCount", "u3DShift", "u3DScale", "uScale", "uBGMask", "uOBJMask", "uPieceFrom",
-    "uPieceTo", "uPiece", "uOpacity", "uTopScale", "uTopWide", "uTopLines", "uHdBase", "uHdGroundAt", "uHdLod"};
+    "uPieceTo", "uPiece", "uOpacity", "uTopScale", "uTopWide", "uTopLines", "uHdBase", "uHdGroundAt", "uHdLod", "uGrassland"};
 const char* const kSamplers[ScreenPrograms::kUnits] = {"uBG", "uOBJ", "uPal", "uOAM", "uLines", "uList", "uSprPos", "u3D", "u3DHi", "uLevel", "uHdMap", "uHdSpr",
                                                        "uHdXf", "uHdTiles", "uBehind"};
 const char* const kKinds[] = {"OFF", "TEXT16", "TEXT256", "TEXT256X", "AFFINE", "TILES", "TILESX", "LEVEL", "LEVELX", "BITMAP256", "BITMAP", "3D", "3DHIGH", "BEHIND"};
