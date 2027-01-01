@@ -21,8 +21,9 @@ namespace
 const uint32_t kVersion = 3;                    // (2 had no Persons, 1 no colors at its corners)
 const int kMaxBones = 128;
 const float kJump = 48.0f / 128.0f;             // (as in scene3d.cpp)
-enum { FlagCut = 1, FlagEyes = 4 };             // (eyes: its looks are those, not the variant's)
+enum { FlagCut = 1, FlagEyes = 4, FlagFrames = 8 };             // (eyes: its looks are those, not the variant's)
 enum { FlagLit = 0x100, FlagShines = 0x200, FlagAround = 0x400, FlagStar = 0x800 };       // (the shader's)
+enum { FlagFire = 0x1000, FlagMirror = 0x2000 };    // indirect texture in the light slot
 const uint32_t kInPipe = 0x80000000, kHead = 0x40000000;        // PC_LOOK_PIPE, PC_LOOK_HEAD (decomp/include/PC/View.hpp)
 const uint32_t kStarVariant = 3;                // of a player: invincible (PC_playerLook)
 const uint32_t kPerson = 8;                     // what the first Person's models are used for (a pack's bindings)
@@ -82,6 +83,7 @@ uniform float alpha;
 uniform vec4 attributes;
 uniform bool wBuffer;
 uniform int look;
+uniform float fireTick;
 uniform vec3 star[32];
 in float inside;
 layout(location = 0) out vec4 oColor;
@@ -89,11 +91,28 @@ layout(location = 1) out vec4 oAttributes;
 void main()
 {
     if (inside < 0.0) discard;
-    vec4 c = texture(picture, place);
+    vec2 uv = place;
+    if ((flags & 8u) != 0u) {             // FlagFrames: eight cells in two rows, frame in bits 4..6
+        uint frame = (flags >> 4) & 7u;
+        vec2 cell = vec2(frame & 3u, frame >> 2);
+        vec2 size = vec2(4.0, 2.0);
+        vec2 inset = 0.5 * size / vec2(textureSize(picture, 0));
+        uv = (cell + clamp(uv, inset, 1.0 - inset)) / size;
+    }
+    bool fire = (flags & 0x1000u) != 0u;
+    if (fire) {
+        // The second texture displaces the first. Each layer has its own
+        // strength, starting offset and speed from its material animation.
+        vec4 noiseMap = texture(light, uv + vec2(0.0, tint.z + fireTick * tint.w));
+        bool gx = (flags & 0x4000u) != 0u; // Wii indirect lookup uses alpha and blue.
+        vec2 shift = gx ? noiseMap.ab - (128.0 / 255.0) : noiseMap.ar - 0.5;
+        uv += shift * tint.xy;
+    }
+    vec4 c = texture(picture, uv);
     if ((flags & 1u) != 0u && c.a < 0.5) discard;
     vec3 n = normalize(normal);
     vec2 s = vec2(n.x, -n.y) * 0.5 + 0.5;
-    vec3 color = c.rgb * tint.rgb;
+    vec3 color = fire ? c.rgb : c.rgb * tint.rgb;
     if (look != 0) color = Recolor(color, look);
     color *= shade;
     if ((flags & 0x100u) != 0u) color *= texture(light, s).rgb;
@@ -468,6 +487,7 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, uint32_t 
     UStar = glGetUniformLocation(Program, "star");
     USeen = glGetUniformLocation(Program, "seen");
     ULook = glGetUniformLocation(Program, "look");
+    UFireTick = glGetUniformLocation(Program, "fireTick");
     glUseProgram(0);
     if (const GLenum error = glGetError())
     {
@@ -565,9 +585,14 @@ void Models::Move(const Model& m, const melonDS::SentModel& s, Thing& t, bool cl
         lap = (it->second.lap + (s.Time + 2048 < it->second.time ? 1 : 0)) % motion->laps;
     if (clocks) ClocksNext[who] = {s.Motion, s.Time, lap};
     const float at = (lap + time) / motion->laps * (float)(motion->frames - 1);
-    const uint32_t a = std::min((uint32_t)at, motion->frames - 1), b = std::min(a + 1, motion->frames - 1);
+    Pose(m, *motion, at, s, t);
+}
+
+void Models::Pose(const Model& m, const Motion& motion, float at, const melonDS::SentModel& s, Thing& t)
+{
+    const uint32_t a = std::min((uint32_t)at, motion.frames - 1), b = std::min(a + 1, motion.frames - 1);
     const float part = at - (float)a;
-    const float *p = &motion->matrices[(size_t)a * m.bones.size() * 12], *q = &motion->matrices[(size_t)b * m.bones.size() * 12];
+    const float *p = &motion.matrices[(size_t)a * m.bones.size() * 12], *q = &motion.matrices[(size_t)b * m.bones.size() * 12];
     float base[12], mid[12];
     FromDS(s.Base, base);
     t.bones.resize(m.bones.size() * 12);
@@ -576,7 +601,7 @@ void Models::Move(const Model& m, const melonDS::SentModel& s, Thing& t, bool cl
         for (int k = 0; k < 12; k++) mid[k] = p[i * 12 + k] + (q[i * 12 + k] - p[i * 12 + k]) * part;
         Multiply(base, mid, &t.bones[i * 12]);
     }
-    t.mask = motion->mask;
+    t.mask = motion.mask;
 }
 
 // Nothing of it is seen past the pipe's mouth.
@@ -619,6 +644,12 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         t.key = s.Key;
         t.own = s.Own;
         t.variant = s.Variant & (kInPipe | kHead) ? s.Variant & 3u : std::min(s.Variant, 3u);
+        t.frame = s.Variant & 7u;
+        if (s.Variant & PCFireSnake::Tag)
+        {
+            t.variant = 0;
+            t.fireTick = PCFireSnake::tick(s.Variant);
+        }
         t.eyes = s.Variant & kHead ? s.Variant >> 2 & 3u : 0;
         t.mask = ~0u;
         t.attributes = s.Own ? 0x3E1F0000 : f.Sent[s.First].Attr;
@@ -630,6 +661,14 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
             for (int c = 0; c < 4; c++) t.projection[r * 4 + c] = s.Projection[r * 4 + c] / 4096.0f;     // (columns first, as OpenGL's)
         for (int i = 0; i < 6; i++) t.viewport[i] = (float)s.Viewport[i];
         if (s.Own) Move(m, s, t, clocks);
+        else if ((s.Variant & PCFireSnake::Tag) && !m.motions.empty())
+        {
+            const Motion* clip = &m.motions.front();
+            for (const Motion& k : m.motions)
+                if (k.number == PCFireSnake::motion(s.Variant)) clip = &k;
+            const float time = std::min(1.0f, PCFireSnake::time(s.Variant) / 4096.0f);
+            Pose(m, *clip, time * (clip->frames - 1), s, t);
+        }
         else Place(m, f, s, t);
         if (FaceTexture && s.Variant & kInPipe) InPipe(s, t);          // (the others are as wide as the DS's)
         float at[3], root[4] = {};
@@ -774,17 +813,27 @@ void Models::Draw(bool fog)
                 const int look = k.looks[k.flags & FlagEyes ? t.eyes : t.variant];
                 if (look == -2) continue;                               // (it isn't seen in this one)
                 uint32_t flags = k.flags | (star ? FlagStar : 0);
+                if (k.flags & FlagFrames) flags |= t.frame << 4;
+                if (k.flags & FlagFire)
+                {
+                    float tick = (float)t.fireTick;
+                    if (q && (q->fireTick + 1) % PCFireSnake::ClockPeriod == t.fireTick)
+                        tick -= 1.0f - Alpha;
+                    glUniform1f(UFireTick, tick);
+                }
                 const int own = look >= 0 ? look : k.texture;
                 const int pictures[4] = {own, k.light, k.shine, k.around};
                 for (int p = 0; p < 4; p++)
                 {
                     if (pictures[p] < 0) continue;
-                    if (p) flags |= 0x80u << p;
+                    const bool noise = p == 1 && (k.flags & FlagFire);
+                    if (p && !noise) flags |= 0x80u << p;
                     glActiveTexture(GL_TEXTURE0 + kUnit + p);
                     glBindTexture(GL_TEXTURE_2D, Textures[pictures[p]]);
                     static const GLenum wraps[3] = {GL_REPEAT, GL_MIRRORED_REPEAT, GL_CLAMP_TO_EDGE};
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, p ? GL_CLAMP_TO_EDGE : wraps[std::min(k.wrapU, 2u)]);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, p ? GL_CLAMP_TO_EDGE : wraps[std::min(k.wrapV, 2u)]);
+                    const GLenum mode = noise ? (k.flags & FlagMirror ? GL_MIRRORED_REPEAT : GL_REPEAT) : GL_CLAMP_TO_EDGE;
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, p ? mode : wraps[std::min(k.wrapU, 2u)]);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, p ? mode : wraps[std::min(k.wrapV, 2u)]);
                 }
                 glUniform1ui(UFlags, flags);
                 glUniform4fv(UTint, 1, k.tint);

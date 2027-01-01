@@ -98,15 +98,17 @@ def value(curve, frame):
     return c[0] + t * (c[1] + t * (c[2] + t * c[3])) if kind == 0 else c[0] + t * c[1] if kind == 1 else c[0]
 
 
-def material_motions(f):
+def material_motions(f, name=None):
     """What moves in the materials: (frames, {material: {parameter: ([(offset, value)], [curve])}}) of each motion."""
     if hasattr(f, 'material_motions'):                      # (fres3.File's)
-        return f.material_motions()
+        return f.material_motions() if name is None else []
     out = []
     for i in range(f.h(0xC0)):
         p = f.q(0x48) + i * 0x78
         if f.d[p:p + 4] != b'FMAA':
             raise ValueError('its material motions are not where they should be')
+        if name is not None and f.s(f.q(p + 0x10)) != name:
+            continue
         frames, count, mats = f.w(p + 0x68), f.h(p + 0x64), {}
         for k in range(count):
             m = f.q(p + 0x30) + 0x40 * k

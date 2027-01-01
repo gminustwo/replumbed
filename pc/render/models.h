@@ -94,8 +94,9 @@ private:
     struct Thing                            // one that is drawn
     {
         int model;
-        uint32_t owner, part, key, variant, eyes;
+        uint32_t owner, part, key, variant, eyes, frame;
         uint32_t mask;                      // of its ranges
+        unsigned int fireTick = 0;
         uint32_t attributes;
         int look;
         bool wBuffer, own;
@@ -112,6 +113,7 @@ private:
     void Find(const Frame3D& f, std::vector<Thing>& out, bool clocks);
     void Place(const Model& m, const Frame3D& f, const melonDS::SentModel& s, Thing& t) const;
     void Move(const Model& m, const melonDS::SentModel& s, Thing& t, bool clocks);
+    static void Pose(const Model& m, const Motion& motion, float at, const melonDS::SentModel& s, Thing& t);
     static void InPipe(const melonDS::SentModel& s, Thing& t);
 
     std::vector<Model> List;
@@ -131,6 +133,6 @@ private:
     std::vector<float> Bones;                // of what is drawn, all after each other
     float Alpha = 1, AsideX = 0;
     unsigned Program = 0, Vao = 0, Vertices = 0, Indices = 0, BoneBuffer = 0;
-    int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1, UStar = -1, USeen = -1, ULook = -1;
+    int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1, UStar = -1, USeen = -1, ULook = -1, UFireTick = -1;
 };
 }

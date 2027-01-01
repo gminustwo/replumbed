@@ -59,7 +59,8 @@ BOWSER = [
 ]
 BOWSER_JR = [
     (['koopa_jr', 'koopajr_demo'], 'koopaJr', 'koopaJr', 'armL=arm_l1 handL=arm_l2 armR=arm_r1 handR=arm_r2 head=face_1 mouse=mouth_1 legL1=leg_l1 legL2=leg_l2 '
-     'footL=ankle_l1 legR1=leg_r1 legR2=leg_r2 footR=ankle_r1', {'shown': {'polygon3': 'yodarekake', 'polygon4': 'mask'}}),
+     'footL=ankle_l1 legR1=leg_r1 legR2=leg_r2 footR=ankle_r1', {
+         'split_bib': True, 'shown': {'polygon3': 'yodarekake', 'polygon4': 'mask', 'knot_down': 'yodarekake', 'knot_up': 'mask'}}),
     (['cursor_koopa_jr'], 'koopaJr', 'koopaJr', 'armL=arm_l1 armL2=arm_l2 armR=arm_r1 armR2=arm_r2 head=face_1 legL=leg_l1 footL=leg_l2 legR=leg_r1 footR=leg_r2',
      {'hide': ['polygon4']}),
 ]

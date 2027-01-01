@@ -5,6 +5,9 @@
 #include "Net/Net.hpp"
 #include "System/Cache.hpp"
 #include "System/Heap.hpp"
+#ifdef NSMB_PC
+#include "PC/View.hpp"
+#endif
 
 enum {
     FILE_FLAME = 0x4FC,
@@ -63,6 +66,28 @@ s32 FireSnake::onRender()
     MTX::setTranslation(Game::modelMatrix, position.x, position.y, position.z);
     MTX::rotateX(Game::modelMatrix, rotation.x);
     MTX::rotateY(Game::modelMatrix, rotation.y);
+#ifdef NSMB_PC
+    // Time the HD pose to the DS jump. A short jump and a high one both
+    // reach the middle of the clip at the apex. A ledge can cut it short.
+    u32 motion = PCFireSnake::Wait;
+    fx32 time = Game::actorTimer % 40 * FX32(1) / 40;
+    if (updateFunction == &FireSnake::jumpState && riseTime) {
+        motion = direction == LEFT ? PCFireSnake::JumpLeft : PCFireSnake::JumpRight;
+        time = FX32(0.5) - velocity.y * FX32(0.5) / (riseTime * -GRAVITY);
+        if (time > FX32(1)) time = FX32(1);
+    } else if (updateFunction == &FireSnake::waitState) {
+        // Both landing and anticipation must fit in the 16 frames on the ground.
+        const int landing = 10, elapsed = WAIT_TIME - waitTimer;
+        if (elapsed < landing) {
+            motion = direction == LEFT ? PCFireSnake::LandLeft : PCFireSnake::LandRight;
+            time = elapsed * FX32(1) / (landing - 1);
+        } else {
+            motion = getHorizontalDirectionToPlayer(position) == LEFT ? PCFireSnake::StartLeft : PCFireSnake::StartRight;
+            time = (elapsed - landing) * FX32(1) / (WAIT_TIME - landing - 1);
+        }
+    }
+    PC_modelVariant = PCFireSnake::pose(frame, Game::actorTimer, motion, time);
+#endif
     model.drawAt(Game::modelMatrix, &wiggleScale);
     renderTail();
     return 1;
@@ -140,6 +165,9 @@ bool FireSnake::jumpState(void*)
         direction = getHorizontalDirectionToPlayer(position);
         fx32 velocityX = jumpVelocitiesX[direction];
         fx32 velocityY = jumpVelocitiesY[Net::getRandomBelow(2)];
+#ifdef NSMB_PC
+        riseTime = velocityY / -GRAVITY;
+#endif
         velocity.x = velocityX;
         velocity.y = velocityY;
         velocity.z = 0;
@@ -179,6 +207,10 @@ void FireSnake::renderTail()
         Vec3 place(tailPositions[i].x, tailPositions[i].y, z);
         MTX::setTranslation(Game::modelMatrix, place.x, place.y, place.z);
         static const Vec3 size(FX32(1), FX32(1), FX32(1));
+#ifdef NSMB_PC
+        const u32 tick = Game::actorTimer + PCFireSnake::ClockPeriod - (i + 1) * TAIL_DELAY;
+        PC_modelVariant = PCFireSnake::pose(frame, tick, PCFireSnake::Wait, 0);
+#endif
         flameModel.drawAt(Game::modelMatrix, &size);
         z -= FX32(1);
     }

@@ -845,3 +845,42 @@ u32 PC_playerLook(const NNSG3dResMdl* model)
     }
     return pipe;
 }
+
+// Texture patterns on the DS are independent of the skeletal animation.
+// Follow the current material key so repeated frames and pauses stay in sync.
+static int pictureNumber(const char* name, const char* prefix)
+{
+    u32 i = 0;
+    while (i < 14 && prefix[i]) {
+        if (name[i] != prefix[i])
+            return -1;
+        i++;
+    }
+    return !prefix[i] && name[i] >= '0' && name[i] <= '9' && !name[i + 1] ? name[i] - '0' : -1;
+}
+
+u32 PC_patternLook(const NNSG3dAnmObj* animation)
+{
+    for (; animation; animation = animation->next) {
+        if (animation->funcAnm != (void*)NNSi_G3dFuncAnmTexPat)
+            continue;
+        const NNSG3dResTexPatAnm* pat = (const NNSG3dResTexPatAnm*)animation->resAnm;
+        for (u32 i = 0; i < animation->numMapData; i++) {
+            u16 map = animation->mapData[i];
+            if (!(map & NNS_G3D_ANMOBJ_MAPDATA_EXIST) || (map & NNS_G3D_ANMOBJ_MAPDATA_DISABLED))
+                continue;
+            const NNSG3dResTexPatAnmFV* key = NNSi_G3dGetTexPatAnmFV(pat, map & NNS_G3D_ANMOBJ_MAPDATA_INDEX, (u32)animation->frame >> 12);
+            const char* name = NNSi_G3dGetTexPatAnmTexNameByIdx(pat, key->idTex)->name;
+            int eye = pictureNumber(name, "kuribo_eye.");
+            if (eye >= 0 && eye <= 3)
+                return eye;
+            if (pictureNumber(name, "jugem_eye.") == 1 || pictureNumber(name, "face.") == 4 ||
+                pictureNumber(name, "b_teresa.") == 1)
+                return 1;
+            int fire = pictureNumber(name, "f_snake.");
+            if (fire >= 1 && fire <= 8)
+                return fire - 1;
+        }
+    }
+    return 0;
+}
