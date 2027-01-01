@@ -149,7 +149,8 @@ void StageLayout::changeTile(u32 x, u32 y, u32 id)
 
 #ifdef NSMB_PC
     u32& place = PC_modelTilePlaces[getModelTileIndex(x, y)];
-    if (place == PC_tilePlace(x, y))
+    const u32 placed = PC_tilePlace(x + turnOffset, y);     // (turnOffset: 0 but in a stage that is turned)
+    if (place == placed)
         place = 0;
 #endif
     // Is the place in BG2?
@@ -180,7 +181,7 @@ void StageLayout::changeTile(u32 x, u32 y, u32 id)
     if (id >= REPLACE_WITH_MODEL_FIRST && id <= REPLACE_WITH_MODEL_LAST) {
         modelTileMap[getModelTileIndex(x, y)] = replacementTextures[id - REPLACE_WITH_MODEL_FIRST];
 #ifdef NSMB_PC
-        place = PC_tilePlace(x, y);
+        place = placed;
 #endif
         return;
     }
@@ -188,7 +189,7 @@ void StageLayout::changeTile(u32 x, u32 y, u32 id)
         && modelTileTextures[(u16)(oldTile - MODEL_TILE_FIRST)] != 0) {
         modelTileMap[getModelTileIndex(x, y)] = 0;
 #ifdef NSMB_PC
-        place = PC_tilePlace(x, y);
+        place = placed;
 #endif
         return;
     }

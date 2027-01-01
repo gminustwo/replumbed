@@ -635,7 +635,7 @@ void GLRenderer::FillMotion(int n, float alpha)
 }
 
 // A level's terrain (Frame::level) into LevelBuf, and where the BG's own coordinates are in the level:
-// its reference point is the camera's place, or short of it by a multiple of 512 (the map's size).
+// its reference point is what the corner shows, or short of it by a multiple of 512 (the map's size).
 void GLRenderer::UploadLevel(const Frame& f)
 {
     const LevelLayer& l = f.level;
@@ -644,8 +644,8 @@ void GLRenderer::UploadLevel(const Frame& f)
     const LineState& top = f.engine[0].lines[0];
     const int k = l.bg - 2;
     auto snap = [](int32_t d) { return (int32_t)std::lround(d / 512.0) * 512; };
-    LevelOriginX = snap(l.cameraX - (top.bgXRef[k] >> 8));
-    LevelOriginY = snap(l.cameraY - (top.bgYRef[k] >> 8));
+    LevelOriginX = snap(l.cornerX - (top.bgXRef[k] >> 8));
+    LevelOriginY = snap(l.cornerY - (top.bgYRef[k] >> 8));
     LevelLoop = l.loopMask;
     LevelChunkCount = (unsigned)(l.chunks.size() / 256);
     LevelTileCount = (unsigned)(l.entries.size() / 4);

@@ -4,6 +4,6 @@
 // one picture where the other one has two, so that everything behind the first of them is somewhere else there. pc/game/View.cpp checks
 // these numbers against the class in each of the two builds.
 #define PC_LAYOUT_PLACES(place) \
-    place(chunkMap, 0x64) place(wrapMask, 0x470) place(viewIDs, 0x478) place(loops, 0x7824)
+    place(chunkMap, 0x64) place(wrapMask, 0x470) place(viewIDs, 0x478) place(loops, 0x7824) place(turnOffset, 0xA8E8)
 #define PC_LAYOUT_PLACES_COOP(place) \
-    place(chunkMap, 0x60) place(wrapMask, 0x46C) place(viewIDs, 0x474) place(loops, 0x74EC)
+    place(chunkMap, 0x60) place(wrapMask, 0x46C) place(viewIDs, 0x474) place(loops, 0x74EC) place(turnOffset, 0xA57C)

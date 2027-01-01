@@ -19,7 +19,8 @@ namespace render
 struct LevelLayer
 {
     int bg = -1;                    // engine A's BG drawn from this one (-1: none, the BG's own map)
-    int32_t cameraX = 0, cameraY = 0;   // where the game's camera is in the level (pixels): the BG's
+    int32_t cameraX = 0, cameraY = 0;   // where the game's camera is in the level (pixels)
+    int32_t cornerX = 0, cornerY = 0;   // what the picture's corner shows, the same place unless the level is being turned: the BG's
                                         // reference point is there, possibly short of it by 512s
     int32_t from = -0x10000, to = 0x10000;  // beside these (pixels) the outermost tiles go on
     uint32_t pipes[2][8] = {};      // and in these rows of tiles a pipe, which is 3D: a bit each, at the left and the right

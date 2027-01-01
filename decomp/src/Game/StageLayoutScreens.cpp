@@ -238,7 +238,7 @@ void StageLayout::updateModelTiles(s32 playerID)
         s32 x = firstX;
         for (u32 column = 0; column < columns; column++) {
 #ifdef NSMB_PC
-            u32 tileX = Stage::hasSetting(STAGE_WRAP_AROUND) ? x & wrapMask : x;
+            u32 tileX = (Stage::hasSetting(STAGE_WRAP_AROUND) ? x & wrapMask : x) + turnOffset;      // (0 but in a stage that is turned)
             if (holdsPlaces && y >= 0 && y < HEIGHT && PC_modelTilePlaces[getModelTileIndex(x, y)] != PC_tilePlace(tileX, y)
                 && getModelTileIndex(tileX, y) == getModelTileIndex(x, y))
                 showModelTile(getTile(tileX, y), tileX, y);
