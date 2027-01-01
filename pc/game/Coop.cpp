@@ -41,6 +41,7 @@ enum { OBJECT_ITEM = 0x1F };
 #define EDGE FX32(10)                       // how far from the picture's sides a player stays
 #define EDGE_REACH FX32(24)                 // who is further out than that isn't put back, but gets a bubble
 #define EDGE_FRAMES 90                      // pushing on that long leaves behind who holds the others up
+#define PULL_SPEED FX32(8)
 #define FAR_FRAMES 90                       // out of the picture for so long: a bubble
 #define ABOVE FX32(96)                      // out of it above isn't out of it yet
 #define FOLLOW_FRAMES 36                    // from one out of a pipe to the next
@@ -48,6 +49,7 @@ enum { OBJECT_ITEM = 0x1F };
 
 #define BUBBLE_FRAMES 60                    // at least
 #define BUBBLE_REACH FX32(20)
+#define BUBBLE_REACH_MOST FX32(56)          // it reaches further the longer it takes
 #define BUBBLE_FAST FX32(4)
 #define BUBBLE_ACCEL FX32(0.1)
 #define BUBBLE_Z FX32(256)
@@ -88,6 +90,7 @@ static bool sceneOn;
 static bool lost;                           // the course is over
 static fx32 wideZoom = FX32(1);
 static fx32 neededZoom = FX32(1);
+static fx32 pull;                           // what pullPicture() adds
 
 // The camera looks at the player that leads, and shift further.
 static Vec2 shift;
@@ -388,6 +391,7 @@ void beginArea()
     shift.y = 0;
     wideZoom = FX32(1);
     neededZoom = FX32(1);
+    pull = 0;
     for (s32 i = 0; i < count; i++) {
         State& state = states[i];
         if (state.phase != OUT)
@@ -574,6 +578,34 @@ void updateCamera()
     Stage::cameraFocus[0] = givenFocus;
 }
 
+// The camera looks ahead of whom it follows and comes after the middle with some delay. Without this it would take along
+// who is behind, before the one in front is at the other side.
+fx32 pullPicture(fx32 left)
+{
+    if (!active())
+        return 0;
+    fx32 needed = 0;
+    if (!goesAround() && !sceneOn && !isOver() && countLiving() > 1 && !Game::getLocalPlayer()->transitioningFlag) {
+        fx32 first = 0, last = 0;
+        bool any = false;
+        for (s32 i = 0; i < count; i++) {
+            if (!isLiving(i) || get(i)->transitioningFlag)
+                continue;
+            fx32 x = get(i)->position.x;
+            first = any ? MATH_MIN(first, x) : x;
+            last = any ? MATH_MAX(last, x) : x;
+            any = true;
+        }
+        fx32 width = Stage::cameraWidth[0];
+        fx32 most = first - EDGE - FX32(2);                 // where the picture may begin
+        fx32 least = last + EDGE + FX32(2) - width;
+        if (any && last - first <= width + EDGE_REACH)
+            needed = (least > most ? (least + most) / 2 : PC_clamp(left, least, most)) - left;
+    }
+    Math::stepFx(pull, needed, PULL_SPEED);
+    return pull;
+}
+
 bool keepInPicture(Player& player)
 {
     if (!active() || goesAround() || sceneOn || countLiving() < 2 || player.transitioningFlag)
@@ -679,8 +711,10 @@ static void comeBack(Player& player, const Player& there)
 {
     player.viewID = there.viewID;
     player.position = there.position;
-    player.direction = there.direction;
+    u16 keys = Input::playerKeysHeld[player.linkedPlayerID] & (PAD_KEY_LEFT | PAD_KEY_RIGHT);
+    player.direction = keys == PAD_KEY_LEFT ? StageActor::LEFT : keys == PAD_KEY_RIGHT ? StageActor::RIGHT : there.direction;
     player.reset();
+    player.coopStand();
     player.collisionMgr.forgetLastPosition();
     states[player.linkedPlayerID].phase = PLAYS;
     states[player.linkedPlayerID].farTimer = 0;
@@ -703,7 +737,9 @@ static void updateBubble(Player& player)
         fx32 y = target->position.y + FX32(4) - place.y;
         fx32 distance = MATH_MAX(MATH_ABS(x), MATH_ABS(y));
         bool held = state.asked && Input::playerKeysHeld[player.linkedPlayerID] & KEY_BUBBLE;
-        if (state.timer >= BUBBLE_FRAMES && distance < BUBBLE_REACH && !held && canComeBackAt(*target)) {
+        fx32 late = MATH_MAX(state.timer - BUBBLE_FRAMES, 0) * FX32(0.25);
+        if (state.timer >= BUBBLE_FRAMES && distance < MATH_MIN(BUBBLE_REACH + late, BUBBLE_REACH_MOST) && !held
+            && canComeBackAt(*target)) {
             SND::playSFX(SFX_BUBBLE_OUT, &place);
             comeBack(player, *target);
             return;
@@ -713,11 +749,14 @@ static void updateBubble(Player& player)
         if (held)
             fastest = FX32(1);
         Vec2 speed(PC_clamp(x / 16, -fastest, fastest), PC_clamp(y / 16, -fastest, fastest));
+        if (!held)
+            speed.x += PC_clamp(target->lastStep.x, -BUBBLE_FAST, BUBBLE_FAST);     // (else it stays behind one that runs)
         Math::stepFx(state.speed.x, speed.x, BUBBLE_ACCEL);
         Math::stepFx(state.speed.y, speed.y, BUBBLE_ACCEL);
         player.viewID = target->viewID;
-        if (x != 0)
-            player.direction = x < 0 ? StageActor::LEFT : StageActor::RIGHT;
+        u16 keys = Input::playerKeysHeld[player.linkedPlayerID] & (PAD_KEY_LEFT | PAD_KEY_RIGHT);
+        if (keys == PAD_KEY_LEFT || keys == PAD_KEY_RIGHT)
+            player.direction = keys == PAD_KEY_LEFT ? StageActor::LEFT : StageActor::RIGHT;
     } else {
         Math::stepFx(state.speed.x, (fx32)0, BUBBLE_ACCEL);
         Math::stepFx(state.speed.y, (fx32)0, BUBBLE_ACCEL);
@@ -872,6 +911,7 @@ static void updateFollowing(Player& player)
     player.position.x = place.x;
     player.position.y = place.y;
     player.reset();
+    player.coopStand();
     state.phase = PLAYS;
     state.farTimer = 0;
     player.subActionFlag &= ~PlayerBase::SUB_ACTION_INVISIBLE;
@@ -1141,6 +1181,7 @@ void update()
 
     s32 leaderID = Game::localPlayerID;
     s32 pushedOut = 0;
+    bool pushesLeft = false, pushesRight = false;
     for (s32 i = 0; i < count; i++) {
         State& state = states[i];
         if (!isLiving(i) || countLiving() < 2)
@@ -1162,10 +1203,12 @@ void update()
             continue;
         }
         state.farTimer = 0;
+        pushesLeft |= state.edgeTimer < 0;
+        pushesRight |= state.edgeTimer > 0;
         if (MATH_ABS(state.edgeTimer) >= EDGE_FRAMES)
             pushedOut = state.edgeTimer < 0 ? -1 : 1;
     }
-    if (pushedOut == 0)
+    if (pushedOut == 0 || (pushesLeft && pushesRight))      // (who want to go apart hold each other up)
         return;
     // Who is at the other side holds them up.
     for (s32 i = 0; i < count; i++) {
@@ -1232,5 +1275,13 @@ void Player::coopReset()
     setHeadAnimation(0);
     reset();
     cameraMode = CAMERA_FOLLOWS;
+}
+
+// reset() takes away what makes it walk: until the next state it could only turn around or jump. So it begins to stand anew.
+void Player::coopStand()
+{
+    u32 blend = 0;
+    mainState = NULL;
+    switchMainState(&Player::idleState, &blend);
 }
 #endif

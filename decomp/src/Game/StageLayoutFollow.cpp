@@ -362,6 +362,11 @@ void StageLayout::updateScrollX(AffineLayer& layer, const Vec3& speed, const Vec
 
     if (back.stateX != CameraReturn::DONE)
         x = returnX(x, focus.x, playerID);
+#ifdef PC_COOP
+    Vec2 corner;
+    zoomAround(x, Stage::scrollY[playerID][Stage::BG_TILES], corner, layer);
+    x += FX_Div(Coop::pullPicture(corner.x), Stage::cameraZoom[playerID]);
+#endif
     if (!Stage::hasSetting(STAGE_WRAP_AROUND) || wrapMask < GX_LCD_WIDTH)
         x = clampScrollX(layer, x, playerID);
     scrollX = x;

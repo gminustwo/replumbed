@@ -1047,6 +1047,7 @@ public:
 #ifdef PC_COOP
     bool coopTransitState(void* arg);               // whatever Coop has it do
     void coopReset();                               // out of whatever it was doing
+    void coopStand();                               // and after reset(), before it plays
     void applyNewPowerup(PowerupState powerup);     // without a word
 #endif
     bool viewTransitState(void* arg);               // arg not NULL: comesBack
