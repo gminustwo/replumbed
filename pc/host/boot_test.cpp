@@ -270,8 +270,8 @@ int main(int argc, char** argv)
             printf("%ld: picture %.1f to %.1f, focus %.1f", frame, game::At<s32>(camera) / 4096.0, (game::At<s32>(camera) + game::At<s32>(width)) / 4096.0, game::At<s32>(focus + 4) / 4096.0);
             for (int i = 0; i < 4; i++)
                 if (const u32 at = game::At<u32>(players + 4 * i))
-                    printf("  [%d] x %.2f y %.2f velH %.2f to %.2f dir %d keys %X phys %X sub %X state %s", i + 1, game::At<s32>(at + 0x60) / 4096.0, game::At<s32>(at + 0x64) / 4096.0, game::At<s32>(at + 180) / 4096.0,
-                           game::At<s32>(at + 184) / 4096.0, game::At<u8>(at + 701), keys[i], game::At<u32>(at + 1920), game::At<u32>(at + 1916), game::Name(game::At<u32>(at + 2432)).substr(11, 12).c_str());
+                    printf("  [%d] x %.2f y %.2f velH %.2f to %.2f dir %d keys %X phys %X sub %X constrained %u transit %u power %d state %s", i + 1, game::At<s32>(at + 0x60) / 4096.0, game::At<s32>(at + 0x64) / 4096.0, game::At<s32>(at + 180) / 4096.0,
+                           game::At<s32>(at + 184) / 4096.0, game::At<u8>(at + 701), keys[i], game::At<u32>(at + 1920), game::At<u32>(at + 1916), game::At<u8>(at + 1961), game::At<u8>(at + 1968), game::At<s8>(at + 1963), game::Name(game::At<u32>(at + 2432)).substr(11, 12).c_str());
             printf("\n");
         }
         if (turns)

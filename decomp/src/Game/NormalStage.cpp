@@ -400,10 +400,22 @@ void NormalStage::loadFiles()
         FS::Cache::loadFile(Stage::backgroundPalettes[i], true);
     for (s32 i = 0; i < 4; i++)
         FS::Cache::loadFile(Stage::objectPalettes[i], true);
+#ifdef PC_COOP
+    // Anybody may be the one that clears the course, and its name is shown then.
+    bool isThere[2] = { false, false };
+    isThere[Game::getPlayerCharacter(Game::localPlayerID) & 1] = true;
+    for (s32 i = 0; i < Coop::count; i++)
+        isThere[Game::getPlayerCharacter(i) & 1] = true;
+    if (isThere[MARIO])
+        OAM::loadFiles(OAM_MARIO_MESSAGES);
+    if (isThere[LUIGI])
+        OAM::loadFiles(OAM_LUIGI_MESSAGES);
+#else
     if (Game::getPlayerCharacter(Game::localPlayerID) == MARIO)
         OAM::loadFiles(OAM_MARIO_MESSAGES);
     else
         OAM::loadFiles(OAM_LUIGI_MESSAGES);
+#endif
 
     OAM::setFilesUnloaded();
     OAM::curTileOffset = FIRST_FREE_TILE;
