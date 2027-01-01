@@ -149,3 +149,6 @@ added pc/game/TitleRows.cpp
 added pc/game/Link.cpp
 added pc/game/Sounds.cpp
 added pc/game/WorldMap.cpp
+decomp/src/Game/StageLayoutLimits.cpp _ZN11StageLayout18updateScrollLimitsEsslb 0x595
+decomp/src/Game/StageLayoutTiles.cpp _ZN11StageLayout10changeTileEmmm 0x38c
+decomp/src/Game/StageLayoutScreens.cpp _ZN11StageLayout16updateModelTilesEl 0x377

@@ -8,6 +8,14 @@
 
 #define MAX_ZOOM FX32(1.5)
 
+#ifdef NSMB_PC
+// What the DS's picture would take of the room, however wide the view is. A wide view at the zoom that something asks for can be wider than
+// the room: the zoom would end there, which makes room for it, and begin again, over and over.
+#define ZOOMED_WIDTH FX_Mul(Stage::cameraZoom[playerID], FX32(GX_LCD_WIDTH))
+#else
+#define ZOOMED_WIDTH Stage::cameraWidth[playerID]
+#endif
+
 #define FOREGROUND_SHORT_LEFT 0x1D      // with it the camera stops a pixel earlier
 
 // How far the camera can go from where the player is. The limits don't jump: they move until they are at the edge that
@@ -117,7 +125,7 @@ void StageLayout::updateScrollLimits(s16 x, s16 y, s32 playerID, bool atOnce)
     if (Stage::zoomMode == 0) {
         Stage::maxCameraZoom[playerID] = FX32(1);
         if (!(Stage::actorFreezeFlag & 1 << ACTOR_STAGE_ENTITY)
-            && right - Stage::scrollLimitLeft[playerID] >= Stage::cameraWidth[playerID]
+            && right - Stage::scrollLimitLeft[playerID] >= ZOOMED_WIDTH
             && scrollLimitBottom[playerID] - Stage::scrollLimitTop[playerID] >= Stage::cameraHeight[playerID])
             Stage::maxCameraZoom[playerID] = MAX_ZOOM;
     }

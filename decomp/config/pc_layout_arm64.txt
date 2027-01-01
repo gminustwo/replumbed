@@ -20,3 +20,6 @@ decomp/src/Minigame/Games/GameResults.cpp _ZN8Minigame13OnePlayerGame10drawRecor
 decomp/src/Actors/ScreenEffect.cpp _ZN12ScreenEffect8onRenderEv 0x474
 added pc/game/Sounds.cpp
 added pc/game/WorldMap.cpp
+decomp/src/Game/StageLayoutLimits.cpp _ZN11StageLayout18updateScrollLimitsEsslb 0x748
+decomp/src/Game/StageLayoutTiles.cpp _ZN11StageLayout10changeTileEmmm 0x458
+decomp/src/Game/StageLayoutScreens.cpp _ZN11StageLayout16updateModelTilesEl 0x3b8

@@ -150,6 +150,34 @@ void ShowLoop(render::LevelLayer& l, uint32_t layout)
 }
 }
 
+// What the corner of the picture shows, as the game works it out for the DS's BG2 (GFX::updateBackgrounds): the last castle has rooms that
+// turn upside down around their middle, and the corner is far from the camera's place then.
+static void FindCorner(render::LevelLayer& l, int turn)
+{
+    static const uint32_t x = game::Symbol("_ZN3GFX3bgXE"), y = game::Symbol("_ZN3GFX3bgYE"), centerX = game::Symbol("_ZN3GFX9bgCenterXE"),
+                          centerY = game::Symbol("_ZN3GFX9bgCenterYE"), matrices = game::Symbol("_ZN3GFX10bgMatricesE");
+    l.cornerX = l.cameraX;
+    l.cornerY = l.cameraY;
+    const uint32_t matrix = x && y && centerX && centerY && matrices ? game::At<uint32_t>(matrices) : 0;
+    if (!InRam(matrix, 16) || turn == 5) return;            // (TURN_READY: the next picture has the turned stage, and the matrix no angle)
+    const auto part = [&](int i) { return game::At<int32_t>(matrix + i * 4) / 4096.0; };
+    if (part(1) == 0.0 && part(2) == 0.0) return;
+    const double cx = game::At<int16_t>(centerX), cy = game::At<int16_t>(centerY);
+    const double dx = game::At<int32_t>(x + kTerrainBG * 4) / 4096.0 - cx, dy = game::At<int32_t>(y + kTerrainBG * 4) / 4096.0 - cy;
+    l.cornerX = (int32_t)std::lround(part(0) * dx + part(1) * dy + cx);
+    l.cornerY = (int32_t)std::lround(part(2) * dx + part(3) * dy + cy);
+}
+
+// A stage that turns upside down is there twice, next to each other (decomp/src/Game/StageLayoutTurn.cpp): once it is turned, the game keeps
+// its camera where it was and shows what is turnOffset further on.
+static void ShowTurned(render::LevelLayer& l, uint32_t layout)
+{
+    static const uint32_t sides = game::Symbol("_ZN5Stage9viewSidesE");
+    if (!sides) return;
+    const int left = game::At<int32_t>(sides + Picture() * 8) >> 12, right = game::At<int32_t>(sides + Picture() * 8 + 4) >> 12;
+    if (const int offset = game::At<uint16_t>(layout + In().turnOffset)) ShowColumns(l, {left, right, offset});
+}
+
 bool ReadLevelLayer(render::LevelLayer& out)
 {
     out.bg = -1;
@@ -165,7 +193,6 @@ bool ReadLevelLayer(render::LevelLayer& out)
     auto rd16 = [](uint32_t a) { return game::At<uint16_t>(a); };
     auto rd32 = [](uint32_t a) { return game::At<uint32_t>(a); };
 
-    if (rd8(w.turn) >= 4) return false;
     const uint32_t layout = rd32(w.layout);
     if (!InRam(layout, 0x500)) return false;
     memcpy(out.chunkTable, &game::At<uint8_t>(layout + In().chunkMap), 512);
@@ -196,6 +223,8 @@ bool ReadLevelLayer(render::LevelLayer& out)
     out.loopMask = InRam(area, 4) && (rd16(area + 2) & 0x20) ? rd16(layout + In().wrapMask) : 0xFFFF;
     out.cameraX = (int32_t)rd32(w.cameraX + Picture() * 4) >> 12;
     out.cameraY = (int32_t)rd32(w.cameraY + Picture() * 4) >> 12;
+    FindCorner(out, rd8(w.turn));
+    ShowTurned(out, layout);
     ShowLoop(out, layout);
     out.bg = kTerrainBG;
     return true;
