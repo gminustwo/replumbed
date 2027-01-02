@@ -5,6 +5,7 @@
 
 #include "PC/Values.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 #include "GPU.h"
@@ -161,12 +162,51 @@ Capture::Capture(melonDS::GPU& gpu) : GPU(gpu), Soft(std::make_unique<GPU2D::Sof
 
 Capture::~Capture() = default;
 
+// BG1 in 1-1 splits a pink hill around a green one. Its left slope is at
+// the end of each 32-tile repeat, just before the blue hill starts again.
+// Rearrange the captured map only, so filters see the joined hills too.
+static void JoinGrasslandHills(EngineState& e)
+{
+    const LineState& line = e.lines[0];
+    const u16 bg = line.bgCnt[1];
+    const u32 base = ((line.dispCnt & 0x38000000u) >> 11) + ((bg & 0x1F00) << 3);
+    if ((bg >> 14) != 3 || base + 0x2000 > e.bgVram.size()) return;
+
+    // Columns 22 and 31 have identical artwork. Use the spare column to
+    // extend the center of the green hill, keeping the repeat 256 pixels wide.
+    constexpr int firstRow = 50, firstCol = 22;
+    constexpr int source[] = {30, 31, 23, 24, 25, 26, 27, 27, 28, 29};
+    u16 joined[64 - firstRow][32 - firstCol];
+    const auto rowAt = [&](int block, int y) {
+        return e.bgVram.data() + base + block * 0x800 + ((y - 32) * 32 + firstCol) * 2;
+    };
+
+    // Check both bottom screen blocks before changing either. Mods may
+    // replace this map. The original repeats row 54 down to the bottom.
+    for (int y = firstRow; y < 64; y++)
+    {
+        u16 tiles[32 - firstCol];
+        memcpy(tiles, rowAt(2, y), sizeof tiles);
+        if (memcmp(tiles, rowAt(3, y), sizeof tiles)) return;
+        const int first = 0xA296 + (std::min(y, 54) - firstRow) * 32;
+        for (int x = 0; x < 32 - firstCol; x++)
+        {
+            if (tiles[x] != first + x) return;
+            joined[y - firstRow][x] = tiles[source[x] - firstCol];
+        }
+    }
+    for (int block : {2, 3})
+        for (int y = firstRow; y < 64; y++)
+            memcpy(rowAt(block, y), joined[y - firstRow], sizeof joined[0]);
+}
+
 void Capture::Snapshot(GPU2D::Unit* unit)
 {
     EngineState& e = Building.engine[unit->Num];
     if (unit->Num == 0)
     {
         memcpy(e.bgVram.data(), GPU.VRAMFlat_ABG, sizeof GPU.VRAMFlat_ABG);
+        if (Behind.back == 8) JoinGrasslandHills(e);
         memcpy(e.bgExtPal.data(), GPU.VRAMFlat_ABGExtPal, sizeof GPU.VRAMFlat_ABGExtPal);
         memcpy(e.objExtPal.data(), GPU.VRAMFlat_AOBJExtPal, sizeof GPU.VRAMFlat_AOBJExtPal);
         memcpy(e.palette, &GPU.Palette[0], 1024);

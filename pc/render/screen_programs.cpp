@@ -63,6 +63,7 @@ uniform usampler2D u3D;
 uniform sampler2D u3DHi;        // the 3D layer drawn by the GPU (GL3D): b, g, r (/63), alpha (/31)
 uniform float uWide;             // this screen's width in DS pixels (256, or a wide view's)
 uniform float u3DWide;           // the width the game's 3D covers (squeezed into 256 pixels by the game)
+uniform bool uGrassland;         // only the second half of BG3 repeats
 uniform uint uNarrow;            // what of that picture ends where it does, or goes on beside it (Frame::narrowLayers)
 uniform vec2 uRoom;              // a level's room that is narrower than the screen: where its sides are in the picture (0, 0: none)
 uniform uint uPipes[16], uBare[16];  // LevelLayer::pipes, bare
@@ -157,7 +158,7 @@ uint bgText(int n, int kind, float u, float v)
 
 // The affine BGs' position in the map (1/256 pixel) at (u, v): the line's reference point plus
 // the line's matrix; at the DS's own pixel positions exactly what DrawBG_Affine steps through.
-void affinePos(int n, float u, float v, out uint fX, out uint fY)
+void affineMapPos(int n, float u, float v, out uint fX, out uint fY)
 {
     int refX = int(n == 2 ? L(7) : L(9)), refY = int(n == 2 ? L(8) : L(10));
     uint ab = n == 2 ? L(11) : L(13), cd = n == 2 ? L(12) : L(14);
@@ -171,6 +172,15 @@ void affinePos(int n, float u, float v, out uint fX, out uint fY)
     float oa = turned.x, oc = turned.y;
     fX = uint(refX + int(round(u * (float(A) + oa) + dy * float(B) + ox)));
     fY = uint(refY + int(round(u * (float(C) + oc) + dy * float(D) + oy)));
+}
+
+void affinePos(int n, float u, float v, out uint fX, out uint fY)
+{
+    affineMapPos(n, u, v, fX, fY);
+    // A wide view can wrap past the 512-pixel map before the game replaces the castle on the left.
+    // Sample the hills at 256..511 for the part that wrapped, leaving the first pass alone.
+    if (n == 3 && uGrassland && int(fX) >= (512 << 8))
+        fX |= 256u << 8;
 }
 
 uint bgAffine(int n, float u, float v)
@@ -1108,6 +1118,7 @@ ScreenPrograms::Program ScreenPrograms::Make(const ScreenLook& look, std::string
     }
     glUseProgram(p.id);
     for (int i = 0; i < kUniforms; i++) p.at[i] = glGetUniformLocation(p.id, kUniformNames[i]);
+    p.grassland = glGetUniformLocation(p.id, "uGrassland");
     for (int i = 0; i < kUnits; i++)
         if (const GLint at = glGetUniformLocation(p.id, kSamplers[i]); at >= 0) glUniform1i(at, i);
     return p;

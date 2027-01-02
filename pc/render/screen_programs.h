@@ -52,6 +52,7 @@ public:
     {
         unsigned id = 0;
         int at[kUniforms];
+        int grassland = -1;
     };
     // The one for a look, made now if there is none yet; nullptr if the graphics driver refuses it (why says what it said).
     const Program* For(const ScreenLook& look, std::string& why);

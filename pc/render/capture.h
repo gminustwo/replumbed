@@ -111,6 +111,7 @@ struct Frame3D
 struct Backdrop
 {
     int back = -1;                          // StageScreen::screenID; -1: none
+    bool grassland = false;                 // BG3 starts with the castle, then repeats just the hills
     int world = 0, level = 0;               // from 1 on
     float x = 0, width = 0;                 // how far it is from the left end, and how far it can go
     float up = 0, height = 0;               // from the lower end
