@@ -1,4 +1,5 @@
 # Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
+main 02003878 _ZN5Vec2sD1Ev                      # empty: registered for zeroVec2s and oneVec2s
 arm9b 020435A8 _ZN4Math4stepIhEEbRT_S1_S1_       # reads its value with ldrb: u8, not the reference's s8
 arm9b 02043D10 _ZN4Math13resetCountersEv         # clears the two counters
 arm9b 02043D30 _ZN4Math7angleXZERK4Vec3S2_       # atan2 of the differences in x and z

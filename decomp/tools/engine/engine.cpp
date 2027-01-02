@@ -8,6 +8,8 @@
 // Chance rarely meets a test like `mode == 0x181`. So steer() also remembers where each compared value came from, gives
 // that word the value the test looks for, and keeps the worlds that reach something new.
 #include <algorithm>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -75,7 +77,13 @@ static bool gEnded;                             // it got there
 static std::vector<std::pair<u32, u32>> gSetUps;  // what the game's code called meanwhile, and for which object
 static u32 gQuietEnd;                           // where ours goes on after such a call
 static std::unordered_map<u32, u32> gIoReads;  // how often each of the hardware's registers was read
+enum : u32 { FRAMES = 0x027FFC3C };             // what OS_GetVBlankCount reads: an interrupt counts there
+static u32 gFramesRead;
+// The address that was read last, how often, and the registers then: who reads it again and again with nothing else in between and
+// all registers the same waits for an interrupt.
+static u32 gWaitAt, gWaits, gWaitRegisters[16];
 static u32 gSkipped;                            // a function that does nothing when it is called
+static std::vector<u32> gSkippedCalls;          // the first three arguments of each call to it
 struct Back { u32 lr, sp; };
 static std::vector<Back> gBools;                // running functions that return a bool
 static bool gOdd;                               // one returned something else than 0 and 1
@@ -87,8 +95,15 @@ static bool gVariables;                         // in every fourth group of worl
 static std::unordered_set<u32> gWritable;       // words of the modules' data that the game changes
 static bool gTrack;
 static std::vector<u8> gFeat;                   // per instruction of the function: 1 when it ran, 2 when its condition kept it from running
+static std::vector<u8> gSteered;                // the same for the worlds of one steerBegin(), when it is to begin anew: what chance got to is new to it
+static u32 gAnew;                               // how steerBegin() begins: 1 anew, 2 and the turns of a loop count, each for itself, 3 with what chance got to
+static u32 gAnswers;                            // 1: every logged call gives back 1, 2: 0
+enum { TURNS = 32 };
+static std::vector<u8> gTurn;                   // per instruction: how often this run came by, up to TURNS - 1
+static u32 turnOf(u32 i) { return gAnew == 2 && i < gTurn.size() && gTurn[i] ? gTurn[i] - 1u : 0; }
 static u32 gNew;                                // how much of that the last run added
-static u32 gObjects;                            // the arguments that are objects, by bit: never NULL; 16 bits further: the ones to leave alone
+static std::vector<std::pair<u8*, u8>> gAdded;  // and what: undo() takes it back
+static u32 gObjects;                            // the arguments that are objects, by bit: never NULL or where no memory is; 16 bits further: the ones to leave alone
 static u32 gCompared;                           // the constant of the last comparison: how many cases a switch has
 static u32 gStride;                             // when set, objects this far apart are alike: lists whose items are all in one state
 static u64 gDivNum, gDivDen, gSqrtIn;
@@ -329,13 +344,25 @@ static u32 read(u32 a, u32 size, int rn = -1, int rm = -1)
             }
         }
     }
+    if (a == FRAMES && ++gFramesRead > 8 && size == 4) {                // who waits for the next frame sees it come
+        u32 n = *(u32*)(p.data + (a & 0xFFF)) + 1;
+        memcpy(p.data + (a & 0xFFF), &n, 4);
+    }
     u32 v = 0;
     memcpy(&v, p.data + (a & 0xFFF), size);
+    if (rn < 0 || rn == 15) return v;                                   // an instruction or a constant
+    if (a != gWaitAt || (C.r[15] == gWaitRegisters[15] && memcmp(C.r, gWaitRegisters, sizeof C.r)))
+        gWaitAt = a, gWaits = 0, memcpy(gWaitRegisters, C.r, sizeof C.r);
+    else if (C.r[15] == gWaitRegisters[15] && ++gWaits == 400 && !isStack(a)) {     // (an interrupt changes it)
+        v = !v;
+        memcpy(p.data + (a & 0xFFF), &v, size);
+    }
     return v;
 }
 
 static void write(u32 a, u32 size, u32 v, int rn = -1, int rm = -1, u32 from = NONE)
 {
+    gWaitAt = NONE;
     indexed(a, rn, rm);
     if (crooked(rn, size)) { stop(BAD_ADDRESS, a); return; }
     if (gLearning && a & (size - 1)) gOdd = true;
@@ -431,6 +458,7 @@ static void answer(u32 target, u32 lr)
     u32 k = u32(gCalls.size());
     u32 junk = 0;
     for (int i = 0; i < 4; i++) junk |= u32(C.from[i] == JUNK) << i;
+    gWaitAt = NONE;
     gCalls.push_back({ target, { C.r[0], C.r[1], C.r[2], C.r[3] }, junk });
     auto words = gWords.find(target & ~1u);
     OnStack more;
@@ -472,7 +500,7 @@ static void answer(u32 target, u32 lr)
     for (int i = gReturnsThis.count(target & ~1u); i < 2; i++) {
         u32 key = FROM_CALL | k * 2 + i;
         auto f = gFix.find(key);
-        C.r[i] = f != gFix.end() ? f->second : madeUp(key);
+        C.r[i] = f != gFix.end() ? f->second : gAnswers ? gAnswers == 1 : madeUp(key);
         C.from[i] = key;
     }
     bool stub = target >= STUBS && target < STUBS + STUBS_SIZE;
@@ -513,7 +541,7 @@ static void jump(u32 a, bool call, int reg)   // C.r[14] is set already for call
 {
     if ((a & ~1u) == STOP) { C.r[15] = STOP; return; }
     u32 at = a & ~1u;
-    if (call && gSkipped && at == gSkipped) { C.r[15] = C.r[14] & ~1u; C.t = C.r[14] & 1; return; }
+    if (gSkipped && at == gSkipped) { for (int i = 0; i < 3; i++) gSkippedCalls.push_back(C.r[i]); C.r[15] = C.r[14] & ~1u; C.t = C.r[14] & 1; return; }
     if (at == gEnd && at) { answer(at, STOP); C.r[0] = 0x5AFE0004; gEnded = true; return; }
     if (call && gQuiet && gLearning && C.r[14] > gLo && C.r[14] <= gHi) gSetUps.push_back({ at, C.r[0] });
     if (call && !gLearning && !gQuiet)
@@ -945,16 +973,20 @@ struct Op { u32 kind, c, old; };
 struct Src {
     u32 at = NONE, word = 0;
     u8 sh = 0, bits = 32, sgn = 0, n = 0;
-    Op ops[4];
+    Op ops[8];
 };
 struct Want { u64 key; u32 at, word; };
-enum { ADD, AND, XOR, SHL, SHR, ASR, RSB };
+enum { ADD, AND, XOR, SHL, SHR, ASR, RSB, POW };      // POW: a constant shifted left by it
 
 static Src gSrc[16];
 static std::unordered_map<u32, Src> gStackSrc;
 struct Stored { Src src; u32 size; };
 static std::unordered_map<u32, Stored> gStored;     // what the code put into memory, by address, outside the stack
 static std::vector<Want> gWants;
+// A value that a condition chose (a bool, mostly) leads back to the comparison before it: Src::word is a number in gChosen.
+enum : u32 { CHOSEN = 0xC0000000 };
+static std::vector<std::vector<Want>> gChosen;
+static std::vector<Want> gCompare;              // what the last comparison would need to go another way
 static bool gRepairing;                         // see repair()
 static std::vector<Src> gLoads;                 // what was read then
 static u32 gSalt, gFlagsAt;
@@ -968,6 +1000,7 @@ static u32 forward(const Op& o, u32 v)
     case SHL: return v << o.c;
     case SHR: return v >> o.c;
     case ASR: return u32(s32(v) >> o.c);
+    case POW: return (v & 0xFF) < 32 ? o.c << (v & 0xFF) : 0;
     default: return o.c - v;
     }
 }
@@ -975,7 +1008,7 @@ static u32 forward(const Op& o, u32 v)
 static Src then(Src s, u32 kind, u32 c, u32 old)
 {
     if (s.at == NONE) return s;
-    if (s.n == 4) { s.at = NONE; return s; }
+    if (s.n == 8) { s.at = NONE; return s; }
     s.ops[s.n++] = { kind, c, old };
     return s;
 }
@@ -1005,8 +1038,22 @@ static bool fits(u32 v, u8 kind)
 static void want(const Src& s, u32 value, u64 key)
 {
     if (s.at == NONE) return;
+    if (s.at == CHOSEN) {
+        if ((key & 0xFF) == 1 || (key & 0xFF) == 2) return;             // the same again
+        for (size_t i = 0; i < gChosen[s.word].size() && i < 16; i++) gWants.push_back({ (key & ~0xFFull) | 0x20 | i, gChosen[s.word][i].at, gChosen[s.word][i].word });
+        return;
+    }
     u32 v = value;
-    for (int i = s.n; i-- > 0;) {
+    // Something else than 0 is wanted of what only some bits are left of: those bits.
+    int from = s.n;
+    bool some = false;
+    if (gAnew && ((key & 0xFF) == 1 || (key & 0xFF) == 2))
+        for (int i = s.n; i-- > 0 && !some;) {
+            if (s.ops[i].kind == AND && (value & s.ops[i].c) != value) some = true, from = i, v = (key & 0xFF) == 1 ? s.ops[i].c & (0 - s.ops[i].c) : s.ops[i].c;
+            else if (s.ops[i].kind != ADD || s.ops[i].c) break;
+        }
+    if (some) v |= s.ops[from].old & ~s.ops[from].c;
+    for (int i = from; i-- > 0;) {
         const Op& o = s.ops[i];
         switch (o.kind) {
         case ADD: v -= o.c; break;
@@ -1014,6 +1061,12 @@ static void want(const Src& s, u32 value, u64 key)
         case XOR: v ^= o.c; break;
         case SHL: v = v >> o.c | (o.old & ~(~0u >> o.c)); break;
         case SHR: case ASR: v = v << o.c | (o.old & ((1u << o.c) - 1)); break;
+        case POW: {
+            u32 n = 0;
+            while (n < 32 && o.c << n != v) n++;
+            v = (o.old & ~0xFFu) | n;
+            break;
+        }
         default: v = o.c - v;
         }
     }
@@ -1021,9 +1074,9 @@ static void want(const Src& s, u32 value, u64 key)
     u32 r = field(s, word);
     for (int i = 0; i < s.n; i++) r = forward(s.ops[i], r);
     if ((s.at & ~15u) == FROM_ARG && !fits(word, gArgKind[s.at & 15])) return;
-    if (!word && (s.at & ~31u) == FROM_ARG && gObjects >> (s.at & 31) & 1) return;
+    if ((word < 0x1000 || word >= 0xF0000000) && (s.at & ~31u) == FROM_ARG && gObjects >> (s.at & 31) & 1) return;
     if ((s.at & ~15u) == FROM_ARG && gObjects >> (16 + (s.at & 15)) & 1) return;
-    if (r == value && word != s.word) gWants.push_back({ key, s.at, word });
+    if ((some ? r != 0 : r == value) && word != s.word) gWants.push_back({ key, s.at, word });
 }
 
 static Src loaded(u32 a, u32 bits, bool sgn)
@@ -1032,6 +1085,11 @@ static Src loaded(u32 a, u32 bits, bool sgn)
     u32 at = a & ~3u;
     if (isStack(at)) {
         auto f = gStackSrc.find(at);
+        if (gAnew && gStackSet[a - STACK] == 2 && gStackFrom[(at - STACK) / 4] < JUNK) {       // what a logged call left there
+            memcpy(&s.word, page(at).data + (at & 0xFFF), 4);
+            s.at = gStackFrom[(at - STACK) / 4]; s.sh = u8((a & 3) * 8); s.bits = u8(bits); s.sgn = sgn;
+            return s;
+        }
         return bits == 32 && f != gStackSrc.end() ? f->second : s;
     }
     if (!valid(at)) return s;
@@ -1097,7 +1155,12 @@ static void track(u32 op, u32 pc, const u32* before, size_t calls)
         else {
             bool co = false;
             u32 v = rm == 15 ? pc + 8 : before[rm], type = op >> 5 & 3, n = op >> 7 & 31;
-            if (op & 0x10) b = shift(type, v, before[op >> 8 & 15] & 0xFF, false, co);
+            if (op & 0x10) {
+                u32 by = before[op >> 8 & 15];
+                b = shift(type, v, by & 0xFF, false, co);
+                if (gAnew && !type && v) y = then(gSrc[op >> 8 & 15], POW, v, by);
+                else if (gAnew && type < 3 && rm != 15 && (by & 0xFF) < 32) y = then(gSrc[rm], SHL + type, by & 0xFF, v);
+            }
             else {
                 b = shift(type, v, n, true, co);
                 if (rm != 15) y = gSrc[rm];
@@ -1106,7 +1169,9 @@ static void track(u32 op, u32 pc, const u32* before, size_t calls)
             }
         }
         Src r;
+        if (gAnew && x.at != NONE && y.at != NONE && gSeed >> 1 & 1) x.at = NONE;       // every other world follows the second one
         switch (o) {
+        case 12: if (gAnew && !(a & b)) r = x.at != NONE ? then(x, ADD, b, a) : then(y, ADD, a, b); break;
         case 0: case 8: r = x.at != NONE ? then(x, AND, b, a) : then(y, AND, a, b); break;
         case 14: r = x.at != NONE ? then(x, AND, ~b, a) : none; break;
         case 1: case 9: r = x.at != NONE ? then(x, XOR, b, a) : then(y, XOR, a, b); break;
@@ -1118,8 +1183,9 @@ static void track(u32 op, u32 pc, const u32* before, size_t calls)
         }
         if (o == 10 && k == 1) gCompared = b;
         if (op >> 20 & 1) gFlagsAt = pc;
-        if (op >> 20 & 1 && in) {
-            u64 key = u64(pc) << 8;
+        size_t before_ = gWants.size();
+        if (op >> 20 & 1 && (in || gAnew)) {
+            u64 key = u64(turnOf((pc - gLo) / 4)) << 40 | u64(pc) << 8;
             if (gRepairing && o == 10 && k == 1 && b < 0x10000) want(r, mix(gSalt, 0x9E57) % (b + 1) - b, key | 0x10);    // a value up to the limit
             if (r.at != NONE) {
                 want(r, 0, key);
@@ -1136,6 +1202,14 @@ static void track(u32 op, u32 pc, const u32* before, size_t calls)
                 want(y, a + 1, key | 6);
                 want(y, a - 1, key | 7);
             }
+        }
+        if (op >> 20 & 1 && gAnew) {
+            gCompare.assign(gWants.begin() + before_, gWants.end());
+            if (!in) gWants.resize(before_);
+        }
+        if (gAnew && o == 13 && k == 1 && rd != 15 && !(op >> 20 & 1) && !gCompare.empty()) {
+            r.at = CHOSEN; r.word = u32(gChosen.size()); r.n = 0;
+            gChosen.push_back(gCompare);
         }
         if (rd == 15 && (o < 8 || o > 11)) {
             if (in && k == 0 && o == 4 && rn == 15 && rm != 15)         // a switch
@@ -1172,7 +1246,7 @@ static void track(u32 op, u32 pc, const u32* before, size_t calls)
 }
 
 // Whether the code that a comparison decides about has gone both ways already.
-static bool settled(u32 pc)
+static bool settled(u32 pc, u32 turn)
 {
     bool any = false;
     for (u32 a = pc; a < gHi && a < pc + 64; a += 4) {
@@ -1181,7 +1255,7 @@ static bool settled(u32 pc)
         memcpy(&op, gImage[a >> 12] + (a & 0xFFF), 4);
         u32 k = op >> 25 & 7;
         if (a != pc && k <= 1 && op >> 20 & 1 && op >> 28 == 14 && !(k == 0 && (op & 0x90) == 0x90)) break;     // other flags
-        if (op >> 28 < 14) { any = true; if (gFeat[(a - gLo) / 4] != 3) return false; }
+        if (op >> 28 < 14) { any = true; if ((gAnew == 1 || gAnew == 2 ? gSteered[(a - gLo) / 4 * TURNS + turn] : gFeat[(a - gLo) / 4]) != 3) return false; }
         else if (k == 5) break;
     }
     return any;
@@ -1190,14 +1264,15 @@ static bool settled(u32 pc)
 static void reset()
 {
     for (u32 n : gTouched) { free(gPage[n].data); free(gPage[n].written); gPage[n] = {}; }
-    gTouched.clear(); gCalls.clear(); gIo.clear(); gWrites.clear(); gPassed.clear(); gQuietWrites.clear(); gOnStack.clear(); gBehind.clear();
-    gQuiet = false; gQuietEnd = 0; gIoReads.clear();
+    gTouched.clear(); gCalls.clear(); gIo.clear(); gWrites.clear(); gPassed.clear(); gQuietWrites.clear(); gOnStack.clear(); gBehind.clear(); gSkippedCalls.clear();
+    gQuiet = false; gQuietEnd = 0; gIoReads.clear(); gFramesRead = 0; gWaitAt = NONE;
     if (gLearning) gSetUps.clear();
     memset(gStackSet + (gStackLow - STACK), 0, STACK + STACK_SIZE - gStackLow);
     memset((u8*)gStackFrom + (gStackLow - STACK), 0xFF, STACK + STACK_SIZE - gStackLow);
     gStackLow = STACK + STACK_SIZE;
     gUnset = false; gOdd = false; gBools.clear();
     gStatus = 0; gFixAt = NONE;
+    if (gAnew == 2) std::fill(gTurn.begin(), gTurn.end(), 0);
     gDivNum = gDivDen = gSqrtIn = 0; gDivCnt = gSqrtCnt = 0;
 }
 
@@ -1238,7 +1313,7 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
     }
     for (u32 i = count; i < 4; i++) { C.r[i] = mix(i, 0xBAD0BAD0) | 1; C.from[i] = JUNK; }
     if (gTrack) {
-        gStackSrc.clear(); gStored.clear();
+        gStackSrc.clear(); gStored.clear(); gChosen.clear(); gCompare.clear();
         gWants.clear();
         for (u32 i = 0; i < 16; i++) {
             gSrc[i] = Src();
@@ -1265,12 +1340,19 @@ static u32 once(u32 entry, const u32* args, u32 count, u32 budget)
             gQuiet = false;
             for (auto& g : gGuards) gQuiet |= pc >= g.lo && pc < g.hi;
         }
+        if (gAnew == 2 && pc >= gLo && pc < gHi && (pc - gLo) / 4 < gTurn.size() && gTurn[(pc - gLo) / 4] < TURNS) gTurn[(pc - gLo) / 4]++;
         if (gCover && pc >= gLo && pc < gHi) {
             gCover[(pc - gLo) / 2] = 1;
             if (!C.t && (pc - gLo) / 4 < gFeat.size()) {
                 u32 cc = read(pc, 4) >> 28;
                 u8& f = gFeat[(pc - gLo) / 4], bit = cc >= 14 || cond(cc) ? 1 : 2;
-                if (!(f & bit)) { f |= bit; gNew++; }
+                u32 i = (pc - gLo) / 4;
+                u8& s = gSteered[i * TURNS + turnOf(i)];
+                if (!((gAnew == 1 || gAnew == 2 ? s : f) & bit)) gNew++;
+                if (!(f & bit)) gAdded.push_back({ &f, bit });
+                if (!(s & bit)) gAdded.push_back({ &s, bit });
+                f |= bit;
+                s |= bit;
             }
         }
         if (C.t) thumb(read(pc, 2));
@@ -1357,6 +1439,7 @@ __declspec(dllexport) void run(u32 entry, const u32* args, u32 count, u32 seed, 
     for (u32 i = 0; i < count && gArgs < 8; i++) if (args[i] >= HEAP && args[i] < HEAP + HEAP_SIZE && !(args[i] & 15)) gArg[gArgs++] = args[i];
     gLo = lo; gHi = hi; gSelfLo = selfLo; gSelfHi = selfHi;
     gCover = nullptr;
+    if (cover) gAdded.clear();
     if (learn) {
         if (learn == 1) gFix.clear();                   // 2: the same world as before, with what repair() changed
         for (int tries = 0; tries < 200; tries++) {
@@ -1371,8 +1454,11 @@ __declspec(dllexport) void run(u32 entry, const u32* args, u32 count, u32 seed, 
     *out = { gStatus, gBadAddr, gBadPc, C.r[0], C.r[1], u32(gCalls.size()), u32(gIo.size()), u32(gWrites.size()) };
 }
 
+// The last run with a cover proved nothing: what it got to still needs a world.
+__declspec(dllexport) void undo() { for (auto& a : gAdded) *a.first &= u8(~a.second); gAdded.clear(); }
+
 // Before the first run of a function whose runs should add up.
-__declspec(dllexport) void function(u32 lo, u32 hi) { gFeat.assign((hi - lo) / 4 + 1, 0); }
+__declspec(dllexport) void function(u32 lo, u32 hi) { gAdded.clear(); gAnew = 0; gFeat.assign((hi - lo) / 4 + 1, 0); gTurn = gFeat; gSteered.assign(gFeat.size() * TURNS, 0); }
 __declspec(dllexport) void divisions(u32 a, u32 b) { gDivisions[0] = a; gDivisions[1] = b; }
 __declspec(dllexport) void variables(u32 on) { gVariables = on; }
 __declspec(dllexport) void writable(const u32* addrs, u32 count) { gWritable = std::unordered_set<u32>(addrs, addrs + count); }
@@ -1382,7 +1468,8 @@ static std::vector<std::pair<Fix, u32>> gQueue;         // worlds to try; how ma
 #define FROM_FINISHED 100                               // instead: made from one that came to an end
 #define MAX_UNFINISHED 4
 static std::vector<std::pair<Fix, u32>> gFirst;
-static std::unordered_map<u64, u8> gTries;
+static std::unordered_map<u64, u16> gTries;
+static u32 gPatience = 5;                       // how many worlds are made for each way that a comparison could go
 
 // Runs the version with checks built in. When one of them stops it, the value that it looked at gets changed to a possible one.
 // 0: that can't be done, 1: something changed, 2: no check stopped it.
@@ -1414,13 +1501,26 @@ __declspec(dllexport) u32 repair(u32 entry, const u32* args, u32 count, u32 seed
     return 1;
 }
 static size_t gHead;
+// Of the processor, not of the clock: what else the computer does changes no result.
+static u64 used()
+{
+    FILETIME made, ended, kernel, user;
+    GetThreadTimes(GetCurrentThread(), &made, &ended, &kernel, &user);
+    return (u64(kernel.dwHighDateTime) << 32 | kernel.dwLowDateTime) + (u64(user.dwHighDateTime) << 32 | user.dwLowDateTime);
+}
+static u64 gUntil = ~0ull;
+__declspec(dllexport) void steerFor(u32 ms) { gUntil = used() + ms * 10000ull; }
 static bool gWide;
 __declspec(dllexport) void stride(u32 n, u32 wide) { gStride = n; gWide = wide; }
+__declspec(dllexport) void patience(u32 n) { gPatience = n; }
+__declspec(dllexport) void answers(u32 n) { gAnswers = n; }
 __declspec(dllexport) void argumentKind(u32 i, u32 kind) { gArgKind[i & 15] = u8(kind); }
-__declspec(dllexport) void steerBegin(u32 first, u32 objects)
+__declspec(dllexport) void steerBegin(u32 first, u32 objects, u32 anew)
 {
     gObjects = objects;
     if (first) gTries.clear();
+    gAnew = anew;
+    std::fill(gSteered.begin(), gSteered.end(), 0);
     gQueue.clear(); gFirst.clear(); gHead = 0;
     gQueue.push_back({ Fix(), 0 });
 }
@@ -1436,7 +1536,7 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
     gLo = lo; gHi = hi; gSelfLo = selfLo; gSelfHi = selfHi;
     // With lists of equal items every branch may matter for what comes after the list: the changes are combined, the fewest first.
     bool wide = gWide;
-    while ((gHead < gQueue.size() || !gFirst.empty()) && *runs) {
+    while ((gHead < gQueue.size() || !gFirst.empty()) && *runs && (*runs % 8 || used() < gUntil)) {
         --*runs;
         u32 steps;
         if (wide && gFirst.empty()) {
@@ -1457,6 +1557,8 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
         }
         if (gStatus && steps >= MAX_UNFINISHED && !wide) continue;
         gNew = 0;
+        gAdded.clear();
+        memset(cover, 0, (hi - lo) / 2);
         gCover = gStatus ? nullptr : cover;
         gTrack = true;
         once(entry, args, count, budget);
@@ -1468,7 +1570,7 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
                 u64 key = gWants[i].key;
                 if (!used.insert(key).second) continue;
                 // What leads to code that never ran comes before the rest.
-                bool first = (key & 0x80 || !settled(u32(key >> 8))) && gTries[key] < 40;
+                bool first = (key & 0x80 || !settled(u32(key >> 8), 0)) && gTries[key] < 40;
                 if (first) gTries[key]++;
                 auto& to = first ? gFirst : gQueue;
                 to.push_back({ gFix, steps + 1 });
@@ -1479,7 +1581,7 @@ __declspec(dllexport) u32 steer(u32 entry, const u32* args, u32 count, u32 seed,
         if (!gNew && steps && !gStatus) continue;
         for (size_t i = gWants.size(); i-- > 0;) {
             const Want& w = gWants[i];
-            if (gQueue.size() > 3000 || gTries[w.key] >= 5 || (!(w.key & 0x80) && settled(u32(w.key >> 8)))) continue;
+            if (gQueue.size() > 600 * gPatience || gTries[w.key] >= gPatience || (!(w.key & 0x80) && settled(u32(w.key >> 8), u32(w.key >> 40)))) continue;
             gTries[w.key]++;
             gQueue.push_back({ gFix, gStatus ? steps + 1 : FROM_FINISHED });
             gQueue.back().first[w.at] = w.word;
@@ -1500,5 +1602,7 @@ __declspec(dllexport) const Write* quietWrites() { return gQuietWrites.data(); }
 __declspec(dllexport) u32 quietCount() { return u32(gQuietWrites.size()); }
 __declspec(dllexport) void endsAt(u32 addr) { gEnd = addr; }
 __declspec(dllexport) void skip(u32 addr) { gSkipped = addr; }
+__declspec(dllexport) const u32* skippedCalls() { return gSkippedCalls.data(); }
+__declspec(dllexport) u32 skippedCount() { return u32(gSkippedCalls.size() / 3); }
 __declspec(dllexport) void guarded(u32 lo, u32 hi, u32 word) { if (lo) gGuards.push_back({ lo, hi, word & ~3u }); else gGuards.clear(); }
 }

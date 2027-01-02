@@ -11,57 +11,58 @@
 typedef WorldOverview::Paths::Tile Tile;
 typedef WorldOverview::Paths::Piece Piece;
 typedef WorldOverview::Paths::PieceList PieceList;
+typedef WorldOverview::NodePosition NodePosition;
 
 namespace OverviewTables {
 
-extern const Vec2s world1Nodes[] = {
+extern const NodePosition world1Nodes[] = {
     { 11, 55 }, { 31, 55 }, { 51, 55 }, { 71, 55 }, { 103, 55 }, { 131, 55 }, { 175, 35 }, { 223, 55 },
     { 71, 35 }, { 119, 75 }, { 131, 35 }, { 143, 75 }, { 159, 75 }, { 187, 55 }, { 87, 55 }, { 159, 55 },
     { 203, 55 }, { 31, 35 }, { 63, 75 }
 };
 
-extern const Vec2s world2Nodes[] = {
+extern const NodePosition world2Nodes[] = {
     { 11, 55 }, { 31, 55 }, { 51, 55 }, { 75, 55 }, { 111, 55 }, { 131, 55 }, { 151, 55 }, { 167, 55 },
     { 183, 55 }, { 199, 55 }, { 223, 55 }, { 51, 35 }, { 75, 75 }, { 55, 75 }, { 95, 75 }, { 111, 35 },
     { 159, 75 }, { 151, 35 }, { 183, 35 }, { 223, 75 }
 };
 
-extern const Vec2s world3Nodes[] = {
+extern const NodePosition world3Nodes[] = {
     { 11, 55 }, { 31, 55 }, { 43, 35 }, { 67, 55 }, { 87, 55 }, { 107, 55 }, NOWHERE, { 139, 35 }, { 171, 35 },
     { 203, 55 }, { 223, 55 }, { 51, 75 }, { 51, 55 }, { 119, 75 }, { 119, 35 }, { 155, 75 }, { 155, 55 },
     { 187, 55 }
 };
 
-extern const Vec2s world4Nodes[] = {
+extern const NodePosition world4Nodes[] = {
     { 11, 55 }, { 31, 55 }, { 51, 55 }, { 71, 55 }, { 91, 55 }, { 119, 55 }, { 135, 75 }, { 135, 55 },
     { 155, 55 }, { 179, 55 }, { 199, 55 }, { 223, 55 }, { 51, 35 }, { 63, 75 }, { 119, 35 }, { 99, 35 },
     { 171, 75 }, { 179, 35 }, { 199, 35 }
 };
 
-extern const Vec2s world5Nodes[] = {
+extern const NodePosition world5Nodes[] = {
     { 11, 55 }, { 27, 55 }, { 43, 55 }, { 59, 35 }, { 75, 55 }, { 91, 55 }, { 115, 55 }, { 115, 35 },
     { 155, 35 }, { 171, 35 }, { 203, 55 }, { 223, 55 }, { 59, 55 }, { 59, 75 }, { 99, 75 }, { 99, 35 },
     { 131, 75 }, { 171, 75 }, { 171, 55 }, { 131, 55 }, { 147, 55 }, { 183, 75 }, { 187, 55 }, { 223, 75 }
 };
 
-extern const Vec2s world6Nodes[] = {
+extern const NodePosition world6Nodes[] = {
     { 11, 55 }, { 27, 55 }, { 27, 35 }, { 59, 55 }, { 75, 55 }, { 95, 55 }, { 115, 55 }, { 135, 55 },
     { 155, 55 }, { 171, 55 }, { 171, 35 }, { 203, 55 }, { 223, 55 }, { 43, 75 }, { 43, 55 }, { 75, 35 },
     NOWHERE, { 115, 35 }, { 135, 35 }, { 187, 75 }, { 187, 55 }
 };
 
-extern const Vec2s world7Nodes[] = {
+extern const NodePosition world7Nodes[] = {
     { 11, 55 }, { 31, 55 }, { 51, 55 }, { 71, 55 }, { 95, 55 }, { 123, 55 }, { 147, 55 }, { 167, 55 },
     { 187, 55 }, { 203, 55 }, { 223, 55 }, { 31, 35 }, { 71, 35 }, { 95, 35 }, { 107, 75 }, { 167, 35 },
     { 167, 75 }, { 187, 75 }
 };
 
-extern const Vec2s world8Nodes[] = {
+extern const NodePosition world8Nodes[] = {
     { 27, 55 }, { 51, 55 }, { 75, 55 }, { 111, 55 }, { 143, 55 }, { 179, 55 }, { 207, 55 }, NOWHERE, NOWHERE,
     NOWHERE, NOWHERE, NOWHERE, NOWHERE, { 163, 75 }, NOWHERE, NOWHERE, { 91, 35 }, { 143, 35 }, NOWHERE
 };
 
-extern const Vec2s world8AfterNodes[] = {
+extern const NodePosition world8AfterNodes[] = {
     { 11, 55 }, { 27, 55 }, { 43, 55 }, { 59, 55 }, { 75, 55 }, { 91, 55 }, { 111, 55 }, { 131, 55 },
     { 147, 55 }, { 163, 55 }, { 179, 55 }, { 199, 55 }, { 223, 55 }, { 83, 75 }, NOWHERE, NOWHERE, { 51, 35 },
     { 75, 35 }

@@ -12,7 +12,7 @@ PC's differ: a shift by 32 or more leaves nothing, a division by 0 gives the div
 A save state has the addresses of functions and variables in it, so it fits only programs that have everything at the same
 place. decomp/config/pc_layout.txt keeps them there when functions change: those go behind everything else, and where each was, a
 jump to it takes up the same room. (Not for functions that are running while a state is saved.) A file that is new, "added",
-goes there too, with its tables; its variables have to be behind the stacks. While all else is where it was, game.elf.fits has the number of the program that the file is from, and that one's states (and those of all that fit it)
+goes there too, with its tables; its variables have to be behind the stacks. A function with a new name is "renamed". While all else is where it was, game.elf.fits has the number of the program that the file is from, and that one's states (and those of all that fit it)
 can be loaded. After any other change it has a 0, and only the program's own states fit; --layout then begins anew: it writes
 the file for the program as it is, without such functions.
 
@@ -238,9 +238,9 @@ def sections_of(path):
 
 
 def read_layout():
-    """The program it is from, the sum of where everything is, the functions that have changed: unit -> name -> room, and the
-    units that are new."""
-    program, places, moved, added = 0, '', {}, []
+    """The program it is from, the sum of where everything is, the functions that have changed: unit -> name -> room, the units
+    that are new, and the functions that had another name then: name -> the old one."""
+    program, places, moved, added, renamed = 0, '', {}, [], {}
     if os.path.exists(LAYOUT) and '--layout' not in sys.argv and not COOP:
         for line in open(LAYOUT):
             part = line.split('#')[0].split()
@@ -250,12 +250,14 @@ def read_layout():
                 places = part[1]
             elif part[:1] == ['added']:
                 added.append(part[1])
+            elif part[:1] == ['renamed']:
+                renamed[part[1]] = part[2]
             elif part:
                 moved.setdefault(part[0], {})[part[1]] = int(part[2], 16)
-    return program, places, moved, added
+    return program, places, moved, added, renamed
 
 
-def places_of(path, moved):
+def places_of(path, moved, renamed):
     """A sum of where everything in the program is and how large; for the functions that have changed (name -> room), where they
     were and how large. Without what is behind everything else, and without what is in no save state."""
     elf = Elf(path)
@@ -267,9 +269,9 @@ def places_of(path, moved):
         if section and kind == 1 and WATCH_START <= value < CODE_START and value + length > WATCH_START + WATCH_SIZE:
             sys.exit(f'{name} is past the end of the room for the variables of pc/game (WATCH_SIZE, and kWatchSize in pc/host)')
         if name.startswith('PC_was') and name[6:] in moved:
-            out.append(f'{value:x} {moved[name[6:]]:x} {name[6:]}')
+            out.append(f'{value:x} {moved[name[6:]]:x} {renamed.get(name[6:], name[6:])}')
         elif section and kind in (0, 1, 2) and name not in moved and section not in behind and not WATCH_START <= value < CODE_START:
-            out.append(f'{value:x} {length:x} {name}')
+            out.append(f'{value:x} {length:x} {renamed.get(name, name)}')
     return hashlib.sha1('\n'.join(sorted(out)).encode()).hexdigest()
 
 
@@ -328,7 +330,7 @@ def main():
 
     script = ['ENTRY(PC_start)', 'SECTIONS {', f'. = {DATA_START:#x};']
     files = {m: [objects[p] for _, p in modules.get(m, [])] for m in range(count)}
-    program, places, moved, added = read_layout()
+    program, places, moved, added, renamed = read_layout()
     files[0] += [objects[p] for p in ours if p not in added]
     added = [objects[p] for p in added]
     every = [f for m in range(count) for f in files[m]] + added + [f'{OUT}/obj/assets.o']
@@ -390,7 +392,7 @@ def main():
     else:
         os.replace(target + '.new', target)
     names = {name: room for functions in moved.values() for name, room in functions.items()}
-    now = places_of(target, names)
+    now = places_of(target, names, renamed)
     if '--layout' in sys.argv:
         with open(LAYOUT, 'w', newline='\n') as f:
             f.write('# For tools/pc/build.py: the program whose save states fit, and where everything in it is.\n'

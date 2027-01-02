@@ -1,6 +1,6 @@
 # Functions that differ from the game's in worlds that can't be, but that check.py can't tell from others, and why.
 # The columns: the function, which differences are meant (a regular expression for check.py's words), in which worlds (what
-# memory held at the start; empty: any, but no more than a sixteenth of the runs), the reason. Any other
+# memory held at the start; True: any; empty: any, but no more than a sixteenth of the runs), the reason. Any other
 # difference is WRONG as usual. check.py counts the ones that are meant in its notes; an eighth of its runs must agree at least.
 _ZN12ScreenEffect18onPrepareResourcesEv	.	not 0x11F <= u32(this + 0xC) & 0xFFFF <= 0x12C	an object number that isn't an effect's: the file isn't set
 _ZN16EndingController16loadModelTextureEP13NNSG3dResMdl_PKcPvmS4_m	hardware write		a name of more than 16 letters: End::Graphics::getResourceIndex writes it over the registers saved on the stack
@@ -9,8 +9,9 @@ _ZN9TitleDemo6createEP6Object	.	u32(0x2087710) >= 0x20000	no room left for the p
 _ZN14TightropeStrip13updateHeightsEv	memory at	u32(this + 304) - 12 <= this + 64	fewer than two points: the last height isn't set
 _ZN8Minigame13PuzzleWiggler12canBeTouchedEv	returns 0x1 in the game, 0x0 in ours	u32(this) == 0 == u32(this + 8) and u32(this + 4) != u32(this + 12)	a member function of NULL with an adjustment, which the two compilers compare in different ways
 _ZN8Minigame13VersusWiggler12canBeTouchedEv	returns 0x1 in the game, 0x0 in ours	u32(this) == 0 == u32(this + 8) and u32(this + 4) != u32(this + 12)	a member function of NULL with an adjustment, which the two compilers compare in different ways
-CARDi_PulledOutCallback	call 0 \(0xc\w+\): argument 0 is 0x1 		the callback has no parameters: the game's r0 only holds the flag stored before
-CTRDGi_PulledOutCallback	call 0 \(0xc\w+\): argument 0 is 0x0 		the callback has no parameters: the game's r0 only holds the flag stored before
+CARDi_PulledOutCallback	call 0 \(0xc\w+\): argument 0 is 0x1 	True	the callback has no parameters: the game's r0 only holds the flag stored before
+CTRDGi_PulledOutCallback	call 0 \(0xc\w+\): argument 0 is 0x0 	True	the callback has no parameters: the game's r0 only holds the flag stored before
+FS_StartOverlay	call \d+ \((0xc\w+)\w\): argument 0 is \1\w in the game		the initializers have no parameters: the game's r0 only holds the function's own address
 OSi_DoUnlockByWord	call \d \(0xc\w+\): argument 0 is 0x0 		the callback has no parameters: the game's r0 only holds the 0 stored before
 FSi_GetPathCommand	memory at|ours stopped: bad address		the file isn't in its folder, though the archive's own function reports success: the entry isn't set
 FS_ChangeDir	memory at 0x20960(ec|f0|f4|f8):		the folder isn't found, though the archive's own function reports success: its place isn't set

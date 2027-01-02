@@ -10,8 +10,10 @@ Goal: readable C++, as a person writes it, that does exactly what the game's cod
 3. Write `include/<Area>/<Unit>.hpp` and `src/<Area>/<Unit>.cpp`, functions in the game's order. A unit of an overlay starts
    with a comment `// ov010`.
 4. `tools/check.py <Area>/<Unit>` until nothing is WRONG. `--diff NAME` writes both versions' instructions to `build/diff/`.
-5. `tools/selftest.py <Unit>`: planted mistakes that go unnoticed show what the runs don't reach.
-6. A full `tools/check.py` updates `config/progress.tsv`.
+5. The share of the instructions that the runs reached is in the notes, and only what they reached counts. `tools/reach.py <Unit>
+   NAME` shows the others. `tools/selftest.py <Unit>`: planted mistakes that go unnoticed.
+6. A full `tools/check.py` updates `config/progress.tsv`, with what the compiler makes (`tools/made.py`: a class or a global object
+   that isn't defined like the game's shows there). `tools/progress.py` adds it up.
 
 `src/Entity/Scene.cpp`, `src/Entity/Actor.cpp` and `src/Entity/Base.cpp` show what the result looks like.
 

@@ -170,8 +170,12 @@ public:
         static const PieceList* const pieceLists[SCREEN_COUNT];
     };
 
+    struct NodePosition {           // in pixels
+        s16 x;
+        s16 y;
+    };
     struct NodePositions {
-        const Vec2s* positions;
+        const NodePosition* positions;
         u8 count;
     };
 

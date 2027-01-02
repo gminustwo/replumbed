@@ -46,7 +46,7 @@ Heap* Net::taskManagerHeap;
 u8* Net::taskManagerStack;
 s32 Net::syncCount;
 OSMessage Net::taskManagerMsgPool[5];
-OSMutex Net::taskManagerMutex;
+Net::Mutex Net::taskManagerMutex;
 OSMessageQueue Net::taskManagerMsgQueue;
 Net::Packet Net::sendPacket;
 Net::TaskManager Net::taskManager;

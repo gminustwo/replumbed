@@ -1,4 +1,5 @@
 # Names given here, and corrections to the reference's: MODULE ADDRESS NAME  # how it is known
+main 02010960 _ZN3Net5MutexD1Ev                  # empty: registered for taskManagerMutex, after OS_InitMutex
 arm9b 02046240 _ZN4Wifi2MB16connectFakeChildEm        # MB_FakeEntryToParent's index; returns whether it began
 arm9b 02047C90 _ZN4Wifi16indicateCallbackEPv          # WM's callback, its argument is a WMIndCallback
 - 0208B7D8 _ZN4Wifi2MB8fakeWorkE                      # memory for MB_FakeInit

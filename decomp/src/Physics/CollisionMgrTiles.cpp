@@ -147,7 +147,7 @@ TileType CollisionMgr::raycastSolidTiles(fx32 x, fx32 y, fx32 length, RaycastDir
 }
 
 // What an attack or somebody big does to all tiles in a box: as flags say, coins are collected, blocks and pipes broken.
-void CollisionMgr::hitTilesInside(ActiveCollider& collider, SensorFlags flags, u8 from, s32 playerID, u8 actorType)
+void CollisionMgr::hitTilesInside(ActiveCollider& collider, SensorFlags flags, u8 from, s8 playerID, u8 actorType)
 {
     StageActor* owner = collider.owner;
     fx32 halfWidth = collider.config.rect.halfWidth;

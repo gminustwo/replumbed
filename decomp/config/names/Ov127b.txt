@@ -95,6 +95,8 @@ ov127 020A4CAC _ZN8Minigame8MissMark4drawEv
 ov127 020A4D4C _ZN8Minigame8MissMark6updateEv
 ov127 020A4DF8 _ZN8Minigame8MissMark5clearEv
 ov127 020A4E04 _ZN8Minigame9MissMarks3addEll
+ov127 020A4F44 _ZN8Minigame8MissMarkD1Ev
+ov127 020A4F58 _ZN8Minigame8MissMarkC1Ev
 ov127 020A4F6C _ZN8Minigame16TrampolineJumper12clearContactEv
 ov127 020A4F78 _ZN8Minigame16TrampolineJumperC2Ev
 ov127 020A4F9C _ZN8Minigame10Microphone8getParamEv

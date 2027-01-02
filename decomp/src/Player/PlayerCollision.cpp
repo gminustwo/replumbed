@@ -163,6 +163,9 @@ const Player::SensorConfig Player::sensorsMega = {
 };
 
 Vec2 Player::attachedHitboxSize(FX32(6), FX32(6));
+#ifndef NSMB_PC
+Vec2 lbl_ov010_0212AF9C(FX32(6), FX32(4));      // nothing uses it
+#endif
 
 inline void addFlags(CollisionMgr::Sensor& sensor, u32 flags)
 {

@@ -87,7 +87,7 @@ void SnowballSlam::worldToScreen(s32 player, const Vec3* position, Vec2s* out)
 
 void SnowballSlam::screenToWorld(s32 player, const Vec2s* place, Vec3* out)
 {
-    Vec2s turned = { place->x, place->y };
+    Vec2s turned(place->x, place->y);
     turnFromPlayer(player, &turned);
     screenToWorld(&turned, out);
 }
