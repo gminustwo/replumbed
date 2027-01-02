@@ -47,6 +47,7 @@ class Pack:
     def __init__(self, small=False):
         self.textures, self.texture_data, self.models, self.bindings = {}, [], [], []
         self.lights = {}
+        self.carry = None
         self.small, self.done = small, {}               # small: large pictures that aren't packed yet are (bc7.py)
 
     def texture(self, file, texture):
@@ -515,6 +516,10 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
             motions = []
             if options.get('fire_tracks') and model_name == 'fire_snake_head':
                 motions = model_patterns.fire_poses(file, model, size, shift)
+            if one in ('mario_model', 'small_model', 'luigi_model', 's_luigi_model') and not isinstance(game, wiiu.Game):
+                if pack.carry is None:
+                    pack.carry = model_patterns.carry_tracks(game)
+                motions = model_patterns.carry_poses(pack.carry, model, size)
             vertices = articulation.articulated(one or ds_name, ds, model, bones, corners, index)
             rest = [np.linalg.inv(j.rest) for j in ds.joints]
             pack.bindings.append((use, ds.key, len(pack.models)))

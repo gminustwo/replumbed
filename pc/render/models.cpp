@@ -216,14 +216,50 @@ float Length(const float* m, int column)
     return std::sqrt(m[column] * m[column] + m[4 + column] * m[4 + column] + m[8 + column] * m[8 + column]);
 }
 
+uint64_t KeyOf(bool own, uint32_t key) { return (uint64_t)own << 32 | key; }
+}
+
 // The DS updates the carried actor before drawing the current pose. Use
 // this frame's wrists for rendering, leaving the actor and its hitbox alone.
-struct Grip
+struct Models::Grip
 {
     enum Joint { LeftArm = 9, LeftWrist = 11, RightArm = 12, RightElbow, RightWrist };
     const melonDS::SentModel* body;
     uint32_t owner;
     float center[3], turn[2][12], side[3], up[3], forward[3];
+    std::vector<float> pose;
+    float face[12];
+
+    // Sample the carrier's pack first, even when the object is drawn by
+    // another pack. Leave old packs and all other actions on the DS pose.
+    void Carry(const Model& model)
+    {
+        if (!model.player || model.bones.size() != 17 || (body->Held & PC_HELD_THROW)) return;
+        if (body->Motion != PCCarry::Wait && body->Motion != PCCarry::Walk) return;
+        const auto track = std::find_if(model.motions.begin(), model.motions.end(),
+            [&](const Motion& motion) { return motion.number == body->Motion; });
+        const float scale = model.bones[0].linear[0];
+        if (track == model.motions.end() || std::fabs(scale) < 1e-6f) return;
+
+        Thing carrier;
+        const float time = std::min(body->Time / 4096.0f, 1.0f);
+        Pose(model, *track, time * (track->frames - 1), *body, carrier);
+        pose.swap(carrier.bones);
+        float left[3], right[3], head[3];
+        Apply(&pose[LeftWrist * 12], model.bones[LeftWrist].pivot, left);
+        Apply(&pose[RightWrist * 12], model.bones[RightWrist].pivot, right);
+        // The separate head's axes are +Z, -Y, +X in the body's face_1 joint.
+        const float* joint = &pose[16 * 12];
+        Apply(joint, model.bones[16].pivot, head);
+        for (int c = 0; c < 3; c++)
+        {
+            center[c] = (left[c] + right[c]) * 0.5f + forward[c] * 8.6f;
+            face[c * 4] = joint[c * 4 + 2] / scale;
+            face[c * 4 + 1] = -joint[c * 4 + 1] / scale;
+            face[c * 4 + 2] = joint[c * 4] / scale;
+            face[c * 4 + 3] = head[c];
+        }
+    }
 
     // Rotate the whole arm about its shoulder. The forearm keeps its bend
     // and the glove stays on the wrist. The two DS hands face different ways.
@@ -329,9 +365,6 @@ struct Grip
         }
     }
 };
-
-uint64_t KeyOf(bool own, uint32_t key) { return (uint64_t)own << 32 | key; }
-}
 
 bool HasPeople(const std::string& path)
 {
@@ -739,6 +772,17 @@ void Models::InPipe(const melonDS::SentModel& s, Thing& t)
 
 bool Models::Has(const melonDS::SentModel& s) const { return IsOpen() && Whose >> PlayerOf(s.Owner) & 1 && Bindings.count(KeyOf(s.Own, s.Key)); }
 
+const Models::Model* Models::Replacement(const melonDS::SentModel& s) const
+{
+    for (const Models* pack : Packs)
+    {
+        if (pack->Original || !pack->Has(s)) continue;
+        if (std::any_of(pack->Above.begin(), pack->Above.end(), [&](const Models* m) { return m->Has(s); })) continue;
+        return &pack->List[pack->Bindings.at(KeyOf(s.Own, s.Key))];
+    }
+    return nullptr;
+}
+
 void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
 {
     out.clear();
@@ -752,12 +796,12 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         if (!grip.Read(f, body)) continue;
         // A character and an enemy may come from different packs. Leave a
         // mixed DS/HD pair alone if one of the two models isn't replaced.
-        const auto replaced = [&](const melonDS::SentModel& sent) {
-            return std::any_of(Packs.begin(), Packs.end(), [&](const Models* pack) { return !pack->Original && pack->Has(sent); });
-        };
-        if (replaced(body) && std::any_of(f.Models.begin(), f.Models.end(), [&](const melonDS::SentModel& s) {
-            return s.Owner == grip.owner && (s.Own || (s.End > s.First && s.End <= f.Sent.size())) && replaced(s);
-        })) count++;
+        const Model* model = Replacement(body);
+        if (!model || !std::any_of(f.Models.begin(), f.Models.end(), [&](const melonDS::SentModel& s) {
+            return s.Owner == grip.owner && (s.Own || (s.End > s.First && s.End <= f.Sent.size())) && Replacement(s);
+        })) continue;
+        grip.Carry(*model);
+        count++;
     }
     for (const melonDS::SentModel& s : f.Models)
     {
@@ -813,6 +857,14 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         for (int i = 0; i < count; i++)
         {
             const Grip& grip = grips[i];
+            if (!grip.pose.empty())
+            {
+                if (&s == grip.body) t.bones = grip.pose;
+                else if (s.Owner == grip.body->Owner && (s.Variant & kHead) && m.player && m.bones.size() == 1)
+                    for (int k = 0; k < 12; k++)
+                        t.bones[k] = grip.face[k] * (k % 4 == 3 ? 1.0f : m.bones[0].linear[0]);
+                continue;
+            }
             if (&s != grip.body || (s.Held & PC_HELD_THROW)) continue;
             for (size_t k = 0; k < m.bones.size(); k++)
             {

@@ -92,6 +92,58 @@ def fire_tracks(file, model):
     return tracks
 
 
+def carry_tracks(game):
+    """Sample the two shared player clips once per pack, in local joint space."""
+    tracks = []
+    for number, name in enumerate(('carry_wait', 'carry_walk'), 1):  # PCCarry
+        # Use the Wii idle when both games are present. Walking belongs to the
+        # selected game, and a standalone Deluxe pack can use its own idle.
+        use_wii = isinstance(game, wii.Alone) or (game.wii and name == 'carry_wait')
+        try:
+            if use_wii:
+                motion = game.wii.model('Object/P_rcha').motions[name]
+                base = game.wii.model('Object/Mario').models['MB_model']
+            else:
+                motion = game.model('CommonAnm').motions[name]
+                base = game.model('MarioMdl').models['MB_model']
+        except (FileNotFoundError, KeyError):
+            continue  # The renderer can still use the DS pose.
+        end = motion.frames - int(isinstance(motion, wii.Moves) and not motion.loops)
+        world = np.array([bfres.pose(base, motion, i) for i in range(end + 1)])
+        local = world.copy()
+        for i, bone in enumerate(base.bones):
+            if bone.parent >= 0:
+                local[:, i] = np.linalg.inv(world[:, bone.parent]) @ world[:, i]
+        tracks.append((number, base, local))
+    return tracks
+
+
+def carry_poses(tracks, model, size):
+    """Keep the original rotations on Luigi and both small bodies, with their own limb lengths."""
+    poses = []
+    bones = model.bones
+    for number, base, local in tracks:
+        if [b.name for b in base.bones[1:]] != [b.name for b in bones[1:]]:
+            continue
+        target = local.copy()
+        ratio = bones[1].world[1, 3] / base.bones[1].world[1, 3]
+        for i, bone in enumerate(bones):
+            rest = base.bones[i].local
+            target[:, i, :3, 3] = bone.local[:3, 3] + (local[:, i, :3, 3] - rest[:3, 3]) * ratio
+            target[:, i, :3, :3] = local[:, i, :3, :3] @ np.linalg.inv(rest[:3, :3]) @ bone.local[:3, :3]
+            if bone.parent >= 0:
+                target[:, i] = target[:, bone.parent] @ target[:, i]
+        skin = target @ np.linalg.inv([b.world for b in bones])
+        # Keep the lower sole on the ground even when the shoes differ in size.
+        soles = []
+        for ankle in (4, 7):
+            points = np.vstack([s.position[s.joints[:, 0] == ankle] for s in model.shapes])
+            soles.append((skin[:, ankle, 1, :3] @ points.T + skin[:, ankle, 1, 3:4]).min(axis=1))
+        skin[:, :, 1, 3] -= np.minimum(*soles)[:, None]
+        poses.append((number, 1, 0xffffffff, skin[:, :, :3, :] * size))
+    return poses
+
+
 def fire_poses(file, model, size, shift):
     """Bone transforms in the same order as PCFireSnake::Motion.
     CHR0 counts samples, BFRES gives the last time for non-looping clips."""

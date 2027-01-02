@@ -81,6 +81,12 @@ static u32 heldObject(const NNSG3dRenderObj* object)
             return 0;
         if (player->animID == ANIM_CARRY_START)
             return 0;
+        if (player->animID == ANIM_CARRY_WAIT || player->animID == ANIM_CARRY_WALK) {
+            if (const u16 frames = player->model.getAnimationFrameCount()) {
+                send(MODEL_MOTION, player->animID == ANIM_CARRY_WAIT ? PCCarry::Wait : PCCarry::Walk);
+                send(MODEL_TIME, player->model.getFullAnimationFrame() / frames);
+            }
+        }
         const u32 held = entity->guid | (player->animID == ANIM_CARRY_THROW ? PC_HELD_THROW : 0);
         switch (entity->id) {
         case 0x5E: case 0x5F:               // Koopa and Paratroopa

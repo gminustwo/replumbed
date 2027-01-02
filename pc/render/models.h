@@ -110,7 +110,9 @@ private:
         uint32_t first, end;                // the DS's polygons
     };
     struct Clock { uint32_t motion, time, lap; };
+    struct Grip;
 
+    const Model* Replacement(const melonDS::SentModel& s) const;
     void Find(const Frame3D& f, std::vector<Thing>& out, bool clocks);
     void Place(const Model& m, const Frame3D& f, const melonDS::SentModel& s, Thing& t) const;
     void Move(const Model& m, const melonDS::SentModel& s, Thing& t, bool clocks);

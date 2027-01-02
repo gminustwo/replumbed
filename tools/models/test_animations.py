@@ -85,6 +85,12 @@ def check(rom, source, wii):
         model = next(m for m in maker.nsbmd.read(files[file]) if not part or m.name == part)
         if name in players:
             check_sleeves(model, bones, shapes, vertices, indices)
+            if part and not isinstance(game, maker.wiiu.Game):
+                if [n for n, *_ in motions] != [1, 2]:
+                    raise ValueError(f'{name} should have only carry_wait and carry_walk')
+                for number, _, _, poses in motions:
+                    if poses.shape[1:] != (17, 3, 4) or not np.isfinite(poses).all() or np.ptp(poses[:, 11, 1, 3]) < .01:
+                        raise ValueError(f'Invalid or frozen carry motion {number} for {name}')
         weights = vertices['w']
         if not np.all(weights.sum(1) == 255) or vertices['j'].max() >= len(bones):
             raise ValueError(f'{name} has invalid weights or bone indices')

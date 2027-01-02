@@ -113,6 +113,10 @@ enum PCMotion {
 
 // MODEL_HELD carries an actor's guid (low 28 bits) and whether the right hand is throwing it.
 enum { PC_HELD_THROW = 0x80000000u };
+// Player body tracks in the model pack. The DS still drives the throw.
+namespace PCCarry {
+    enum Motion { Wait = 1, Walk = 2 };
+}
 
 // Fire Snake's pose for a replacement model. Keep the low three bits for
 // packs that still use the DS's eight flame pictures. One turn of the clock
