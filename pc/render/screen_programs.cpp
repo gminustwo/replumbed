@@ -80,10 +80,10 @@ uniform vec2 u3DScale;          // its size over 256x192
 // The run of lines that is drawn, in which nothing of this changes: the first one's registers and scroll, the first and the last one.
 uniform uvec4 uRun[8];
 uniform vec4 uRunScroll[3];
-uniform vec2 uZoomDelta;
 uniform ivec2 uRunLines;
 uniform ivec2 uCells;            // the sprites' cells: where the first column begins, how many there are
 uniform vec2 uScale;
+uniform vec2 uZoomDelta;
 uniform uint uBGMask, uOBJMask;
 // A piece of the HUD (GLRenderer::HudPiece): its place on its own screen in DS pixels, on the target in the target's; the top
 // screen's lines, for its windows and fade.
@@ -166,12 +166,12 @@ void affinePos(int n, float u, float v, out uint fX, out uint fY)
     float dy = v - float(uRunLines.x);       // (the reference point goes on by B and D each line)
     // (uRunScroll holds, for an affine BG, how far its reference point is moved between two frames)
     vec2 moved = bgScroll(n);
-    float ox = moved.x, oy = moved.y;
+    float ox = moved.x, oy = moved.y + v * (n == 2 ? uZoomDelta.x : uZoomDelta.y);
     // (and from 8 on, its matrix's change along the line: a camera that zooms)
     vec2 turned = n == 2 ? uRunScroll[2].xy : uRunScroll[2].zw;
     float oa = turned.x, oc = turned.y;
     fX = uint(refX + int(round(u * (float(A) + oa) + dy * float(B) + ox)));
-    fY = uint(refY + int(round(u * (float(C) + oc) + dy * float(D) + oy + v * (n == 2 ? uZoomDelta.x : uZoomDelta.y))));
+    fY = uint(refY + int(round(u * (float(C) + oc) + dy * float(D) + oy)));
 }
 
 uint bgAffine(int n, float u, float v)
