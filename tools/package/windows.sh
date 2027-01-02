@@ -28,6 +28,7 @@ cp "$root/recomplauncher.json" "$app/"   # (RecompLauncher sets the game up from
 for f in SDL2.dll zlib1.dll libwinpthread-1.dll; do cp "$mingw/bin/$f" "$app/"; done
 cp -r "$maker/hd" "$app/hd"
 cp "$root/LICENSE" "$app/licenses/LICENSE-GPL-3.0.txt"
+cp "$root/pc/third_party/pixel_filters/MMPX-LICENSE.txt" "$app/licenses/"
 for d in SDL2 zlib zstd winpthreads; do
     for f in "$mingw/share/licenses/$d"/*; do [ -f "$f" ] && cp "$f" "$app/licenses/$d-$(basename "$f" .txt).txt"; done
 done

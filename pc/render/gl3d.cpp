@@ -37,6 +37,22 @@ namespace render
 {
 using namespace melonDS;
 
+std::string GL3D::TextureDecoder()
+{
+    return std::string(R"(#version 330 core
+uniform usampler2D TexMem;
+uniform sampler2D TexPalMem;
+uniform ivec3 fPolygonAttr;
+uniform ivec2 origin;
+out vec4 color;
+)") + kDecodeDS + R"(
+void main() {
+    color = TextureLookup_Nearest(floor(gl_FragCoord.xy) - vec2(origin));
+    if (color.a == 0.0) color.rgb = vec3(0);
+}
+)";
+}
+
 bool GL3D::BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs)
 {
     char shadername[32];
@@ -53,6 +69,8 @@ bool GL3D::BuildRenderShader(u32 flags, const std::string& vs, const std::string
     fsbuf += kShaderHeader;
     fsbuf += kRecolor;
     fsbuf += kRenderFSCommon;
+    fsbuf += kDecodeDS;
+    fsbuf += kRenderFSShading;
     fsbuf += fs;
 
     GLuint prog;
@@ -76,6 +94,7 @@ bool GL3D::BuildRenderShader(u32 flags, const std::string& vs, const std::string
     const char* hd[] = {"Hd0", "Hd1", "Hd2", "Hd3", "HdXf"};
     for (int i = 0; i < 5; i++) glUniform1i(glGetUniformLocation(prog, hd[i]), 2 + i);
 
+    glUniform1i(glGetUniformLocation(prog, "Filtered"), 7);
     RenderShader[flags] = prog;
 
     return true;
@@ -382,12 +401,13 @@ void GL3D::SetupPolygon(GL3D::RendererPolygon* rp, Polygon* polygon) const
 
 u32 GL3D::HdTexture(const Polygon* poly) const
 {
-    if (!Hd || !(poly->TexParam >> 26 & 7)) return 0;
+    if ((!Hd && !Filter) || !(poly->TexParam >> 26 & 7)) return 0;
     const uint64_t of = (uint64_t)poly->TexPalette << 32 | poly->TexParam;
     if (of != HdOf)
     {
         HdOf = of;
-        HdIs = Hd->Texture(poly->TexParam, poly->TexPalette);
+        HdIs = Hd ? Hd->Texture(poly->TexParam, poly->TexPalette) : 0;
+        if (!HdIs && Filter) HdIs = Filter->Find(poly->TexParam, poly->TexPalette);
     }
     return HdIs;
 }
@@ -1182,6 +1202,16 @@ void GL3D::Render(const Frame3D& f, const Frame3D& tex, const HdTextures* hd, st
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1024, 48, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, tex.TexPal.data());
     TexNumber = tex.number;
 
+    if (Filter)
+    {
+        Filter->PrepareModels(tex, TexMemID, TexPalMemID, hd);
+        Filter->Models.Bind(7);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, TexMemID);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, TexPalMemID);
+        glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer);
+    }
     Hd = hd;
     HdOf = ~0ull;
     if (hd)

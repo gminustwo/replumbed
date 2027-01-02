@@ -13,6 +13,7 @@
 
 #include "capture.h"
 #include "gl3d.h"
+#include "pixel_filter.h"
 #include "gpu_times.h"
 #include "hdtex.h"
 #include "models.h"
@@ -52,6 +53,8 @@ public:
     ~GLRenderer();
     // Needs a current OpenGL 3.3 context with the functions loaded (gladLoadGLLoader).
     bool Init(std::string& why);
+    bool FilterActive() const { return Filter.Active(); }
+    bool SetPixelFilter(int mode, bool protect, std::string& why);
 
     // The frame to draw next (once per game frame); with the frame before it, the picture can be
     // drawn between the two (Draw's alpha). Both must stay valid until the next Upload.
@@ -202,7 +205,20 @@ private:
     void FindLineRuns(int n, uint32_t layers, bool hi3d);
     uint32_t NarrowLayers(int n) const;
     void BindEngine(int n, bool hud, bool hi3d);
-    const ScreenPrograms::Program* UseProgram(int n, const LineRun& r, float scaleX, float scaleY, float wide, bool hi3d);
+    const ScreenPrograms::Program* UseProgram(int n, const LineRun& r, float scaleX, float scaleY, float wide, bool hi3d, bool decode = false);
+    PixelFilter Filter;
+    ScreenPrograms::Program Decoder{};
+    struct Artwork
+    {
+        bool itemOnly = false;
+        int base[4] = {-1,-1,-1,-1};
+        int extraRows[4] = {};
+        int w = 0, h = 0;
+        struct Rect { int x,y,w,h; } rect[128] = {};
+    } Art[2];
+    void FilterEngine(int n, float wide);
+    bool FilterScene() const;
+
     ScreenPrograms Programs;
     Engine E[2];
     // (how much smaller than its 8 pixels to one of the DS's the pack is drawn, as a level of its smaller copies)

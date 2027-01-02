@@ -256,7 +256,7 @@ bool GLRenderer::Init(std::string& why)
         MakeTBO(e.pal, e.palTex, GL_R16UI, kPalSize * 2);
         MakeTBO(e.oam, e.oamTex, GL_R16UI, 1024);
         MakeTBO(e.sprList, e.sprListTex, GL_R16UI, e.sprListRoom);
-        MakeTBO(e.sprPos, e.sprPosTex, GL_R32F, 128 * 2 * 4);
+        MakeTBO(e.sprPos, e.sprPosTex, GL_R32F, 128 * 4 * 4);
         MakeTBO(e.hudList, e.hudListTex, GL_R16UI, e.hudListRoom);
         glGenFramebuffers(1, &e.fbo);
     }
@@ -361,6 +361,16 @@ namespace
 // The difference of two 9-bit (BG scroll, sprite X) or 8-bit (sprite Y) positions, the short way.
 int Wrap9(int d) { return ((d + 256) & 511) - 256; }
 int Wrap8(int d) { return ((d + 128) & 255) - 128; }
+
+bool StoredItemSprite(uint32_t owner, uint16_t attr2)
+{
+    if (owner == (PC_OWNER_HUD | PC_HUD_MAP_ITEM)) return true;
+    // StagePictures and BattlePictures share the item tag with the empty
+    // label and frame. Only the five power-ups use OBJ palettes 9 to 13.
+    const int palette = attr2 >> 12;
+    return owner == (PC_OWNER_HUD | PC_HUD_ITEM) && palette >= 9 && palette <= 13;
+}
+
 const int kSpriteW[16] = {8, 16, 8, 8, 16, 32, 8, 8, 32, 32, 16, 8, 64, 64, 32, 8};
 const int kSpriteH[16] = {8, 8, 16, 8, 16, 8, 32, 8, 32, 16, 32, 8, 64, 32, 64, 8};
 // How far something may move in one frame and still be drawn between its two positions; anything
@@ -531,7 +541,7 @@ void GLRenderer::FillMotion(int n, float alpha)
     }
     const uint16_t* oam = (const uint16_t*)c.oam;
     const uint16_t* poam = p ? (const uint16_t*)p->oam : nullptr;
-    std::vector<float> pos(256);
+    std::vector<float> pos(512, -1.0f);
     std::vector<int> order;
     // OAM's 9-bit X: 448-511 is left of the screen (-64..-1), the rest positive, so that a wide
     // view shows sprites past 256 (on the DS's 256 pixels this is the same picture). A picture
@@ -631,6 +641,64 @@ void GLRenderer::FillMotion(int n, float alpha)
     e.anySprites = !order.empty() && lists[0].size() > (size_t)cells * 2;
     if (e.anySprites) FillUpTo(e.sprList, e.sprListTex, e.sprListRoom, GL_R16UI, lists[0].data(), lists[0].size() * 2);
     if (apart) FillUpTo(e.hudList, e.hudListTex, e.hudListRoom, GL_R16UI, lists[1].data(), lists[1].size() * 2);
+    Artwork& art = Art[n];
+    art = {};
+    // The map's artwork is 3D. Its 2D layers also carry untagged lettering
+    // such as the level name. In stages MarkWindow tags the pause menu as HUD.
+    const bool scene = !Filter.Protect || (n == 0 && FilterScene() && Current->scene == PlayScene::Stage);
+    // The map draws the item on engine A, the stage on B, even in DS mode.
+    const int item = n == 0 ? PC_HUD_MAP_ITEM : PC_HUD_ITEM;
+    if (Filter.Active() && (scene || (Current->hudDrawn & (1u << item))))
+    {
+        art.itemOnly = !scene;
+        const int wide = (int)std::ceil(wideHere ? TopWide : 256.0f);
+        // Filter stage tiles at their own resolution. A zoomed-out view
+        // can cover up to 1.5 screens of terrain in each direction.
+        const bool extra = scene && n == 0 && LevelBG == 2 && c.lines[0].rotD[0] > 256;
+        if (extra)
+        {
+            art.extraRows[2] = 96;
+            if (c.lines[0].rotD[1] > 256) art.extraRows[3] = 96;
+        }
+        // The largest stored item is 64x64 plus the eight-pixel filter border.
+        art.w = art.itemOnly ? 64 + 16 : std::max(320, wide + (extra ? (wide + 1) / 2 : 0) + 16);
+        unsigned enabled = 0;
+        for (const auto& line : c.lines) enabled |= (line.dispCnt >> 8) & 31;
+        for (int layer = 0; scene && layer < 4; ++layer)
+        {
+            if (!(enabled & (1 << layer))) continue;
+            if (layer == 0 && n == 0 && (c.lines[0].dispCnt & 8)) continue;
+            art.base[layer] = art.h + 8;
+            art.h += 208 + art.extraRows[layer];
+        }
+        // Assemble complete sprites, not single 8x8 cells. The spare border
+        // belongs to the sprite, so a filter never sees the next sprite.
+        // Cap atlas size before scaling, including the second ScaleFX 3x pass.
+        const int limit = std::min(2048, Filter.AtlasLimit());
+        const int start = art.h;
+        int x = 0, y = start, high = 0;
+        for (int i : order)
+        {
+            if (!(enabled & 16)) break;
+            const uint32_t owner = c.owners[i].owner;
+            if (art.itemOnly)
+            {
+                if (!StoredItemSprite(owner, oam[i*4+2])) continue;
+            }
+            else if (Filter.Protect && (owner & PC_OWNER_HUD)) continue;
+            int size = (oam[i*4] >> 14) | ((oam[i*4+1] & 0xc000) >> 12);
+            const int w = kSpriteW[size]+16, h = kSpriteH[size]+16;
+            if (x + w > art.w) { x = 0; y += high; high = 0; }
+            if (y + h > limit) continue;
+            pos[256+i*2] = (float)(x+8);
+            pos[257+i*2] = (float)(y+8);
+            art.rect[i] = {x+8,y+8,w-16,h-16};
+            x += w;
+            high = std::max(high,h);
+        }
+        art.h = y + high;
+        if (art.w > Filter.AtlasLimit() || art.h > limit) art = {};
+    }
     Fill(e.sprPos, pos.data(), pos.size() * 4);
 }
 
@@ -733,6 +801,76 @@ GLRenderer::PlayArea GLRenderer::VisibleArea() const
     return {std::max(0.0f, TopShift + Current->roomLeft), std::min(TopWide, TopShift + Current->roomRight)};
 }
 
+bool GLRenderer::SetPixelFilter(int mode, bool protect, std::string& why)
+{
+    if (!Filter.Select(mode, protect, kScreenVertex, ScreenPrograms::TextureDecoder().c_str(), GL3D::TextureDecoder(), why))
+        return false;
+    if (Filter.Active() && !Decoder.id)
+    {
+        Decoder.id = Filter.Decode2D;
+        ScreenPrograms::Locate(Decoder);
+    }
+    return true;
+}
+
+// Use the captured scene, not the current input mode. Both the world map
+// and a paused stage accept menu controls while the game stays visible.
+bool GLRenderer::FilterScene() const
+{
+    return Current && Current->scene != PlayScene::Other && !Current->message && !Current->bottomFocus && !Current->bothScreens;
+}
+
+void GLRenderer::FilterEngine(int n, float wide)
+{
+    const Artwork& a = Art[n];
+    if (!a.h || E[n].fallback) return;
+    if (!Filter.Active() || !Filter.Begin(a.w, a.h, a.itemOnly)) return;
+    BindEngine(n, false, false);
+    glUseProgram(Decoder.id);
+    glUniform1i(glGetUniformLocation(Decoder.id, "engine"), n);
+    // rgb6 expands 5-bit palette entries to even values. HD normalizes
+    // these by 62, while the DS compositor expects all six bits.
+    const bool hd = HdActive() || (n == 0 && BehindTex);
+    glUniform1f(glGetUniformLocation(Decoder.id, "paletteMax"), hd ? 62.0f : 63.0f);
+    const auto layer = glGetUniformLocation(Decoder.id, "layer");
+    const auto origin = glGetUniformLocation(Decoder.id, "origin");
+    const auto kind = glGetUniformLocation(Decoder.id, "kind");
+
+    // Decode the original registers of each run, including layers used by
+    // detached HUD pieces. An eight-pixel border isolates each background.
+    FindLineRuns(n, a.itemOnly ? 16 : 31, false);
+    for (const auto& r : LineRuns)
+    {
+        if (r.empty) continue;
+        UseProgram(n, r, 1, 1, wide, false, true);
+        if (a.itemOnly) break;
+        int start = r.first == 0 ? -8 : r.first;
+        int end = r.last == 191 ? 200 : r.last + 1;
+        for (int i = 0; i < 4; ++i)
+        {
+            int type = r.look.kind[i];
+            if (a.base[i] < 0 || type == ScreenLook::Off || type >= ScreenLook::Soft3D) continue;
+            const int extra = r.last == 191 ? a.extraRows[i] : 0;
+            glViewport(0, a.base[i] + start, a.w, end - start + extra);
+            glUniform1i(layer, i);
+            glUniform1i(kind, type);
+            glUniform2i(origin, 8, a.base[i]);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+    }
+    glUniform4uiv(Decoder.at[ScreenPrograms::Run], 8, &Lines[n][0]);
+    for (int i = 0; i < 128; ++i)
+    {
+        const auto& r = a.rect[i];
+        if (!r.w) continue;
+        glViewport(r.x, r.y, r.w, r.h);
+        glUniform1i(layer, -1-i);
+        glUniform2i(origin, r.x, r.y);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    Filter.Run(Filter.Output[n]);
+}
+
 void GLRenderer::Draw(float scale, float alpha, int screens)
 {
     alpha = std::clamp(alpha, 0.0f, 1.0f);
@@ -765,6 +903,7 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
     {
         begin(GpuTimes::Scene3D);
         // (engine A's 3D: the game squeezed its camera's width into 256 pixels; drawn at that width)
+        Hi3D->FilterWith(Filter.Active() && (!Filter.Protect || FilterScene()) ? &Filter : nullptr);
         Hi3D->SetScale(scale * std::max(256.0f, Current->gameWidth) / 256.0f, h / 192.0f);
         const Frame3D& now = Current->three;
         constexpr int kLiquidFrames = 1920;     // until their motion starts again
@@ -800,6 +939,9 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
     BehindTex = HdReady && !Original && Behind.Any() && !E[0].fallback && (drawn[0] || hud) ? Behind.Draw(ew[0], h, alpha) : 0;
     end();
     begin(GpuTimes::Screens);
+    if (Current && Filter.Active())
+        for (int n = 0; n < 2; ++n)
+            if (drawn[n] || hud) FilterEngine(n, wide[n]);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
@@ -1081,11 +1223,11 @@ void GLRenderer::BindEngine(int n, bool hud, bool hi3d)
 }
 
 // The program for a run of an engine's lines, with all that it asks for.
-const ScreenPrograms::Program* GLRenderer::UseProgram(int n, const LineRun& r, float scaleX, float scaleY, float wide, bool hi3d)
+const ScreenPrograms::Program* GLRenderer::UseProgram(int n, const LineRun& r, float scaleX, float scaleY, float wide, bool hi3d, bool decode)
 {
     using P = ScreenPrograms;
     std::string why;
-    const P::Program* const o = Programs.For(r.look, why);
+    const P::Program* const o = decode ? &Decoder : Programs.For(r.look, why);
     if (!o)
     {
         if (!why.empty()) fprintf(stderr, "gpu: error: a program for the 2D layers (%09llX) could not be made: %s\n", (unsigned long long)r.look.Number(), why.c_str());
@@ -1094,6 +1236,14 @@ const ScreenPrograms::Program* GLRenderer::UseProgram(int n, const LineRun& r, f
     const Engine& e = E[n];
     const int* at = o->at;
     glUseProgram(o->id);
+    const bool art = !decode && Filter.Active() && Art[n].h &&
+                     (!r.look.piece || !Filter.Protect || Art[n].itemOnly);
+    glUniform1i(at[P::ArtFactor], art ? Filter.Factor() : 0);
+    if (art)
+    {
+        Filter.Output[n].Bind(P::Artwork);
+        glUniform4iv(at[P::ArtLayers], 1, Art[n].base);
+    }
     glUniform4uiv(at[P::Run], 8, &Lines[n][r.first * L_Words]);
     glUniform4fv(at[P::RunScroll], 3, &Scroll[n][r.first * 12]);
     glUniform2i(at[P::RunLines], r.first, r.last);
@@ -1123,7 +1273,37 @@ const ScreenPrograms::Program* GLRenderer::UseProgram(int n, const LineRun& r, f
         glUniform1uiv(at[P::Pipes], 16, Current->level.pipes[0]);
         glUniform1uiv(at[P::Bare], 16, Current->level.bare[0]);
     }
+    else if (decode)
+        glUniform2i(at[P::LevelSides], -65536, 65536);
     glUniform1f(at[P::Shift], shift);
+    if (art || decode)
+    {
+        // Decode whole source texels into the atlas. Apply the remaining
+        // fraction and zoom once, when sampling the enlarged result.
+        float map[2][4] = {};
+        if (n == 0 && LevelBG == 2 && Current->scene == PlayScene::Stage)
+        {
+            const LineState& line = Current->engine[n].lines[r.first];
+            const float* scroll = &Scroll[n][r.first * 12];
+            for (int k = 0; k < 2; k++)
+            {
+                const auto kind = r.look.kind[k + 2];
+                if (kind < ScreenLook::Affine || kind > ScreenLook::LevelX || line.rotB[k] || line.rotC[k] ||
+                    line.rotA[k] != line.rotD[k] || scroll[9 + k * 2] != 0) continue;
+                const float dx = line.rotA[k] + scroll[8 + k * 2];
+                const float dy = line.rotD[k] + scroll[8 + k * 2];
+                if (dx <= 0 || dy <= 0 || std::fabs(dx - dy) > 0.01f ||
+                    dy > (Art[n].extraRows[k + 2] ? 384 : 256)) continue;
+                const float x = (line.bgXRef[k] + scroll[4 + k * 2] - shift * dx) / 256;
+                const float y = (line.bgYRef[k] + scroll[5 + k * 2] - r.first * line.rotD[k]) / 256;
+                map[k][0] = decode ? std::floor(x) : x - std::floor(x);
+                map[k][1] = decode ? std::floor(y) : y - std::floor(y);
+                map[k][2] = dx / 256;
+                map[k][3] = dy / 256;
+            }
+        }
+        glUniform4fv(at[P::ArtMap], 2, map[0]);
+    }
     glUniform1ui(at[P::Narrow], NarrowLayers(n));
     glUniform1f(at[P::Shift3D], shift > 0.0f ? shift - (room ? hi3d && Moved3D ? shift : 0.0f : (wide3D - 256.0f) / 2.0f) : 0.0f);
     glUniform1ui(at[P::BGMask], e.bgVramMask);

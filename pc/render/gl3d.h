@@ -10,6 +10,7 @@
 #include "OpenGLSupport.h"
 #include "capture.h"
 #include "hdtex.h"
+#include "pixel_filter.h"
 #include "models.h"
 
 namespace render
@@ -24,6 +25,8 @@ class GL3D
 {
 public:
     ~GL3D();
+    static std::string TextureDecoder();
+    void FilterWith(PixelFilter* filter) { Filter = filter; }
     // Needs a current OpenGL 3.3 context with the functions loaded.
     static std::unique_ptr<GL3D> New() noexcept;
 
@@ -112,6 +115,7 @@ private:
     } ShaderConfig {};
 
     GLuint ShaderConfigUBO {};
+    PixelFilter* Filter = nullptr;
     const HdTextures* Hd = nullptr;    // (Render's)
     std::vector<Models*> Others;          // (the same)
     mutable uint64_t HdOf = ~0ull;          // the last texture looked up, and what it was

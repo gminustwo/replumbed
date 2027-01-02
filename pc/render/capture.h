@@ -118,6 +118,8 @@ struct Backdrop
     int repeats = 0;                        // the same of a part that is gone through again and again
 };
 
+enum class PlayScene { Other, Stage, WorldMap };
+
 // What the DS showed in one frame.
 struct Frame
 {
@@ -145,6 +147,7 @@ struct Frame
     bool bottomFocus = false;               // a menu the game draws on the bottom screen is up: show that one
     bool bothScreens = false;               // both are shown, one above the other (a minigame)
     bool touchBack = false;                 // and there is an arrow to touch (nsmb::GameState)
+    PlayScene scene = PlayScene::Other;
     // In a level: its HUD's pieces (PC/Values.hpp: PCHudPiece), which the renderer can put elsewhere (GLRenderer::SetHud).
     bool hud = false;
     uint32_t hudDrawn = 0;                  // a bit for each one drawn, PC_HUD_MEGA_METER too
@@ -238,6 +241,7 @@ public:
     void SetBackdrop(const Backdrop& b) { Behind = b; }
     void SetBottomFocus(bool on) { BottomFocus = on; }
     void SetBothScreens(bool on, bool touchBack) { BothScreens = on, TouchBack = touchBack; }
+    void SetPlayScene(PlayScene scene) { Scene = scene; }
     void SetHud(bool on) { Hud = on; }
     // Called with every complete frame before it is handed over (on the game's thread).
     void SetFinish(void (*f)(Frame&)) { Finish = f; }
@@ -264,6 +268,7 @@ private:
     LevelLayer Level;
     Backdrop Behind;
     std::atomic<bool> BottomFocus{false}, BothScreens{false}, TouchBack{false};
+    std::atomic<PlayScene> Scene{PlayScene::Other};
     std::atomic<bool> Hud{false};
     void (*Finish)(Frame&) = nullptr;
 };

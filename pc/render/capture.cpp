@@ -311,6 +311,7 @@ void Capture::DrawScanline(u32 line, GPU2D::Unit* unit)
         Building.bottomFocus = BottomFocus;
         Building.bothScreens = BothScreens;
         Building.touchBack = TouchBack;
+        Building.scene = Scene;
         Building.hud = Hud;
         if (Finish) Finish(Building);
         Seen[0] |= Building.features[0];

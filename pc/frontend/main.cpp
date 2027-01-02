@@ -3510,7 +3510,10 @@ int main(int argc, char** argv)
         theCapture->SetBottomFocus(gs.bottomMenu);
         if (opt.testPlace && gs.scene == (uint16_t)nsmb::Scene::Stage) game::SetValue(PC_TEST_PLACE, opt.testPlace = 0);     // (the pipes in it lead where they do)
         theCapture->SetBothScreens(gs.bothScreens, gs.touchBack);
-        theCapture->SetHud(ownScreens || nsmb::DsMode() ? false : inLevel || gs.scene == (uint16_t)nsmb::Scene::Worldmap || gs.scene == (uint16_t)nsmb::Scene::StageIntro || gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults);
+        const bool onMap = !ownScreens && gs.scene == (uint16_t)nsmb::Scene::Worldmap;
+        theCapture->SetPlayScene(inLevel ? render::PlayScene::Stage : onMap ? render::PlayScene::WorldMap : render::PlayScene::Other);
+        theCapture->SetHud(!ownScreens && !nsmb::DsMode() && (inLevel || onMap || gs.scene == (uint16_t)nsmb::Scene::StageIntro ||
+                           gs.titleMenu == 1 || gs.scene == (uint16_t)nsmb::Scene::VSConnect || gs.scene == (uint16_t)nsmb::Scene::VSResults));
     };
     past::Input playedInput{0, 0};        // what the last frame was played with
     auto runGameFrame = [&]() -> bool
@@ -4413,6 +4416,31 @@ int main(int argc, char** argv)
         lookChanged = true;
     };
     applyScenes();
+    int filterIndex = 0, lastFilter = 1;
+    auto filterUnavailable = [&]() {
+        filterIndex = 0;
+        settings.erase("display.filter");
+        if (!testRun) saveSettings();
+        ui::Toast(std::string(tr("Filter unavailable")) + " · " + tr(render::kFilters[0].label), 4.0);
+    };
+    // A filter change only affects sampling, never the active packs.
+    auto applyFilter = [&]() {
+        if (!playGL) return;
+        SDL_GL_MakeCurrent(window, playContext);
+        filterIndex = render::FilterIndex(setting("display.filter"));
+        const bool protect = setting("display.filter_protect", "1") == "1";
+        std::string why;
+        if (!playGL->SetPixelFilter(filterIndex, protect, why))
+        {
+            fprintf(stderr, "filter: error: %s\n", why.c_str());
+            playGL->SetPixelFilter(0, protect, why);
+            filterUnavailable();
+        }
+        if (filterIndex) lastFilter = filterIndex;
+        fprintf(stderr, "filter: %s, protect %d\n", render::kFilters[filterIndex].label, (int)protect);
+        lookChanged = true;
+    };
+    applyFilter();
     // HD graphics (the packs) or the game's own, at once: both stay ready.
     auto applyLook = [&]() {
         if (!playGL) return;
@@ -4482,6 +4510,7 @@ int main(int argc, char** argv)
         else if (key == "display.scenes") applyScenes();
         else if (key == "audio.music" || key == "audio.effects") applySounds(key);
         else if (key == "display.hd") applyLook();
+        else if (key == "display.filter" || key == "display.filter_protect") applyFilter();
         else if (key == "achievements.on") achievements::SetOn(setting("achievements.on", "1") == "1");
         else if (key == "game.mod") fprintf(stderr, "mods: from the next start on: %s\n", setting("game.mod").empty() ? "the game itself" : setting("game.mod").c_str());
         else if (key == "game.rewind") rewindOn = setting("game.rewind", "1") == "1";
@@ -4721,6 +4750,19 @@ int main(int argc, char** argv)
                         break;
                     }
                     if (menuTook || ui::IsOpen() || ui::Asks()) break;
+#ifdef _WIN32
+                    if (press && playGL && sc == SDL_SCANCODE_F2 &&
+                        !controls::KeyBits({sc}) && !(e.key.keysym.mod & (KMOD_ALT | KMOD_CTRL | KMOD_GUI)))
+                    {
+                        const int count = int(std::size(render::kFilters));
+                        const int next = shiftDown() ? (filterIndex ? 0 : lastFilter) : (filterIndex + 1) % count;
+                        if (next == 0) settings.erase("display.filter");
+                        else settings["display.filter"] = render::kFilters[next].key;
+                        applyLive("display.filter");
+                        ui::Toast(tr(render::kFilters[filterIndex].label), 1.0);
+                        break;
+                    }
+#endif
                     if (ownScreens && press && sc == SDL_SCANCODE_TAB && !ui::IsOpen() && !ui::Asks() && !controls::KeyBits({SDL_SCANCODE_TAB})) otherScreen = !otherScreen;
                     if (e.key.keysym.scancode == SDL_SCANCODE_F8 && e.type == SDL_KEYDOWN && !e.key.repeat && !opt.hidden)
                     {
@@ -5367,6 +5409,11 @@ int main(int argc, char** argv)
             // (the world's overview is the bottom screen's)
             const bool panel = panelIn > 0.0 || nsmb::MapPanelOpen();
             playGL->Draw(drawnScale, alpha, both ? 3 : focus ? 2 : panel ? 3 : 1);
+            if (filterIndex && !playGL->FilterActive())
+            {
+                fprintf(stderr, "filter: cannot allocate render targets, reverting to Nearest Neighbor\n");
+                filterUnavailable();
+            }
             if (maker) maker->Take(*playGL), quit = maker->Done();
             tDrawn = Now();
             perfPaired3D += playGL->Paired3D();
