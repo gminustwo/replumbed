@@ -44,7 +44,7 @@ public:
     {
         Run, RunScroll, RunLines, Cells, Wide, Wide3D, Narrow, Room, Pipes, Bare, Shift, LevelOrigin, LevelSides, LevelLoop, LevelEntries,
         LevelChunkCount, LevelTileCount, Shift3D, Scale3D, Scale, BGMask, OBJMask, PieceFrom, PieceTo, Piece, Opacity, TopScale, TopWide,
-        TopLines, HdBase, HdGroundAt, HdLod, Grassland, kUniforms
+        TopLines, HdBase, HdGroundAt, HdLod, kUniforms
     };
     // The texture unit of each sampler.
     enum Unit { BG, OBJ, Pal, OAM, Lines, List, SprPos, Layer3D, Layer3DHigh, LevelMap, HdMap, HdSpr, HdXf, HdTiles, BehindUnit, kUnits };
@@ -52,6 +52,7 @@ public:
     {
         unsigned id = 0;
         int at[kUniforms];
+        int grassland = -1;
     };
     // The one for a look, made now if there is none yet; nullptr if the graphics driver refuses it (why says what it said).
     const Program* For(const ScreenLook& look, std::string& why);

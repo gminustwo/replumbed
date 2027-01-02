@@ -862,7 +862,7 @@ void main()
 const char* const kUniformNames[ScreenPrograms::kUniforms] = {
     "uRun", "uRunScroll", "uRunLines", "uCells", "uWide", "u3DWide", "uNarrow", "uRoom", "uPipes", "uBare", "uShift", "uLevelOrigin", "uLevelSides",
     "uLevelLoop", "uLevelEntries", "uLevelChunkCount", "uLevelTileCount", "u3DShift", "u3DScale", "uScale", "uBGMask", "uOBJMask", "uPieceFrom",
-    "uPieceTo", "uPiece", "uOpacity", "uTopScale", "uTopWide", "uTopLines", "uHdBase", "uHdGroundAt", "uHdLod", "uGrassland"};
+    "uPieceTo", "uPiece", "uOpacity", "uTopScale", "uTopWide", "uTopLines", "uHdBase", "uHdGroundAt", "uHdLod"};
 const char* const kSamplers[ScreenPrograms::kUnits] = {"uBG", "uOBJ", "uPal", "uOAM", "uLines", "uList", "uSprPos", "u3D", "u3DHi", "uLevel", "uHdMap", "uHdSpr",
                                                        "uHdXf", "uHdTiles", "uBehind"};
 const char* const kKinds[] = {"OFF", "TEXT16", "TEXT256", "TEXT256X", "AFFINE", "TILES", "TILESX", "LEVEL", "LEVELX", "BITMAP256", "BITMAP", "3D", "3DHIGH", "BEHIND"};
@@ -1114,6 +1114,7 @@ ScreenPrograms::Program ScreenPrograms::Make(const ScreenLook& look, std::string
     }
     glUseProgram(p.id);
     for (int i = 0; i < kUniforms; i++) p.at[i] = glGetUniformLocation(p.id, kUniformNames[i]);
+    p.grassland = glGetUniformLocation(p.id, "uGrassland");
     for (int i = 0; i < kUnits; i++)
         if (const GLint at = glGetUniformLocation(p.id, kSamplers[i]); at >= 0) glUniform1i(at, i);
     return p;
