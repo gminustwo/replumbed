@@ -435,7 +435,11 @@ void Scene3D::Emit(const SentPolygon& p)
     const s64 dot = v1[0] * nx + v1[1] * ny + v1[3] * nz;
     if (dot < 0 ? !(p.Attr & 1 << 7) : dot > 0 && !(p.Attr & 1 << 6)) return;
 
-    const float aside = !MasksAside && p.Part >= MasksFrom && p.Part < MasksEnd ? 0.0f : AsideX;
+    const bool mask = p.Part >= MasksFrom && p.Part < MasksEnd;
+    const bool world = !mask && Kind(p.Owner) != PC_OWNER_HUD;
+    const bool tile = Kind(p.Owner) == PC_OWNER_TILE;
+    const float dx = (mask && !MasksAside ? 0.0f : AsideX) + (world ? Camera.x - (tile ? Camera.tileX : 0.0f) : 0.0f);
+    const float dy = world ? Camera.y - (tile ? Camera.tileY : 0.0f) : 0.0f;
     Vertex v[10];
     for (int i = 0; i < n; i++)
     {
@@ -443,7 +447,8 @@ void Scene3D::Emit(const SentPolygon& p)
         memcpy(v[i].Color, p.Vertices[i].Color, sizeof v[i].Color);
         memcpy(v[i].TexCoords, p.Vertices[i].TexCoords, sizeof v[i].TexCoords);
         v[i].Clipped = false;
-        if (aside != 0.0f) v[i].Position[0] += (s32)std::lround(aside * v[i].Position[3]);
+        if (dx != 0.0f) v[i].Position[0] += (s32)std::lround(dx * v[i].Position[3]);
+        if (dy != 0.0f) v[i].Position[1] += (s32)std::lround(dy * v[i].Position[3]);
     }
     if (p.Part >= CurtainFrom && p.Part < CurtainEnd) Widen(v, n);
     const bool line = n == 3 && (SamePlace(v[0], v[1]) || SamePlace(v[0], v[2]) || SamePlace(v[1], v[2]));
@@ -680,12 +685,14 @@ int Scene3D::DifferFromDS()
     const std::vector<char>* hidden = std::exchange(Hidden, nullptr);      // (what other models stand in for is compared too)
     const u32 curtain = std::exchange(CurtainEnd, 0);
     const float aside = std::exchange(AsideX, 0.0f);
+    const CameraOffset camera = std::exchange(Camera, CameraOffset{});
     Hires = 16;
     const Frame3D& a = At(1.0f);
     Hires = 256;
     Hidden = hidden;
     CurtainEnd = curtain;
     AsideX = aside;
+    Camera = camera;
     held.swap(HeldTiles);
     const Frame3D& b = *Now;
     int differ = std::abs((int)a.Polys.size() - (int)b.Polys.size());

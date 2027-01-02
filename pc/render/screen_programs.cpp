@@ -80,6 +80,7 @@ uniform vec2 u3DScale;          // its size over 256x192
 // The run of lines that is drawn, in which nothing of this changes: the first one's registers and scroll, the first and the last one.
 uniform uvec4 uRun[8];
 uniform vec4 uRunScroll[3];
+uniform vec2 uZoomDelta;
 uniform ivec2 uRunLines;
 uniform ivec2 uCells;            // the sprites' cells: where the first column begins, how many there are
 uniform vec2 uScale;
@@ -170,7 +171,7 @@ void affinePos(int n, float u, float v, out uint fX, out uint fY)
     vec2 turned = n == 2 ? uRunScroll[2].xy : uRunScroll[2].zw;
     float oa = turned.x, oc = turned.y;
     fX = uint(refX + int(round(u * (float(A) + oa) + dy * float(B) + ox)));
-    fY = uint(refY + int(round(u * (float(C) + oc) + dy * float(D) + oy)));
+    fY = uint(refY + int(round(u * (float(C) + oc) + dy * float(D) + oy + v * (n == 2 ? uZoomDelta.x : uZoomDelta.y))));
 }
 
 uint bgAffine(int n, float u, float v)
@@ -854,7 +855,7 @@ void main()
 )";
 
 const char* const kUniformNames[ScreenPrograms::kUniforms] = {
-    "uRun", "uRunScroll", "uRunLines", "uCells", "uWide", "u3DWide", "uNarrow", "uRoom", "uPipes", "uBare", "uShift", "uLevelOrigin", "uLevelSides",
+    "uRun", "uRunScroll", "uRunLines", "uZoomDelta", "uCells", "uWide", "u3DWide", "uNarrow", "uRoom", "uPipes", "uBare", "uShift", "uLevelOrigin", "uLevelSides",
     "uLevelLoop", "uLevelEntries", "uLevelChunkCount", "uLevelTileCount", "u3DShift", "u3DScale", "uScale", "uBGMask", "uOBJMask", "uPieceFrom",
     "uPieceTo", "uPiece", "uOpacity", "uTopScale", "uTopWide", "uTopLines", "uHdBase", "uHdGroundAt", "uHdLod"};
 const char* const kSamplers[ScreenPrograms::kUnits] = {"uBG", "uOBJ", "uPal", "uOAM", "uLines", "uList", "uSprPos", "u3D", "u3DHi", "uLevel", "uHdMap", "uHdSpr",

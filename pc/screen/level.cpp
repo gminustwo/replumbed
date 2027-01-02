@@ -148,6 +148,90 @@ void ShowLoop(render::LevelLayer& l, uint32_t layout)
     if (game::At<uint8_t>(w.loopRepeats + picture)) ShowColumns(l, {end, end + length, -length});
     else if (game::At<uint32_t>(p + 0x18) == 1) ShowColumns(l, {start - length, start, length});
 }
+
+// BG1 only has whole-pixel scroll registers. For a layered sky, recover
+// each band's position from StageLayout::buildRaster, using the game's own
+// speed table and accumulated drift. HBlank writes line i for scanline i+1.
+void ReadBands(render::LevelCamera& c, uint32_t layout, uint32_t player, int32_t scroll)
+{
+    static const uint32_t rasters = game::Symbol("_ZN11StageLayout17backgroundRastersE"),
+        bands = game::Symbol("_ZL15backgroundBands");
+    if (!rasters || !bands) return;
+    const unsigned raster = game::At<uint16_t>(rasters + 2 * player);
+    if (!raster || raster > 21) return;
+    uint32_t band = game::At<uint32_t>(bands + 4 * (raster - 1));
+    if (!InRam(band, 12)) return;
+    c.farRaster = true;
+    const uint32_t first = band;
+    // StageLayout::backgroundWaves[player].top and backgroundDrift[player].
+    const int top = game::At<uint16_t>(layout + In().backgroundWaves + 16 * player + 10);
+    const uint32_t drift = layout + In().backgroundDrift + 16 * player;
+    const int y = (int)std::floor(c.farY) - top;
+    for (int line = 0; line < 192; ++line)
+    {
+        const int row = y + std::max(0, line - 1);
+        while (row > game::At<uint16_t>(band))
+        {
+            band += 12;
+            // At most four bands and the final one ending at 0x7fff.
+            if (band - first > 4 * 12 || !InRam(band, 12)) return;
+        }
+        const unsigned movement = game::At<uint16_t>(band + 8);
+        if (movement == 0)
+        {
+            const int32_t speed = game::At<int32_t>(band + 4);
+            c.farX[line] = (float)(((int64_t)scroll * speed + 2048) >> 12) / 4096.0f;
+        }
+        else if (movement >= 2 && movement <= 5)
+        {
+            const int32_t moved = game::At<int32_t>(drift + 4 * (movement - 2));
+            c.farX[line] = (float)(((int64_t)scroll + moved) & 0x1FFFFF) / 4096.0f;
+        }
+        // Keep the DS's per-line wave displacement in water and hot air.
+        else c.farX[line] = (float)scroll / 4096.0f;
+    }
+}
+
+void ReadCamera(render::LevelCamera& c, uint32_t layout)
+{
+    c = {};
+    static const uint32_t zoom = game::Symbol("_ZN5Stage12zoomMatricesE"),
+        sides = game::Symbol("_ZN5Stage9viewSidesE"), busy = game::Symbol("_ZN5Stage9busyFlagsE"),
+        bgX = game::Symbol("_ZN3GFX3bgXE"), bgY = game::Symbol("_ZN3GFX3bgYE"),
+        scroll = game::Symbol("_ZN5Stage7scrollXE"), scrollY = game::Symbol("_ZN5Stage7scrollYE"),
+        nearRaster = game::Symbol("_ZN11StageLayout17foregroundRastersE"),
+        flags = game::Symbol("_ZN5Stage8endFlagsE"), center = game::Symbol("_ZN5Stage10zoomCenterE");
+    if (!zoom || !sides || !busy || !bgX || !bgY || !scroll || !nearRaster || !InRam(layout, 0x698)) return;
+    const uint32_t p = Picture();
+    const auto pixels = [](uint32_t a) { return game::At<int32_t>(a) / 4096.0f; };
+    c.x = pixels(Where().cameraX + 4 * p);
+    c.y = pixels(Where().cameraY + 4 * p);
+    // The logical zoom can advance while a boss scene holds the display.
+    // Read the diagonal of the 2x2 matrix prepared with these tiles.
+    c.zoom = pixels(zoom + 16 * p);
+    c.opening = (game::At<uint8_t>(busy) & 8) != 0;    // Stage::BUSY_OPENING
+    c.ending = flags && (game::At<uint32_t>(flags) & (game::IsCoop() ? 3u : 1u << p));    // Stage::END_PLAYER_0 / 1
+    c.left = pixels(sides + p * 8);
+    c.right = pixels(sides + p * 8 + 4);
+    std::fill_n(c.farX, 192, pixels(bgX + 4));
+    c.farY = pixels(bgY + 4);
+    // StageLayout::updateAffineMatrices scales the sewer foreground with the tiles.
+    c.nearZoom = game::At<uint16_t>(Where().tileset) == 0x1E;
+    c.nearX = pixels(bgX + 12);
+    c.nearY = pixels(bgY + 12);
+    c.nearRaster = game::At<uint16_t>(nearRaster + 2 * p) != 0;
+    ReadBands(c, layout, p, game::At<int32_t>(scroll + 16 * p + 4));
+    if (scrollY)
+    {
+        const float x = pixels(scroll + 16 * p + 8), y = pixels(scrollY + 16 * p + 8);
+        // updateCamera truncates scroll before scaling it around the pivot.
+        // When following the player, updateScrollY also moves the pivot with
+        // the scroll. At a fixed point (the flagpole) only the scroll moves.
+        const bool followY = !c.opening && center && game::At<uint8_t>(center) == 0;
+        if (c.zoom != 1 || std::floor(x) == c.x) c.fineX = (x - std::floor(x)) * c.zoom;
+        if (c.zoom != 1 || std::floor(y) == c.y) c.fineY = (y - std::floor(y)) * (followY ? 1 : c.zoom);
+    }
+}
 }
 
 // What the corner of the picture shows, as the game works it out for the DS's BG2 (GFX::updateBackgrounds): the last castle has rooms that
@@ -225,6 +309,7 @@ bool ReadLevelLayer(render::LevelLayer& out)
     out.cameraY = (int32_t)rd32(w.cameraY + Picture() * 4) >> 12;
     FindCorner(out, rd8(w.turn));
     ShowTurned(out, layout);
+    ReadCamera(out.camera, layout);
     ShowLoop(out, layout);
     out.bg = kTerrainBG;
     return true;

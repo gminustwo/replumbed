@@ -97,7 +97,8 @@ public:
         float Width() const { return right - left; }
     };
     void SetPillarbox(bool on) { Pillarbox = on; }
-    PlayArea VisibleArea() const;
+    void SetSmoothCamera(bool on) { SmoothCamera = on; }
+    PlayArea VisibleArea(float alpha) const;
     // Whether the bar beside a screen shown 4:3 (side 0 left, 1 right) can carry on its edge: that
     // edge is one color on every line (the white around the Nintendo logo, a fade to black), so the
     // bar takes each line's edge color instead of black.
@@ -229,6 +230,17 @@ private:
     int CurW[2] = {0, 0}, CurH = 0;   // (CurW by engine)
     float TopWide = 256.0f;
     float TopShift = 0.0f;    // (Frame::topShift)
+    bool SmoothCamera = false;
+    struct CameraView
+    {
+        float shift, left, right;       // the visible room, in screen pixels
+        float terrainX = 0, terrainY = 0;   // correction in level pixels
+        float scale = 0;                   // fraction missing from the 8.8 affine matrix
+        float modelX = 0, modelY = 0, tile = 0;
+    };
+    CameraView CameraAt(float alpha) const;
+    CameraView View = {};
+    float ZoomDelta[2] = {};    // BG2 (terrain) and BG3 (foreground)
     bool Pillarbox = false;
     bool Moved3D = false;     // a room in the middle: the 3D scene is drawn there
     bool EdgeUniform[2][2] = {{false, false}, {false, false}};   // (FillBar: by screen, side)

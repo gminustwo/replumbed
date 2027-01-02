@@ -16,8 +16,21 @@
 
 namespace render
 {
+// The values before the game's conversion to DS registers. Kept with the
+// terrain, which reaches the screen one frame after the game prepares it.
+struct LevelCamera
+{
+    float zoom = 0, x = 0, y = 0;
+    float left = 0, right = 0;
+    bool opening = false, ending = false;
+    float farX[192] = {}, farY = 0, nearX = 0, nearY = 0;
+    bool farRaster = false, nearRaster = false, nearZoom = false;
+    float fineX = 0, fineY = 0;    // scroll fractions in level pixels, before rounding
+};
+
 struct LevelLayer
 {
+    LevelCamera camera;
     int bg = -1;                    // engine A's BG drawn from this one (-1: none, the BG's own map)
     int32_t cameraX = 0, cameraY = 0;   // where the game's camera is in the level (pixels)
     int32_t cornerX = 0, cornerY = 0;   // what the picture's corner shows, the same place unless the level is being turned: the BG's

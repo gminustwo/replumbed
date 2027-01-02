@@ -97,6 +97,7 @@ const char* MenuText::operator()(const char* english) const
         {"Frame rate", {"Images par seconde", "Bildrate", "Fotogrammi al secondo", "Fotogramas por segundo", "フレームレート", "프레임 속도", "帧率"}},
         {"Display (", {"Écran (", "Bildschirm (", "Schermo (", "Pantalla (", "ディスプレイ (", "모니터 (", "显示器 ("}},
         {"59.8 (original)", {"59,8 (d'origine)", "59,8 (Original)", "59,8 (originale)", "59,8 (original)", "59.8 (オリジナル)", "59.8 (원본)", "59.8 (原版)"}},
+        {"Smooth camera and backgrounds", {"Fluidifier la caméra et les décors", "Flüssige Kamera und Hintergründe", "Movimenti fluidi di telecamera e sfondi", "Cámara y fondos fluidos", "カメラと背景の動きをなめらかに", "부드러운 카메라와 배경", "平滑相机与背景"}},
         {"V-Sync", {"Synchronisation verticale", "V-Sync", "Sincronizzazione verticale", "Sincronización vertical", "垂直同期", "수직 동기화", "垂直同步"}},
         {"Screen", {"Écran", "Bildschirm", "Monitor", "Monitor", "画面", "화면", "屏幕"}},
         {" at ", {" à ", " bei ", " a ", " a ", " / ", " / ", " @ "}},

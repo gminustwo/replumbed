@@ -487,6 +487,14 @@ void GLRenderer::FillMotion(int n, float alpha)
     const EngineState* p = between ? &Previous->engine[n] : nullptr;
     const float back = 1.0f - alpha;
 
+    const bool stage = n == 0 && SmoothCamera && LevelBG == 2 && Current->level.camera.zoom > 0;
+    const auto& camera = Current->level.camera;
+    const bool follows = stage && p && Previous->level.bg == 2 && Previous->level.camera.zoom > 0;
+    const auto& before = follows ? Previous->level.camera : camera;
+    const auto mix = [&](float a, float b) { return b + (a - b) * back; };
+    // Preserve independent per-line displacements (waves, lava etc.). Only
+    // restore the phase that was lost on the way to the scroll registers.
+    const auto fraction = [](float x) { return x - std::floor(x); };
     float* const scroll = Scroll[n];
     std::fill(scroll, scroll + 192 * 12, 0.0f);
     for (int y = 0; y < 192; y++)
@@ -525,6 +533,48 @@ void GLRenderer::FillMotion(int n, float alpha)
                     }
                 }
             }
+            if (stage && affine && (b == 2 || camera.nearZoom))
+            {
+                // Apply the vertical zoom continuously in the shader. Remove
+                // the part already included in the per-line reference point.
+                const int k = b - 2;
+                yy -= y * (ZoomDelta[k] - View.scale);
+                scroll[y * 12 + 8 + k * 2] += View.scale;
+            }
+            if (stage && b == 1)
+            {
+                // Line zero is set before HBlank starts feeding the new raster.
+                if (y == 0 && camera.farRaster)
+                {
+                    x = (float)c.lines[1].bgXPos[1];
+                    if (follows)
+                    {
+                        const int d = Wrap9(c.lines[1].bgXPos[1] - p->lines[1].bgXPos[1]);
+                        if (std::abs(d) <= kMaxStep) x -= d * back;
+                    }
+                }
+                x += mix(fraction(before.farX[y]), fraction(camera.farX[y]));
+                yy += mix(fraction(before.farY), fraction(camera.farY));
+            }
+            if (stage && b == 3 && affine && !l.rotB[1] && !l.rotC[1] &&
+                (camera.nearZoom || (l.rotA[1] == 256 && l.rotD[1] == 256)))
+            {
+                // BG3's horizontal raster is already in 1/256 pixels.
+                if (y == 0 && camera.nearRaster)
+                {
+                    const float line = (float)c.lines[1].bgXRef[1];
+                    const float last = follows && before.nearRaster ? (float)p->lines[1].bgXRef[1] : line;
+                    x = (std::fabs(last - line) <= kMaxStep * 256 ? mix(last, line) : line) - l.bgXRef[1];
+                }
+                else if (!camera.nearRaster && !before.nearRaster)
+                    x += 256 * mix(fraction(before.nearX), fraction(camera.nearX));
+                yy += 256 * mix(fraction(before.nearY), fraction(camera.nearY));
+            }
+            if (stage && b == 2 && affine)
+            {
+                x += 256 * View.terrainX;
+                yy += 256 * View.terrainY;
+            }
             scroll[y * 12 + b * 2] = x;
             scroll[y * 12 + b * 2 + 1] = yy;
         }
@@ -538,7 +588,7 @@ void GLRenderer::FillMotion(int n, float alpha)
     // moved to the middle shows from -shift to the screen's width - shift: what is past its
     // right end counts as left of it.
     const bool wideHere = e.screen == WideScreen();
-    const float shift = wideHere && !(Current && Current->roomRight > 0.0f) ? TopShift : 0.0f;       // (a room's picture is as wide as the screen)
+    const float shift = wideHere && !(Current && View.right > 0.0f) ? TopShift : 0.0f;       // (a room's picture is as wide as the screen)
     const int negX = shift > 0.0f ? (int)std::ceil(TopWide - shift) : 448;
     const float leftEnd = -shift, rightEnd = (wideHere ? TopWide : 256.0f) - shift;
     int pairs[128];
@@ -706,7 +756,7 @@ void GLRenderer::Upload(const Frame& prev, const Frame& cur)
     // (Fader's first member is its FadeMask: 4 bytes, then a Model of 0x90 for each shape, the last two of them the curtain)
     if (const uint32_t fader = game::Symbol("_ZN4Game5faderE"))
         Scene.SetCurtain(fader + 4 + 8 * 0x90, fader + 4 + 10 * 0x90), Scene.SetMasks(fader + 4, fader + 4 + 10 * 0x90);
-    Behind.Prepare(cur, follows);
+    Behind.Prepare(cur, follows, SmoothCamera);
     Scene.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY,
                Hold3DOn && Current->level.bg >= 0);
     for (Models& m : Others) m.Pair(follows ? &Previous->three : nullptr, Current->three, ScrollX * 256.0f / std::max(256.0f, Current->gameWidth), ScrollY);
@@ -726,16 +776,100 @@ void GLRenderer::SetPlayers(const PlayerLooks& looks)
     for (Models& m : Others) m.SetPlayers(~0u, looks);
 }
 
-GLRenderer::PlayArea GLRenderer::VisibleArea() const
+// Use the camera captured with the terrain, including at the flagpole,
+// on a spin jump or when a boss changes the framing. Leave cuts alone.
+GLRenderer::CameraView GLRenderer::CameraAt(float alpha) const
 {
-    if (!Pillarbox || !Current || Current->roomRight <= 0.0f || Focus() || Both()) return {0, TopWide};
-    // FindRoom gives the edges before the picture is moved to the middle.
-    return {std::max(0.0f, TopShift + Current->roomLeft), std::min(TopWide, TopShift + Current->roomRight)};
+    const auto view = [&](const Frame& f) {
+        CameraView v{f.topShift, f.roomLeft, f.roomRight};
+        const LevelCamera& c = f.level.camera;
+        if (!SmoothCamera || f.level.bg != 2 || (!c.opening && !c.ending && c.zoom == 1) ||
+            c.zoom < 0.25f || c.zoom > 1.5f || f.bottomFocus || f.bothScreens) return v;
+        const LineState& line = f.engine[0].lines[0];
+        if (line.rotB[0] || line.rotC[0] || line.rotA[0] != line.rotD[0]) return v;
+        // Restore the bits lost when the DS converts 20.12 scale to 8.8.
+        const float scale = c.zoom * 256;
+        if (line.rotD[0] == (int)scale) v.scale = scale - line.rotD[0];
+        v.terrainX = c.fineX;
+        v.terrainY = c.fineY;
+        const float width = f.gameWidth * c.zoom;
+        const float room = c.right - c.left;
+        if (f.level.loopMask != 0xFFFF)
+        {
+            // A looping room has no side walls. Keep its repeated copies
+            // visible even when the opening reaches the left edge.
+            if (c.opening && std::fabs(c.x - c.left) < 1.0f) v.terrainX = c.left - c.x;
+        }
+        else if (room >= 256 && f.gameWidth > 256)
+        {
+            // clampScrollX rounds up after fitting the view against a wall.
+            const float edge = std::max(c.left, c.right - width);
+            if (c.x >= edge && c.x - edge < 1.0f) v.terrainX = edge - c.x;
+            else if (std::fabs(c.x - c.left) < 1.0f) v.terrainX = c.left - c.x;
+            if (room < width && std::fabs(c.x - c.left) < 1.0f)
+            {
+                v.left = 0;
+                v.right = room / c.zoom;
+                v.shift = (f.gameWidth - v.right) * 0.5f;
+                // Arrive at FindRoom's whole-pixel offset at normal zoom.
+                const float end = (f.gameWidth - room) * 0.5f;
+                if (end > 0) v.shift -= (end - std::floor(end)) * std::min(v.shift / end, 1.0f);
+            }
+            else if (room >= width) v.shift = v.left = v.right = 0;
+        }
+        // StageCamera::updateScroll rounds up. renderModelTiles additionally
+        // nudges terrain models one pixel down and right during the zoom.
+        v.modelX = (std::ceil(c.x) - c.x - v.terrainX) / c.zoom;
+        v.modelY = (std::ceil(c.y) - c.y - v.terrainY) / c.zoom;
+        v.tile = c.zoom != 1.0f ? 1.0f / c.zoom : 0.0f;
+        return v;
+    };
+    CameraView v = view(*Current);
+    const auto& c = Current->level.camera;
+    if (SmoothCamera && alpha < 1 && Previous && Previous->number + 1 == Current->number &&
+        Previous->level.bg == 2 && Current->level.bg == 2 && Previous->gameWidth == Current->gameWidth &&
+        c.left == Previous->level.camera.left && c.right == Previous->level.camera.right &&
+        std::fabs(c.zoom - Previous->level.camera.zoom) < 0.05f &&
+        std::fabs(c.x - Previous->level.camera.x) < kMaxStep && std::fabs(c.y - Previous->level.camera.y) < kMaxStep)
+    {
+        const CameraView a = view(*Previous);
+        auto mix = [alpha](float x, float y) { return x + (y - x) * alpha; };
+        v.shift = mix(a.shift, v.shift);
+        v.left = mix(a.left, v.left);
+        if (a.right || v.right) v.right = mix(a.right ? a.right : TopWide, v.right ? v.right : TopWide);
+        v.terrainX = mix(a.terrainX, v.terrainX);
+        v.terrainY = mix(a.terrainY, v.terrainY);
+        v.scale = mix(a.scale, v.scale);
+        v.modelX = mix(a.modelX, v.modelX);
+        v.modelY = mix(a.modelY, v.modelY);
+        v.tile = mix(a.tile, v.tile);
+    }
+    v.shift = std::clamp(v.shift, 0.0f, v.right > 0 ? TopWide - 256.0f : (TopWide - 256.0f) / 2.0f);
+    return v;
+}
+
+GLRenderer::PlayArea GLRenderer::VisibleArea(float alpha) const
+{
+    if (!Pillarbox || !Current || Focus() || Both()) return {0, TopWide};
+    const CameraView v = CameraAt(alpha);
+    if (v.right <= 0) return {0, TopWide};
+    return {std::max(0.0f, v.shift + v.left), std::min(TopWide, v.shift + v.right)};
 }
 
 void GLRenderer::Draw(float scale, float alpha, int screens)
 {
     alpha = std::clamp(alpha, 0.0f, 1.0f);
+    View = Current ? CameraAt(alpha) : CameraView{};
+    TopShift = View.shift;
+    ZoomDelta[0] = View.scale;
+    if (SmoothCamera && Current && LevelBG == 2 && Previous && Previous->level.bg == 2 && Previous->number + 1 == Current->number)
+    {
+        const LineState &a = Previous->engine[0].lines[0], &b = Current->engine[0].lines[0];
+        if (!a.rotB[0] && !a.rotC[0] && !b.rotB[0] && !b.rotC[0] && a.rotA[0] == a.rotD[0] && b.rotA[0] == b.rotD[0] &&
+            std::abs(a.rotD[0] - b.rotD[0]) <= 16 && a.bgCnt[2] == b.bgCnt[2] && a.dispCnt == b.dispCnt)
+            ZoomDelta[0] += (a.rotD[0] - b.rotD[0]) * (1.0f - alpha);
+    }
+    ZoomDelta[1] = Current && Current->level.camera.nearZoom ? ZoomDelta[0] : 0;
     for (int n = 0; n < 2; n++)
         if (Current && !E[n].fallback) FillMotion(n, alpha);
     const int h = std::max(1, (int)std::lround(192.0f * scale));
@@ -771,9 +905,12 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
         Hi3D->SetTime(((float)(Current->number % kLiquidFrames) + alpha) / kLiquidFrames);
         // (a room in the middle: the scene is seen from further left, so that what is beside the room is there too)
         const float gw = Current->gameWidth;
-        const bool room = Current->roomRight > 0.0f && Scene.Ready();
+        const bool room = View.right > 0.0f && Scene.Ready();
         Moved3D = room;
-        Scene.Aside(room ? 2.0f * TopShift / gw : 0.0f, !Current->wipeInMiddle);
+        const float aside = room ? 2.0f * TopShift / gw : 0.0f;
+        const float dx = 2.0f * View.modelX / gw, dy = -View.modelY / 96.0f;
+        Scene.Aside(aside, !Current->wipeInMiddle);
+        Scene.SetCamera({dx, dy, 2.0f * View.tile / gw, -View.tile / 96.0f});
         if (Scene.Ready())
         {
             std::vector<Models*> others;
@@ -783,7 +920,7 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
                 Models* const m = i < kModelPacks ? &Others[i] : &Players[i - kModelPacks];
                 if (!m->IsOpen()) continue;
                 others.push_back(m);
-                m->Aside(room ? 2.0f * TopShift / gw : 0.0f);
+                m->Aside(aside + dx, dy);
                 m->At(alpha);
                 for (size_t i = 0; i < std::min(HiddenByOthers.size(), m->Hidden().size()); i++) HiddenByOthers[i] |= m->Hidden()[i];
             }
@@ -855,7 +992,7 @@ void GLRenderer::Draw(float scale, float alpha, int screens)
         DrawHud(top, ew[top] / wide[top], h / 192.0f, ew[top], h, hi3d, wide);
     }
     // Mask the completed picture so the same edges apply to sprites, 3D and HD backgrounds.
-    const PlayArea area = VisibleArea();
+    const PlayArea area = VisibleArea(alpha);
     if ((screens & 1) && (area.left > 0.0f || area.right < TopWide))
     {
         const int w = Width(0);
@@ -970,7 +1107,7 @@ void GLRenderer::FindLineRuns(int n, uint32_t layers, bool hi3d)
     const Engine& e = E[n];
     const bool pack = HdActive(), behind = n == 0 && BehindTex && !layers;
     const uint32_t narrow = NarrowLayers(n);
-    const bool room = e.screen == WideScreen() && Current && Current->roomRight > 0.0f;
+    const bool room = e.screen == WideScreen() && Current && View.right > 0.0f;
     // What a line shows. (The BGs by mode: DrawScanlineBGMode, ...7.)
     const auto look = [&](const uint32_t* w) {
         ScreenLook k;
@@ -1097,6 +1234,7 @@ const ScreenPrograms::Program* GLRenderer::UseProgram(int n, const LineRun& r, f
     glUniform4uiv(at[P::Run], 8, &Lines[n][r.first * L_Words]);
     glUniform4fv(at[P::RunScroll], 3, &Scroll[n][r.first * 12]);
     glUniform2i(at[P::RunLines], r.first, r.last);
+    glUniform2f(at[P::ZoomDelta], n == 0 ? ZoomDelta[0] : 0, n == 0 ? ZoomDelta[1] : 0);
     glUniform2i(at[P::Cells], e.cellsLeft, e.cellColumns);
     if (r.look.hd)
     {
@@ -1118,7 +1256,7 @@ const ScreenPrograms::Program* GLRenderer::UseProgram(int n, const LineRun& r, f
     const bool room = r.look.room != 0;
     if (room)
     {
-        glUniform2f(at[P::Room], Current->roomLeft, Current->roomRight);
+        glUniform2f(at[P::Room], View.left, View.right);
         glUniform2i(at[P::LevelSides], Current->level.from, Current->level.to);
         glUniform1uiv(at[P::Pipes], 16, Current->level.pipes[0]);
         glUniform1uiv(at[P::Bare], 16, Current->level.bare[0]);

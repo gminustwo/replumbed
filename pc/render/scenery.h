@@ -25,7 +25,7 @@ public:
 
     // For the frame that Draw goes to (follows: the one it comes from is right before it); loads the scene when a level with another
     // one begins.
-    void Prepare(const Frame& now, bool follows);
+    void Prepare(const Frame& now, bool follows, bool smoothCamera);
     // Whether the frame has a scene.
     bool Any() const { return Current != nullptr; }
     // Draws it for a screen of w x h pixels, alpha of the way from the frame before to this one; the picture is the texture returned.
