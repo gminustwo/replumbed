@@ -182,6 +182,20 @@ if(WIN32)
     set(PROGRAM_ICON pc/icon/icon.rc)
 endif()
 
+# Embed the comparison shaders. No shader path or downloads at run time.
+set(FILTER_DIR "${NSMB_ROOT}/pc/third_party/pixel_filters")
+set(FILTER_HEADER "${CMAKE_CURRENT_BINARY_DIR}/pixel_shaders.h")
+set(FILTER_SOURCES "#pragma once\nnamespace render::shader {\n")
+foreach(pass mmpx hq2x-halphon
+             scalefx-pass0 scalefx-pass1 scalefx-pass2 scalefx-pass3 scalefx-pass4
+             scalefx9-pass0 scalefx9-pass1 scalefx9-pass2 scalefx9-pass3)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FILTER_DIR}/${pass}.glsl")
+    file(READ "${FILTER_DIR}/${pass}.glsl" code)
+    string(REPLACE "-" "_" name "p_${pass}")
+    string(APPEND FILTER_SOURCES "inline constexpr char ${name}[] = R\"GLSL(${code})GLSL\";\n")
+endforeach()
+file(GENERATE OUTPUT "${FILTER_HEADER}" CONTENT "${FILTER_SOURCES}}\n")
+
 # The whole program. (On Android a library, libmain.so, that android/ makes an app of.)
 if(ANDROID)
     add_library(replumbed SHARED)
@@ -249,6 +263,7 @@ target_sources(replumbed PRIVATE
     pc/screen/hud.cpp
     pc/render/capture.cpp
     pc/render/gl_renderer.cpp
+    pc/render/pixel_filter.cpp
     pc/render/screen_programs.cpp
     pc/frontend/gl_helper.cpp
     pc/render/gles.cpp

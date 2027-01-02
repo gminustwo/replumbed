@@ -80,6 +80,7 @@ uniform vec2 u3DScale;          // its size over 256x192
 // The run of lines that is drawn, in which nothing of this changes: the first one's registers and scroll, the first and the last one.
 uniform uvec4 uRun[8];
 uniform vec4 uRunScroll[3];
+uniform vec4 uArtMap[2];   // source origin and step for the two affine layers
 uniform ivec2 uRunLines;
 uniform ivec2 uCells;            // the sprites' cells: where the first column begins, how many there are
 uniform vec2 uScale;
@@ -159,6 +160,15 @@ uint bgText(int n, int kind, float u, float v)
 // the line's matrix; at the DS's own pixel positions exactly what DrawBG_Affine steps through.
 void affinePos(int n, float u, float v, out uint fX, out uint fY)
 {
+#ifdef DECODE_ART
+    vec4 map = n == 2 ? uArtMap[0] : uArtMap[1];
+    if (map.z > 0.0)
+    {
+        fX = uint(int(map.x + round(u + uShift)) * 256);
+        fY = uint(int(map.y + round(v)) * 256);
+        return;
+    }
+#endif
     int refX = int(n == 2 ? L(7) : L(9)), refY = int(n == 2 ? L(8) : L(10));
     uint ab = n == 2 ? L(11) : L(13), cd = n == 2 ? L(12) : L(14);
     int A = int(ab << 16) >> 16, B = int(ab) >> 16, C = int(cd << 16) >> 16, D = int(cd) >> 16;
@@ -294,6 +304,28 @@ vec4 high3D()
 }
 
 // The BG n's pixel (DrawScanlineBGMode, ...7): 0 when transparent.
+uniform sampler2D uArt;
+uniform ivec4 uLayer;
+uniform int uFactor;
+uint packPixel(vec4 c)
+{
+    uvec3 b = uvec3(round(c.rgb * 63.0));
+    return b.r | b.g << 8 | b.b << 16;
+}
+
+vec4 filteredBG(int n, bool text, float u, float v)
+{
+    vec2 p = vec2(u + uShift + 8.0, v + float(uLayer[n]));
+    // Restore the fractional part of the scroll lost in the integer atlas.
+    if (text) p += fract(bgScroll(n) - vec2(uShift, 0));
+    else if (n >= 2)
+    {
+        vec4 map = n == 2 ? uArtMap[0] : uArtMap[1];
+        if (map.z > 0.0) p = vec2(8.0, float(uLayer[n])) + map.xy + vec2(u + uShift, v) * map.zw;
+    }
+    return texelFetch(uArt, ivec2(floor(p * float(uFactor))), 0);
+}
+
 uint drawBG(int n, int kind, int line, int x, float u, float v)
 {
     if (kind == KIND_3DHIGH)
@@ -313,7 +345,13 @@ uint drawBG(int n, int kind, int line, int x, float u, float v)
         if ((c >> 24) == 0u) return 0u;
         return c | 0x40000000u;
     }
-    if (kind == KIND_TEXT16 || kind == KIND_TEXT256 || kind == KIND_TEXT256X) return bgText(n, kind, u, v);
+    bool text = kind == KIND_TEXT16 || kind == KIND_TEXT256 || kind == KIND_TEXT256X;
+    if (uFactor > 0 && uLayer[n] >= 0)
+    {
+        vec4 c = filteredBG(n, text, u, v);
+        return c.a < 0.5 ? 0u : packPixel(c) | (0x01000000u << n);
+    }
+    if (text) return bgText(n, kind, u, v);
     if (kind == KIND_AFFINE) return bgAffine(n, u, v);
     return bgExtended(n, kind, u, v);
 }
@@ -331,6 +369,28 @@ int spritesAt(float u, float v, out int count)
 
 // The sprite pixel here (DrawSprites, DrawSprite_Normal, InterleaveSprites): the first opaque one
 // in the DS's order (priority, then OAM number); false when none.
+uint spriteColor(uint a0, uint a2, int w, int lx, int ly, uint dispCnt)
+{
+    bool c256 = (a0 & 0x2000u) != 0u;
+    uint tilenum = a2 & 0x3FFu, tile;
+    if ((dispCnt & 0x10u) != 0u)
+        tile = (tilenum << ((dispCnt >> 20) & 3u)) + ((uint(ly >> 3) * uint(w >> 3)) << (c256 ? 1u : 0u));
+    else
+        tile = tilenum + uint(ly >> 3) * 0x20u;
+    uint c;
+    if (c256) c = obj8((tile << 5) + (uint(ly & 7) << 3) + (uint(lx >> 3) << 6) + uint(lx & 7));
+    else
+    {
+        uint b = obj8((tile << 5) + (uint(ly & 7) << 2) + (uint(lx >> 3) << 5) + uint((lx & 7) >> 1));
+        c = (lx & 1) != 0 ? (b >> 4) : (b & 0xFu);
+    }
+    if (c == 0u) return 0u;
+    uint color;
+    if (c256) color = (dispCnt & 0x80000000u) != 0u ? pal(16896 + int((a2 >> 12) * 256u + c)) : pal(256 + int(c));
+    else color = pal(256 + int(((a2 >> 12) << 4) + c));
+    return rgb6(color) | 0x10000000u;
+}
+
 bool objPixel(float u, float v, out uint pix, out uint prio)
 {
     uint dispCnt = L(0);
@@ -354,6 +414,7 @@ bool objPixel(float u, float v, out uint pix, out uint prio)
         float lyf = mod(v - texelFetch(uSprPos, num * 2 + 1).r, 256.0);
         if (lyf >= float(bh)) continue;
         int lx, ly;
+        vec2 uv = vec2(lxf, lyf);
         if (affine)
         {
             // DrawSprite_Rotscale: the texel through the sprite's matrix (OAM group (attr1 >> 9) & 31,
@@ -367,6 +428,7 @@ bool objPixel(float u, float v, out uint pix, out uint prio)
             if (rx < 0 || ry < 0 || rx >= (w << 8) || ry >= (h << 8)) continue;
             lx = rx >> 8;
             ly = ry >> 8;
+            uv = vec2(rx, ry) / 256.0;
         }
         else
         {
@@ -374,26 +436,29 @@ bool objPixel(float u, float v, out uint pix, out uint prio)
             ly = int(floor(lyf));
             if ((a1 & 0x1000u) != 0u) lx = w - 1 - lx;
             if ((a1 & 0x2000u) != 0u) ly = h - 1 - ly;
+            if (uFactor > 0) {
+                if ((a1 & 0x1000u) != 0u) uv.x = float(w) - uv.x - 0.0001;
+                if ((a1 & 0x2000u) != 0u) uv.y = float(h) - uv.y - 0.0001;
+                uv = clamp(uv,vec2(0),vec2(w,h)-0.0001);
+            }
         }
-        bool c256 = (a0 & 0x2000u) != 0u;
-        uint a2 = texelFetch(uOAM, num * 4 + 2).r, tilenum = a2 & 0x3FFu, tile;
-        if ((dispCnt & 0x10u) != 0u)
-            tile = (tilenum << ((dispCnt >> 20) & 3u)) + ((uint(ly >> 3) * uint(w >> 3)) << (c256 ? 1u : 0u));
-        else
-            tile = tilenum + uint(ly >> 3) * 0x20u;
-        uint c;
-        if (c256) c = obj8((tile << 5) + (uint(ly & 7) << 3) + (uint(lx >> 3) << 6) + uint(lx & 7));
+        uint a2 = texelFetch(uOAM, num * 4 + 2).r;
+        uint sampleColor;
+        float start = texelFetch(uSprPos, 256 + num * 2).r;
+        if (uFactor > 0 && start >= 0.0)
+        {
+            vec2 origin = vec2(start, texelFetch(uSprPos, 257 + num * 2).r);
+            vec4 value = texelFetch(uArt, ivec2((origin + uv) * float(uFactor)), 0);
+            if (value.a < 0.5) continue;
+            sampleColor = packPixel(value);
+        }
         else
         {
-            uint b = obj8((tile << 5) + (uint(ly & 7) << 2) + (uint(lx >> 3) << 5) + uint((lx & 7) >> 1));
-            c = (lx & 1) != 0 ? (b >> 4) : (b & 0xFu);
+            sampleColor = spriteColor(a0, a2, w, lx, ly, dispCnt);
+            if (sampleColor == 0u) continue;
         }
-        if (c == 0u) continue;
-        uint color;
-        if (c256) color = (dispCnt & 0x80000000u) != 0u ? pal(16896 + int((a2 >> 12) * 256u + c)) : pal(256 + int(c));
-        else color = pal(256 + int(((a2 >> 12) << 4) + c));
         prio = (a2 >> 10) & 3u;
-        pix = rgb6(color) | ((((a0 >> 10) & 3u) == 1u ? 0x80u : 0x10u) << 24);
+        pix = (sampleColor & 0xffffffu) | ((((a0 >> 10) & 3u) == 1u ? 0x80u : 0x10u) << 24);
         return true;
     }
     return false;
@@ -605,7 +670,7 @@ vec4 hdTile(uint e, vec2 p)
 }
 
 // A character of a BG at p: the pack's, or the game's own pixels.
-vec4 hdChar(int n, uint tileset, uint tile, vec2 p, bool c256, bool ext, int slot)
+vec4 hdChar(int n, uint tileset, uint tile, vec2 p, bool c256, bool ext, int slot, vec2 screen, bool text)
 {
     if ((tile & 0x400u) != 0u) p.x = 8.0 - p.x;
     if ((tile & 0x800u) != 0u) p.y = 8.0 - p.y;
@@ -615,6 +680,8 @@ vec4 hdChar(int n, uint tileset, uint tile, vec2 p, bool c256, bool ext, int slo
         uint e = texelFetch(uHdMap, n * 16384 + int(row * 1024u + ch)).r;
         if ((e & 0xFFFFu) != 0u) return hdTile(e, p);
     }
+    if (uFactor > 0 && uLayer[n] >= 0)
+        return filteredBG(n, text, screen.x, screen.y);
     uvec2 t = uvec2(clamp(ivec2(floor(p)), ivec2(0), ivec2(7)));
     uint c;
     if (c256) c = bg8(tileset + (ch << 6) + (t.y << 3) + t.x);
@@ -643,7 +710,7 @@ vec4 hdText(int n, int kind, float u, float v)
     else tilemap += (yoff & 0xF8u) << 3;
     uint tile = bg16(tilemap + ((xpos & 0xF8u) >> 2) + ((xpos & widexmask) << 3));
     return hdChar(n, tilesetBase(bgcnt), tile, vec2(float(xpos & 7u) + fract(fx), float(yoff & 7u) + fract(fy)), kind != KIND_TEXT16,
-                  kind == KIND_TEXT256X, (n < 2 && (bgcnt & 0x2000u) != 0u) ? 2 + n : n);
+                  kind == KIND_TEXT256X, (n < 2 && (bgcnt & 0x2000u) != 0u) ? 2 + n : n, vec2(u,v), true);
 }
 
 // The affine BGs, with 8-bit tile numbers or 16-bit ones.
@@ -678,7 +745,7 @@ vec4 hdAffine(int n, int kind, float u, float v)
         tile = kind != KIND_AFFINE ? bg16(tilemap + (at << 1)) : bg8(tilemap + at);
     }
     return hdChar(n, tilesetBase(bgcnt), tile, vec2(float(fX & 0x7FFu), float(fY & 0x7FFu)) / 256.0, true,
-                  kind == KIND_TILESX || kind == KIND_LEVELX, n);
+                  kind == KIND_TILESX || kind == KIND_LEVELX, n, vec2(u,v), false);
 }
 
 Px hdBG(int n, int kind, int line, int x, float u, float v)
@@ -700,6 +767,11 @@ Px hdBG(int n, int kind, int line, int x, float u, float v)
     vec4 c;
     if (kind == KIND_BITMAP || kind == KIND_BITMAP256)
     {
+        if (uFactor > 0 && uLayer[n] >= 0)
+        {
+            vec4 value = filteredBG(n, false, u, v);
+            return Px(value.rgb, value.a, p.f, 0.0);
+        }
         uint b = bgExtended(n, kind, u, v);
         if (b == 0u) return p;
         c = vec4(float(b & 63u) / 62.0, float((b >> 8) & 63u) / 62.0, float((b >> 16) & 63u) / 62.0, 1.0);
@@ -752,6 +824,11 @@ void hdSprites(float u, float v, out vec4 sum[4], out uint flag[4])
         uint e = K_PACK != 0 ? texelFetch(uHdSpr, num * 64 + cell.y * (w >> 3) + cell.x).r : 0u;
         vec4 c;
         if ((e & 0xFFFFu) != 0u) c = hdTile(e, p - vec2(cell * 8));
+        else if (uFactor > 0 && texelFetch(uSprPos, 256 + num * 2).r >= 0.0)
+        {
+            vec2 origin = vec2(texelFetch(uSprPos, 256 + num * 2).r, texelFetch(uSprPos, 257 + num * 2).r);
+            c = texelFetch(uArt, ivec2((origin + p) * float(uFactor)), 0);
+        }
         else
         {
             bool c256 = (a0 & 0x2000u) != 0u;
@@ -856,9 +933,9 @@ void main()
 const char* const kUniformNames[ScreenPrograms::kUniforms] = {
     "uRun", "uRunScroll", "uRunLines", "uCells", "uWide", "u3DWide", "uNarrow", "uRoom", "uPipes", "uBare", "uShift", "uLevelOrigin", "uLevelSides",
     "uLevelLoop", "uLevelEntries", "uLevelChunkCount", "uLevelTileCount", "u3DShift", "u3DScale", "uScale", "uBGMask", "uOBJMask", "uPieceFrom",
-    "uPieceTo", "uPiece", "uOpacity", "uTopScale", "uTopWide", "uTopLines", "uHdBase", "uHdGroundAt", "uHdLod"};
+    "uPieceTo", "uPiece", "uOpacity", "uTopScale", "uTopWide", "uTopLines", "uHdBase", "uHdGroundAt", "uHdLod", "uLayer", "uFactor", "uArtMap"};
 const char* const kSamplers[ScreenPrograms::kUnits] = {"uBG", "uOBJ", "uPal", "uOAM", "uLines", "uList", "uSprPos", "u3D", "u3DHi", "uLevel", "uHdMap", "uHdSpr",
-                                                       "uHdXf", "uHdTiles", "uBehind"};
+                                                       "uHdXf", "uHdTiles", "uBehind", "uArt"};
 const char* const kKinds[] = {"OFF", "TEXT16", "TEXT256", "TEXT256X", "AFFINE", "TILES", "TILESX", "LEVEL", "LEVELX", "BITMAP256", "BITMAP", "3D", "3DHIGH", "BEHIND"};
 
 // What a layer does to the picture so far, in each of the four ways that the programs put it together: the sprites of a priority ($P), and a BG
@@ -1106,11 +1183,49 @@ ScreenPrograms::Program ScreenPrograms::Make(const ScreenLook& look, std::string
             KeptNew = true;
         }
     }
+    Locate(p);
+    return p;
+}
+
+void ScreenPrograms::Locate(Program& p)
+{
     glUseProgram(p.id);
     for (int i = 0; i < kUniforms; i++) p.at[i] = glGetUniformLocation(p.id, kUniformNames[i]);
     for (int i = 0; i < kUnits; i++)
         if (const GLint at = glGetUniformLocation(p.id, kSamplers[i]); at >= 0) glUniform1i(at, i);
-    return p;
+}
+
+// Reuse the renderer's DS palette, tile and sprite decoders. This pass only
+// fills the native artwork atlas, before windows, priority and effects.
+std::string ScreenPrograms::TextureDecoder()
+{
+    ScreenLook look;
+    look.room = 1; // The level map extends to both sides in narrow rooms.
+    return Facts(look) + R"(
+#undef K_ENGINE
+#define DECODE_ART
+uniform int engine;
+#define K_ENGINE engine
+)" + kLayers + R"(
+uniform int layer, kind;
+uniform float paletteMax;
+uniform ivec2 origin;
+void main()
+{
+    ivec2 q = ivec2(gl_FragCoord.xy) - origin;
+    uint c;
+    if (layer >= 0)
+        c = drawBG(layer, kind, q.y, q.x, float(q.x)-uShift, float(q.y));
+    else
+    {
+        int i = -1-layer;
+        uint a = texelFetch(uOAM,i*4).r, b = texelFetch(uOAM,i*4+1).r;
+        int size = int((a >> 14) | ((b & 0xC000u) >> 12));
+        c = spriteColor(a,texelFetch(uOAM,i*4+2).r,kSpriteW[size],q.x,q.y,L(0));
+    }
+    oColor = c == 0u ? vec4(0) : vec4(vec3(c&63u,(c>>8)&63u,(c>>16)&63u)/paletteMax,1.0);
+}
+)";
 }
 
 void ScreenPrograms::UseThread(std::function<bool()> enter, std::function<void()> leave)

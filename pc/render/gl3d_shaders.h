@@ -252,6 +252,7 @@ uniform sampler2D TexPalMem;
 // A texture pack's textures by size, and color changes (hdtex.h).
 uniform sampler2DArray Hd0, Hd1, Hd2, Hd3;
 uniform samplerBuffer HdXf;
+uniform sampler2D Filtered;
 
 layout(std140) uniform uConfig
 {
@@ -274,6 +275,8 @@ flat in uint fHd;
 out vec4 oColor;
 out vec4 oAttr;
 
+)";
+const char* kDecodeDS = R"(
 int TexcoordWrap(int c, int maxc, int mode)
 {
     if ((mode & (1<<0)) != 0)
@@ -493,6 +496,27 @@ vec4 TextureLookup_Nearest(vec2 st)
     else                return TextureFetch_Direct    (vramaddr, st_full, wrapmode);
 }
 
+)";
+const char* kRenderFSShading = R"(
+// Positional metadata for filtered textures shares vHd. Only HD replacements
+// have bit 31 set. Keep the fractional part when repeating or mirroring.
+vec4 TextureFiltered(vec2 st)
+{
+    ivec2 offset = ivec2(int(fHd & 4095u), int((fHd >> 12) & 4095u));
+    int factor = int(fHd >> 24);
+    int flags = fPolygonAttr.y;
+    ivec2 size = ivec2(8 << ((flags >> 20) & 7), 8 << ((flags >> 23) & 7));
+    vec2 uv = st / vec2(size);
+    for (int i = 0; i < 2; ++i)
+        if ((flags & (0x10000 << i)) != 0)
+            uv[i] = (flags & (0x40000 << i)) != 0 ? 1.0 - abs(mod(uv[i], 2.0) - 1.0) : fract(uv[i]);
+    ivec2 p = clamp(ivec2(floor(uv * vec2(size * factor))), ivec2(0), size * factor - 1);
+    vec4 c = texelFetch(Filtered, offset * factor + p, 0);
+    int type = (flags >> 26) & 7;
+    if (type != 1 && type != 6) c.a = step(0.5, c.a);
+    return c;
+}
+
 vec4 TextureLookup_Linear(vec2 texcoord)
 {
     ivec2 intpart = ivec2(floor(texcoord));
@@ -682,7 +706,8 @@ vec4 FinalColor()
     }
     else
     {
-        vec4 tcol = fHd != 0u ? TextureHd(fTexcoord) : TextureLookup_Nearest(fTexcoord);
+        vec4 tcol = fHd == 0u ? TextureLookup_Nearest(fTexcoord) :
+                    (fHd & 0x80000000u) != 0u ? TextureHd(fTexcoord) : TextureFiltered(fTexcoord);
         if ((fPolygonAttr.x & 0xF) != 0) tcol.rgb = Recolor(tcol.rgb, fPolygonAttr.x & 0xF);
         //vec4 tcol = TextureLookup_Linear(fTexcoord);
 

@@ -7,6 +7,7 @@
 // Copyright (C) 2026 the Replumbed authors. GPL-3.0-or-later.
 #include "clock.h"
 #include "ui.h"
+#include "pixel_filter.h"
 #include "rom_info.h"
 #include "gles.h"
 
@@ -512,6 +513,13 @@ std::vector<Row> VideoRows(const Model& m)
                               {"native", tr("59.8 (original)")}}));
     rows.push_back(SwitchRow(tr("V-Sync"), "display.vsync", true));
     if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, tr("Screen"), m.displayInfo));
+#ifdef _WIN32
+    rows.push_back(Make(Row::Heading, tr("Texture filtering")));
+    std::vector<std::pair<std::string, std::string>> filters;
+    for (const auto& f : render::kFilters) filters.emplace_back(f.key, tr(f.label));
+    rows.push_back(ChoiceRow((std::string(tr("Upscaling filter")) + "  [F2]").c_str(), "display.filter", filters));
+    rows.push_back(SwitchRow(tr("Exclude HUD and text"), "display.filter_protect", true));
+#endif
     if (m.texturePacks.empty() && m.elementPacks.empty() && m.modelPacks.empty() && m.scenePacks.empty()) return rows;
     rows.push_back(Make(Row::Heading, tr("Graphics")));
     rows.push_back(SwitchRow(tr("HD graphics"), "display.hd", true));
@@ -542,9 +550,14 @@ std::vector<Row> VideoRows(const Model& m)
     }
     if (!m.modelPacks.empty()) rows.push_back(packRow("Enemies", tr("Enemies"), "display.models", m.modelPacks));
     if (!m.scenePacks.empty()) rows.push_back(packRow("Backgrounds", tr("Backgrounds"), "display.scenes", m.scenePacks));
-    if (m.peoplePacks.empty()) return rows;
-    rows.push_back(Make(Row::Heading, tr("HD characters")));
-    for (const Person& p : kPeople) rows.push_back(packRow(p.name, p.name, p.key, m.peoplePacks, "1", "0"));
+    if (!m.peoplePacks.empty())
+    {
+        rows.push_back(Make(Row::Heading, tr("HD characters")));
+        for (const Person& p : kPeople) rows.push_back(packRow(p.name, p.name, p.key, m.peoplePacks, "1", "0"));
+    }
+    if (Get("display.hd", "1") == "0")
+        for (Row& r : rows)
+            if (!r.part.empty()) r.problem = tr("Turn on HD graphics to see this choice in game.");
     return rows;
 }
 
