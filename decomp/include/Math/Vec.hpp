@@ -18,6 +18,12 @@ CHECK_SIZEOF(FxRect, 0x10);
 struct Vec2s {
     s16 x;
     s16 y;
+
+    Vec2s() {}
+    Vec2s(s16 x_, s16 y_) { x = x_; y = y_; }
+#ifndef NSMB_PC
+    ~Vec2s() {}
+#endif
 };
 
 void subtract(Vec2s* out, const Vec2s* a, const Vec2s* b);

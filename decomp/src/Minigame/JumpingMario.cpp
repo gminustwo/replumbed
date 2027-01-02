@@ -36,7 +36,11 @@ struct JumpStart {
     fx32 sideSpeed;
 };
 
-static const Vec3 marioScale(FX32(2), FX32(2), FX32(2));
+#ifndef NSMB_PC
+static const VecFx32 marioScale = { FX32(2), FX32(2), FX32(2) };
+#else
+static const Vec3 marioScale(FX32(2), FX32(2), FX32(2));        // a variable, as in the save states so far
+#endif
 
 static const JumpStart jumpStarts[15][3] = {
     { { 0, 0, 0 }, { 128, FX32(-32), FX32(-1) }, { 256, FX32(32), FX32(1) } },

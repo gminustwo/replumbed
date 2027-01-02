@@ -494,8 +494,8 @@ void Trampoline::loadTexture()
 
 void Trampoline::placeFloor()
 {
-    Vec2s start = { 24, 176 };
-    Vec2s end = { 232, 176 };
+    Vec2s start(24, 176);
+    Vec2s end(232, 176);
     trampolines[FLOOR_TRAMPOLINE].setup(start, end);
     trampolines[FLOOR_TRAMPOLINE].bouncesLeft = FLOOR_BOUNCES;
     trampolines[FLOOR_TRAMPOLINE].color = 0;

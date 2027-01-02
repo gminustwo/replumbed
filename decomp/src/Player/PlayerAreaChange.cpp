@@ -118,8 +118,8 @@ bool Player::viewTransitState(void* arg)
         closePicture(playerID);
         Stage::closingPictures |= 1 << playerID;
 
-        u32 music = Entrance::getSpawnMusic(playerID);
-        if (local && Stage::getSecondsLeft() != 0 && music < Stage::NO_AREA_MUSIC && music != (u32)SND::bgmSeqID)
+        s32 music = Entrance::getSpawnMusic(playerID);
+        if (local && Stage::getSecondsLeft() != 0 && music < (s32)Stage::NO_AREA_MUSIC && music != SND::bgmSeqID)
             SND::stopStageBGM(30);
         Stage::endEventTimers();
         break;

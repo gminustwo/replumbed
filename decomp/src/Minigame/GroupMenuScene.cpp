@@ -80,7 +80,7 @@ GroupMenuButton::GroupMenuButton()
 s32 GroupMenuScene::onDestroy()
 {
     if (nextSceneID == SCENE_FIRST)
-        leaveMultiplayer();
+        Sound::clearUnused();
     return 1;
 }
 

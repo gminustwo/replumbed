@@ -18,6 +18,9 @@ Each function gets one grade:
   WRONG       a run differed: ours is not what the game does
 Worlds with values that the types in our source rule out (a bool of 7, an index behind the table) are changed until they
 are possible, and count then; "impossible worlds" in the note are those where that failed.
+The note says what share of the game's instructions the runs reached. Only runs count in which ours did the same.
+A full run also grades what nobody writes (tools/made.py) and writes config/progress.tsv: module, address, size, grade, percent
+reached, and "made" for what the compiler makes.
 These are strong evidence, not proof.
 """
 import argparse
@@ -79,7 +82,7 @@ class Result(ctypes.Structure):
 @functools.lru_cache(None)
 def engine():
     e = ctypes.CDLL(os.path.join(ROOT, 'build', 'engine.dll'))
-    for n in ('calls', 'ios', 'writes', 'quietWrites', 'onStack', 'behindArguments'):
+    for n in ('calls', 'ios', 'writes', 'quietWrites', 'onStack', 'behindArguments', 'skippedCalls'):
         getattr(e, n).restype = ctypes.POINTER(ctypes.c_uint32)
     return e
 
@@ -103,7 +106,7 @@ class Obj:
     """A relocatable ARM object, placed at OURS with everything that has an address in the game taken from there."""
     sane = None                         # gives the same unit with checks for impossible values
 
-    def __init__(self, path, module, base=OURS):
+    def __init__(self, path, module, base=OURS, memory=MEMORY):
         self.game, self.module, self.missing, self.base = the_game(), module, set(), base
         d = self.d = open(path, 'rb').read()
         shoff, = struct.unpack_from('<I', d, 0x20)
@@ -127,7 +130,7 @@ class Obj:
         at = (at + 3) & ~3
         used = {s[0] for s in self.sym if not s[2]}
         self.memory = {}
-        for names, words in MEMORY:
+        for names, words in memory:
             if used.intersection(names):
                 self.memory.update(dict.fromkeys(names, (at, words)))
                 at += 4 * len(words)
@@ -876,6 +879,11 @@ def test_at_power_on(f, entry, obj, name, mock):
     return 'equivalent', f'with the program as it starts: {len(did[0].writes) * 4} bytes written, {len(did[0].io)} hardware writes, {len(did[0].calls)} calls', 1
 
 
+def share(x):
+    """Rounded down: 100% means all of it."""
+    return f'{int(x * 1000) / 10:g}%'
+
+
 def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
     """(grade, note, coverage) of one function."""
     if name in ('_start', 'INITi_DoAutoload'):
@@ -885,12 +893,17 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
     first = None
     for kind, what in enumerate(('', 'bool', 'u8', 's8', 'u16', 's16')):
         engine().stubKind(kind)
+        REACHED.pop((f.module, f.addr), None)
         grade, note, reached = test_with(f, entry, sig, enums, obj, runs, name, takes, limit)
         if grade == 'untested' and runs < 4000:         # few worlds are possible, or it takes long
             grade, note, reached = test_with(f, entry, sig, enums, obj, 4000, name, takes, limit)
             if grade == 'untested':
                 grade, note, reached = test_with(f, entry, sig, enums, obj, runs // 4, name, takes, limit, 100)
-        if grade == 'partial' and runs < 4000:          # much of it wasn't reached
+        if grade in GRADES[:3] and reached < 1 and runs < 4000:     # some of it wasn't reached
+            more = test_with(f, entry, sig, enums, obj, runs, name, takes, limit or (30 if grade == 'partial' else 12), anew=True)
+            if more[0] == 'WRONG' or more[0] != 'untested' and GRADES.index(more[0]) <= GRADES.index(grade) and more[2] > reached:
+                grade, note, reached = more
+        if grade == 'partial' and runs < 4000:
             grade, note, reached = test_with(f, entry, sig, enums, obj, runs * 100, name, takes, limit or 30)
             if grade == 'partial' and 'without an end' in note:     # it goes through more than a run is allowed to
                 for tries, longer in ((runs, 12), (24, 150)):
@@ -899,6 +912,10 @@ def test(f, entry, sig, enums, obj, runs=RUNS, name='', takes={}, limit=0):
                         grade, note, reached = more
                     if grade != 'partial':
                         break
+        if grade in GRADES[:2] and 'calls differ' not in note:      # all stages together
+            code = [a for a in range(f.addr, f.addr + f.size, 2 if f.thumb else 4) if not is_pool(f, a)]
+            reached = max(reached, sum(a in REACHED[(f.module, f.addr)] for a in code) / max(len(code), 1))
+            note = re.sub(r'[\d.]+% reached', share(reached) + ' reached', note, count=1)
         if grade != 'WRONG':
             return grade, note + (f', calls through pointers return {what}' if kind else ''), reached
         first = first or (grade, note, reached)
@@ -935,8 +952,10 @@ def strides(module, addr):
     return sorted(found, key=lambda n: (n % 4 != 0, -n))[:8]
 
 
-def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
+def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1, anew=False):
     e, game = engine(), the_game()
+    e.answers(0)
+    e.stride(0, 0)
     start = f.addr | f.thumb
     for t in called(f.module, f.addr):
         mod = game.owner(t, f.module) if takes.get(t) is None else None
@@ -969,7 +988,8 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
             how = e.repair(at, words, count, seed, mock, SANE, sane.veneers, 80000 * longer, salt)
             if not how:
                 return None
-            e.run(start, words, count, seed, mock, 2, f.addr, f.addr + f.size, OURS, end, 20000 * longer, None, ctypes.byref(r))
+            begin()
+            e.run(start, words, count, seed, mock, 2, f.addr, f.addr + f.size, OURS, end, 20000 * longer, cover, ctypes.byref(r))
             if r.status:
                 return None
             if how == 2:
@@ -983,9 +1003,27 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
         """Whether calls differ because one of the two has a function inside that the other calls."""
         return isinstance(diff, Calls) and (diff.theirs in theirs - ours or diff.ours in ours - theirs)
     changed = 0                         # worlds that were made possible
+    far = [[], [], 0]
     doubt = []                          # differences in worlds that the game never has: they prove nothing
-    cover = (ctypes.c_uint8 * (f.size // 2 + 1))()
+    cover = (ctypes.c_uint8 * (f.size // 2 + 1))()      # where the last run got to
     good = {0: 0, 1: 0}
+    seen, pending = [0], [False]        # where the runs got to that count: those in which ours did the same
+
+    def begin():
+        """Before each run of the game's version."""
+        if pending[0]:
+            e.undo()
+        pending[0] = True
+        ctypes.memset(cover, 0, len(cover))
+        return True
+
+    def agree(mock):
+        good[mock] += 1
+        seen[0] |= int.from_bytes(cover, 'little')
+        pending[0] = False
+
+    def covered():
+        return seen[0].to_bytes(len(cover), 'little')
     ret = 'void' if by_memory(sig[0], enums) else sig[0]
     why, forever, inlined, reached_real = {}, 0, None, 0
     end = obj.veneers
@@ -1009,19 +1047,21 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
         at += n
     for mock in (0, 1):
         if mock:
-            reached_real = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
-        bad, until = 0, time.monotonic() + limit
+            got = covered()
+            reached_real = sum(1 for a in code if got[a // 2]) / max(len(code), 1)
+        bad, until = 0, time.thread_time() + limit
         if mock and good[0] >= runs // 2 and re.search(r'D[012]Ev$', name):
             break                       # clang leaves out calls to empty destructors
         for n in range(runs * 4):
             if n >= runs + len(impossible):
                 break
-            if limit and time.monotonic() > until:
+            if limit and time.thread_time() > until:
                 break                               # fewer runs: the note says how many
             seed = n * 2 + mock + 1
             args = arguments(sig, enums, seed, name)
             words = (ctypes.c_uint32 * max(len(args), 1))(*args)
             r = Result()
+            begin()
             e.run(start, words, len(args), seed, mock, 1, f.addr, f.addr + f.size, OURS, end, 20000 * longer, cover, ctypes.byref(r))
             # It may be meant to go on forever: what it calls tells. (One that gets a pointer each time runs out of corrections.)
             if mock and (r.status == 1 or r.status == 2 and r.calls >= 64):
@@ -1039,7 +1079,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
                     if diff:
                         return 'WRONG', f'mocked run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
                     forever += 1
-                    good[mock] += 1
+                    agree(mock)
                     continue
                 r.status = 1
             if r.status:
@@ -1070,24 +1110,40 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
                 continue
             if diff:
                 return 'WRONG', f'{"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
-            good[mock] += 1
-    until = time.monotonic() + (limit or 4 * max(1, min(runs / 160, 10)))
-    left = ctypes.c_uint32(3000 * max(1, runs // 160))
-    # Worlds made for the branches that chance didn't reach, some of them with lists whose items are all alike.
+            agree(mock)
+            if anew:                            # the ones that got to something new
+                now = seen[0].bit_count()
+                if now > far[2]:
+                    far[mock].append((now - far[2], seed // 2 - 1 if mock else seed // 2))
+                far[2] = now
+    until = time.thread_time() + (limit or 4 * max(1, min(runs / 160, 10)))
+    left, begun = ctypes.c_uint32(3000 * max(1, runs // 160)), time.thread_time()
+    # Worlds made for the branches that chance didn't reach, some of them with lists whose items are all alike. anew: each of the
+    # first ones goes its own way from the beginning. What chance has reached already doesn't count for it, so that it also makes
+    # worlds for the first branches, and gets to what needs all of them. Every other one begins with a world that got far.
     stop = 0
-    ways = [(k, None) for k in range(16)] + [(k, n) for n in strides(f.module, f.addr) + [0] for k in range(4)]
+    ways = [(k, None) for k in range(240 if anew else 16)] + [(k, n) for n in strides(f.module, f.addr) + [0] for k in range(4)]
+    before, idle = 0, 0
     for turn, (k, n) in enumerate(ways if not f.thumb else ()):
         wide = n is not None
+        before, idle = seen[0], idle + 1 if seen[0] == before else 0
+        if anew and not wide and idle > 60:
+            continue                                    # no world gets to anything else
         if wide:
-            if sum(1 for a in code if cover[a // 2]) >= 0.9 * len(code):
+            e.answers(0)
+            got = covered()
+            if sum(1 for a in code if got[a // 2]) >= 0.9 * len(code):
                 break
-            now = time.monotonic()
+            now = time.thread_time()
             stop = stop or now + (25 if runs > RUNS else 8)
             if now > stop:
                 break
             left, until = ctypes.c_uint32(3000 * max(1, runs // 1600)), min(now + 3, stop)
         e.stride(n or 0, wide)
-        mock, n = 1 - k % 2, k // 2
+        mock, n, way = 1 - k % 2, k // 2, 0
+        if anew and not wide:
+            best = [n for _, n in sorted(far[mock], reverse=True)]
+            way, n = (3, 1, 2, 2)[n % 4], best[n // 2 % len(best)] if best and n % 2 == 0 else n
         if inlined and mock:
             continue
         if not good[mock] and longer == 1 or mock and re.search(r'D[012]Ev$', name):
@@ -1095,9 +1151,17 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
         seed = n * 2 + mock + 1
         args = arguments(sig, enums, seed, name)
         words = (ctypes.c_uint32 * max(len(args), 1))(*args)
-        e.steerBegin(turn == bool(inlined) or wide and k == 0, objects)
+        if anew and not wide:
+            got = covered()
+            if all(got[a // 2] for a in code):
+                break
+            left = ctypes.c_uint32(20000)
+            e.answers((0, 0, 0, 0, 0, 1, 0, 2)[k // 2 % 8])     # also worlds in which all that is called succeeds, or nothing
+        e.patience(20 if anew else 5)
+        e.steerBegin(anew and not wide or turn == bool(inlined) or wide and k == 0, objects, way)
         r = Result()
-        while time.monotonic() < until and e.steer(start, words, len(args), seed, mock, f.addr, f.addr + f.size, OURS, end, 20000 * longer, cover,
+        e.steerFor(max(1, int((min(until, time.thread_time() + (until - begun) / 12) if anew and not wide else until) * 1000 - time.thread_time() * 1000)))
+        while time.thread_time() < until and begin() and e.steer(start, words, len(args), seed, mock, f.addr, f.addr + f.size, OURS, end, 20000 * longer, cover,
                                                    ctypes.byref(left), ctypes.byref(r)):
             a, unset_read, unset_result, odd = Did(e, r), e.sawUnset(), e.sawUnsetResult(), e.sawOdd()
             e.run(entry, words, len(args), seed, mock, 0, f.addr, f.addr + f.size, OURS, end, 80000 * longer, None, ctypes.byref(r))
@@ -1121,9 +1185,14 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
                 continue
             if diff:
                 return 'WRONG', f'steered {"mocked " if mock else ""}run {seed} ({", ".join(hex(x) for x in args)}): {diff}', 0
-            good[mock] += 1
+            agree(mock)
     e.stride(0, 0)
-    reached = sum(1 for a in code if cover[a // 2]) / max(len(code), 1)
+    e.answers(0)
+    got = covered()
+    reached = sum(1 for a in code if got[a // 2]) / max(len(code), 1)
+    for a in code:
+        if got[a // 2]:
+            REACHED.setdefault((f.module, f.addr), set()).add(f.addr + a)
     if inlined:                                         # what only the runs with logged calls reached doesn't count
         good[1], reached = 0, reached_real
     if len(doubt) > sum(good.values()) and good[0] + good[1] < runs // 16:
@@ -1132,7 +1201,7 @@ def test_with(f, entry, sig, enums, obj, runs, name, takes, limit, longer=1):
         return 'untested', f'the game never finished: {why}' if not impossible else f'all worlds impossible: {impossible[0]}', reached
     if name in explained() and sum(good.values()) < runs // 8:
         return 'WRONG', f'{len(impossible)} runs differ and only {sum(good.values())} agree, too many for "{explained()[name][2]}": {impossible[0]}', 0
-    note = f'{good[0]}+{good[1]} runs, {reached:.0%} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {changed} worlds made possible' if changed else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f' ({explained()[name][2]})' if name in explained() else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
+    note = f'{good[0]}+{good[1]} runs, {share(reached)} reached' + (f', {len(doubt)} not counted (unset stack, odd bools)' if doubt else '') + (f', {changed} worlds made possible' if changed else '') + (f', {len(impossible)} impossible worlds' if impossible else '') + (f' ({explained()[name][2]})' if name in explained() else '') + (f', {forever} without an end' if forever else '') + (f', calls differ ({inlined})' if inlined else '')
     if reached < 0.75 or len(doubt) > sum(good.values()):
         return 'partial', note, reached
     return ('equivalent' if good[0] >= min(runs, RUNS) // 8 else 'mocked'), note, reached
@@ -1156,13 +1225,16 @@ def is_pool(f, a):
 SANITIZE = ['-fsanitize=bool,enum,bounds', '-fsanitize-trap=bool,enum,bounds']
 
 
-def compile_unit(path, opaque=False, sane=False):
+def compile_unit(path, opaque=False, sane=False, start=False):
     """Compiles a unit. opaque: as if every function and table with an address of its own were in another file. The game's
-    compiler doesn't look into them either; clang drops arguments and calls that it can see don't matter."""
-    obj = os.path.join(OBJ, os.path.relpath(path, SRC))[:-4] + ('.sane' if sane else '') + ('.opaque.o' if opaque else '.o')
+    compiler doesn't look into them either; clang drops arguments and calls that it can see don't matter. start: for
+    tools/made.py, with the destructors of global objects registered the way the game does it, by function and object, and with
+    every class's own destructor, also where its base's does the same."""
+    obj = os.path.join(OBJ, os.path.relpath(path, SRC))[:-4] + ('.sane' if sane else '') + ('.start' if start else '') + ('.opaque.o' if opaque else '.o')
     os.makedirs(os.path.dirname(obj), exist_ok=True)
     extra = UNIT_FLAGS.get(os.path.relpath(path, SRC).replace('\\', '/'), [])
-    args = [CLANG, *FLAGS, *extra, *(SANITIZE if sane else []), '-I', os.path.join(ROOT, 'include'), path]
+    flags = [f for f in FLAGS if not start or f != '-fno-use-cxa-atexit'] + (['-MMD', '-MT', 'unit', '-MF', obj[:-1] + 'd', '-Xclang', '-mno-constructor-aliases'] if start else [])
+    args = [CLANG, *flags, *extra, *(SANITIZE if sane else []), '-I', os.path.join(ROOT, 'include'), path]
     if not opaque:
         r = subprocess.run([*args, '-c', '-o', obj], capture_output=True, text=True, encoding='utf-8')
         return obj, r.returncode, r.stderr
@@ -1179,6 +1251,9 @@ def compile_unit(path, opaque=False, sane=False):
     kept = [n for n in re.findall(r'^define linkonce_odr [^@\n]*@([\w$.]+)\(', text, flags=re.M) if find_name(n)]
     if kept and '@llvm.used' not in text:
         text += f'\n@llvm.used = appending global [{len(kept)} x ptr] [{", ".join(f"ptr @{n}" for n in kept)}], section "llvm.metadata"\n'
+    if start:                                           # by its name clang knows it, and leaves out destructors that do nothing
+        text = text.replace('@__cxa_atexit', '@registerDestructor')
+        text = re.sub(r'^define linkonce_odr (?=[^@\n]*@_Z\w*D[12]Ev\()', 'define weak ', text, flags=re.M)
     r = subprocess.run([CLANG, *FLAGS, *extra, '-w', '-x', 'ir', '-', '-c', '-o', obj], input=text, capture_output=True, text=True, encoding='utf-8')
     return obj, r.returncode, r.stderr
 
@@ -1197,6 +1272,9 @@ def sane_version(path, module, opaque=True):
             engine().load(SANE, bytes(o.image[:(o.veneers - SANE + 0x7F) & ~0x7F]), (o.veneers - SANE + 0x7F) & ~0x7F)
         return o
     return get
+
+
+REACHED = {}                            # the instructions of each function that some run got to that counts
 
 
 class World:
@@ -1223,7 +1301,7 @@ FRESH = '--fresh' in sys.argv
 
 
 # A new value makes every kept result old: change it when this file or the engine judges differently.
-RULES = bytes.fromhex('8743d7d9c14406d684b18fbb276f9e5f85266168b53a9ba458cb5617236ced8a')
+RULES = bytes.fromhex('6822d6663eac46823bad984b3339948fa70740dd0ed8bdd6b29e0ba7f75f8f19')
 
 
 @functools.lru_cache(None)
@@ -1290,6 +1368,11 @@ def unit(path, only=None, diff=None):
         kept = None if only or diff else kept_result(o, hidden, module, sigs, enums)
         if kept and os.path.exists(kept) and not FRESH:
             with open(kept, encoding='utf-8') as file:
+                rows = json.load(file)
+            if not any(grade == 'partial' for _, _, _, grade, _ in rows):
+                return out + [(n, the_game().at.get((m, a)), grade, note) for n, m, a, grade, note in rows]
+        if kept and os.path.exists(kept + '.2') and not FRESH:
+            with open(kept + '.2', encoding='utf-8') as file:
                 return out + [(n, the_game().at.get((m, a)), grade, note) for n, m, a, grade, note in json.load(file)]
         before = len(out)
         for o2 in (hidden, o):
@@ -1323,7 +1406,7 @@ def unit(path, only=None, diff=None):
             os.makedirs(os.path.dirname(kept), exist_ok=True)
             with open(f'{kept}.{os.getpid()}', 'w', encoding='utf-8') as file:
                 json.dump([(n, f and f.module, f and f.addr, grade, note) for n, f, grade, note in out[before:]], file)
-            os.replace(f'{kept}.{os.getpid()}', kept)
+            os.replace(f'{kept}.{os.getpid()}', kept + '.2' * any(grade == 'partial' for _, _, grade, _ in out[before:]))
         return out
     except Exception:
         return [(os.path.basename(path), None, 'WRONG', traceback.format_exc())]
@@ -1480,6 +1563,12 @@ def units(text=''):
     return sorted(p for p in out if text.lower() in os.path.relpath(p, SRC).replace('\\', '/').lower())
 
 
+def reached_share(grade, note):
+    """How many percent of a function's instructions the runs got to. An initializer has no branches: all of it runs."""
+    m = re.search(r'([\d.]+)% reached', note)
+    return float(m.group(1)) if m else 100 if grade in GRADES[:2] else 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('unit', nargs='?', default='')
@@ -1503,16 +1592,30 @@ def main():
                     print(note)
                     continue
                 if f:
-                    rows.append((f.module, f.addr, f.size, grade))
+                    rows.append((f.module, f.addr, f.size, grade, reached_share(grade, note), ''))
                 grades[grade] = grades.get(grade, 0) + 1
                 sizes[grade] = sizes.get(grade, 0) + (f.size if f else 0)
                 if not a.quiet or grade in ('WRONG', 'untested', 'no address'):
                     print(f'  {grade:<11}{name:<60} {note}')
+    if not (a.unit or a.fn or a.diff):                  # what nobody writes: initializers, destructors, second copies
+        from made import everything
+        made, loose = everything({r[:2] for r in rows}, jobs=a.jobs)
+        print('made by the compiler')
+        for m, addr, size, grade, note, bad in made:
+            rows.append((m, addr, size, grade, reached_share(grade, note), '\tmade'))
+            grades[grade] = grades.get(grade, 0) + 1
+            sizes[grade] = sizes.get(grade, 0) + size
+            if not a.quiet or grade in ('WRONG', 'untested'):
+                print(f'  {grade:<11}{m} {addr:08X} {note}')
+        for x in loose:
+            grades['WRONG'] = grades.get('WRONG', 0) + 1
+            sizes.setdefault('WRONG', 0)
+            print('  WRONG     ', x)
     print(', '.join(f'{n} {g} ({sizes[g]} bytes)' for g, n in sorted(grades.items())))
     if not (a.unit or a.fn or a.diff):
         with open(os.path.join(ROOT, 'config', 'progress.tsv'), 'w', encoding='utf-8', newline='\n') as out:
-            for m, addr, size, g in sorted(set(rows)):
-                out.write(f'{m}\t{addr:08X}\t{size}\t{g}\n')
+            for m, addr, size, g, reached, made in sorted(set(rows)):
+                out.write(f'{m}\t{addr:08X}\t{size}\t{g}\t{reached:g}{made}\n')
     return 1 if grades.get('WRONG') else 0
 
 

@@ -596,7 +596,7 @@ public:
     static TileType scanTileRow(fx32 x, fx32 y, fx32 width, TileType filter);
     static TileType raycastSolidTiles(fx32 x, fx32 y, fx32 length, RaycastDirection direction);
     static bool raycastSolidTileDown(const Vec3& position, Vec3& target);
-    static void hitTilesInside(ActiveCollider& collider, SensorFlags flags, u8 from, s32 playerID, u8 actorType);
+    static void hitTilesInside(ActiveCollider& collider, SensorFlags flags, u8 from, s8 playerID, u8 actorType);
     static LiquidType getLiquidCollision(fx32 x, fx32 y, fx32* surfaceY, s32 playerID);
 
     void collectCoin(u32 x, u32 y, TileType type, const Vec3& position);

@@ -362,8 +362,8 @@ void SnowballSlam::Snowman::updateAll()
 void SnowballSlam::Snowman::placeAll()
 {
     Vec2s places[SNOWMAN_COUNT] = {
-        { 20, 104 }, { 128, 128 }, { 236, 152 },
-        { 20, (s16)(-104 - getScreenGap()) }, { 128, (s16)(-128 - getScreenGap()) }, { 236, (s16)(-152 - getScreenGap()) }
+        Vec2s(20, 104), Vec2s(128, 128), Vec2s(236, 152),
+        Vec2s(20, -104 - getScreenGap()), Vec2s(128, -128 - getScreenGap()), Vec2s(236, -152 - getScreenGap())
     };
     Snowman* snowman = snowmen;
     for (s32 i = 0; i < count; i++) {
@@ -499,7 +499,7 @@ void SnowballSlam::Snowman::updateStand()
             continue;
         if (!(Net::consoleStates[i] & Net::CONSOLE_PAIRED) || !Touch::isPressed(Touch::consoles[i]))
             continue;
-        Vec2s touch = { Touch::consoles[i].x, Touch::consoles[i].y };
+        Vec2s touch(Touch::consoles[i].x, Touch::consoles[i].y);
         Vec3 touched;
         screenToWorld(i, &touch, &touched);
         Vec3 way = Vec3::sub(touched, position);

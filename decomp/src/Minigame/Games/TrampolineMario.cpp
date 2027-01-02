@@ -38,7 +38,11 @@ namespace Minigame {
 
 namespace TrampolineMarios {
 
-static const Vec3 scale(FX32(2), FX32(2), FX32(2));     // of the model
+#ifndef NSMB_PC
+static const VecFx32 scale = { FX32(2), FX32(2), FX32(2) };     // of the model
+#else
+static const Vec3 scale(FX32(2), FX32(2), FX32(2));             // a variable, as in the save states so far
+#endif
 
 // Where one goes who is done. He is hidden right after it, so it isn't seen.
 #define PLACE_COUNT 6

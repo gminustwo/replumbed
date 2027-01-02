@@ -30,6 +30,9 @@ To build the port from it you need nothing of what is below: see "Building" in [
 - `read.py MODULE FIRST [LAST]`: the translation, shortened for reading: this is what a unit gets written from.
 - `facts.py NAME...`: what is known about a class: its fields, enums, functions and variables with their addresses.
   `facts.py --at MODULE ADDRESS...` says what is at an address.
+- `made.py`: grades what nobody writes because a compiler makes it from the definitions of classes and objects: the static
+  initializers, the functions that destroy arrays, destructors. A full `check.py` includes it.
+- `reach.py UNIT NAME`: which of a function's instructions the runs don't get to, and what decides about them (in `build/reach/`).
 - `progress.py`: how much is done. `selftest.py`: plants mistakes and sees that `check.py` notices.
 - `game.py update`: finds the functions again (`config/functions.tsv`). Some entries there were corrected by hand: compare before
   keeping its result.
@@ -38,30 +41,34 @@ To build the port from it you need nothing of what is below: see "Building" in [
 
 ## How it stands
 
-All of the game's code is written: 15,367 of 15,666 functions, 98.0% of the bytes. The rest is what a compiler makes on
-its own (187 static initializers, 50,352 bytes) and 112 small pieces (8,868 bytes); see below. What `check.py` says:
+99.24% of the game's bytes of code are written and do the same as the game's in `check.py`'s runs. That counts strictly: only
+functions that pass, and of those only the instructions that some run got to in which ours did the same. 15,647 of the 15,666
+functions are there (99.9% of the bytes), and the ones that pass are 99.5%. What `check.py` says:
 
-| Grade | Functions | |
-|---|---|---|
-| equivalent | 14,604 | did the same in every run |
-| mocked | 731 | the same, with made-up results for the functions they call |
-| partial | 26 | no difference, but the runs reached less than 3/4 of the instructions |
-| untested | 6 | destructors that clang leaves out or that have no signature |
-| WRONG | 0 | |
+| Grade | Functions | Bytes | |
+|---|---|---|---|
+| equivalent | 14,897 | 2,663,414 | did the same in every run |
+| mocked | 725 | 209,044 | the same, but only with made-up results for the functions they call |
+| partial | 19 | 11,602 | no difference, but the runs reached less than 3/4 of the instructions, or too few runs count |
+| untested | 6 | 272 | destructors that clang leaves out or that have no signature |
+| WRONG | 0 | 0 | |
 
-`config/progress.tsv` has the grade of every function. `config/explained.tsv` lists the functions that differ in worlds that
-can't be, and why. Some of the partial ones were also compared with the game's instructions by reading: the collision sensors
-(`CollisionMgr`), `Player::activeCallback`, `FS::readFileSafe`, `WorldmapActor::onPrepareResources` and `PM_GoSleepMode`. The
-others, mostly exceptions and hardware that isn't there, are the least certain part.
+276 of these (57,436 bytes) aren't written by anybody: a compiler makes them from the definitions of classes and objects, and
+`made.py` compares what it makes of ours. `config/progress.tsv` has the grade of every function and how much of it was reached;
+`progress.py` adds it up by module. `config/explained.tsv` lists the functions that differ in worlds that can't be, and why.
 
-What isn't in `src/`:
+The least certain part are the partial ones. Most of their bytes are `Minigame::BlowDetector::detectBlow` (6,208), which listens for
+somebody who blows into the microphone and would need real sound to get further, and the library's handling of exceptions
+(`UnwindStack`, 2,164). The console's own functions at the start of the program (614) only run on it.
 
-- What a compiler makes on its own: the static initializers of the modules, and the constructors and destructors of array
-  elements and of classes that don't write one.
+What isn't in `src/` (19 functions, 1,736 bytes):
+
 - What only exists as assembly: `OS_IrqHandler_ThreadSwitch`, `OS_SaveContext`, `OS_LoadContext`, `OSi_ExceptionHandler`,
   `OSi_SetExContext`, `App::terminateWithContext`, `__TransferControl` and the function that throws, six comparisons of
   `float` and `double`.
-- Pictures, palettes, sounds and large tables: `config/assets.txt` says where they are in the ROM.
+- Five small functions (240 bytes) without a name.
+
+Pictures, palettes, sounds and large tables aren't either: `config/assets.txt` says where they are in the ROM.
 
 It doesn't build into a ROM. The port compiles it for the PC (`../tools/pc/build.py`).
 

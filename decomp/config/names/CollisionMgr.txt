@@ -40,7 +40,7 @@ ov000 020C28F4 _ZN12CollisionMgr20attachedCeilingLinesE                         
 ov000 020C29D8 _ZN12CollisionMgr11groundLinesE
 ov000 020C2ABC _ZN12CollisionMgr12ceilingLinesE
 ov000 020C2BA0 _ZN12CollisionMgr10slopeSpeedE                                  # for 020A7E20, 020A7E44
-ov000 020A70A0 _ZN12CollisionMgr14hitTilesInsideER14ActiveColliderNS_11SensorFlagsEhlh  # collects and breaks the tiles in its box, by sensor flags
+ov000 020A70A0 _ZN12CollisionMgr14hitTilesInsideER14ActiveColliderNS_11SensorFlagsEhah  # collects and breaks the tiles in its box, by sensor flags
 ov000 020C7050 _ZN12CollisionMgr9doorTypesE                                      # what accessDoor returns, by the door tile's number
 ov000 020C70A0 _ZN12CollisionMgr12raycastStepsE                                  # for raycastSolidTiles
 ov000 020C70C0 _ZN12CollisionMgr14raycastFiltersE

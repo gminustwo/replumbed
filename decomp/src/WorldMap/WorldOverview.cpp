@@ -403,7 +403,8 @@ void WorldOverview::Icon::findPosition(Vec2s& position, s32 node)
     const NodePositions& nodes = nodePositions[getScreen(Save::mainSave.currentWorld)];
     if (nodes.positions == NULL || (u8)node >= nodes.count)
         return;
-    position = nodes.positions[node];
+    position.x = nodes.positions[node].x;
+    position.y = nodes.positions[node].y;
 }
 
 void WorldOverview::Icon::create(s32 state, s32 node, u32 newPicture, u32 speed)

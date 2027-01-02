@@ -228,6 +228,11 @@ inline void MariosSlides::findLine(s32 lastX, s32 lastY)
     }
 }
 
+static inline s32 getWay(s32 from, s32 to)
+{
+    return from < to ? 1 : -1;
+}
+
 // Draws the new line for good; false when it is rejected.
 inline bool MariosSlides::addLine()
 {
@@ -243,7 +248,7 @@ inline bool MariosSlides::addLine()
 
     Vec2 from(lineStart.x, lineStart.y);
     Vec2 to(lineEnd.x, lineEnd.y);
-    s32 way = from.x < to.x ? 1 : -1;
+    s32 way = getWay(from.x, to.x);
     from.x += 2 * way;                          // not on the slides
     to.x -= 2 * way;
     if (isBlocked(Vec2(from.x, from.y), Vec2(to.x, to.y)) == true) {
@@ -251,6 +256,7 @@ inline bool MariosSlides::addLine()
         return false;
     }
     // Another line mustn't begin at the same place on the other side of a slide.
+    way = getWay(lineStart.x, lineEnd.x);
     if (lines[lineEnd.x + way][getRow(lineEnd.y)] != NO_LINE || lines[lineStart.x - way][getRow(lineStart.y)] != NO_LINE) {
         rejectLine();
         return false;
@@ -258,6 +264,7 @@ inline bool MariosSlides::addLine()
     clearDraft();
     drawsLine = true;
     drawLine(from.x, from.y, to.x, to.y, lineColor, 1);
+    way = getWay(from.x, to.x);
     drawLine(from.x - way, from.y, from.x - way, from.y, lineColor, 1);
     drawLine(to.x + way, to.y, to.x + way, to.y, lineColor, 1);
     drawsLine = false;

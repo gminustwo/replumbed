@@ -22,7 +22,11 @@ static inline void drawRow(u32* line, u32 pixels, s32 shift)
 
 static inline void drawColumn(u16 column, s32 shift, u32 mask)
 {
-    s32 tile = column + (column & ~(FONT_ROW_CHARACTERS - 1));
+#ifdef NSMB_PC
+    s32 tile = column + (column & ~(FONT_ROW_CHARACTERS - 1));      // the Korean and the Chinese font have more rows
+#else
+    s32 tile = (column & (FONT_ROW_CHARACTERS - 1)) + (column & 0x1E0) * 2;
+#endif
     const u32* upper = (const u32*)(fontTiles + tile * 32);
     const u32* lower = upper + FONT_ROW_CHARACTERS * TILE_WORDS;
     for (s32 i = 0; i < 8; i++) {

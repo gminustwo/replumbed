@@ -168,6 +168,16 @@ struct Task {
 };
 CHECK_SIZEOF(Task, 0x18);
 
+#ifndef NSMB_PC
+class Mutex : public OSMutex {
+public:
+    Mutex() { OS_InitMutex(this); }
+    ~Mutex() {}
+};
+#else
+typedef OSMutex Mutex;                  // all 0 at the start, like an initialized one
+#endif
+
 class TaskManager {
 public:
     Task tasks[NET_TASK_COUNT];
@@ -303,7 +313,7 @@ extern Heap* taskManagerHeap;
 extern u8* taskManagerStack;
 extern s32 syncCount;
 extern OSMessage taskManagerMsgPool[5];
-extern OSMutex taskManagerMutex;
+extern Mutex taskManagerMutex;
 extern OSMessageQueue taskManagerMsgQueue;
 extern Packet sendPacket;
 extern TaskManager taskManager;

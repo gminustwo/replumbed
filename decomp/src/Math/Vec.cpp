@@ -3,8 +3,17 @@
 const Vec3 zeroVec3(0, 0, 0);
 const Vec2 zeroVec2(0, 0);
 const Vec3s zeroVec3s(0, 0, 0);
-const Vec2s zeroVec2s = { 0, 0 };
-const Vec2s oneVec2s = { 1, 1 };
+#ifndef NSMB_PC
+const Vec2s zeroVec2s(0, 0);
+const Vec2s oneVec2s(1, 1);
+#else                                   // constants without an initializer, as in the save states so far
+struct PlainVec2s {
+    s16 x;
+    s16 y;
+};
+extern const PlainVec2s plainZero __asm__("zeroVec2s") = { 0, 0 };
+extern const PlainVec2s plainOne __asm__("oneVec2s") = { 1, 1 };
+#endif
 
 void Vec3::applyRotXZ(s16 angle)
 {
