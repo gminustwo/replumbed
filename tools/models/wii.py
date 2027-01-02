@@ -562,6 +562,12 @@ class Game:
             found = sorted(glob.glob('%s/*/*/Font/*%s*.brfnt' % (glob.escape(self.folder), which)), key=lambda p: (os.path.basename(os.path.dirname(os.path.dirname(p)))[:3] != 'Eng', p))
             with open(found[0], 'rb') as f:
                 self.known[which] = Font(f.read())
+            # Each language ships only the accents it uses. Keep the primary
+            # font's metrics and take missing Latin characters from its siblings.
+            if which in ('marioFont', 'MessageFont'):
+                for path in found[1:]:
+                    with open(path, 'rb') as f:
+                        self.known[which].include(Font(f.read()))
         return self.known[which]
 
     def model(self, name):
@@ -583,6 +589,7 @@ class Font:
     """A .brfnt's characters, as deluxe.Font has them."""
 
     def __init__(self, d):
+        self.extra = {}
         self.map, self.widths, self.sheets, p = {}, {}, [], struct.unpack_from('>H', d, 12)[0]         # widths: glyph -> (empty on the left, its own, to the next)
         for _ in range(struct.unpack_from('>H', d, 14)[0]):
             kind, size = d[p:p + 4], struct.unpack_from('>I', d, p + 4)[0]
@@ -608,7 +615,17 @@ class Font:
                         self.map[c] = g
             p += size
 
+    def include(self, other):
+        for code in sorted(other.map.keys() - self.map.keys()):
+            if 0xA0 <= code <= 0xFF:
+                index = max(self.widths) + 1
+                self.map[code] = index
+                self.widths[index] = other.widths[other.map[code]]
+                self.extra[chr(code)] = other.place(chr(code))
+
     def place(self, c):
+        if c in self.extra:
+            return self.extra[c]
         n, each = self.map[ord(c)], self.across * self.down
         x, y = n % each % self.across * (self.w + 1), n % each // self.across * (self.h + 1)
         return self.sheets[n // each][y + 1:y + 1 + self.h, x + 1:x + 1 + self.w].astype(np.float32) / 255

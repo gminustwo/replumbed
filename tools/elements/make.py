@@ -184,6 +184,12 @@ class Maker:
     def translations(self, name):
         return self.localized.get(name, (name,))
 
+    def captions(self, name, english, french, german, italian, spanish):
+        """For text baked into a sprite. BMG messages already contain the actual strings."""
+        words = dict(EEN=english, EFR=french, EGE=german, EIT=italian, ESP=spanish)
+        for file in self.translations(name):
+            yield file, english if file == name else words[file.rsplit('.', 1)[-1]]
+
     def add_text(self, px, palette):
         """Keep the original lettering where an English replacement would change the translation."""
         if not px.any():
@@ -237,7 +243,20 @@ class Maker:
         (x, y, width, height in DS pixels)."""
         px = self.sprite_px(at[0], at[1], size[0], size[1], four)
         if at[0] in self.localized:
-            images = [self.sprite_px(file, at[1], *size, four) for file in self.translations(at[0])]
+            # A longer German caption moves the shared sprites that follow it.
+            # They keep their pixel keys, so never register the unrelated tiles
+            # at the English offset as an alternative spelling.
+            def translated(file):
+                cell = at[1]
+                if file == 'UI_O_1P_course_select_u_ncg.bin.EGE':
+                    if cell == 168:
+                        cell = 224
+                    elif cell >= 232:
+                        cell += 8
+                elif file == 'UI_O_1P_game_in_u_ncg.bin.EGE' and cell >= 304:
+                    cell += 4
+                return self.sprite_px(file, cell, *size, four)
+            images = [translated(file) for file in self.translations(at[0])]
             if any(not np.array_equal(image, px) for image in images):
                 for image in images:
                     for file, row in palettes:
@@ -506,21 +525,34 @@ class Maker:
         yellow, mario, luigi, black = (255, 220, 50), (255, 0, 0), (0, 230, 30), (0, 0, 0)
         one = [self.message('1UP', 'MarioFontOutline_86', yellow if low is mario else (255, 255, 0), low, black, (0, 2 / 52)) for low in (mario, luigi)]
         self.sprite(('I_score_l_ncg.bin', 32), (32, 16), ((GAME, 1),), lambda box: [self.fit(a, (32, 16), (0, 0, 32, 16)) for a in one], loop=PLAYER)
-        # (The DS's "Mario Clear" and "Luigi Clear" are the same from the third sprite on, one picture for both: "Clear" has to be as
-        # large and at the same place in the two. Before they have their colors they are all blue for a moment, then white.)
-        words = [(name, p, self.message(name + ' Clear', 'MarioFontOutline_160', top, low, edge, (4 / 125, 5 / 125), -4 / 110))
-                 for name, row, end in (('Mario', 1, (255, 80, 0)), ('Luigi', 3, luigi))
-                 for p, top, low, edge in ((row, (255, 255, 0), end, black), (14, (0, 49, 123), None, (0, 49, 123)), (15, (255, 255, 255), None, (198, 132, 0)))]
+
+    def clear(self, caption, mario_file, luigi_file):
+        """Align both players' endings: some translations share the last two sprites during the blue and white flashes."""
+        players = (('Mario', mario_file, 1, (255, 80, 0)), ('Luigi', luigi_file, 3, (0, 230, 30)))
+        font = 'MarioFontOutline_160'
+        words = []
+        for name, file, row, end in players:
+            text = caption.format(name)
+            if any(ord(c) not in self.d.font(font).map for c in text):
+                for i, w in enumerate((64, 64, 64, 32)):
+                    for p in (row, 14, 15):
+                        self.add_text(self.sprite_px(file, i * 32, w, 32, True), self.palette(GAME, p, 16))
+                continue
+            for p, top, low, edge in ((row, (255, 255, 0), end, (0, 0, 0)), (14, (0, 49, 123), None, (0, 49, 123)),
+                                      (15, (255, 255, 255), None, (198, 132, 0))):
+                words.append((file, p, self.message(text, font, top, low, edge, (4 / 125, 5 / 125), -4 / 110)))
+        if not words:
+            return
         widest = max(a.shape[1] for _, _, a in words)
         words = [(name, p, np.pad(a, ((0, 0), (widest - a.shape[1], 0), (0, 0)))) for name, p, a in words]
         ys, xs = np.nonzero(np.max([a[..., 3] for _, _, a in words], 0) > 8)
         shorter = max(np.nonzero(a[..., 3].max(0) > 8)[0].min() for _, _, a in words) - xs.min()    # (so the two are as far from the middle)
-        for name, p, a in words:
+        for file, p, a in words:
             a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
             k = min(32 * S / a.shape[0], 208 * S / a.shape[1])
             a, whole = resize(a, round(a.shape[1] * k), round(a.shape[0] * k)), np.zeros((32 * S, 224 * S, 4), np.float32)
             over(whole, a, int(whole.shape[1] - a.shape[1] - shorter * k / 2) // 2, (whole.shape[0] - a.shape[0]) // 2)
-            self.wide([('A_text_%sclear_ncg.bin' % name.lower(), i * 32, w, 32, i * 64, 0) for i, w in enumerate((64, 64, 64, 32))], (224, 32),
+            self.wide([(file, i * 32, w, 32, i * 64, 0) for i, w in enumerate((64, 64, 64, 32))], (224, 32),
                       ((GAME, p),), lambda: whole)
 
     def message(self, text, font, top, low, edge, shadow, gap=0.0):
@@ -551,27 +583,63 @@ class Maker:
             self.sprite(at, slim, white, self.digit('2', slim))
         for at, p in (((UP, 40), white), ((UP, 276), white), ((DOWN, 114), white), ((MAP, 232), white), ((DEMO, 164), white)):
             self.sprite(at, (16, 16), p, lambda box: [self.letters('\u00d7', (16, 16), height=12.6, middle=box[1] + box[3] / 2)])
-        for i, c in enumerate('12345678'):
-            self.sprite((DEMO, 48 + i * 4), (16, 16), ((INTRO, 1), (GAME, 1), (SELECT, 1)), self.digit(c, (16, 16), yellow, 14))
-            self.sprite((MAP, 40 + i * 4), (16, 16), ((SELECT, 1),), self.digit(c, (16, 16), yellow, 14))
-            self.sprite((DOWN, 26 + i * 4), (16, 16), ((GAME, 6),), self.digit(c, (16, 16), yellow, 14))
-        text = lambda t, size, tint, height=17, **k: lambda box: [self.letters(t, size, 'MarioFontOutline_86', tint=tint, height=height, middle=box[1] + box[3] / 2, **k)]
-        for i, c in enumerate('ABC'):
-            self.sprite((MAP, 72 + i * 4), (16, 16), ((SELECT, 1),), text(c, (16, 16), yellow))
-            self.sprite((DOWN, 476 + i * 4), (16, 16), ((GAME, 6),), text(c, (16, 16), yellow))
-        for at, p in (((MAP, 132), (SELECT, 1)), ((DEMO, 104), (INTRO, 0)), ((DOWN, 94), (GAME, 1))):
-            self.sprite(at, (16, 16), (p,), text('-', (16, 16), yellow, 20))
-        for at, p in (((MAP, 136), (SELECT, 1)), ((DOWN, 98), (GAME, 1))):
-            self.sprite(at, (16, 16), (p,), text('W', (16, 16), yellow))
+        # The map, the level card and the lower screen use the same lettering.
+        # Most characters are drawn twice, one DS pixel apart. The junction
+        # marker is drawn once, with its shadow baked into the original tile.
+        font = d.font('MarioFontOutline_86')
+        size, black = (16, 16), (0, 0, 0)
+        grey = common.rgb(self.palette(INTRO, 1, 16)[[1]])[0]
 
-        # Pictures of several sprites, side by side.
-        self.wide([(DEMO, 108, 32, 16, 0, 0), (DEMO, 116, 32, 16, 32, 0)], (64, 16), ((INTRO, 0),),
-                  lambda: self.letters('World', (64, 16), 'MarioFontOutline_86', tint=yellow, height=15, middle=8, widest=58))
-        self.wide([(DOWN, 102, 32, 16, 0, 0), (DOWN, 110, 16, 16, 32, 0)], (48, 16), white,
-                  lambda: self.letters('SCORE', (48, 16), 'MarioFontOutline_86', height=14.5, slant=.12, middle=8, widest=46))
+        def marker(c, box, edge=black, single=False):
+            face = font if ord(c) in font.map else d.font('MarioNumberFont')
+            a = title.line(face, c, yellow[0], edge, 208, yellow[1], even=True)
+            return title.shade(self.fit(a, size, box, fill=True), edge, S if single else S // 4)
+
+        def put(at, palette, a):
+            self.sprite(at, size, (palette,), lambda box: [a])
+
+        for i, c in enumerate('12345678ABC'):
+            box = (3, .5, 9.5, 14) if c == '1' else (1, .5, 13.5, 14)
+            demo = 48 + i * 4 if i < 8 else 200 + (i - 8) * 4
+            down = 26 + i * 4 if i < 8 else 476 + (i - 8) * 4
+            put((DEMO, demo), (INTRO, 1), marker(c, box, grey))
+            a = marker(c, box)
+            put((MAP, 40 + i * 4), (SELECT, 1), a)
+            put((DOWN, down), (GAME, 6), a)
+
+        dash_box = (2.5, 5, 10.5, 5.5)
+        dash = marker('-', dash_box)
+        put((MAP, 132), (SELECT, 1), dash)
+        put((DOWN, 94), (GAME, 1), dash)
+        for name, cell, palette in ((MAP, 136, SELECT), (DOWN, 98, GAME)):
+            for file, word in self.captions(name, 'World', 'Monde', 'Welt', 'Mondo', 'Mundo'):
+                put((file, cell), (palette, 1), marker(word[0], (.25, .75, 15, 13.5)))
+
+        diamond = '◆' if ord('◆') in font.map else '.'  # Wii's period is a diamond.
+        put((MAP, 128), (SELECT, 3), marker(diamond, (3.5, 4, 8, 8), single=True))
+
+        # The card gives the word and dash their own shadow palette.
+        def silhouette(a):
+            result = a.copy()
+            result[..., :3] = grey
+            return result
+
+        dash = marker('-', dash_box, grey)
+        put((DEMO, 104), (INTRO, 0), dash)
+        put((DEMO, 104), (INTRO, 1), silhouette(dash))
+        for file, word in self.captions(DEMO, 'World', 'Monde', 'Welt', 'Mondo', 'Mundo'):
+            a = title.shade(title.world_label(self, word, (64, 16), yellow[0], grey, yellow[1]), grey, S // 4)
+            parts = [(file, 108, 32, 16, 0, 0), (file, 116, 32, 16, 32, 0)]
+            self.wide(parts, (64, 16), ((INTRO, 0),), lambda: a)
+            self.wide(parts, (64, 16), ((INTRO, 1),), lambda: silhouette(a))
+
+        for file, word in self.captions(DOWN, 'SCORE', 'SCORE', 'PUNKTE', 'PUNTI', 'PUNTOS'):
+            self.wide([(file, 102, 32, 16, 0, 0), (file, 110, 16, 16, 32, 0)], (48, 16), white,
+                      lambda: self.letters(word, (48, 16), 'MarioFontOutline_86', height=14.5, slant=.12, middle=8, widest=46))
         no_item = common.rgb(self.palette(GAME, 0, 16)[[int(np.bincount(self.sprite_px(DOWN, 408, 32, 8, True).ravel())[1:].argmax()) + 1]])[0]
-        self.wide([(DOWN, 408, 32, 8, 0, 0), (DOWN, 412, 16, 8, 32, 0)], (48, 8), white,
-                  lambda: self.letters('No Item', (48, 8), 'MarioFontOutline_86', tint=(no_item, no_item), height=11, middle=4, widest=47, outline=False))
+        for file, word in self.captions(DOWN, 'No Item', 'Vide', 'Nichts', 'Vuoto', 'Nada'):
+            self.wide([(file, 408, 32, 8, 0, 0), (file, 412, 16, 8, 32, 0)], (48, 8), white,
+                      lambda: self.letters(word, (48, 8), 'MarioFontOutline_86', tint=(no_item, no_item), height=10, middle=4, widest=47, outline=False))
         mario, luigi = (d.icon('PaZanki_03', 'CharaIconS%s_00' % n) for n in ('Mario', 'Luigi'))
         face = lambda at, a, p: self.wide([(at[0], at[1], 16, 16, 0, 0), (at[0], at[2], 8, 16, 16, 0), (at[0], at[3], 16, 8, 0, 16), (at[0], at[4], 8, 8, 16, 16)],
                                           (24, 24), (p,), lambda: self.fit(a, (24, 24), (0, 0, 24, 24)))
@@ -587,6 +655,11 @@ class Maker:
         self.sprite((MAP, 168), (32, 32), ((SELECT, 2),), icon(star, (32, 32)))
         self.sprite((MAP, 164), (16, 16), ((SELECT, 2),), icon(star, (16, 16), 1.35))
         self.sprite((MAP, 352), (16, 16), ((SELECT, 2),), icon(d.icon('GameScene', 'StarCoinBase_64x64'), (16, 16), 1.35))
+        # Stage-clear text belongs to the HUD even when HD items are disabled.
+        captions = ('{} Clear', '{} a terminé', '{} - Geschafft!', 'Bravo {}!', '¡Bien, {}!')
+        for file, caption in self.captions('A_text_marioclear_ncg.bin', *captions):
+            self.clear(caption, file, file.replace('marioclear', 'luigiclear'))
+
         # Deluxe has nothing behind its text.
         blank = lambda box: [np.zeros((16 * S, 32 * S, 4), np.float32)]
         for name, first, last, p in ((MAP, 140, 156, (SELECT, 3)), (DEMO, 124, 156, (INTRO, 0))):
