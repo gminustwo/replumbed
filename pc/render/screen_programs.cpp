@@ -158,7 +158,7 @@ uint bgText(int n, int kind, float u, float v)
 
 // The affine BGs' position in the map (1/256 pixel) at (u, v): the line's reference point plus
 // the line's matrix; at the DS's own pixel positions exactly what DrawBG_Affine steps through.
-void affinePos(int n, float u, float v, out uint fX, out uint fY)
+void affineMapPos(int n, float u, float v, out uint fX, out uint fY)
 {
     int refX = int(n == 2 ? L(7) : L(9)), refY = int(n == 2 ? L(8) : L(10));
     uint ab = n == 2 ? L(11) : L(13), cd = n == 2 ? L(12) : L(14);
@@ -172,7 +172,11 @@ void affinePos(int n, float u, float v, out uint fX, out uint fY)
     float oa = turned.x, oc = turned.y;
     fX = uint(refX + int(round(u * (float(A) + oa) + dy * float(B) + ox)));
     fY = uint(refY + int(round(u * (float(C) + oc) + dy * float(D) + oy)));
+}
 
+void affinePos(int n, float u, float v, out uint fX, out uint fY)
+{
+    affineMapPos(n, u, v, fX, fY);
     // A wide view can wrap past the 512-pixel map before the game replaces the castle on the left.
     // Sample the hills at 256..511 for the part that wrapped, leaving the first pass alone.
     if (n == 3 && uGrassland && int(fX) >= (512 << 8))
