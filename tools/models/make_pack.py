@@ -13,11 +13,14 @@ import sys
 import numpy as np
 from PIL import Image
 
-sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'elements')]
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [here, os.path.join(here, '..', 'elements'), os.path.join(here, '..', 'textures')]
+import articulation  # noqa: E402
 import bc7  # noqa: E402
 import bfres  # noqa: E402
 import deluxe  # noqa: E402
 import dolphin  # noqa: E402
+import model_patterns  # noqa: E402
 import nsbmd  # noqa: E402
 import scenes  # noqa: E402
 import wii  # noqa: E402
@@ -31,7 +34,8 @@ from objects import OBJECTS  # noqa: E402
 VERSION, WITH_PEOPLE = 2, 3                             # (one with models of IS_PERSON is the later one)
 FORMATS = {'RGBA8': 0, 'BC1': 1, 'BC2': 2, 'BC3': 3, 'BC4': 4, 'BC5': 5, 'BC5S': 6, 'BC7': 7}
 MAX_BONES = 128
-CUT, EYES = 1, 4
+CUT, EYES, FRAMES = 1, 4, 8
+FIRE, MIRROR, GX_INDIRECT = 0x1000, 0x2000, 0x4000
 IS_ENEMY, IS_PICTURE, IS_OBJECT, IS_PERSON = 0, 1, 2, 8       # what a model is used for (Models::Open); from IS_PERSON on: PEOPLE's
 
 
@@ -43,6 +47,7 @@ class Pack:
     def __init__(self, small=False):
         self.textures, self.texture_data, self.models, self.bindings = {}, [], [], []
         self.lights = {}
+        self.carry = None
         self.small, self.done = small, {}               # small: large pictures that aren't packed yet are (bc7.py)
 
     def texture(self, file, texture):
@@ -74,6 +79,17 @@ class Pack:
         eyes = options.get('eyes', {}).get(slots[0])
         cut = options.get('cut')
         flags = (CUT if (m.name in cut if isinstance(cut, tuple) else cut) or m.options.get('see_through') else 0) | (EYES if eyes else 0)
+        track = options.get('fire_tracks', {}).get(m.name)
+        if track:
+            # The flame has no lighting or tint. Store its noise texture and
+            # UV parameters in those slots so existing packs remain readable.
+            x, y, start, speed, mirror = track
+            flags |= FIRE | (MIRROR if mirror else 0) | (GX_INDIRECT if isinstance(file, wii.File) else 0)
+            return struct.pack('<4i2I4fI4i', find(slots[0]), find('f_ind'), -1, -1, *wrap,
+                               x, y, start, speed, flags, -1, -1, -1, -1)
+        if slots[0] and slots[0] == options.get('flames'):
+            flags |= FRAMES
+            slots[0] += '_frames'
         out = struct.pack('<4i2I4fI', find(slots[0]), *(find(s) if lit else -1 for s in slots[1:4]), *wrap, *tint, flags)
         if eyes:
             return out + struct.pack('<4i', *(find(e) for e in eyes))
@@ -425,6 +441,13 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
                 m.textures.update({'_a0': new, **{'_a%d' % i: m.textures['_a%d' % (i + 1)] for i in range(1, 4)}})
                 m.wraps['_a0'] = m.wraps['_a1']
     model = file.models[model_name]
+    if 'flames' in options:
+        tracks = model_patterns.fire_tracks(file, model)
+        if tracks:
+            options = dict(options, fire_tracks=tracks)
+    looks = model_patterns.patterns(file, files, options)
+    if options.get('balloon'):
+        model = model_patterns.balloon(file, model)
     if 'parts' in options:
         model = together(file, model, options['parts'])
     if 'thicker' in options:
@@ -433,10 +456,14 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
         model = with_head(file, model, *options['head'])
     model = turned(mirrored(model) if options.get('mirrored') else model, options.get('turned', 0))
     shapes = [cube(s) if s.name == options.get('cube') else s for s in model.shapes if s.name not in options.get('hide', ())]
-    materials = [pack.material(file, m, options.get('looks', {}), options) for m in model.materials]
+    if options.get('split_bib'):
+        articulation.split_bib(model, shapes)
+    if options.get('wiggler_eyes'):
+        shapes = model_patterns.wiggler_eyes(shapes)
+    materials = [pack.material(file, m, looks, options) for m in model.materials]
     for i, s in enumerate(shapes):
         if s.name in options.get('only', {}):
-            materials.append(pack.material(file, model.materials[s.material], options.get('looks', {}), options, options['only'][s.name]))
+            materials.append(pack.material(file, model.materials[s.material], looks, options, options['only'][s.name]))
             shapes[i] = s._replace(material=len(materials) - 1)
     corners, index, ranges = mesh(shapes, file_name.startswith('wii:') or options.get('shaded'))
     report = []
@@ -486,13 +513,22 @@ def make_replacement(pack, game, files, spec, use=IS_ENEMY):
                 bones.append((above, joint, before, follows.get(i, -1), pivot, linear, place))
             if bones[0][1] < 0:                         # its root moves with nothing: it is at the model's place
                 bones[0] = (*bones[0][:2], -2, bones[0][3], bones[0][4], bones[0][5], size * bones[0][4] + shift)
+            motions = []
+            if options.get('fire_tracks') and model_name == 'fire_snake_head':
+                motions = model_patterns.fire_poses(file, model, size, shift)
+            if one in ('mario_model', 'small_model', 'luigi_model', 's_luigi_model') and not isinstance(game, wiiu.Game):
+                if pack.carry is None:
+                    pack.carry = model_patterns.carry_tracks(game)
+                motions = model_patterns.carry_poses(pack.carry, model, size)
+            vertices = articulation.articulated(one or ds_name, ds, model, bones, corners, index)
             rest = [np.linalg.inv(j.rest) for j in ds.joints]
             pack.bindings.append((use, ds.key, len(pack.models)))
-            pack.models.append(pack_model(one or ds_name, bones, rest, materials, shapes, ranges, corners, index, []))
+            pack.models.append(pack_model(one or ds_name, bones, rest, materials, shapes, ranges, vertices, index, motions))
             report.append('%-14s %08X  %-20s %5d faces  size %s (%.2f x %.2f)  %s' % (
                 one or ds_name, ds.key, model_name, len(index) // 3, ' '.join('%.3f' % x for x in np.ravel(size)), *ratio,
                 ' '.join('%s=%s' % (ds.joints[j].name, model.bones[b].name) for b, j in pairs.items())))
-            loose = [j.name for i, j in enumerate(ds.joints) if i not in pairs.values()]
+            mapped = {b[1] for b in bones}
+            loose = [j.name for i, j in enumerate(ds.joints) if i not in mapped]
             if angles:
                 report.append('%25s turned at first: %s' % ('', ', '.join(angles)))
             if loose:

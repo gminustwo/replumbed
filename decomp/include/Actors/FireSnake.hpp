@@ -22,7 +22,10 @@ public:
     Vec2 tailPositions[TAIL_COUNT];
     Vec2 trail[TRAIL_LENGTH];               // where it was
     s8 updateStep;                          // -1: the state ends
-    u8 waitTimer;
+    union {
+        u8 waitTimer;
+        u8 riseTime;                        // frames to the apex, only while jumping (PC animation)
+    };
     u8 trailIndex;                          // where the next place goes, counts up
     u8 frame;
 

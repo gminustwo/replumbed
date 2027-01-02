@@ -111,6 +111,27 @@ enum PCMotion {
     PC_MOTION_COUNT
 };
 
+// MODEL_HELD carries an actor's guid (low 28 bits) and whether the right hand is throwing it.
+enum { PC_HELD_THROW = 0x80000000u };
+// Player body tracks in the model pack. The DS still drives the throw.
+namespace PCCarry {
+    enum Motion { Wait = 1, Walk = 2 };
+}
+
+// Fire Snake's pose for a replacement model. Keep the low three bits for
+// packs that still use the DS's eight flame pictures. One turn of the clock
+// covers the 60, 90 and 180 frame texture tracks, including mirrored repeats.
+namespace PCFireSnake {
+    enum Motion { Wait, JumpRight, JumpLeft, LandRight, LandLeft, StartRight, StartLeft };
+    enum { ClockPeriod = 360, Tag = 1 << 29 };
+    inline unsigned int pose(unsigned int frame, unsigned int tick, unsigned int motion, unsigned int time) {
+        return Tag | (frame & 7) | (motion << 3) | (time << 6) | ((tick % ClockPeriod) << 19);
+    }
+    inline unsigned int motion(unsigned int pose) { return pose >> 3 & 7; }
+    inline unsigned int time(unsigned int pose) { return pose >> 6 & 8191; }
+    inline unsigned int tick(unsigned int pose) { return pose >> 19 & 1023; }
+}
+
 // Who draws. The program shows pictures between the game's frames, and finds each thing in the frame before by this: an
 // object's guid, or one of these with a number of the kind's own.
 enum PCOwnerKind {

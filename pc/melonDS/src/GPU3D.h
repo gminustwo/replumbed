@@ -109,7 +109,7 @@ struct SentModel
 {
     u32 Owner, Part;
     bool Own;           // a model that the program has, not one of the DS's: it has no polygons
-    u32 Key, Variant, Motion, Time;
+    u32 Key, Variant, Motion, Time, Held;
     u32 First, End;
     u32 FirstJoint, JointCount;
     u32 Viewport[6];

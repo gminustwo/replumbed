@@ -46,6 +46,7 @@ public:
 
     // Only the pictures and models that are in use are kept: what a part comes from may be up to the player, so several packs may be open.
     // Where that pack (while it is open) has a model too, this one's isn't drawn.
+    void SetPacks(const std::vector<const Models*>& packs) { Packs = packs; }
     void SetBelow(const std::vector<const Models*>& others) { Above = others; }
     // Co-op: this is the character of these players only (a bit for each), and how each player's colors are changed.
     void SetPlayers(uint32_t whose, const PlayerLooks& looks) { Whose = whose, Looks = looks; }
@@ -94,8 +95,9 @@ private:
     struct Thing                            // one that is drawn
     {
         int model;
-        uint32_t owner, part, key, variant, eyes;
+        uint32_t owner, part, key, variant, eyes, frame;
         uint32_t mask;                      // of its ranges
+        unsigned int fireTick = 0;
         uint32_t attributes;
         int look;
         bool wBuffer, own;
@@ -108,10 +110,13 @@ private:
         uint32_t first, end;                // the DS's polygons
     };
     struct Clock { uint32_t motion, time, lap; };
+    struct Grip;
 
+    const Model* Replacement(const melonDS::SentModel& s) const;
     void Find(const Frame3D& f, std::vector<Thing>& out, bool clocks);
     void Place(const Model& m, const Frame3D& f, const melonDS::SentModel& s, Thing& t) const;
     void Move(const Model& m, const melonDS::SentModel& s, Thing& t, bool clocks);
+    static void Pose(const Model& m, const Motion& motion, float at, const melonDS::SentModel& s, Thing& t);
     static void InPipe(const melonDS::SentModel& s, Thing& t);
 
     std::vector<Model> List;
@@ -119,7 +124,7 @@ private:
     std::unordered_map<uint64_t, int> Bindings;
     uint32_t Pictures = 0;
     unsigned FaceTexture = 0, FlagTexture = 0;      // (of Textures)
-    std::vector<const Models*> Above;
+    std::vector<const Models*> Packs, Above;
     uint32_t Whose = ~0u;
     PlayerLooks Looks;
     bool Original = false;
@@ -131,6 +136,6 @@ private:
     std::vector<float> Bones;                // of what is drawn, all after each other
     float Alpha = 1, AsideX = 0;
     unsigned Program = 0, Vao = 0, Vertices = 0, Indices = 0, BoneBuffer = 0;
-    int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1, UStar = -1, USeen = -1, ULook = -1;
+    int UProjection = -1, UViewport = -1, UTint = -1, UFlags = -1, UAlpha = -1, UAttributes = -1, UWBuffer = -1, UStar = -1, USeen = -1, ULook = -1, UFireTick = -1;
 };
 }

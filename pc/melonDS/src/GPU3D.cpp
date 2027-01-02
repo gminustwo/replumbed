@@ -2224,6 +2224,7 @@ void GPU3D::ExecuteCommand() noexcept
                     else if (what == 0x80000002) SentModels.back().Variant = value;
                     else if (what == 0x80000003) SentModels.back().Motion = value;
                     else if (what == 0x80000004) SentModels.back().Time = value;
+                    else if (what == 0x80000006) SentModels.back().Held = value;
                     else if (what == 0x80000005)
                     {
                         SentModels.back().End = (u32)SentPolygons.size();

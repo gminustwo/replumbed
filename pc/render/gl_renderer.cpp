@@ -202,6 +202,11 @@ uint64_t SupportedFeatures()
 
 GLRenderer::GLRenderer()
 {
+    std::vector<const Models*> packs;
+    for (Models& m : Others) packs.push_back(&m);
+    for (Models& m : Players) packs.push_back(&m);
+    for (Models& m : Others) m.SetPacks(packs);
+    for (Models& m : Players) m.SetPacks(packs);
     for (Models& m : Others) m.SetBelow({&Players[0], &Players[1], &Players[2], &Players[3]});
     SetPlayers({});
 }

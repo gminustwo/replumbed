@@ -108,6 +108,13 @@ class Settings:
         part = '%s.%s' % (name(which & 3), 'rgba'[which - 16 >> 2])
         return part if alpha else 'vec3(%s)' % part
 
+    def indirect_matrix(self, index):
+        """The two rows of a GX indirect texture matrix, in texels."""
+        k = 3 * index
+        a, b, c = (self.own.get(0x06 + k + x, 0) for x in range(3))
+        power = 2.0 ** ((a >> 22 & 3 | (b >> 22 & 3) << 2 | (c >> 22 & 3) << 4) - 17)
+        return [signed(x, 11) / 1024 * power for x in (a, b, c)] + [signed(x >> 11, 11) / 1024 * power for x in (a, b, c)]
+
     def bend(self, stage, size):
         """What a picture shifts another one's place by: (GLSL or ''). size: of the pictures by their number, as the console has them."""
         v = self.how.get(0x10 + stage, 0)
@@ -117,10 +124,7 @@ class Settings:
         ind = v & 3
         ref = self.how.get(0x27, 0) >> 6 * ind & 63
         scale = self.own.get(0x25 + (ind >> 1), 0) >> 8 * (ind & 1) & 255
-        k = 3 * ((which & 3) - 1)
-        a, b, c = (self.own.get(0x06 + k + x, 0) for x in range(3))
-        power = 2.0 ** ((a >> 22 & 3 | (b >> 22 & 3) << 2 | (c >> 22 & 3) << 4) - 17)
-        m = [signed(x, 11) / 1024 * power for x in (a, b, c)] + [signed(x >> 11, 11) / 1024 * power for x in (a, b, c)]
+        m = self.indirect_matrix(which - 1)
         bias, w, h = v >> 4 & 7, *size[self.how.get(0x28 + stage // 2, 0) >> 12 * (stage & 1) & 7]
         at = self.place(ref >> 3 & 7)
         at = at if not scale else '%s * vec2(%s, %s)' % (at, number(.5 ** (scale & 15)), number(.5 ** (scale >> 4)))

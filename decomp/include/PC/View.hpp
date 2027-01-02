@@ -39,6 +39,7 @@ extern u32 PC_modelVariant;             // which of its colors the next one that
 #define PC_LOOK_PIPE 0x80000000
 enum PCPipeSide { PC_PIPE_BELOW = 1, PC_PIPE_RIGHT, PC_PIPE_ABOVE, PC_PIPE_LEFT };
 u32 PC_playerLook(const NNSG3dResMdl* model);
+u32 PC_patternLook(const NNSG3dAnmObj* animation);
 // Of a head also PC_LOOK_HEAD, and from bit 2 on its eyes: open, half open, closed, those of a shout.
 #define PC_LOOK_HEAD 0x40000000
 class PlayerModel;

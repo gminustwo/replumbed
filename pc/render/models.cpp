@@ -21,8 +21,9 @@ namespace
 const uint32_t kVersion = 3;                    // (2 had no Persons, 1 no colors at its corners)
 const int kMaxBones = 128;
 const float kJump = 48.0f / 128.0f;             // (as in scene3d.cpp)
-enum { FlagCut = 1, FlagEyes = 4 };             // (eyes: its looks are those, not the variant's)
+enum { FlagCut = 1, FlagEyes = 4, FlagFrames = 8 };             // (eyes: its looks are those, not the variant's)
 enum { FlagLit = 0x100, FlagShines = 0x200, FlagAround = 0x400, FlagStar = 0x800 };       // (the shader's)
+enum { FlagFire = 0x1000, FlagMirror = 0x2000 };    // indirect texture in the light slot
 const uint32_t kInPipe = 0x80000000, kHead = 0x40000000;        // PC_LOOK_PIPE, PC_LOOK_HEAD (decomp/include/PC/View.hpp)
 const uint32_t kStarVariant = 3;                // of a player: invincible (PC_playerLook)
 const uint32_t kPerson = 8;                     // what the first Person's models are used for (a pack's bindings)
@@ -82,6 +83,7 @@ uniform float alpha;
 uniform vec4 attributes;
 uniform bool wBuffer;
 uniform int look;
+uniform float fireTick;
 uniform vec3 star[32];
 in float inside;
 layout(location = 0) out vec4 oColor;
@@ -89,11 +91,28 @@ layout(location = 1) out vec4 oAttributes;
 void main()
 {
     if (inside < 0.0) discard;
-    vec4 c = texture(picture, place);
+    vec2 uv = place;
+    if ((flags & 8u) != 0u) {             // FlagFrames: eight cells in two rows, frame in bits 4..6
+        uint frame = (flags >> 4) & 7u;
+        vec2 cell = vec2(frame & 3u, frame >> 2);
+        vec2 size = vec2(4.0, 2.0);
+        vec2 inset = 0.5 * size / vec2(textureSize(picture, 0));
+        uv = (cell + clamp(uv, inset, 1.0 - inset)) / size;
+    }
+    bool fire = (flags & 0x1000u) != 0u;
+    if (fire) {
+        // The second texture displaces the first. Each layer has its own
+        // strength, starting offset and speed from its material animation.
+        vec4 noiseMap = texture(light, uv + vec2(0.0, tint.z + fireTick * tint.w));
+        bool gx = (flags & 0x4000u) != 0u; // Wii indirect lookup uses alpha and blue.
+        vec2 shift = gx ? noiseMap.ab - (128.0 / 255.0) : noiseMap.ar - 0.5;
+        uv += shift * tint.xy;
+    }
+    vec4 c = texture(picture, uv);
     if ((flags & 1u) != 0u && c.a < 0.5) discard;
     vec3 n = normalize(normal);
     vec2 s = vec2(n.x, -n.y) * 0.5 + 0.5;
-    vec3 color = c.rgb * tint.rgb;
+    vec3 color = fire ? c.rgb : c.rgb * tint.rgb;
     if (look != 0) color = Recolor(color, look);
     color *= shade;
     if ((flags & 0x100u) != 0u) color *= texture(light, s).rgb;
@@ -199,6 +218,153 @@ float Length(const float* m, int column)
 
 uint64_t KeyOf(bool own, uint32_t key) { return (uint64_t)own << 32 | key; }
 }
+
+// The DS updates the carried actor before drawing the current pose. Use
+// this frame's wrists for rendering, leaving the actor and its hitbox alone.
+struct Models::Grip
+{
+    enum Joint { LeftArm = 9, LeftWrist = 11, RightArm = 12, RightElbow, RightWrist };
+    const melonDS::SentModel* body;
+    uint32_t owner;
+    float center[3], turn[2][12], side[3], up[3], forward[3];
+    std::vector<float> pose;
+    float face[12];
+
+    // Sample the carrier's pack first, even when the object is drawn by
+    // another pack. Leave old packs and all other actions on the DS pose.
+    void Carry(const Model& model)
+    {
+        if (!model.player || model.bones.size() != 17 || (body->Held & PC_HELD_THROW)) return;
+        if (body->Motion != PCCarry::Wait && body->Motion != PCCarry::Walk) return;
+        const auto track = std::find_if(model.motions.begin(), model.motions.end(),
+            [&](const Motion& motion) { return motion.number == body->Motion; });
+        const float scale = model.bones[0].linear[0];
+        if (track == model.motions.end() || std::fabs(scale) < 1e-6f) return;
+
+        Thing carrier;
+        const float time = std::min(body->Time / 4096.0f, 1.0f);
+        Pose(model, *track, time * (track->frames - 1), *body, carrier);
+        pose.swap(carrier.bones);
+        float left[3], right[3], head[3];
+        Apply(&pose[LeftWrist * 12], model.bones[LeftWrist].pivot, left);
+        Apply(&pose[RightWrist * 12], model.bones[RightWrist].pivot, right);
+        // The separate head's axes are +Z, -Y, +X in the body's face_1 joint.
+        const float* joint = &pose[16 * 12];
+        Apply(joint, model.bones[16].pivot, head);
+        for (int c = 0; c < 3; c++)
+        {
+            center[c] = (left[c] + right[c]) * 0.5f + forward[c] * 8.6f;
+            face[c * 4] = joint[c * 4 + 2] / scale;
+            face[c * 4 + 1] = -joint[c * 4 + 1] / scale;
+            face[c * 4 + 2] = joint[c * 4] / scale;
+            face[c * 4 + 3] = head[c];
+        }
+    }
+
+    // Rotate the whole arm about its shoulder. The forearm keeps its bend
+    // and the glove stays on the wrist. The two DS hands face different ways.
+    void Aim(int arm, const float* shoulder, const float* wrist)
+    {
+        float x = 0, z = 0;
+        for (int c = 0; c < 3; c++)
+        {
+            const float d = wrist[c] - shoulder[c];
+            x += d * side[c];
+            z += d * forward[c];
+        }
+        const float angle = z > 0.01f ? (arm ? -0.36f : 0.25f) - std::atan2(x, z) : 0;
+        const float co = std::cos(angle), si = std::sin(angle);
+        float* m = turn[arm];
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                m[r * 4 + c] = (r == c ? 1.0f : 0.0f)
+                    + (co - 1) * (side[r] * side[c] + forward[r] * forward[c])
+                    + si * (side[r] * forward[c] - forward[r] * side[c]);
+        SetMove(m, shoulder, shoulder);
+    }
+
+    bool Read(const Frame3D& frame, const melonDS::SentModel& player)
+    {
+        if (player.FirstJoint > frame.Joints.size() || player.JointCount > frame.Joints.size() - player.FirstJoint) return false;
+        float joints[RightWrist + 1][3];
+        bool seen[RightWrist + 1] = {};
+        for (uint32_t i = 0; i < player.JointCount; i++)
+        {
+            const auto& j = frame.Joints[player.FirstJoint + i];
+            if (j.Node < LeftArm || j.Node > RightWrist) continue;
+            for (int c = 0; c < 3; c++) joints[j.Node][c] = j.Matrix[12 + c] / 4096.0f;
+            seen[j.Node] = true;
+        }
+        if (!seen[LeftArm] || !seen[LeftWrist] || !seen[RightArm] || !seen[RightWrist]) return false;
+        float base[12];
+        FromDS(player.Base, base);
+        const float x = Length(base, 0), y = Length(base, 1), z = Length(base, 2);
+        if (std::min({x, y, z}) < 1e-6f) return false;
+        body = &player;
+        owner = player.Held & ~PC_HELD_THROW;
+        float offset = 0;
+        for (int c = 0; c < 3; c++)
+        {
+            side[c] = base[4 * c] / x;
+            up[c] = base[4 * c + 1] / y;
+            forward[c] = base[4 * c + 2] / z;
+            center[c] = (joints[LeftWrist][c] + joints[RightWrist][c]) * 0.5f;
+            offset += (center[c] - base[4 * c + 3]) * side[c];
+        }
+        if (player.Held & PC_HELD_THROW)
+        {
+            // The right hand swings over the cap. Follow the forearm until release.
+            if (!seen[RightElbow]) return false;
+            const float* hand = joints[RightWrist];
+            for (int c = 0; c < 3; c++) center[c] = hand[c] - joints[RightElbow][c];
+            const float reach = std::hypot(center[0], center[1], center[2]);
+            if (reach < 1e-6f) return false;
+            float swing = 0;
+            for (int c = 0; c < 3; c++) swing += center[c] * forward[c] / reach;
+            const float lift = std::clamp(2.0f + 3.0f * swing, 0.0f, 5.0f);
+            for (int c = 0; c < 3; c++) center[c] = hand[c] + 8.6f * center[c] / reach + lift * up[c];
+            return true;
+        }
+        // Keep the shell centered on the chest. Its radius stays the same
+        // even when the player is small and the forearms are shorter.
+        const float distance = 10.0f - 0.7f * x;
+        for (int c = 0; c < 3; c++) center[c] += distance * forward[c] + 0.6f * up[c] - offset * side[c];
+        Aim(0, joints[LeftArm], joints[LeftWrist]);
+        Aim(1, joints[RightArm], joints[RightWrist]);
+        return true;
+    }
+
+    // The Koopa sprite spins about its own axis and sits on a fixed depth
+    // layer. Its replacement should face the same way as the carrier.
+    void FacePlayer(melonDS::SentModel& shell) const
+    {
+        for (int c = 0; c < 3; c++)
+        {
+            shell.Base[c] = (int32_t)std::round(4096 * side[c]);
+            shell.Base[4 + c] = (int32_t)std::round(4096 * up[c]);
+            shell.Base[8 + c] = (int32_t)std::round(4096 * forward[c]);
+        }
+    }
+
+    void Move(const melonDS::SentModel& s, const std::string& model, std::vector<float>& bones) const
+    {
+        // Height of the grip above the origin, in DS pixels. Spiny is upside
+        // down and its model has a different scale, so use its local up axis.
+        float base[12];
+        FromDS(s.Base, base);
+        const float scale = Length(base, 1);
+        if (scale < 1e-6f || std::fabs(center[0] - base[3]) > 48.0f) return;     // copy across a wrap
+        float height = s.Own ? 7.0f : 6.0f;
+        if (model == "jump_step") height = 8.0f;    // between the top and bottom plates
+        if (model == "bombhei") height = 9.0f;      // hold the body below the fuse
+        if (model == "met_shell") height = 4.0f;    // its root sits below the origin
+        for (int c = 0; c < 3; c++)
+        {
+            const float shift = center[c] - (base[4 * c + 3] + base[4 * c + 1] * height / scale);
+            for (size_t j = 4 * c + 3; j < bones.size(); j += 12) bones[j] += shift;
+        }
+    }
+};
 
 bool HasPeople(const std::string& path)
 {
@@ -468,6 +634,7 @@ bool Models::Open(const std::string& path, bool enemies, bool objects, uint32_t 
     UStar = glGetUniformLocation(Program, "star");
     USeen = glGetUniformLocation(Program, "seen");
     ULook = glGetUniformLocation(Program, "look");
+    UFireTick = glGetUniformLocation(Program, "fireTick");
     glUseProgram(0);
     if (const GLenum error = glGetError())
     {
@@ -565,9 +732,14 @@ void Models::Move(const Model& m, const melonDS::SentModel& s, Thing& t, bool cl
         lap = (it->second.lap + (s.Time + 2048 < it->second.time ? 1 : 0)) % motion->laps;
     if (clocks) ClocksNext[who] = {s.Motion, s.Time, lap};
     const float at = (lap + time) / motion->laps * (float)(motion->frames - 1);
-    const uint32_t a = std::min((uint32_t)at, motion->frames - 1), b = std::min(a + 1, motion->frames - 1);
+    Pose(m, *motion, at, s, t);
+}
+
+void Models::Pose(const Model& m, const Motion& motion, float at, const melonDS::SentModel& s, Thing& t)
+{
+    const uint32_t a = std::min((uint32_t)at, motion.frames - 1), b = std::min(a + 1, motion.frames - 1);
     const float part = at - (float)a;
-    const float *p = &motion->matrices[(size_t)a * m.bones.size() * 12], *q = &motion->matrices[(size_t)b * m.bones.size() * 12];
+    const float *p = &motion.matrices[(size_t)a * m.bones.size() * 12], *q = &motion.matrices[(size_t)b * m.bones.size() * 12];
     float base[12], mid[12];
     FromDS(s.Base, base);
     t.bones.resize(m.bones.size() * 12);
@@ -576,7 +748,7 @@ void Models::Move(const Model& m, const melonDS::SentModel& s, Thing& t, bool cl
         for (int k = 0; k < 12; k++) mid[k] = p[i * 12 + k] + (q[i * 12 + k] - p[i * 12 + k]) * part;
         Multiply(base, mid, &t.bones[i * 12]);
     }
-    t.mask = motion->mask;
+    t.mask = motion.mask;
 }
 
 // Nothing of it is seen past the pipe's mouth.
@@ -600,10 +772,37 @@ void Models::InPipe(const melonDS::SentModel& s, Thing& t)
 
 bool Models::Has(const melonDS::SentModel& s) const { return IsOpen() && Whose >> PlayerOf(s.Owner) & 1 && Bindings.count(KeyOf(s.Own, s.Key)); }
 
+const Models::Model* Models::Replacement(const melonDS::SentModel& s) const
+{
+    for (const Models* pack : Packs)
+    {
+        if (pack->Original || !pack->Has(s)) continue;
+        if (std::any_of(pack->Above.begin(), pack->Above.end(), [&](const Models* m) { return m->Has(s); })) continue;
+        return &pack->List[pack->Bindings.at(KeyOf(s.Own, s.Key))];
+    }
+    return nullptr;
+}
+
 void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
 {
     out.clear();
     ClocksNext.clear();
+    Grip grips[kPlayers];
+    int count = 0;
+    for (const auto& body : f.Models)
+    {
+        if (!body.Held || count == kPlayers || body.End <= body.First || body.End > f.Sent.size()) continue;
+        Grip& grip = grips[count];
+        if (!grip.Read(f, body)) continue;
+        // A character and an enemy may come from different packs. Leave a
+        // mixed DS/HD pair alone if one of the two models isn't replaced.
+        const Model* model = Replacement(body);
+        if (!model || !std::any_of(f.Models.begin(), f.Models.end(), [&](const melonDS::SentModel& s) {
+            return s.Owner == grip.owner && (s.Own || (s.End > s.First && s.End <= f.Sent.size())) && Replacement(s);
+        })) continue;
+        grip.Carry(*model);
+        count++;
+    }
     for (const melonDS::SentModel& s : f.Models)
     {
         auto it = Bindings.find(KeyOf(s.Own, s.Key));
@@ -619,6 +818,12 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         t.key = s.Key;
         t.own = s.Own;
         t.variant = s.Variant & (kInPipe | kHead) ? s.Variant & 3u : std::min(s.Variant, 3u);
+        t.frame = s.Variant & 7u;
+        if (s.Variant & PCFireSnake::Tag)
+        {
+            t.variant = 0;
+            t.fireTick = PCFireSnake::tick(s.Variant);
+        }
         t.eyes = s.Variant & kHead ? s.Variant >> 2 & 3u : 0;
         t.mask = ~0u;
         t.attributes = s.Own ? 0x3E1F0000 : f.Sent[s.First].Attr;
@@ -629,8 +834,51 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
         for (int r = 0; r < 4; r++)
             for (int c = 0; c < 4; c++) t.projection[r * 4 + c] = s.Projection[r * 4 + c] / 4096.0f;     // (columns first, as OpenGL's)
         for (int i = 0; i < 6; i++) t.viewport[i] = (float)s.Viewport[i];
-        if (s.Own) Move(m, s, t, clocks);
+        const Grip* held = nullptr;
+        for (int i = 0; i < count; i++)
+            if (s.Owner == grips[i].owner) held = &grips[i];
+        if (held && s.Own && s.Key == PC_MODEL_SHELL)
+        {
+            auto shell = s;
+            held->FacePlayer(shell);
+            Move(m, shell, t, clocks);
+            // Use the same basis for the pose and its grip. A Koopa hit
+            // from below can still have an upside-down DS sprite.
+            held->Move(shell, m.name, t.bones);
+            held = nullptr;
+        }
+        else if (s.Own) Move(m, s, t, clocks);
+        else if ((s.Variant & PCFireSnake::Tag) && !m.motions.empty())
+        {
+            const Motion* clip = &m.motions.front();
+            for (const Motion& k : m.motions)
+                if (k.number == PCFireSnake::motion(s.Variant)) clip = &k;
+            const float time = std::min(1.0f, PCFireSnake::time(s.Variant) / 4096.0f);
+            Pose(m, *clip, time * (clip->frames - 1), s, t);
+        }
         else Place(m, f, s, t);
+        if (held) held->Move(s, m.name, t.bones);
+        for (int i = 0; i < count; i++)
+        {
+            const Grip& grip = grips[i];
+            if (!grip.pose.empty())
+            {
+                if (&s == grip.body) t.bones = grip.pose;
+                else if (s.Owner == grip.body->Owner && (s.Variant & kHead) && m.player && m.bones.size() == 1)
+                    for (int k = 0; k < 12; k++)
+                        t.bones[k] = grip.face[k] * (k % 4 == 3 ? 1.0f : m.bones[0].linear[0]);
+                continue;
+            }
+            if (&s != grip.body || (s.Held & PC_HELD_THROW)) continue;
+            for (size_t k = 0; k < m.bones.size(); k++)
+            {
+                const int joint = m.bones[k].joint;
+                if (joint < Grip::LeftArm || joint > Grip::RightWrist) continue;
+                float moved[12];
+                Multiply(grip.turn[joint >= Grip::RightArm], &t.bones[k * 12], moved);
+                memcpy(&t.bones[k * 12], moved, sizeof moved);
+            }
+        }
         if (FaceTexture && s.Variant & kInPipe) InPipe(s, t);          // (the others are as wide as the DS's)
         float at[3], root[4] = {};
         Apply(t.bones.data(), m.bones[0].pivot, at);
@@ -774,17 +1022,27 @@ void Models::Draw(bool fog)
                 const int look = k.looks[k.flags & FlagEyes ? t.eyes : t.variant];
                 if (look == -2) continue;                               // (it isn't seen in this one)
                 uint32_t flags = k.flags | (star ? FlagStar : 0);
+                if (k.flags & FlagFrames) flags |= t.frame << 4;
+                if (k.flags & FlagFire)
+                {
+                    float tick = (float)t.fireTick;
+                    if (q && (q->fireTick + 1) % PCFireSnake::ClockPeriod == t.fireTick)
+                        tick -= 1.0f - Alpha;
+                    glUniform1f(UFireTick, tick);
+                }
                 const int own = look >= 0 ? look : k.texture;
                 const int pictures[4] = {own, k.light, k.shine, k.around};
                 for (int p = 0; p < 4; p++)
                 {
                     if (pictures[p] < 0) continue;
-                    if (p) flags |= 0x80u << p;
+                    const bool noise = p == 1 && (k.flags & FlagFire);
+                    if (p && !noise) flags |= 0x80u << p;
                     glActiveTexture(GL_TEXTURE0 + kUnit + p);
                     glBindTexture(GL_TEXTURE_2D, Textures[pictures[p]]);
                     static const GLenum wraps[3] = {GL_REPEAT, GL_MIRRORED_REPEAT, GL_CLAMP_TO_EDGE};
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, p ? GL_CLAMP_TO_EDGE : wraps[std::min(k.wrapU, 2u)]);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, p ? GL_CLAMP_TO_EDGE : wraps[std::min(k.wrapV, 2u)]);
+                    const GLenum mode = noise ? (k.flags & FlagMirror ? GL_MIRRORED_REPEAT : GL_REPEAT) : GL_CLAMP_TO_EDGE;
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, p ? mode : wraps[std::min(k.wrapU, 2u)]);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, p ? mode : wraps[std::min(k.wrapV, 2u)]);
                 }
                 glUniform1ui(UFlags, flags);
                 glUniform4fv(UTint, 1, k.tint);
