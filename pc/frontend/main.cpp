@@ -1182,6 +1182,15 @@ std::string Placed(const std::string& file, const std::string& folder)
 }
 #endif
 
+// Handle the shortcut before a menu or a key binding can consume it. Closing still
+// goes through the normal exit path, which waits for pending saves and shuts down co-op.
+bool QuitRequested(const SDL_Event& e)
+{
+    return e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && !e.key.repeat &&
+        e.key.keysym.scancode == SDL_SCANCODE_F4 && (e.key.keysym.mod & KMOD_ALT) &&
+        !(e.key.keysym.mod & (KMOD_CTRL | KMOD_MODE | KMOD_GUI | KMOD_SHIFT)));
+}
+
 // From the game back to the start screen, or into the game once more: the program starts again. The first one stays, without a window,
 // until the last one ends: whatever started it (Steam) sees the game running.
 enum class Again
@@ -2197,7 +2206,10 @@ int main(int argc, char** argv)
             e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
             e.key.windowID = SDL_GetWindowID(window);
             e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
-            e.key.keysym.scancode = SDL_GetScancodeFromName(st.arg.c_str());
+            const bool alt = st.arg.rfind("Alt+", 0) == 0;
+            const bool altGr = st.arg.rfind("AltGr+", 0) == 0;
+            e.key.keysym.mod = altGr ? KMOD_RALT | KMOD_LCTRL : alt ? KMOD_LALT : KMOD_NONE;
+            e.key.keysym.scancode = SDL_GetScancodeFromName(st.arg.c_str() + (altGr ? 6 : alt ? 4 : 0));
             e.key.keysym.sym = SDL_GetKeyFromScancode(e.key.keysym.scancode);
             SDL_PushEvent(&e);
         }
@@ -2602,11 +2614,11 @@ int main(int argc, char** argv)
             if (!opt.hidden) steampad::Poll();
             while (touch::Poll(&e))
             {
+                if (QuitRequested(e)) { quitLauncher = true; break; }
                 windowMode.OnDisplayChange(window, e);
                 ui::Event(e);
                 switch (e.type)
                 {
-                case SDL_QUIT: quitLauncher = true; break;
                 case SDL_DROPFILE:
                 {
                     std::error_code none;
@@ -2636,6 +2648,7 @@ int main(int argc, char** argv)
                 default: break;
                 }
             }
+            if (quitLauncher) break;
             m.pads = pads;
             hotkeys::Tick(pads, true, Now(), true);     // (a shortcut being changed)
             {
@@ -2827,8 +2840,8 @@ int main(int argc, char** argv)
         ui::Close();
         update::Finish();
         const bool updated = update::Now().state == update::State::Installed;
-        play = play || begins();
-        if (!begins() && coop::Now().phase != coop::Phase::Off) coop::Leave();
+        play = !quitLauncher && (play || begins());
+        if ((quitLauncher || !begins()) && coop::Now().phase != coop::Phase::Off) coop::Leave();
         if (!play || updated)
         {
             store::Finish();            // (else what is being loaded goes on in the game)
@@ -4684,12 +4697,16 @@ int main(int argc, char** argv)
                 } timer{got, e.type, slowestEventTime, slowestEventType, polled};
                 // (the second display's window is not the program: with it there, closing the main one doesn't end it by itself)
                 if (second::Event(e)) continue;
-                if (window && e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE && e.window.windowID == SDL_GetWindowID(window)) quit = true;
+                if (QuitRequested(e) || (window && e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE &&
+                                         e.window.windowID == SDL_GetWindowID(window)))
+                {
+                    quit = true;
+                    break;
+                }
                 windowMode.OnDisplayChange(window, e);
                 const bool menuTook = ui::Event(e);   // (the menu's, while it is open)
                 switch (e.type)
                 {
-                case SDL_QUIT: quit = true; break;
                 case SDL_KEYDOWN:
                 case SDL_KEYUP:
                 {
@@ -4800,6 +4817,7 @@ int main(int argc, char** argv)
                 default: break;
                 }
             }
+            if (quit) break;
             eventPollTime += Now() - polled;   // (the last call, which found none)
             if (opt.hidden && opt.uiScript.empty()) in = Input();   // tests never read the keyboard or mouse
             // (the game's lists of the palettes for them, whose last ones are theirs once they have flashed: the game's program stays on the

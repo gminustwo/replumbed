@@ -10,8 +10,8 @@ import tempfile
 from test_roms import LANGUAGES, SINGLE_LANGUAGE
 
 
-def run(exe, rom, profile, *options):
-    command = [exe, rom, '--hidden', '--launcher', '--user', profile, '--ui-shots', profile,
+def run(exe, rom, profile, *options, launch='--launcher'):
+    command = [exe, rom, '--hidden', launch, '--user', profile, '--ui-shots', profile,
                '--aspect', '16:9', '--scale', '3', *options]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
     log = result.stdout.decode(errors='replace')
@@ -43,9 +43,9 @@ def check_selector(exe, rom, profile, european):
 
 
 def check_small_rooms(exe, rom, profile):
-    # Open Video, move past Aspect ratio and switch to Pillarbox. Reopen the
+    # Open Video, move past DS mode and Aspect ratio and switch to Pillarbox. Reopen the
     # launcher to check that the choice sticks and can be reset to Extend walls.
-    script = '10:key Up,20:key Return,26:key Right,32:key Right,40:key Down,50:key Down'
+    script = '10:key Up,20:key Return,26:key Right,32:key Right,37:key Down,43:key Down,50:key Down'
     for key, value in (('Right', 'pillarbox'), ('Left', '(the default)')):
         log = run(exe, rom, profile, '--ui-script', f'{script},60:key {key},80:quit')
         if f'settings: changed in the launcher: display.small_rooms -> {value}' not in log:
@@ -54,7 +54,7 @@ def check_small_rooms(exe, rom, profile):
 
 def check_window_mode(exe, rom, profile):
     # Video > Display mode. Select windowed fullscreen and reopen the launcher.
-    video = '10:key Up,20:key Return,26:key Right,32:key Right,40:key Down,50:key Down,60:key Down'
+    video = '10:key Up,20:key Return,26:key Right,32:key Right,37:key Down,43:key Down,50:key Down,60:key Down'
     log = run(exe, rom, profile, '--ui-script', f'5:shot initial,{video},70:key Right,84:quit')
     if 'display.fullscreen -> borderless' not in log:
         raise RuntimeError('Could not select windowed fullscreen')
@@ -70,6 +70,16 @@ def check_window_mode(exe, rom, profile):
 
     if size('window') != size('initial') or size('start') != size('back'):
         raise RuntimeError('F11 did not restore the window size')
+
+
+def check_quit(exe, rom, root):
+    for name, launch, before in [('launcher', '--launcher', ''), ('play', '--play', ''),
+                                 ('paused', '--play', '5:key Escape,')]:
+        profile = profile_for(root, 'quit-' + name, 'en')
+        script = before + '10:key F4,12:key AltGr+F4,15:shot open,20:key Alt+F4,25:shot running,30:quit'
+        run(exe, rom, profile, '--ui-script', script, '--frames', '60', launch=launch)
+        if not (profile / 'open.png').exists() or (profile / 'running.png').exists():
+            raise RuntimeError(f'Unexpected F4 or Alt+F4 behavior in {name}')
 
 
 def check_pages(exe, rom, root):
@@ -107,6 +117,8 @@ def main():
         check_small_rooms(args.exe.resolve(), room_rom.resolve(), profile_for(root, 'rooms', 'en'))
         print('Small rooms selector passed')
         if sys.platform == 'win32':
+            check_quit(args.exe.resolve(), room_rom.resolve(), root)
+            print('Alt+F4 passed')
             check_window_mode(args.exe.resolve(), room_rom.resolve(), profile_for(root, 'window', 'en'))
             print('Windowed fullscreen and F11 passed')
         if args.eu:
