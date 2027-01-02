@@ -13,6 +13,7 @@ from test_roms import run
 CASES = {
     "green": (149, 16, None, "shell"),
     "red": (149, 17, None, "shell"),
+    "mario-red": (149, 17, None, "shell"),
     "buzzy": (52, 2, (3, 3), "met_shell"),
     "spiny": (37, 3, (4, 1), "togezo_shell"),
     "spring": (33, 0, None, "jump_step"),
@@ -78,11 +79,11 @@ def check(exe, rom, pack, profile, name, elements):
     if result.returncode or "states: loaded slot 2" not in log:
         raise RuntimeError(log[-2000:])
 
-    def x(frame, part):
-        m = re.search(rf"models: frame {frame}, {part}, .*this one (-?\d+)\.\.(-?\d+)", log)
+    def center(frame, part):
+        m = re.search(rf"models: frame {frame}, {part}, .*this one (-?\d+)\.\.(-?\d+) x (-?\d+)\.\.(-?\d+)", log)
         if not m:
             raise RuntimeError(f"No {part} on frame {frame} for {name}")
-        return (int(m[1]) + int(m[2])) / 2
+        return (int(m[1]) + int(m[2])) / 2, (int(m[3]) + int(m[4])) / 2
 
     body = {"green": "small_model", "red": "luigi_model"}.get(name, "mario_model")
     # The item's projected center crosses the chest on the turn. On the
@@ -93,7 +94,11 @@ def check(exe, rom, pack, profile, name, elements):
     elif name != "bob":  # Its fuse expires before the throw.
         bounds.update({260: (-9, -2), 270: (15, 32)})
     for frame, (low, high) in bounds.items():
-        distance = x(frame, model) - x(frame, body)
+        x, y = center(frame, model)
+        bx, by = center(frame, body)
+        if name == 'mario-red' and frame < 254 and not -12 <= y - by <= 0:
+            raise RuntimeError(f'{name}, frame {frame}: shell outside glove height ({y - by})')
+        distance = x - bx
         if not low <= distance <= high:
             raise RuntimeError(f"{name}, frame {frame}: offset {distance}, expected {low}..{high}")
     print(f"{name} passed")

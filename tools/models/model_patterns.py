@@ -98,16 +98,19 @@ def carry_tracks(game):
     for number, name in enumerate(('carry_wait', 'carry_walk'), 1):  # PCCarry
         # Use the Wii idle when both games are present. Walking belongs to the
         # selected game, and a standalone Deluxe pack can use its own idle.
-        use_wii = isinstance(game, wii.Alone) or (game.wii and name == 'carry_wait')
-        try:
-            if use_wii:
-                motion = game.wii.model('Object/P_rcha').motions[name]
-                base = game.wii.model('Object/Mario').models['MB_model']
-            else:
-                motion = game.model('CommonAnm').motions[name]
-                base = game.model('MarioMdl').models['MB_model']
-        except (FileNotFoundError, KeyError):
-            continue  # The renderer can still use the DS pose.
+        sources = [game] if not isinstance(game, wii.Alone) else []
+        if game.wii and (not sources or name == 'carry_wait'):
+            sources.insert(0, game.wii)
+        for source in sources:
+            archive, body = ('Object/P_rcha', 'Object/Mario') if source is game.wii else ('CommonAnm', 'MarioMdl')
+            try:
+                motion = source.model(archive).motions[name]
+                base = source.model(body).models['MB_model']
+                break
+            except (FileNotFoundError, KeyError):
+                continue
+        else:
+            continue  # No matching clip in either game. Leave the DS pose intact.
         end = motion.frames - int(isinstance(motion, wii.Moves) and not motion.loops)
         world = np.array([bfres.pose(base, motion, i) for i in range(end + 1)])
         local = world.copy()

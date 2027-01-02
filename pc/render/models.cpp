@@ -842,6 +842,10 @@ void Models::Find(const Frame3D& f, std::vector<Thing>& out, bool clocks)
             auto shell = s;
             held->FacePlayer(shell);
             Move(m, shell, t, clocks);
+            // Use the same basis for the pose and its grip. A Koopa hit
+            // from below can still have an upside-down DS sprite.
+            held->Move(shell, m.name, t.bones);
+            held = nullptr;
         }
         else if (s.Own) Move(m, s, t, clocks);
         else if ((s.Variant & PCFireSnake::Tag) && !m.motions.empty())

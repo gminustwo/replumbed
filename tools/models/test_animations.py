@@ -1,7 +1,7 @@
 """Check HD character bindings in memory using a local DS ROM and Wii files or Deluxe RomFS."""
 import argparse
 import struct
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -73,6 +73,13 @@ def check(rom, source, wii):
     files = maker.ds_models(rom)
     pictures = maker.dolphin.Pack()
     game = maker.wii.Alone(source, pictures) if wii else maker.wiiu.opened(source, pictures)
+    if not wii:
+        missing = Mock()
+        missing.model.side_effect = FileNotFoundError('Object/P_rcha')
+        with patch.object(game, 'wii', missing):
+            fallback = maker.model_patterns.carry_tracks(game)
+        if [number for number, _, _ in fallback] != [1, 2]:
+            raise ValueError('An incomplete Wii source must not drop the Deluxe idle')
     pack = maker.Pack(small=wii)
     players = {key.split(':')[-1]: key for key in PLAYERS}
     wanted = set(JOINTS) | set(LOOKS) | FLAMES | PLAYERS
