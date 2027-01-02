@@ -378,9 +378,16 @@ Scenery::View Scenery::Look_(const Scene& s, const Backdrop& b)
     return v;
 }
 
-void Scenery::Prepare(const Frame& now, bool follows)
+void Scenery::Prepare(const Frame& now, bool follows, bool smoothCamera)
 {
-    const Backdrop& b = now.backdrop;
+    Backdrop b = now.backdrop;
+    if (smoothCamera && now.level.bg == 2)
+    {
+        const auto& camera = now.level.camera;
+        if (b.width > 0 || b.loop > 0) b.x += camera.fineX;
+        else if (camera.opening) b.x = 0;
+        if (b.height > 0) b.up -= camera.fineY;
+    }
     Current = nullptr;
     if (!IsOpen() || b.back < 0)
     {

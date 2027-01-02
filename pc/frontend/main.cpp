@@ -4134,6 +4134,10 @@ int main(int argc, char** argv)
     };
     // The HUD of a level (screen/hud.h): in pieces on the one screen (--ds-hud, a test: as the game has it).
     nsmb::HudSettings hudSettings = nsmb::ReadHudSettings(settings);
+    auto applyCamera = [&]() {
+        if (playGL) playGL->SetSmoothCamera(setting("display.smooth_camera", "0") == "1");
+    };
+    applyCamera();
     auto applySmallRooms = [&]() {
         if (playGL) playGL->SetPillarbox(setting("display.small_rooms") == "pillarbox");
     };
@@ -4461,6 +4465,7 @@ int main(int argc, char** argv)
         }
         else if (key == "display.small_rooms") applySmallRooms();
         else if (key == "display.ds_mode") applyDsMode();
+        else if (key == "display.smooth_camera") applyCamera();
         else if (key == "discord.status") discord::SetOn(setting("discord.status", "1") == "1");
         else if (key == "audio.volume") soundVolume = std::clamp(atoi(setting("audio.volume", "100").c_str()), 0, 100);
         else if (key == "audio.mute")
@@ -5268,7 +5273,7 @@ int main(int argc, char** argv)
                 const bool card = playGL->HudFrame() && nsmb::OnStartCard(*playGL->Shown());
                 const bool on = card ? playGL->HasHudSheet() : hudApart && playGL->HudFrame();
                 std::vector<render::HudPiece> pieces;
-                const auto area = playGL->VisibleArea();
+                const auto area = playGL->VisibleArea(alpha);
                 // The touch controls are in the bottom's corners: what is there goes beside them.
                 const float dot = (float)screenLayout.h / 192.0f;
                 if (touch::Here())

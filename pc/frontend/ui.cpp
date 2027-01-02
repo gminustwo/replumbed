@@ -511,6 +511,7 @@ std::vector<Row> VideoRows(const Model& m)
                              {{"", tr("Display (") + std::to_string(m.displayHz) + ")"}, {"60", "60"}, {"90", "90"}, {"120", "120"}, {"144", "144"},
                               {"native", tr("59.8 (original)")}}));
     rows.push_back(SwitchRow(tr("V-Sync"), "display.vsync", true));
+    if (!m.ownProgram) rows.push_back(SwitchRow(tr("Smooth camera and backgrounds"), "display.smooth_camera", false));
     if (!m.displayInfo.empty()) rows.push_back(Make(Row::Info, tr("Screen"), m.displayInfo));
     if (m.texturePacks.empty() && m.elementPacks.empty() && m.modelPacks.empty() && m.scenePacks.empty()) return rows;
     rows.push_back(Make(Row::Heading, tr("Graphics")));

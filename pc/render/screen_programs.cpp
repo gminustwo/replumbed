@@ -83,6 +83,7 @@ uniform vec4 uRunScroll[3];
 uniform ivec2 uRunLines;
 uniform ivec2 uCells;            // the sprites' cells: where the first column begins, how many there are
 uniform vec2 uScale;
+uniform vec2 uZoomDelta;
 uniform uint uBGMask, uOBJMask;
 // A piece of the HUD (GLRenderer::HudPiece): its place on its own screen in DS pixels, on the target in the target's; the top
 // screen's lines, for its windows and fade.
@@ -165,7 +166,7 @@ void affinePos(int n, float u, float v, out uint fX, out uint fY)
     float dy = v - float(uRunLines.x);       // (the reference point goes on by B and D each line)
     // (uRunScroll holds, for an affine BG, how far its reference point is moved between two frames)
     vec2 moved = bgScroll(n);
-    float ox = moved.x, oy = moved.y;
+    float ox = moved.x, oy = moved.y + v * (n == 2 ? uZoomDelta.x : uZoomDelta.y);
     // (and from 8 on, its matrix's change along the line: a camera that zooms)
     vec2 turned = n == 2 ? uRunScroll[2].xy : uRunScroll[2].zw;
     float oa = turned.x, oc = turned.y;
@@ -854,7 +855,7 @@ void main()
 )";
 
 const char* const kUniformNames[ScreenPrograms::kUniforms] = {
-    "uRun", "uRunScroll", "uRunLines", "uCells", "uWide", "u3DWide", "uNarrow", "uRoom", "uPipes", "uBare", "uShift", "uLevelOrigin", "uLevelSides",
+    "uRun", "uRunScroll", "uRunLines", "uZoomDelta", "uCells", "uWide", "u3DWide", "uNarrow", "uRoom", "uPipes", "uBare", "uShift", "uLevelOrigin", "uLevelSides",
     "uLevelLoop", "uLevelEntries", "uLevelChunkCount", "uLevelTileCount", "u3DShift", "u3DScale", "uScale", "uBGMask", "uOBJMask", "uPieceFrom",
     "uPieceTo", "uPiece", "uOpacity", "uTopScale", "uTopWide", "uTopLines", "uHdBase", "uHdGroundAt", "uHdLod"};
 const char* const kSamplers[ScreenPrograms::kUnits] = {"uBG", "uOBJ", "uPal", "uOAM", "uLines", "uList", "uSprPos", "u3D", "u3DHi", "uLevel", "uHdMap", "uHdSpr",

@@ -24,6 +24,8 @@ public:
     // The scene, alpha of the way from the frame before (0) to this one (1). Polygons across all of stretchFrom..stretchTo (pixels
     // of the layer; none when they are the same) reach across the whole layer. Valid until the next call.
     const Frame3D& At(float alpha, float stretchFrom = 0.0f, float stretchTo = 0.0f);
+    struct CameraOffset { float x, y, tileX, tileY; };
+    void SetCamera(CameraOffset offset) { Camera = offset; }
     // The scene is seen this much further right (-1..1 across the layer), from the next At on. A liquid, which starts at a room's left side,
     // goes on to the layer's.
     void Aside(float x, bool masksToo) { AsideX = x, MasksAside = masksToo; }
@@ -68,6 +70,7 @@ private:
 
     const std::vector<char>* Hidden = nullptr;
     u32 CurtainFrom = 0, CurtainEnd = 0, MasksFrom = 0, MasksEnd = 0;
+    CameraOffset Camera = {};
     float AsideX = 0;
     bool MasksAside = false;
     const Frame3D* Now = nullptr;

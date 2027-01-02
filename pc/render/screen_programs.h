@@ -42,7 +42,7 @@ class ScreenPrograms
 public:
     enum Uniform
     {
-        Run, RunScroll, RunLines, Cells, Wide, Wide3D, Narrow, Room, Pipes, Bare, Shift, LevelOrigin, LevelSides, LevelLoop, LevelEntries,
+        Run, RunScroll, RunLines, ZoomDelta, Cells, Wide, Wide3D, Narrow, Room, Pipes, Bare, Shift, LevelOrigin, LevelSides, LevelLoop, LevelEntries,
         LevelChunkCount, LevelTileCount, Shift3D, Scale3D, Scale, BGMask, OBJMask, PieceFrom, PieceTo, Piece, Opacity, TopScale, TopWide,
         TopLines, HdBase, HdGroundAt, HdLod, kUniforms
     };

@@ -746,7 +746,7 @@ void Models::Draw(bool fog)
         const float back = q || t.partner >= 0 ? 0.0f : 1.0f - Alpha;
         const float w = t.viewport[4] / 256.0f, h = t.viewport[5] / 192.0f;
         const float x = (t.viewport[0] + t.viewport[4] / 2) / 128.0f - 1.0f, y = 1.0f - (t.viewport[3] + t.viewport[5] / 2) / 96.0f;
-        glUniform4f(UViewport, w, h, x - t.dx * back + AsideX, y - t.dy * back);
+        glUniform4f(UViewport, w, h, x - t.dx * back + AsideX, y - t.dy * back + AsideY);
         const uint32_t polygon = t.attributes >> 24 & 0x3F, solid = t.attributes >> 16 & 0x1F;
         const float alpha = solid ? (float)solid / 31.0f : 1.0f;
         glUniform4f(UAttributes, (float)polygon / 63.0f, 0.0f, t.attributes >> 15 & 1 ? 1.0f : 0.0f, 1.0f);
