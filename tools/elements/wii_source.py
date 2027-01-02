@@ -8,7 +8,7 @@ import os
 import struct
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 import crisp
 import deluxe
@@ -24,7 +24,8 @@ FONTS = {'MarioFontOutline_86': ('marioFont', 1.7, 102, 107, 0, 2, 2.5, False), 
          'MarioFontSolid_86': ('marioFont', 2.05, 90, 104, -8, -8, 12.5, True), 'MarioFontSolid_42': ('marioFont', 1.0, 48, 55, -4, -2, 3.5, True),
          'MarioNumberFont': ('numberFont', 2.23, 92, 104, None, 3, 0, False), 'MessageFontOutline_42': ('MessageFont', 3.0, 84, 97, 0, 5, 2, False)}
 # The menus' pictures: (Deluxe's layout, its picture): the Wii's
-ICONS = {'CoinIcon_00': 'gameScene/im_coin_01', 'StarCoinIcon_00': 'gameScene/im_collectionCoin_01', 'StarCoinBase_64x64': 'gameScene/im_collectionOff_00',
+ICONS = {'ArrowLL_00': 'modelPlayArrow/im_richArrow_01', 'KeyArrow_00': 'fukidashiInfo/im_arrow_01',
+         'CoinIcon_00': 'gameScene/im_coin_01', 'StarCoinIcon_00': 'gameScene/im_collectionCoin_01', 'StarCoinBase_64x64': 'gameScene/im_collectionOff_00',
          'TimerIcon_34x34': 'gameScene/im_timer_00', 'Timer_00': 'gameScene/im_timer_00', 'CharaIconSMario_00': 'gameScene/im_marioIcon_01',
          'CharaIconSLuigi_00': 'gameScene/im_luijiIcon_01', 'Kinoko_00': 'stockItem/im_kinoko_02', 'MameKinoko_00': 'stockItem/im_mameKinoko_02',
          'FireFlower_00': 'stockItem/im_fireFlower_02', 'Star_00': 'stockItem/im_star_02', 'StarIcon_01': 'stockItem/im_star_02'}
@@ -82,6 +83,36 @@ class Letters:
                 self.widths[n] = (round(left * k) + 1, round((wide - 8) * k) if wide > 8 else 0, round(step * k - nearer))
             else:
                 self.widths[n] = (round(left * k), round(wide * k), round(step * k - nearer))
+
+    def menu_accents(self):
+        """Complete the European menu alphabet with marks from this same Wii font."""
+        self.map = self.map.copy()
+        for letter, base, donor in (('ö', 'o', 'ü'), ('ô', 'o', '^'), ('ù', 'u', 'è')):
+            if ord(letter) in self.map or any(ord(c) not in self.map for c in (base, donor)):
+                continue
+            body = self.picture(base).copy()
+            mark = self.picture(donor)
+            # Take only the inner shape of the accent, above the lowercase
+            # body. The standalone circumflex needs to be reduced to fit.
+            if donor == '^':
+                mark = dolphin.resized(mark * 255, self.w // 2, self.h // 2) / 255
+            else:
+                mark = mark[:self.top(base) + 6]
+            ink = mark[..., :3].max(-1) * mark[..., 3]
+            ys, xs = np.nonzero(ink > .5)
+            if not len(xs):
+                continue
+            ink = ink[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+            y, x = np.nonzero(body[..., 3] > .5)
+            left = min(self.w - ink.shape[1], max(0, (x.min() + x.max() + 1 - ink.shape[1]) // 2))
+            top = max(0, y.min() + 3 - ink.shape[0])
+            mask = np.zeros(body.shape[:2], np.float32)
+            mask[top:top + ink.shape[0], left:left + ink.shape[1]] = ink
+            edge = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(13))) / 255
+            body[..., :3] = np.maximum(body[..., :3] * body[..., 3:], mask[..., None])
+            body[..., 3] = np.maximum(body[..., 3], edge)
+            self.map[ord(letter)] = self.map[ord(base)]
+            self.cells[letter] = body
 
     def picture(self, c):
         """A letter with its room, in pixels of Deluxe's font: light and how much it shows, 0 to 1."""
@@ -203,6 +234,8 @@ class Wii(deluxe.Deluxe):
         if name not in self.cache:
             which, *how = FONTS[name]
             self.cache[name] = Letters(self.game.wii.font(which), *how)
+            if name == 'MarioFontOutline_86':
+                self.cache[name].menu_accents()
         return self.cache[name]
 
     def sign(self, name, size=256):

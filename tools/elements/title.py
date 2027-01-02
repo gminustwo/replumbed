@@ -34,6 +34,7 @@ LOGO, TILTED, LOGO_COLORS, LOGO_LAYOUT = ('UI_O_menu_title_logo_o_u_ncg.bin', 'd
 ON_SCREEN = {'marioBros': (0, -13), 'super': (1, -1), 'new': (2, 3), 'logo': (5, 3)}      # which of the layout's places each has, how far to the right of it
 FILES, FILES_COLORS = 'UI_O_menu_select_o_d_ncg.bin', 'd_2d_UI_O_menu_select_o_d_ncl.bin'
 MODES = 'UI_O_menu_title_o_d_ncg.bin'
+OPTIONS, OPTIONS_COLORS = 'UI_O_menu_option_o_d_ncg.bin', 'd_2d_UI_O_menu_option_o_d_ncl.bin'
 NEAR = 'd_2d_I_M_tikei_demo_castle_%s.bin'  # what is before the castle: its characters, map and colors
 BACK, BACK_COLORS = 'd_2d_UI_O_menu_common_o_d_nce_ncg.bin', 'd_2d_UI_O_menu_common_o_d_ncl.bin'
 
@@ -100,10 +101,13 @@ class Font:
             p += size
         self.map = {c: g for c, g in self.map.items() if g != 0xFFFF}
 
+    def width(self, text):
+        return sum(self.widths[self.map[ord(c)]][2] + 1 for c in text)
+
     def draw(self, text, w=256, h=32, y=8, color=13, px=None):
         """A line in the middle, as FontRenderer draws it: its shadow, 1 pixel lower, twice, and then the letters. (px: into it.)"""
         px = np.zeros((h, w), np.uint8) if px is None else px
-        width = sum(self.widths[self.map[ord(c)]][2] + 1 for c in text)
+        width = self.width(text)
         for dx, dy, light in ((0, 1, 2), (1, 1, 2), (0, 0, 3)):
             x = (w - width + 1) // 2 + dx
             for c in text:
@@ -737,51 +741,170 @@ class Title:
         for file in self.m.translations(name):
             yield from enumerate(lines(self.m.files[file], number))
 
+    def font_for(self, text, message=False):
+        """Keep shared text in the same face when an accent only exists in the message font."""
+        names = ('MarioFontOutline_86', 'MessageFontOutline_42')
+        if message:
+            names = names[::-1]
+        for name in names:
+            f = self.d.font(name)
+            if all(ord(c) in f.map for c in text):
+                return f
+        return None
+
+    def message(self, text, palette, parts, w, h, label, menu=False):
+        # The DS draws centered text before splitting it into sprites. Empty
+        # sprites have no key, and the pointers stay at the DS line widths.
+        bar = h == 32
+        px = np.zeros((h, w), np.uint8)
+        for k, (t, color) in enumerate(text):
+            self.font.draw(t, w, h, 8 if bar else k * 19, 11 if color == 2 else 13, px)
+        # The two halves of Sì / Sí share the S. Some dialogs also
+        # share a first line but need different accents on later lines.
+        font = self.font_for(''.join(t for t, _ in text), message=not (bar or menu))
+        if font is None:
+            for x, y, pw, ph in parts:
+                self.m.add_text(px[y:y + ph, x:x + pw], palette)
+            return
+
+        whole = np.zeros((h * S, w * S, 4), np.float32)
+        for k, (t, color) in enumerate(text):
+            if not t.strip():
+                continue
+            fill = (255, 255, 255) if bar else common.rgb(palette[[13 if color == 2 else 15]])[0]
+            a = line(font, t, fill, (24, 24, 24), (20 if bar else 16) * S)
+            ys, xs = np.nonzero(a[..., 3] > 8)
+            a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+            cy = 16 if bar else k * 19 + 8
+            y = cy * S - a.shape[0] // 2
+            if h == 96 and not px[64:].any():
+                y = min(y, 64 * S - a.shape[0])
+            # A line can run through two rows of sprites. Stay within the
+            # populated area on both rows, including the tail of the last line.
+            room = min(w - 4, self.font.width(t) + 1)
+            for x, top, pw, ph in parts:
+                if top * S >= y + a.shape[0] or (top + ph) * S <= y:
+                    continue
+                if not px[top:top + ph, x:x + pw].any():
+                    room = min(room, max(2 * x - w, w - 2 * (x + pw)))
+            if room * S < a.shape[1]:
+                a = np.asarray(Image.fromarray(a.astype(np.uint8)).resize((room * S, a.shape[0]), Image.LANCZOS))
+            x = (w * S - a.shape[1]) // 2
+            whole[y:y + a.shape[0], x:x + a.shape[1]] = a
+
+        if menu or bar:
+            # Unlike the file buttons these labels are drawn only once.
+            whole = shade(whole, (24, 24, 24), S)
+        for x, y, pw, ph in parts:
+            part = px[y:y + ph, x:x + pw]
+            if part.any():
+                self.m.add(common.sprite_key(part), 2, pw, ph, part, palette, [whole[y * S:(y + ph) * S, x * S:(x + pw) * S]])
+        self.m.shown.append((common.rgb(palette[px]), px > 0, whole, label))
+
     def dialogs(self):
         """The game writes them into sprites (TextBox): 224 by 96 pixels for a text, 64 by 16 for each answer."""
         window = [(0, 0, 64, 64), (64, 0, 64, 64), (128, 0, 64, 64), (192, 0, 32, 64),
                   (0, 64, 64, 32), (64, 64, 64, 32), (128, 64, 64, 32), (192, 64, 32, 32)]
         answer = [(0, 0, 32, 16), (32, 0, 32, 16)]
         done = set()
-        palette = self.m.palette('UI_O_1P_game_in_o_ud_ncl.bin', 0, 16)     # (the map's has the same for texts)
-        if not self.m.europe:
-            f = self.d.font('MarioFontOutline_86')
+        palette = self.m.palette('UI_O_1P_game_in_o_ud_ncl.bin', 0, 16)     # the map has the same colors
         for file, number in (('course.bmg', '5'), ('game.bmg', '20')):
             for i, text in self.dialog_lines(file, number):
                 w, h, parts = (64, 16, answer) if i < 2 else (224, 96, window)
-                if str((text, w)) in done or i in (2, 3, 4) or (file, i) == ('course.bmg', 5):      # (the menus' lines, one by one)
+                key = w, tuple(map(tuple, text))
+                if key in done or i in (2, 3, 4) or (file, i) == ('course.bmg', 5):
                     continue
-                done.add(str((text, w)))
-                px = np.zeros((h, w), np.uint8)
-                for k, (t, color) in enumerate(text):
-                    self.font.draw(t, w, h, k * 19, 11 if color == 2 else 13, px)
-                if self.m.europe:
-                    for x, y, pw, ph in parts:
-                        self.m.add_text(px[y:y + ph, x:x + pw], palette)
+                done.add(key)
+                menu = i in ((13, 14) if file == 'course.bmg' else (10, 11, 12))
+                self.message(text, palette, parts, w, h, '%s %d' % (file, i), menu)
+
+    def pointers(self):
+        """The player selector and the pause menu. The DS flips its pause pointer for the right side."""
+        try:
+            arrow = self.d.icon('PaArrowBtnR', 'ArrowLL_00')
+        except (KeyError, FileNotFoundError, StopIteration):
+            # Some layouts only provide one of the two icons.
+            pass
+        else:
+            for cell, picture in ((429, arrow), (421, arrow[:, ::-1])):
+                for row in (0, 1):
+                    a = picture.astype(np.float32)
+                    if row:
+                        a[..., 1:] *= [0.1, 0.1, 1]
+                    self.m.sprite((OPTIONS, cell), (16, 32), ((OPTIONS_COLORS, row),),
+                                  lambda box: [self.m.fit(a, (16, 32), box, fill=True)])
+        try:
+            pointer = self.d.icon('Command', 'KeyArrow_00')
+        except (KeyError, FileNotFoundError, StopIteration):
+            return
+        self.m.sprite(('UI_O_menu_common_window_o_u_ncg.bin', 0), (8, 16), (('UI_O_1P_game_in_o_ud_ncl.bin', 0),),
+                      lambda box: [self.m.fit(np.rot90(pointer), (8, 16), box, fill=True)])
+
+    def options(self):
+        """OptionsMenuPictures, shared by the pause screens on the map and in a level."""
+        for first, width, labels in (
+                (265, 64, ('Sound', 'Son', 'Sound', 'Suono', 'Sonido')),
+                (281, 112, ('Headphones', 'Ecouteurs', 'Kopfhörer', 'Cuffie', 'Auriculares')),
+                (309, 112, ('Stereo', 'Stéréo', 'Stereo', 'Stereo', 'Estéreo')),
+                (337, 112, ('Surround', 'Surround', 'Surround', 'Surround', 'Envolvente')),
+                (365, 96, ('Controls', 'Contrôles', 'Steuerung', 'Comandi', 'Controles')),
+                (389, 64, ('Dash', 'Foncer', 'Rennen', 'Scatto', 'Acelerar')),
+                (405, 64, ('Jump', 'Sauter', 'Springen', 'Salto', 'Saltar')),
+                (437, 48, ('OK', 'OK', 'O.K.', 'OK', 'Aceptar'))):
+            for file, text in self.m.captions(OPTIONS, *labels):
+                parts = [self.m.sprite_px(file, first + x // 4, min(32, width - x), 16, True) for x in range(0, width, 32)]
+                self.label(parts, text, 3 if first == 437 else 2, 'option', first)
+
+        self.option_keys()
+        self.control_group()
+
+    def control_group(self):
+        # The DS flips the blue half of the controls diagram when A/B and X/Y
+        # swap roles. Keep the middle join solid and antialias the diagonal.
+        seen = set()
+        for file in self.m.translations(OPTIONS):
+            for first, size in ((152, 64), (216, 32), (232, 32)):
+                px = self.m.sprite_px(file, first, size, size, True)
+                key = common.sprite_key(px)
+                if key in seen:
                     continue
-                inside = np.zeros((h * S, w * S), bool)         # the sprites that the DS's text is in: there are no others to draw in
-                for x, y, pw, ph in parts:
-                    inside[y * S:(y + ph) * S, x * S:(x + pw) * S] = px[y:y + ph, x:x + pw].any()
-                high = min(15.5, (w - 14) * f.h / max(sum(f.widths[f.map[ord(c)]][2] for c in t) for t, _ in text))
-                while True:
-                    whole = np.zeros((h * S, w * S, 4), np.float32)
-                    for k, (t, color) in enumerate(text):
-                        fill = common.rgb(palette[(13 if color == 2 else 15):][:1])[0]
-                        a = self.line(t, 'MarioFontOutline_86', fill, (24, 24, 24), high * S)
-                        xs = np.nonzero((a[..., 3] > 8).any(0))[0]
-                        y, x = round((k * 19 + 8) * S - a.shape[0] / 2), (w * S - (xs.max() + 1 - xs.min())) // 2
-                        a = a[max(-y, 0):, xs.min():xs.max() + 1][:h * S - max(y, 0)]
-                        y = max(y, 0)
-                        to = whole[y:y + a.shape[0], x:x + a.shape[1]]
-                        to[:] = np.where(a[..., 3:] >= to[..., 3:], a, to)
-                    if not (whole[..., 3] > 8)[~inside].any():
-                        break
-                    high -= 0.25
-                for x, y, pw, ph in parts:
-                    part = px[y:y + ph, x:x + pw]
-                    if part.any():
-                        self.m.add(common.sprite_key(part), 2, pw, ph, part, palette, [whole[y * S:(y + ph) * S, x * S:(x + pw) * S]])
-                self.m.shown.append((common.rgb(palette[px]), px > 0, whole, '%s %d' % (file, i)))
+                seen.add(key)
+                y, x = (np.mgrid[:size * S, :size * S] + .5) / S
+                if first == 152:
+                    # The translated sheets move the diagonal one pixel to the left.
+                    intercept = 32 + np.count_nonzero(px[32])
+                    side = (intercept - x - y) / np.sqrt(2)
+                    end = np.minimum(y - 5, 59 - y)
+                    r = np.where(y < 32, 3.5, 8)
+                    d = np.minimum(end, side) - np.maximum(0, r - np.abs(end - side)) ** 2 / (4 * r)
+                elif first == 232:
+                    d = 5 - np.hypot(np.maximum(10 - x, 0), np.maximum(10 - y, 0))
+                else:
+                    d = y - 5
+                alpha = np.clip(d * S + .5, 0, 1)
+                for row in (0, 1):
+                    a = np.empty((*d.shape, 4), np.float32)
+                    a[..., 3] = alpha * 255
+                    palette = self.m.palette(OPTIONS_COLORS, row, 16)
+                    a[..., :3] = common.rgb(palette[[12]])[0]
+                    self.m.add(key, 2, size, size, px, palette, [a])
+
+    def option_keys(self):
+        # The game swaps the light and dark keys with the control scheme.
+        font = self.font_for('ABXY', message=True)
+        if font is None:
+            return
+        y, x = np.mgrid[:16 * S, :16 * S] + .5
+        circle = np.clip(7.9 * S + .5 - np.hypot(x - 8 * S, y - 8 * S), 0, 1)
+        for i, (c, base, ink) in enumerate((('A', 3, 4), ('B', 5, 6), ('X', 6, 5), ('Y', 4, 3))):
+            px = self.m.sprite_px(OPTIONS, 248 + 4 * i, 16, 16, True)
+            mask = font.cell(c)[0]
+            letter = self.m.fit(np.dstack([mask] * 4) * 255, (16, 16), (4, 3.25, 8, 9.5))[..., 3:] / 255
+            for row in range(4):
+                palette = self.m.palette(OPTIONS_COLORS, row, 16)
+                bg, fg = common.rgb(palette[[base, ink]])
+                a = np.dstack([bg * (1 - letter) + fg * letter, circle * 255])
+                self.m.add(common.sprite_key(px), 2, 16, 16, px, palette, [a])
 
     # -- the file select --
     def back(self):
@@ -862,118 +985,167 @@ class Title:
                 m.part[key, 1] = 2                          # (levels have them too)
                 m.add(key, 1, 8, 8, px, m.palette(NEAR % 'ncl', ((e >> 12) - 2) * 16, 256), [part])
 
-    def label(self, px, rows):
+    def label(self, parts, text, rows, kind=None, first=None):
+        """Render the entire caption before cutting it back into the original sprites."""
+        px = np.hstack(parts)
+        ys, xs = np.nonzero(px)
+        box = xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
+        size = px.shape[::-1]
+        f = self.font_for(text)
+        colors = OPTIONS_COLORS if kind == 'option' else FILES_COLORS
+        # Jump is dark on a light edge. OK changes color independently.
+        indices = [2, 1] if first == 405 else [1, 7] if first == 437 else [1, 2]
+        seen = set()
         for row in range(rows):
-            self.m.add_text(px, self.m.palette(FILES_COLORS, row, 16))
+            palette = self.m.palette(colors, row, 16)
+            key = palette[indices].tobytes()
+            if key in seen:
+                continue
+            seen.add(key)
+            if f is None:
+                for part in parts:
+                    self.m.add_text(part, palette)
+                continue
+            edge, fill = common.rgb(palette[indices]).astype(int)
+            low = (255, 176, 0) if fill[0] > 200 and fill[2] < 60 else fill * .86
+            if kind == 'world':
+                whole = world_label(self.m, text, size, fill, edge, low)
+            elif kind in ('mini', 'versus'):
+                # The first sprite is identical in several translations. Keep
+                # its prefix in exactly the same place, even when the tail varies.
+                if kind == 'mini':
+                    spans = [('Mini', 0, 36), (text[4:], 36, 58)]
+                else:
+                    vs = text.split()[1]
+                    spans = [('Mario', 0, 51), (vs.rstrip('.'), 55, 21)]
+                    if vs.endswith('.'):
+                        spans.append(('.', 77, 5))
+                    spans.append(('Luigi', 83 if vs == 'vs' else 88, 45 if vs == 'vs' else 49))
+                whole = fragments(f, spans, fill, edge, low, size, 0, 15)
+            # These option captions also share their first sprite across languages.
+            elif first == 365 and text in ('Controls', 'Contrôles', 'Controles'):
+                whole = shared_line(f, text, 'Controles', size, (0, 2, 70, 11), fill, edge, low)
+            elif first == 309 and text in ('Stereo', 'Stéréo'):
+                whole = shared_line(f, text, 'Stereo', size, (23, 2, 66, 13), fill, edge, low)
+            else:
+                a = line(f, text, fill, edge, 208, low, even=True)
+                x, y, w, h = box
+                if kind == 'file':
+                    y, h = .5, 14
+                if text.isdigit():
+                    h = 11 if kind == 'world_digit' else 14
+                    y = 3 if kind == 'world_digit' else .5
+                    w = min(size[0] - .5, h * .88)
+                    x = (size[0] - w) / 2
+                whole = self.m.fit(a, size, (x, y, w, min(h, 15 - y)), fill=True)
+            whole = shade(whole, edge, S // 4)
+            x = 0
+            for part in parts:
+                h, w = part.shape
+                if part.any():
+                    self.m.add(common.sprite_key(part), 2, w, h, part, palette, [whole[:, x * S:(x + w) * S]])
+                x += w
+            if row == 0:
+                self.m.shown.append((common.rgb(palette[px]), px > 0, whole, text))
 
     def files(self):
-        # The words, each of one sprite or two (the pictures have every sprite twice, the second for a shadow).
-        words = [('World', ((135, 32, 16), (143, 16, 16))), ('New', ((119, 32, 16), (127, 32, 16))), ('File', ((95, 32, 16), (103, 32, 16))),
-                 ('Yes', ((147, 32, 16), (155, 16, 16))), ('No', ((170, 32, 16), (178, 16, 16))), ('Copy', ((186, 32, 16), (194, 32, 16))),
-                 ('Erase', ((202, 32, 16), (210, 32, 16)))]
-        for i in range(8):
-            words.append((str(i + 1), tuple(s[4:5] + s[2:4] for s in self.lists['world%d' % (i + 1)][:1])))
-        for i in range(3):
-            words.append((str(i + 1), tuple(s[4:5] + s[2:4] for s in self.lists['file%d' % (i + 1)] if s[4] not in (95, 103))[:1]))
-        for text, parts in words:
-            if self.m.europe:
-                for file in self.m.translations(FILES):
-                    for part in parts:
-                        self.label(self.m.sprite_px(file, *part, True), 13)
-                continue
-            px = np.hstack([self.m.sprite_px(FILES, *part, True) for part in parts])
-            ys, xs = np.nonzero(px)
-            box = xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
-            if text == 'World':
-                box = 0, box[1], 45, box[3]                         # (its number follows at 48)
-            for row in range(13):
-                colors = common.rgb(self.m.palette(FILES_COLORS, row, 16)).astype(int)
-                edge, fill = colors[1], colors[2]
-                low = (255, 176, 0) if fill[2] < 60 else fill * .86
-                if text.isdigit():
-                    a, room = self.line(text, 'MarioNumberFont', fill, edge, 104 * 2, low), (0, box[1], px.shape[1], box[3])
-                else:
-                    a, room = self.line(text, 'MarioFontOutline_86', fill, edge, 104 * 2, low), box
-                shown = np.nonzero(a[..., 3] > 8)
-                ah, aw = (int(v.max() - v.min()) + 1 for v in shown)
-                least = min(room[2] / aw, room[3] / ah)
-                most = min(px.shape[1] / aw, px.shape[0] / ah)          # (all of it has to stay on the sprites)
-                if text.isdigit():                                      # (all as high, as the DS's: narrower where the sprite is)
-                    w = min(room[2], room[3] * aw / ah)
-                    whole = self.m.fit(a, px.shape[::-1], ((room[2] - w) / 2, room[1], w, room[3]), fill=True)
-                else:
-                    whole = self.m.fit(a, px.shape[::-1], room, min(1.0 if text in ('File', 'World') else 1.12, most / least))
-                x = 0
-                for tile, w, h in parts:
-                    self.m.sprite((FILES, tile), (w, h), ((FILES_COLORS, row),), lambda box: [whole[:, x * S:(x + w) * S]])
-                    x += w
-                if row == 0:
-                    del self.m.shown[-len(parts):]
-                    self.m.shown.append((common.rgb(self.m.palette(FILES_COLORS, 0, 16)[px]), px > 0, whole, text))
-                else:
-                    del self.m.shown[-len(parts):]
+        words = [
+            (('World', 'Monde', 'Welt', 'Mondo', 'Mundo'), 135, 16),
+            (('New', 'Nouveau', 'Neu', 'Nuovo', 'Nuevo'), 119, 32),
+            (('File', 'Fichier', 'Datei', 'File', 'Archivo'), 95, 32),
+            (('Yes', 'Oui', 'Ja', 'Sì', 'Sí'), 147, 16),
+            (('No', 'Non', 'Nein', 'No', 'No'), 170, 16),
+            (('Copy', 'Copier', 'Kopieren', 'Copia', 'Copiar'), 186, 32),
+            (('Erase', 'Effacer', 'Löschen', 'Canc.', 'Borrar'), 202, 32),
+        ]
+        for labels, first, width in words:
+            for file, text in self.m.captions(FILES, *labels):
+                parts = [self.m.sprite_px(file, first, 32, 16, True), self.m.sprite_px(file, first + 8, width, 16, True)]
+                self.label(parts, text, 13, {135: 'world', 95: 'file'}.get(first))
+        for kind, count in (('world', 8), ('file', 3)):
+            for i in range(1, count + 1):
+                _, _, w, h, tile, _ = self.lists[kind + str(i)][0]
+                self.label([self.m.sprite_px(FILES, tile, w, h, True)], str(i), 13, kind + '_digit')
         self.modes()
-        # The messages on the bar above: the game writes them, 256 pixels wide, into four sprites.
         palette = self.m.palette(FILES_COLORS, 0, 16)
-        for text in (t for file in self.m.translations('data.bmg') for t in messages(self.m.files[file])):
-            px = self.font.draw(text)
-            if self.m.europe:
-                for x in range(0, 256, 64):
-                    self.m.add_text(px[:, x:x + 64], palette)
-                continue
-            a = self.line(text, 'MarioFontOutline_86', (255, 255, 255), (24, 24, 24), 19.5 * S)
-            shown = np.nonzero(a[..., 3].any(0))[0]
-            a = a[:, shown.min():shown.max() + 1]
-            if a.shape[1] > 250 * S:
-                a = self.line(text, 'MarioFontOutline_86', (255, 255, 255), (24, 24, 24), 19.5 * S * 250 * S / a.shape[1])
-                shown = np.nonzero(a[..., 3].any(0))[0]
-                a = a[:, shown.min():shown.max() + 1]
-            whole = np.zeros((32 * S, 256 * S, 4), np.float32)
-            x, y = (256 * S - a.shape[1]) // 2, int(16 * S - a.shape[0] * .5)
-            whole[y:y + a.shape[0], x:x + a.shape[1]] = a
-            for i in range(4):
-                part = px[:, i * 64:i * 64 + 64]
-                if part.any():
-                    self.m.add(common.sprite_key(part), 2, 64, 32, part, palette, [whole[:, i * 64 * S:(i + 1) * 64 * S]])
-            self.m.shown.append((common.rgb(palette[px]), px > 0, whole, text))
-
+        parts = [(x, 0, 64, 32) for x in range(0, 256, 64)]
+        for file in self.m.translations('data.bmg'):
+            for text in messages(self.m.files[file]):
+                self.message([(text, 0)], palette, parts, 256, 32, text)
 
     def modes(self):
-        """The two rows below the files: words of the DS's menu before it (its tiles are in rows of 32)."""
-        def mode_sprite(cells, tile, w):
-            return np.vstack([np.hstack(cells[tile + y:tile + y + w // 8]) for y in (0, 32)])
-
-        sheets = [self.m.cells(file, True) for file in self.m.translations(MODES)]
-        for text, parts in (('Minigames', ((128, 32), (132, 32), (136, 32))), ('Mario Vs. Luigi', ((78, 32), (82, 32), (86, 32), (90, 32), (94, 16)))):
-            if self.m.europe:
-                for sheet in sheets:
-                    for tile, w in parts:
-                        self.label(mode_sprite(sheet, tile, w), 3)
-                continue
-            px = np.hstack([mode_sprite(sheets[0], tile, w) for tile, w in parts])
-            ys, xs = np.nonzero(px)
-            box = xs.min(), ys.min(), xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
-            for row in range(3):
-                palette = self.m.palette(FILES_COLORS, row, 16)
-                colors = common.rgb(palette).astype(int)
-                edge, fill = colors[1], colors[2]
-                a = self.line(text, 'MarioFontOutline_86', fill, edge, 104 * 2, (255, 176, 0) if fill[2] < 60 else fill * .86)
-                whole = self.m.fit(a, px.shape[::-1], box)
-                x = 0
-                for _, w in parts:
-                    part = px[:, x:x + w]
-                    self.m.add(common.sprite_key(part), 2, w, 16, part, palette, [whole[:, x * S:(x + w) * S]])
-                    x += w
-                if row == 0:
-                    self.m.shown.append((common.rgb(palette[px]), px > 0, whole, text))
+        """The two rows below the files come from the title sheet, with a pitch of 32 tiles."""
+        for kind, words, first, width in (
+                ('mini', ('Minigames', 'Mini-jeux', 'Minispiele', 'Minigiochi', 'Minijuegos'), 128, 96),
+                ('versus', ('Mario Vs. Luigi', 'Mario vs Luigi', 'Mario vs. Luigi', 'Mario Vs Luigi', 'Mario vs. Luigi'), 78, 144)):
+            for file, text in self.m.captions(MODES, *words):
+                cells = self.m.cells(file, True)
+                px = np.vstack([np.hstack(cells[i:i + width // 8]) for i in (first, first + 32)])
+                self.label(np.split(px, range(32, width, 32), axis=1), text, 3, kind)
 
 
-def line(f, text, fill, edge_color, height, low=None, gap=0.0, even=False):
+def fragments(f, spans, fill, edge, low, size, y, height):
+    """Align the baseline of pieces shared across languages, including descenders and punctuation."""
+    whole = np.zeros((size[1] * S, size[0] * S, 4), np.float32)
+    reference = line(f, 'MiniLuigi', fill, edge, 208, low, even=True)
+    ys = np.nonzero(reference[..., 3] > 8)[0]
+    for word, x, width in spans:
+        a = line(f, word, fill, edge, 208, low, even=True)
+        xs = np.nonzero(a[..., 3] > 8)[1]
+        a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        im = Image.fromarray(a.astype(np.uint8)).resize((width * S, height * S), Image.LANCZOS)
+        whole[y * S:(y + height) * S, x * S:(x + width) * S] = im
+    return whole
+
+
+def shade(a, color, offset):
+    """Extend the outline down and right. The DS usually draws a second, offset copy of the same sprite.
+    Cover its colored interior, including at the joints between sprites, before splitting the caption."""
+    out = a.copy()
+    alpha = a[..., 3:] / 255
+    under = np.zeros_like(alpha)
+    under[offset:, offset:] = alpha[:-offset, :-offset] * (1 - alpha[offset:, offset:])
+    out[..., :3] = (a[..., :3] * alpha + color * under) / np.maximum(alpha + under, 1e-6)
+    out[..., 3:] = (alpha + under) * 255
+    return out
+
+
+def shared_line(f, word, layout, size, box, fill, edge, low):
+    """Keep the same advances and crop for translations that share part of a sprite sheet."""
+    a = line(f, word, fill, edge, 208, low, even=True, layout=layout)
+    ref = line(f, layout, fill, edge, 208, low, even=True)
+    ys, xs = np.nonzero(ref[..., 3] > 8)
+    x, y, w, h = box
+    # Include the space above the lowercase letters for the circumflex and acute accent.
+    top = max(0, ys.min() - 16) if layout in ('Controles', 'Stereo') else ys.min()
+    crop = a[top:ys.max() + 1, xs.min():xs.max() + 1]
+    result = np.zeros((size[1] * S, size[0] * S, 4), np.float32)
+    extra = min(y * S, round((ys.min() - top) * h * S / (ys.max() + 1 - ys.min())))
+    image = Image.fromarray(crop.astype(np.uint8)).resize((w * S, h * S + extra), Image.LANCZOS)
+    result[y * S - extra:(y + h) * S, x * S:(x + w) * S] = image
+    return result
+
+
+def world_label(m, word, size, fill, edge, low):
+    """French and Italian share the left sprite. Italian and Spanish share the right one on file select."""
+    f = m.d.font('MarioFontOutline_86')
+    if size[0] == 48:
+        box = (4, 3, 32, 11) if word == 'Welt' else (0, 3, 43, 11)
+    else:
+        box = (9, 1, 46, 14) if word == 'Welt' else (3, 1, 58, 14)
+    if word in ('Monde', 'Mondo', 'Mundo'):
+        return shared_line(f, word, 'Monde', size, box, fill, edge, low)
+    return m.fit(line(f, word, fill, edge, 208, low, even=True), size, box, fill=True)
+
+
+def line(f, text, fill, edge_color, height, low=None, gap=0.0, even=False, layout=None):
     """A line of text: height pixels from one line to the next; as wide as it gets. low: its color at the bottom (even: of the line, as
     Deluxe has it, not of the letters); gap: more room between two letters, in widths of the font's largest."""
     x, parts = f.w // 2, []
-    for c in text:
+    for i, c in enumerate(text):
         left, _, step = f.widths[f.map[ord(c)]]
+        if layout is not None:
+            step = f.widths[f.map[ord(layout[i])]][2]
         parts.append((x + left, c))
         x += step + round(gap * f.w)
     light, show = np.zeros((f.h, x + f.w), np.float32), np.zeros((f.h, x + f.w), np.float32)
@@ -1048,6 +1220,8 @@ def add(m, rom_path, logos=()):
     t.title_logo()
     t.game_logo()
     t.dialogs()
+    t.pointers()
+    t.options()
     t.back()
     t.files()
     t.near()
